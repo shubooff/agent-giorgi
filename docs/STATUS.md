@@ -13,7 +13,7 @@ Nothing is built yet: there is no `package.json`, no `node_modules` and no appli
 1. One issue, one branch, one pull request, `Closes #<n>`. Never commit to `main`. Only the owner merges.
 2. A session reads this file, the issue, the spec the issue names, and the decisions that spec cites. `docs/specs/00-conventions.md` before writing code.
 3. Every pull request says how it was verified. Every session adds `docs/log/YYYY-MM-DD-<slug>.md`.
-4. Three check levels: per commit (git hooks), per pull request (`pnpm check` and CI), per milestone (the deep pass, spec 09).
+4. Three check levels, named the same everywhere: **commit level** (git hooks), **pull request level** (`pnpm check`, the touched design boards, and CI), **milestone level** (the deep pass, spec 09). What CI runs on each push is the fast part of the pull request level.
 5. Behaviour change updates the spec in the same pull request. Architectural change adds an entry to `docs/DECISIONS.md` naming what it supersedes.
 
 ## Next

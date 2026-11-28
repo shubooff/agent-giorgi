@@ -5,7 +5,7 @@ Relies on: **D-003** (one content source behind every surface), **D-009** (Markd
 
 Every surface here reads `registry` (spec 01, section 2) and nothing else. None of them calls a model.
 
-**Library facts.** Checked on 2026-11-28: `mcp-handler` 2's `createMcpHandler(initializeServer, options?)` returning a `(request: Request) => Promise<Response>` exported as both `GET` and `POST`, `server.registerTool(name, { title, description, inputSchema: z.object(...) }, handler)` returning `{ content: [{ type: 'text', text }] }`, a fresh `McpServer` per request with stateless Streamable HTTP and no Redis; and the Next.js 16.4 `rewrites()` form with `has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }]` together with `Vary: Accept` on the response. **Not verified:** whether `registerTool`'s result may also carry `structuredContent`, so this spec does not use it; `next/og`'s `ImageResponse` and `export const dynamic = 'force-static'` were not re-checked against Next.js 16.4 in this pass, and P-2 and P-3 confirm them against the bundled documentation.
+**Library facts.** Checked on 2026-11-28: `mcp-handler` 2's `createMcpHandler(initializeServer, options?)` returning a `(request: Request) => Promise<Response>` exported as both `GET` and `POST`, `server.registerTool(name, { title, description, inputSchema: z.object(...) }, handler)` returning `{ content: [{ type: 'text', text }] }`, a fresh `McpServer` per request with stateless Streamable HTTP and no Redis; and the Next.js 16.4 `rewrites()` form with `has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }]` together with `Vary: Accept` on the response. **`structuredContent`:** the MCP TypeScript SDK's `registerTool` accepts an `outputSchema` and then expects `structuredContent` in the result, and `mcp-handler` passes unknown option keys through to `new McpServer(...)`, so it is very likely available — it was not verified against an installed SDK. This spec deliberately does **not** use it: the tool output is one JSON text block, which every client can read, and a second typed channel would be a second place for the same data to drift. **Not verified:** `next/og`'s `ImageResponse` and `export const dynamic = 'force-static'` were not re-checked against Next.js 16.4 in this pass; P-2 and P-3 confirm them against the bundled documentation.
 
 ## 1. P-1 · MCP server
 
@@ -16,14 +16,15 @@ import { createMcpHandler } from 'mcp-handler'
 
 const handler = createMcpHandler(
   (server) => { for (const t of mcpTools) server.registerTool(t.name, t.meta, t.run) },
-  { serverInfo: { name: 'agent-giorgi', version: registry.config.identity.uri } },
+  { serverInfo: { name: 'agent-giorgi', version: PACKAGE_VERSION } },
 )
 export { handler as GET, handler as POST }
 export const runtime = 'nodejs'
 export const maxDuration = 30
 ```
 
-- **Read-only.** The exposed tools are `read_memory`, `get_stack`, `search_adrs`, and `inspect_github` when `config.features.githubTool` is true. `contact_dispatch` is **not** exposed: a machine client cannot send mail (D-006, and architecture section 9).
+- **`serverInfo.version` is the package version string**, read from `package.json` at build time — not a URI, and not the agent's identity. It is what every client shows as the server's version during initialisation, so a URI there would be plainly wrong. `mcp-handler`'s own default is `{ name: "mcp-typescript server on vercel", version: "0.1.0" }`, which is the shape to match.
+- **Read-only.** The exposed tools are `read_memory`, `get_stack`, `search_adrs`, and `inspect_github` when `config.features.githubTool` is true. `contact_dispatch` is **not** exposed: it is the one tool left out, and a machine client therefore cannot even prepare a message, let alone send one (D-006, D-018, and architecture section 9).
 - **One source.** `mcpTools` is generated from the same registry as the live tools (spec 01, section 4). A tool's name, description and input schema come from one place, so the MCP surface and the model surface cannot drift. Tool names are the snake_case slugs (rule 15).
 - **Output.** Each handler returns `{ content: [{ type: 'text', text }] }` where `text` is the tool's typed output as formatted JSON, plus a leading line naming the tool and the item count. The `sample` flag of each item is in that JSON, so a machine client sees the `SAMPLE` state too (D-016).
 - **Statelessness.** `mcp-handler` 2 builds a fresh server per request and needs no store. The handler never inspects the pathname, so the mount point is the route (`/api/mcp`).
@@ -72,7 +73,9 @@ return new Response(body, {
 })
 ```
 
-`Vary: Accept` tells shared caches that the body depends on the request header, so a browser cannot be served the Markdown or the other way round. Both responses stay cacheable, which is the whole reason for a rewrite rather than a proxy file (D-009).
+**Both halves carry `Vary: Accept`.** The route handler sets it as above, and `/`'s static HTML gets it from a `headers()` entry in `next.config.ts` for the `/` source. The reason is not the one it looks like: on Vercel the negotiation is already safe, because Vercel's CDN includes `Accept` in its cache key by default, and `Vary` has an effect only alongside a `Cache-Control` that enables caching. The header is there for everywhere else — a shared proxy or a browser cache that stored the HTML variant of `/` first could otherwise serve it to a `text/markdown` request, and `/`'s response is the half that would have been missing it. D-009's known limits say the same.
+
+Both responses stay cacheable, which is the whole reason for a rewrite rather than a proxy file (D-009).
 
 The body is the identity, the summary, the featured queries as questions, then the content: ADRs with both variants, the case studies, the stack table. A `SAMPLE` marker on every sample item.
 
@@ -104,7 +107,7 @@ P-3's "done when": the page reads well with JavaScript disabled and a link previ
 
 ## 4. P-4 · MCP mode panel
 
-The third mode of the top strip (spec 02, section 7). `data-mode="mcp"` on `main` shows it; the panel is in the server HTML, so it needs no fetch.
+The third mode of the top strip (spec 02, section 8). `data-mode="mcp"` on the app root shows it (spec 02, section 2); the panel is in the server HTML, so it needs no fetch.
 
 Content:
 
@@ -125,6 +128,8 @@ The copy button uses `navigator.clipboard.writeText` with the snippet also prese
 |---|---|
 | Claude Code connects to a preview deployment and calls each tool | By hand, once F-6 and a preview exist. The call list and its output go in the session log. P-1's "done when". |
 | The MCP server exposes no contact tool | `tests/unit/mcp-tools.test.ts` asserts `contact_dispatch` is absent from `mcpTools` and that every entry's name is in the read-only list. |
+| `serverInfo.version` is the package version | the same suite asserts it equals `package.json`'s `version` and matches `^\d+\.\d+\.\d+` — a URI would fail. |
+| Both halves of the negotiation carry `Vary: Accept` | `tests/e2e/markdown.spec.ts` asserts the header on the Markdown response **and** on `/`'s HTML response. |
 | MCP tool output carries the sample flag | the same suite, asserting the serialised text contains `"sample": true` for a sample item. |
 | `curl -H "Accept: text/markdown"` gets Markdown and a browser gets HTML | `tests/e2e/markdown.spec.ts` makes both requests against the built app and asserts the content type, the `Vary: Accept` header and the first heading of each body. P-2's "done when". |
 | Both responses are cacheable | the same test asserts the `Cache-Control` header on the Markdown response and that `/` is prerendered in the build output. |

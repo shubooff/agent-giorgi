@@ -1,7 +1,7 @@
 # 01 — Contracts and content
 
 Serves: **C-1** schemas, **C-2** config and content registry, **C-3** sample content, **C-4** tools and block registry (with spec 04), **C-5** launch gate, **P-7** owner's real content.
-Relies on: **D-001** (one event union), **D-002** (memory reads are tool calls), **D-003** (blocks from tool results), **D-004** (evaluator), **D-005** (recorded traces), **D-016** (flagged samples).
+Relies on: **D-001** (one event union), **D-002** (memory reads are tool calls), **D-003** (blocks from tool results), **D-004** with **D-019** (the evaluator's four checks), **D-005** (recorded traces), **D-016** (flagged samples), **D-018** (contact is draft, then approve).
 
 Everything in this spec lives in `src/lib/schema/` and `src/lib/content/`. Nothing else in the repository declares these shapes (spec 00, rule 12). Every object below is `z.strictObject` unless this spec says otherwise (rule 13). Library facts, read from the Zod 4 documentation on 2026-11-28: `z.discriminatedUnion` (including the nested form), `z.strictObject`, `z.literal`, `z.enum`, `z.iso.date()`, `z.infer`, `z.output`, `z.treeifyError`, `.readonly()`, and the **top-level** string formats `z.email()` and `z.url()` — in Zod 4 these are not `z.string().email()` and `z.string().url()`, which are the deprecated spelling.
 
@@ -18,6 +18,20 @@ UriSchema       = z.string().regex(/^(agent|memory|tool|eval):\/\/[a-z][a-z0-9-]
 NodeKindSchema  = z.enum(['agent', 'memory', 'tool', 'evaluator'])
 SampleSchema    = z.boolean()                                   // D-016, required on every content item
 ```
+
+### 1.1.1 Statuses and phases
+
+Defined here once. Spec 02's reducer uses them, specs 07 and 09 follow, and no other value is legal. A status that is not in a kind's list is a type error, not a styling gap.
+
+```
+MemoryStatusSchema    = z.enum(['idle', 'active', 'done', 'error'])
+ToolStatusSchema      = z.enum(['idle', 'active', 'done', 'error', 'awaiting-approval', 'denied'])
+EvaluatorStatusSchema = z.enum(['idle', 'verified', 'failed', 'ungrounded'])
+AgentPhaseSchema      = z.enum(['IDLE', 'PLANNING', 'ROUTING', 'SYNTHESIZING',
+                                'AWAITING_APPROVAL', 'VERIFIED', 'FAILED', 'ERROR'])
+```
+
+The agent node has a phase, not a status. The evaluator's three non-idle values are its verdict, which is why `verified` and `failed` are evaluator **statuses** here and also phase values on the agent — the same words on two different nodes, each with its own enum. Only the tool kind has `awaiting-approval` and `denied`, and in practice only the contact tool reaches them (D-018).
 
 ### 1.2 Config — `agent.config.ts`
 
@@ -84,7 +98,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 
 1. Exactly one node of kind `agent` and exactly one of kind `evaluator`.
 2. Node `slug` and `uri` are both unique across nodes.
-3. Every memory node has `cluster`; no other node has it. Every tool node has `tool`; no other node has it.
+3. Every memory node has `cluster`; no other node has it. Every tool node has `tool`; no other node has it. **`cluster` is unique across nodes, and so is `tool`** — `registry.nodeForTool('read_memory', { cluster })` looks a node up by cluster, so a duplicate would make that lookup non-deterministic and D-002's guarantee ("a memory node lighting up is real") rests on it.
 4. Every edge's `from` and `to` name an existing node slug; no self-edges; edge ids unique.
 5. Every `featuredQueries` entry with `kind: 'contact'` exists at most once.
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007).
@@ -168,8 +182,8 @@ EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonneg
 | `tool-call` | `callId: z.string().min(1)`, `nodeSlug: SlugSchema`, `tool: SlugSchema`, `input: z.unknown()` — the one `unknown` in the union; it is re-parsed by the tool's own input schema before use, and the trace view prints it as JSON |
 | `tool-result` | `callId`, `nodeSlug`, `summary: z.string().min(1)`, `durationMs: z.number().int().nonnegative()`, `itemCount: z.number().int().nonnegative()`, `sourceIds: z.array(IdSchema)` |
 | `tool-error` | `callId`, `nodeSlug`, `message: z.string().min(1)` |
-| `approval-request` | `callId`, `nodeSlug`, `approvalId: z.string().min(1)`, `payload: ContactDraftSchema` |
-| `approval-response` | `callId`, `approvalId`, `approved: z.boolean()` |
+| `approval-request` | `callId`, `nodeSlug`, `approvalId: z.string().min(1)`, `draft: ContactDraftSchema` — the draft the `contact_dispatch` tool validated and returned, which the human may then edit (D-018) |
+| `approval-response` | `callId`, `approvalId`, `approved: z.boolean()` — emitted by the client, after `run-finish` |
 | `synthesis-start` | — |
 | `text-delta` | `text: z.string()` |
 | `block` | `block: UiBlockSchema` |
@@ -179,21 +193,30 @@ EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonneg
 
 ```
 EvalCheckSchema = z.strictObject({
-  name:   z.enum(['schema', 'grounding', 'tool-use', 'budget']),
+  name:   z.enum(['schema', 'grounding', 'tool-use', 'completion']),   // D-019
   pass:   z.boolean(),
   detail: z.string().min(1),              // what it compared; shown on the evaluator node
 })
 
 UsageSchema = z.strictObject({
-  inputTokens:  z.number().int().nonnegative(),
-  outputTokens: z.number().int().nonnegative(),
+  inputTokens:  z.number().int().nonnegative().nullable(),
+  outputTokens: z.number().int().nonnegative().nullable(),
   steps:        z.number().int().nonnegative(),
+  finishReason: z.string().min(1),
 })
 
 AgentEventSchema = z.discriminatedUnion('type', [ ...the twelve above... ])
 ```
 
-`input` on `tool-call` is the only `z.unknown()` in the union. It is allowed because the trace must keep what the model actually sent, including a malformed value; nothing reads it without parsing it through the tool's input schema first. Rule 1's "every boundary is Zod-validated" is satisfied at that parse, not at the event.
+`inputTokens` and `outputTokens` are **nullable** because AI SDK 7's `LanguageModelUsage` types both as `number | undefined`, and a provider response that omits a count would otherwise throw and take the whole `run-finish` event with it. The adapter maps `undefined` to `null`; the trace view prints an empty cell for `null`, never a zero (rule 3), and the evaluator's `completion` check says in its `detail` that the count was missing.
+
+`steps` is **not** in the SDK's usage at any level: the adapter counts `finish-step` parts and puts that number here (spec 04, section 3.1). `finishReason` comes from the `finish` part and is what the `completion` check reads (D-019).
+
+`input` on `tool-call` is the only `z.unknown()` in the union. It is allowed because the trace must keep what the model actually sent, including a malformed value; nothing reads it without parsing it through the tool's input schema first. Rule 1's "every boundary is Zod-validated" is satisfied at that parse, not at the event, and rule 13 carves this one field out by name.
+
+**Who emits what.** Every event up to and including `run-finish` comes from the run's source — the replay player, or the live adapter on the server. Three events are emitted by the **client**, and only in a contact run, after `run-finish` (D-018): `approval-response`, then either `tool-result` or `tool-error` for the contact call, carrying the duration the browser measured for its request to `/api/contact`. A contact run is therefore the one run whose last event is not `run-finish`.
+
+**No event carries the agent's phase.** The reducer derives it (spec 02, section 3.2), which is why `run-finish` can end a run in `AWAITING_APPROVAL`: a node is still `awaiting-approval` at that moment.
 
 ### 1.5 Trace envelope
 
@@ -208,6 +231,8 @@ TraceSchema = z.strictObject({
 ```
 
 `.superRefine`: `events[0].type === 'run-start'`; the last event is `run-finish` or `run-error`; `seq` is 0,1,2,… with no gaps; `atMs` never decreases; every `callId` in a `tool-result`, `tool-error` or `approval-*` event appeared in an earlier `tool-call`; every `nodeSlug` is a node in the config.
+
+A trace file always ends at `run-finish`, because the events a contact run adds afterwards are the human's and are never recorded (D-018). The contact chip plays a scripted sequence from code, not a trace file (spec 03, section 5), so no `Trace` in `traces/` or `tests/fixtures/` holds an `approval-response`.
 
 The badge text `REPLAY · recorded <date>` is built from `recordedAt` (rule 3).
 
@@ -229,11 +254,11 @@ BlockBase = {
 | `stack-matrix` | `rows: z.array(z.strictObject({ id, name, category, depth, since, note })).min(1)`, `categories: z.array(z.string()).min(1)` | `get_stack` |
 | `topology-card` | `cluster: z.strictObject({ id, label, caption })`, `items: z.array(z.strictObject({ id, kind: z.enum(['adr','case-study','stack']), title })).min(1)`, `durationMs: z.number().int().nonnegative()` | `read_memory` |
 | `repo-card` | `repos: z.array(z.strictObject({ name, description: z.string().nullable(), language: z.string().nullable(), stars: z.number().int().nonnegative(), pushedAt: z.iso.date(), url: z.url() })).min(1)`, `fetchedAt: z.iso.date()` | `inspect_github` |
-| `contact-card` | `state: z.enum(['form','awaiting-approval','sent','denied','failed'])`, `draft: ContactDraftSchema.nullable()`, `message: z.string().min(1).nullable()` | the contact sequence and `contact_dispatch` |
+| `contact-card` | `state: z.enum(['form','awaiting-approval','sent','denied','failed'])`, `draft: ContactDraftSchema.nullable()`, `message: z.string().min(1).nullable()` | `contact_dispatch` produces the `'form'` state; the client produces the rest (D-018) |
 
 `UiBlockSchema = z.discriminatedUnion('block', [ the five above ])`
 
-`repo-card` is a fifth block. `docs/ARCHITECTURE.md` section 6 names four, but task **A-7** requires a block for `inspect_github`, so one of the two had to give. This spec adds the block and the architecture's list is read as the four that existed when it was written. Raised as an open question in F-1's pull request.
+There are **five** UI blocks: ADR card, topology card, stack matrix, contact card and `repo-card`. `docs/ARCHITECTURE.md` section 6 still names four; the orchestrator is amending it.
 
 ```
 ContactDraftSchema = z.strictObject({
@@ -325,18 +350,18 @@ inspect_github
 
 contact_dispatch
   input  ContactDraftSchema
-  output { state: z.enum(['sent','mocked','refused']), message: string }
+  output { draft: ContactDraftSchema, approvalId: string }
 ```
 
 Every input has a `…InputSchema` and every output a `…OutputSchema` in `src/lib/schema/tool.ts`; the function signature is `(input: z.infer<typeof InputSchema>) => Promise<z.infer<typeof OutputSchema>>` and the output is parsed before it is returned, so a tool cannot leak an unvalidated shape (rule 1).
 
 Behaviour and edge cases:
 
-- `read_memory` with an unknown cluster returns `itemCount: 0` and an empty `items`, not an error. The node then shows `0 items` — honest, and the grounding check has nothing to compare.
+- `read_memory` with an unknown cluster returns `itemCount: 0` and an empty `items`, not an error. The node then shows `0 items`, which is honest; and because the run returned no items, the evaluator's `grounding` check does not require a citation (D-019).
 - `search_adrs` with no `query` and no `tag` returns the most recent `limit` ADRs. Matching is a case-insensitive substring over `title`, `context` and `tags`; there is no ranking model and the spec does not claim one.
 - `get_stack` with both filters applies both. An empty result is `itemCount: 0`.
 - `inspect_github` is specified in spec 04 section 7, because it is the only tool with a network call, a token and a cache.
-- `contact_dispatch` delegates to `dispatchContact()` and nothing else (rule 5).
+- `contact_dispatch` **never sends** (D-018). It validates the draft the model produced, returns it with a fresh `approvalId`, and stops. Sending is always `POST /api/contact`, called by the browser when a human presses `APPROVE`, with the form as the human left it — which is why the tool's output is a draft and not an outcome. It is the one tool that is not exposed over MCP (spec 05, section 1).
 
 ### The block registry
 
@@ -354,7 +379,7 @@ export const blockFor: {
 | `get_stack` | `stack-matrix` | `categories` is the distinct categories of the returned rows, in the schema's enum order |
 | `search_adrs` | `adr-card` | `defaultVariant` is `'naive'`, so the toggle starts on the obvious answer |
 | `inspect_github` | `repo-card` | — |
-| `contact_dispatch` | `contact-card` | `state` is `'sent'` or `'denied'`; the `'form'` and `'awaiting-approval'` states are produced by the contact sequence (spec 03), not by the tool |
+| `contact_dispatch` | `contact-card` | `state: 'form'` with the validated draft, so the stage opens on a filled form the human can edit. The `'awaiting-approval'`, `'sent'`, `'denied'` and `'failed'` states are produced by the client as the human decides (spec 03, section 5), never by the tool (D-018) |
 
 Rules the registry keeps:
 
@@ -373,7 +398,7 @@ Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and a
 2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero.
 3. Check the cross-references the registry checks, so a content error is caught without a build.
 
-It runs in the release checklist and in the launch issue (P-9), **not** in per-push CI: it is designed to fail for the whole of M1 to M5 (D-016). CI's fast level runs steps 1 and 3 only, through a `--allow-samples` flag.
+It runs in the release checklist and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag.
 
 ## 6. P-7 · Owner: real content
 
@@ -384,7 +409,9 @@ The owner replaces each sample item in place: same `id` where the subject is the
 | Claim | How |
 |---|---|
 | Every schema accepts a valid value and rejects an invalid one | `tests/unit/schema.test.ts`, one pair per schema, including each `AgentEvent` variant and each UI block. |
-| The config's cross-field checks fire | `tests/unit/schema.test.ts`: two agent nodes, a memory node without `cluster`, an edge to an unknown slug, `maxSteps: 5` — each a failing case. |
+| The config's cross-field checks fire | `tests/unit/schema.test.ts`: two agent nodes, a memory node without `cluster`, **two memory nodes sharing a cluster**, an edge to an unknown slug, `maxSteps: 5` — each a failing case. |
+| A status outside its kind's enum does not compile | `tests/unit/schema.test.ts` has a `@ts-expect-error` case assigning `awaiting-approval` to a memory node and `done` to the evaluator (section 1.1.1). |
+| A missing token count does not break `run-finish` | the same suite parses a `run-finish` whose `inputTokens` and `outputTokens` are `null` and asserts it validates. |
 | A bad content file fails the build with its path and field | `tests/unit/registry.test.ts` loads a fixture directory containing one broken item and asserts the error message contains the path and the field name. F-5 confirms `pnpm build` fails for the same fixture. |
 | The slug ↔ URI map is the only place a tool maps to a node | Rule 15 (`check:rules`) keeps URI literals out of the rest of `src/`; `tests/unit/registry.test.ts` asserts `nodeForTool('read_memory', { cluster })` returns the matching memory node for each cluster and `undefined` for an unknown one. |
 | Each tool returns a block that validates | `tests/unit/tools.test.ts` (C-4's "done when"). |

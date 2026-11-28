@@ -6,10 +6,11 @@ Each heading is `D-NNN · date · status · who decided`.
 
 - **Owner** — the project owner said so in a session. Only the owner overturns it.
 - **Claude** — the orchestrating session decided it and the owner has not objected. Status `Accepted (draft)` means exactly that: it is in force, and the owner can still overturn it at no cost until the code that depends on it exists.
+- **Orchestrator** — the orchestrating session ruled on it while reconciling parallel pull requests, after two review sessions. In force; the owner can still overturn it.
 
 ## Index
 
-Nothing here is superseded yet. `Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). Nothing here is wholly superseded. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path).
 
 | Entry | Subject | Supersedes | Superseded by |
 |---|---|---|---|
@@ -30,6 +31,11 @@ Nothing here is superseded yet. `Supersedes` names what an entry replaces, usual
 | D-015 | Resend's test sender until a domain exists | — | — |
 | D-016 | Content starts as flagged samples | spec §6 phase 1 (the profile) | — |
 | D-017 | The repository is private until launch | — | — |
+| D-018 | Contact on the live path is draft, then approve | the SDK pause-and-resume design in F-1's first draft; amends D-006, D-007 | — |
+| D-019 | The evaluator's four checks must be able to fail | amends D-004 | — |
+| D-020 | One scaled layer, and approval reserves its space | — | — |
+| D-021 | Two test-only routes, and nothing relies on them remotely | — | — |
+| D-022 | The author runs the touched boards; the reviewer re-runs them | — | — |
 
 ---
 
@@ -93,7 +99,7 @@ Known limits: it says nothing about whether the prose is accurate or well writte
 - The replay player plays the recorded gaps, capped at about 1.2 s so a slow run does not become a slow page (spec 03).
 - During M2 and M3 the fixtures drive the graph and the stage. A-6 is the task that replaces them.
 
-Why: a hand-written trace is a claim about latency and token use that nobody measured. Recording turns the featured runs into evidence and keeps the numbers on screen honest. It also costs the owner four model calls rather than a public endpoint.
+Why: a hand-written trace is a claim about latency and token use that nobody measured. Recording turns the featured runs into evidence and keeps the numbers on screen honest. It also costs the owner three model calls — one per recorded featured query — rather than a public endpoint. The contact chip is the fourth chip and records nothing, because the message is the visitor's.
 
 Known limits: a recorded run is a snapshot. When the content changes the traces are stale until re-recorded, which is why P-9 includes re-recording. Recording needs the owner's own key locally.
 
@@ -144,6 +150,8 @@ Known limits: a visitor can still make the model produce odd text. The limit is 
 Why: a proxy file runs on every request to the site, including the ones that should be served from cache without touching our code. A header-matched rewrite is resolved before the filesystem and costs the static path nothing.
 
 Known limits: the rewrite matches on a regular expression over the `Accept` header, so a client that sends `text/markdown` with a low `q` value still gets Markdown. Acceptable: the clients that send it at all are asking for it on purpose.
+
+On Vercel the negotiation is safe because Vercel's CDN already includes `Accept` in its cache key by default, not because of the `Vary: Accept` header — and `Vary` has an effect only alongside a `Cache-Control` that enables caching. Off Vercel, a shared proxy that cached the HTML variant of `/` first could serve it to a Markdown request, so both halves carry the header: `/api/markdown` sets it itself and `/` gets it from `headers()` in `next.config.ts` (spec 05, section 2.2).
 
 ## D-010 · 2026-11-28 · Accepted (draft) · Claude
 
@@ -231,13 +239,78 @@ Known limits: the tag is honest but it is also visible, so a preview deployment 
 
 ## D-017 · 2026-11-28 · Accepted (draft) · Claude
 
-**The repository `shubooff/agent-giorgi` is private until launch. There is no branch protection. Because Actions minutes are metered on a private repository, per-push CI stays at the fast level until the repository is public.**
+**The repository `shubooff/agent-giorgi` is private until launch. There is no branch protection. Because Actions minutes are metered on a private repository, CI runs only the fast part of the pull request level on each push until the repository is public.**
 
-- Fast level per push: `pnpm check` (lint, format check, typecheck, unit tests) and `pnpm build`.
-- The full pull request level — browser tests, design comparison, trace validation — runs per pull request once the repository is public (P-9).
+- There are three check levels, named the same everywhere: **commit level**, **pull request level**, **milestone level**. What CI runs on each push is **the fast part of the pull request level**: `pnpm check` (lint, format check, typecheck, unit tests), `pnpm check:rules` and `pnpm check:secrets`.
+- The rest of the pull request level — the browser job, and trace validation — runs once the repository is public (P-9): every pull request push, with a 20-minute timeout. The design checks are not in CI until their duration has been measured; the author runs the touched boards locally (D-022).
 - If the minutes run out, the fallback is the local check plus a `/code-review` pass in a separate session. Spec 10 owns the rule.
 - Only the owner merges, enforced socially rather than by a branch rule.
 
 Why: GitHub Actions minutes on standard runners are not metered for public repositories and are metered for private ones. Spending the owner's minutes on browser tests for a site with no visitors is the wrong trade; the same checks run locally in seconds.
 
 Known limits: without branch protection nothing technically prevents a push to `main`. Every session is told not to, and the owner reviews every pull request, but the guarantee is a convention. A failing check cannot block a merge either.
+
+## D-018 · 2026-11-28 · Accepted · Orchestrator
+
+**Contact on the live path is draft, then approve. `/api/agent` accepts only `{ prompt }` and streams only `AgentEvent`s; there is no message history, no `useChat`, no `@ai-sdk/react` and no `toolApproval`. The `contact_dispatch` tool never sends: its `execute` validates the model's draft and returns it, and the adapter emits `approval-request` with that draft. Sending is always `POST /api/contact`, called by the browser when a human presses `APPROVE`. This amends D-006 (which left the live path's sender open) and D-007 (which allowed one resume request), and replaces the SDK pause-and-resume design of F-1's first draft.**
+
+- Event order for a contact run, the same for replay and live: `run-start`, `tool-call`, `approval-request`, optional text, `eval-result`, `run-finish`.
+- On `run-finish` with a pending approval the agent phase is `AWAITING_APPROVAL` and the stage opens on the contact card. The client then emits `approval-response`, and after the request to `/api/contact` either `tool-result` or `tool-error` for that call, with the duration it measured. Only then is the phase `VERIFIED` or `FAILED`.
+- `DENY` emits `approval-response` with `approved: false`; the node becomes `denied` and no request is made.
+- Every other event after `run-finish` is ignored by the reducer.
+- A `run-start` always starts a new run. There is no resume, so nothing resets a run midway.
+
+Why: the resume design put an unauthenticated message array into `streamText`. It bypassed the 300-character prompt cap, let a client pay nothing for a megabyte of input, and — with a forged assistant message holding an approved `contact_dispatch` call — reached the mail path through `/api/agent`, which has neither BotID nor the one WAF rate-limit rule. Draft-then-approve removes the mechanism instead of patching it: one request per run, and the only endpoint that can send mail is the one the protections were built for, on both paths.
+
+Known limits: the model's draft is a suggestion, and the human can edit it before approving, so what is sent is the form as the human left it and not what the model wrote. The `tool-result` for the contact call therefore arrives after `run-finish`, which makes the contact run the one run whose last event is not `run-finish`. The reducer's table says so explicitly rather than treating it as an anomaly.
+
+## D-019 · 2026-11-28 · Accepted · Orchestrator
+
+**The evaluator's four checks are `schema`, `grounding`, `tool-use` and `completion`, and each one can fail on a real run. This amends D-004, which named `budget` as the fourth and described a `grounding` check that held by construction.**
+
+- `schema`: every tool output and every block is validated at run time, not trusted from its type.
+- `grounding`: the system prompt tells the model to cite content ids in its text, for example `[adr-003]`. Every cited id must have been returned by a tool in this run, and when tools returned items the text must cite at least one.
+- `tool-use`: the answer followed at least one tool result; otherwise the verdict is `ungrounded`.
+- `completion`: the run ended on a normal stop, not on the token limit or the step limit.
+- The `eval-fail-run` fixture cites an unknown id, so the failing state is reachable in the interface without a model.
+
+Why: three of the first four checks could not fail. Blocks were built from output already parsed by its own schema; a block's `sourceIds` were by definition the ids the tool returned, so the subset relation was an identity; and the step and token limits were enforced by the SDK and the provider before the check ever ran. An evaluator that always reads `verified` is the invented state badge that rule 3 exists to prevent. Moving `grounding` to the model's prose puts the check on the one part of the answer the model actually authors.
+
+Known limits: `grounding` now judges citations, not meaning. A model that cites a real ADR and then describes it wrongly still passes, and the node's label says it checks citations so it does not claim more. Asking the model to cite ids also constrains the prose slightly.
+
+## D-020 · 2026-11-28 · Accepted · Orchestrator
+
+**The graph fits its container with one `transform: scale(var(--graph-scale))` on the single layer that holds the edge SVG, the nodes and the packets. `--graph-scale` has CSS defaults for a few width steps, so the first paint is right with no JavaScript, and a small client observer refines it after hydration. Separately, approval never changes a size: `layout.ts` always reserves the approve/deny panel's height under the contact node, and the panel fades into space that is already there.**
+
+- One transform means type, hairlines, radii and `offset-path` geometry all scale together.
+- `offset-path: path()` takes its lengths in pixels and cannot be built from a `var()`, so the packet's path is the layout's own `d` string in design units, inside the scaled layer. The packet layer is not inside a node's element, which would otherwise be its containing block.
+- The stage shift composes with the fit on the same wrapper.
+- The reserved height is a size token (`contact-panel-h`), and the boards show that space empty in the idle states.
+
+Why: scaling only `left`, `top`, `width` and `height` through a custom unit left font size, padding and border width at design size, so every node overflowed its own box below the design width — and the design width is wider than the graph's column ever is. The packet was worse: the SVG scaled by its `viewBox` while the packet's path did not, so the two diverged at every width. Reserving the approval panel's space removes a layout shift from the one moment a visitor is being asked to decide something.
+
+Known limits: a `transform` scale makes the rendered text smaller rather than re-laying it out, so there is a width below which the graph is legible only as a diagram; the mobile timeline is the answer below 768px. The CSS width steps are an approximation until the observer runs.
+
+## D-021 · 2026-11-28 · Accepted · Orchestrator
+
+**There are exactly two test-only routes, owned by spec 03 and present only when `NEXT_PUBLIC_E2E` is `1`: `/?fixture=<name>&pause=<index|last>` and `/e2e/states`. They never exist on a production or preview deployment, so no check at any level may rely on them being there. Fixture states are checked against a local production build (`next build && next start` with the flag set).**
+
+- `/?fixture=…&pause=…` replays a named fixture and stops at an event index, or at `last`. It is how the D-boards, the M-boards and the accessibility run over run states are reached.
+- `/e2e/states` renders every node, block, top strip and dock state on one page. It is the source for the component sheets N1 to N3; those states are not reached by a `pause` value.
+- Rule 19 asserts both are absent from a build made without the flag.
+
+Why: two specs had each invented a nameless test-only page, and a third assumed every board state could be reached by pausing a replay, which is not true for a component sheet that shows all states at once. Naming both routes in one place, with one owner, stops the three from drifting. Keeping them out of preview deployments matters because a preview URL is public: a page that renders every state is a page that renders unfinished states.
+
+Known limits: a local production build is not the deployed artefact, so a difference between the two would not be caught by these checks. The deployed artefact is checked by the ordinary tests, which use no test-only route.
+
+## D-022 · 2026-11-28 · Accepted · Orchestrator
+
+**Design checks run at the pull request level, for the boards the pull request touches, and the author's own report is not evidence. The author runs `pnpm test:design --board <id>` for each touched board and says so in the description; the reviewing session re-runs those boards whenever a pull request moves a region's status to `enforced`. Once the repository is public, CI runs the touched boards on each push. The whole suite runs at the milestone level.**
+
+- The board id is the manifest's id, so "which boards did this touch" is answerable from the diff.
+- A region's status becoming `enforced` is the moment a claim is made, which is the moment it is independently checked.
+- The suite is not added to CI until its duration has been measured.
+
+Why: a design check is cheap to run and easy to claim. Having the author run it keeps the loop fast; having the reviewer re-run it at the moment a region is declared finished is the one place the cost of a second run buys something. Running the whole suite on every push would spend metered minutes on boards nothing touched.
+
+Known limits: a pull request that changes a shared token can affect a board it does not obviously touch, and neither the author nor the reviewer will run that board. The milestone pass is what catches it.

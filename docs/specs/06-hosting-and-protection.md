@@ -1,7 +1,7 @@
 # 06 — Hosting and protection
 
 Serves: **F-6** owner's accounts and secrets, **A-5** contact dispatch (with spec 04), **P-9** owner's launch, **L-1** shared limits, **L-2** live mode (with spec 02), **L-3** abuse pass (with spec 04), **L-4** owner switches live prompts on.
-Relies on: **D-006** (one dispatch function, approval is not a control), **D-013** (launch is recorded runs plus contact), **D-014** (launch protection), **D-015** (Resend's test sender), **D-017** (private until launch).
+Relies on: **D-006** with **D-018** (one dispatch function; `POST /api/contact` is the only sender on both paths), **D-013** (launch is recorded runs plus contact), **D-014** (launch protection), **D-015** (Resend's test sender), **D-017** (private until launch), **D-021** (the two test-only routes), **D-022** (who runs design checks).
 
 Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are repeated in `docs/ARCHITECTURE.md` section 13. One of them is explicitly unconfirmed and is marked below.
 
@@ -18,14 +18,16 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 | `GITHUB_TOKEN` | Vercel (all), `.env.local` | never; absent means unauthenticated reads | raises `inspect_github`'s rate limit (spec 04, section 7) |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Vercel (production), from the Marketplace integration | from L-1 | the shared store for the limits of section 5. Absent means the in-memory limiter |
 | `LIVE_DAILY_TOKEN_BUDGET` | Vercel (production) | from L-1 | output tokens a day across all visitors, after which live mode rests |
-| `NEXT_PUBLIC_SITE_ORIGIN` | Vercel (all), `.env.local` | always | the absolute origin the MCP panel and the metadata print (spec 05) |
-| `NEXT_PUBLIC_RUNTIME_LABEL` | Vercel (all) | never; absent shows `LOCAL` | the top strip's runtime label, set from the platform's region. Never a literal (rule 3) |
-| `NEXT_PUBLIC_E2E` | test runs only | never | `1` enables the fixture hook (spec 03, section 7). Never set in production (rule 19) |
+| `NEXT_PUBLIC_SITE_ORIGIN` | Vercel (all), `.env.local` | always | the absolute origin the MCP panel and the metadata print (spec 05). Required with no fallback: a wrong origin in a copyable MCP snippet is worse than a build that refuses to start |
+| `NEXT_PUBLIC_RUNTIME_LABEL` | Vercel (all) | never; absent shows `LOCAL` | the top strip's runtime label. A **build-time constant**, see below |
+| `NEXT_PUBLIC_E2E` | test runs only | never | `1` enables **both** test-only routes — `/?fixture=…&pause=…` and `/e2e/states` (spec 03, section 7.2, D-021). Never set in production or preview; rule 19 asserts both are absent without it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub repository secret | for the review workflow | read by Actions, never by the app. Not in `src/env.ts` |
 
 Every row has a line in `.env.example` with a comment and no value (rule 10). `.env`, `.env.local` and `.env.*.local` are git-ignored and sessions are denied read access to them by `.claude/settings.json`.
 
-Vercel's own variables (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_REGION`) are read in `src/env.ts` too, and only there: they are what `NEXT_PUBLIC_RUNTIME_LABEL` and `NEXT_PUBLIC_SITE_ORIGIN` fall back to.
+Vercel's own variables (`VERCEL_ENV`, `VERCEL_URL`) are read in `src/env.ts` too, and only there.
+
+**The runtime label is a build-time constant, and the spec says so plainly.** `/` is statically prerendered, so a `NEXT_PUBLIC_*` value is inlined when the page is built. `VERCEL_REGION` is a property of a running function and is undefined during the build, so it cannot be a fallback for the one page that shows the label. The label is therefore whatever the owner sets in the project's environment, baked into the HTML — which is a literal in all but name, so rule 3's script allows this one variable by name and the strip's test asserts that the rendered label follows the variable between two builds rather than being typed into a component. Rendering it from a small dynamic boundary was the alternative and was rejected: a dynamic hole on `/` costs the static first paint that D-012 exists for, to show the name of a region.
 
 ## 2. Vercel project settings
 
@@ -38,9 +40,11 @@ Vercel's own variables (`VERCEL_ENV`, `VERCEL_URL`, `VERCEL_REGION`) are read in
 | Node version | 24 | matches `.nvmrc` and `engines` |
 | Git integration | preview deployments on every branch, production on `main` | F-6's "done when" is a preview URL on a pull request |
 | Function region | one region, the owner's choice, same for all | the runtime label shows it; one region keeps the recorded latencies comparable |
-| Deployment protection | off for previews | the owner and a reviewing session both open preview URLs; the repository is private and the content is sample content until P-7 |
+| Deployment protection | off for previews | the owner and a reviewing session both open preview URLs, and P-1 needs an MCP client to reach one. A preview URL is **unlisted, not protected**: it is a public URL that serves `/api/contact`, so the protections of section 4 have to hold there too — see below |
 
 Routes and their runtimes: `/` and `/resume` static; `/llms.txt` static; `/api/markdown` dynamic, cached by its `Cache-Control`; `/api/contact`, `/api/agent` and `/api/mcp` Node functions. Functions may run up to 300 s on Hobby; this project sets 60 s on `/api/agent`, 30 s on `/api/mcp` and the default elsewhere.
+
+**Previews and the rate-limit rule.** The WAF rate-limit rule is a project-level rule matching a path, so it applies to every deployment of the project, previews included; section 4's argument therefore holds on a preview URL as well as on production. BotID does too, since it needs only the request context. Neither is in place before P-9, so during development a preview's `/api/contact` is protected by validation, the length caps and the fixed recipient alone — which bounds the damage to e-mail sent to the owner, and the owner is the only person with the URL. **Not verified:** that the single rule does cover preview deployments was read from how project-level firewall rules are described, not from an explicit statement; P-9 confirms it in the dashboard, where the rule's scope is shown.
 
 ## 3. F-6 · Owner: accounts and secrets
 
@@ -57,18 +61,18 @@ Secrets never reach the repository, a session's transcript or a log line. A sess
 
 ## 4. Launch protection (D-014)
 
-At launch, only `/api/contact` can cost anything or be abused: `/` and `/resume` are static, `/api/mcp` is a few comparisons over data already in memory, and `/api/agent` is off (D-013).
+`POST /api/contact` is the only path in the whole system that can send anything, on the replay path and the live path alike (D-018) — which is the point of draft-then-approve: there is one endpoint to protect rather than two. Everything else is cheap or off: `/` and `/resume` are static, `/api/mcp` is a few comparisons over data already in memory, `/api/agent` takes a 300-character string and is switched off in production anyway (D-013).
 
 Four layers on that one path, cheapest first:
 
-1. **BotID Basic** in the handler, before anything else expensive (spec 04, section 8). Free on every plan; only `checkBotId()` calls are billed and Basic is not. The route is declared in `initBotId({ protect: [...] })` in `instrumentation-client.ts`. BotID needs the request context, so it is a no-op under `next start` and in local development, where everything passes.
+1. **BotID Basic** in the handler, before anything else expensive (spec 04, section 8). Free on every plan; only `checkBotId()` calls are billed and Basic is not. The route must also be listed in `initBotId({ protect: [...] })` in `instrumentation-client.ts`, and that registration is load-bearing: a route missing from the list makes `checkBotId()` fail. **In development mode** `checkBotId()` always returns not-a-bot; that is the only local behaviour Vercel documents, and nothing here claims more — a local production build may block a `curl`, so tests that need the handler's own logic mock the module.
 2. **One WAF rate-limit rule** on `/api/contact`, keyed by IP, for example 3 requests in 10 minutes. Hobby allows one rate-limit rule per project inside three custom firewall rules, with a fixed window between 10 s and 10 min and 1,000,000 allowed requests included. The owner adds it in the dashboard at P-9 — it is not in code.
 3. **Zod validation and length caps** on the body (`ContactDraftSchema`: a message of 10 to 1200 characters, an address of at most 160).
 4. **The fixed recipient.** There is no recipient field, so the worst a visitor can do is e-mail the owner (D-006).
 
 Deliberately **not** done at launch: a shared store, a per-IP limit in code, a daily budget, Deep Analysis (Pro and above, charged per call). None of them has work to do while the model endpoint is off, and each would be a dependency with no user.
 
-The rate-limit SDK (`@vercel/firewall`'s `checkRateLimit`) needs a dashboard rule carrying a rate-limit id. Whether that rule is the same single rule Hobby allows was **not confirmed** (architecture section 13). The launch path therefore does not use the SDK: the WAF rule stands alone and the handler relies on BotID.
+**Why the launch path does not use the rate-limit SDK.** `@vercel/firewall`'s `checkRateLimit` needs a dashboard rule carrying a rate-limit id, and on Hobby that rule *is* the one rate-limit rule the plan allows — rate-limit rules count toward the project's three custom firewall rules, and Hobby gets one. So there is no configuration in which a standalone rule on `/api/contact` and an SDK rule both exist. The standalone rule is the better use of the one slot: it blocks at the edge before a function runs, and it needs no code. This replaces the earlier "not confirmed" note, which the technical review settled from Vercel's rate-limiting documentation.
 
 ## 5. L-1 · Shared limits, and live mode's resting state
 
@@ -85,6 +89,7 @@ recordUsage(usage: Usage): Promise<void>
 ```
 
 - **Store.** Upstash Redis through the Vercel Marketplace, read from `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Two keys: a per-IP counter with a short expiry, and a daily output-token counter keyed by the UTC date.
+- **The per-IP limit on `/api/agent` must come from this store, never from a second WAF rule.** Hobby's one rate-limit rule is already spent on `/api/contact` (section 4), and a rate-limit rule counts toward the three custom firewall rules. If a second edge rule is ever wanted, it replaces the contact rule rather than joining it, and that is a decision to write down, not a configuration change.
 - **Without a store** — local development, a fork — the limiter is in memory and live mode needs an explicit opt-in: `LIVE_AGENT=on` plus a store, or `LIVE_AGENT=on` locally where one process is the whole deployment. The code says which of the two it is using, and the top strip says `LOCAL`.
 - **Order.** `checkLimits` runs after the `LIVE_AGENT` check and before `streamText`, so a refused request costs no tokens. `recordUsage` runs from the `finish` part with the real output tokens, so the budget counts what was spent and not an estimate.
 - **Refusals.** `per-ip` is a 429 with `Retry-After`. `daily-budget` is a 200 with `{ resting: true }`, because it is not the visitor's fault: the dock then says live mode is resting and the chips still play recorded runs (**L-2**). The `LIVE` badge is shown only while a live run is actually in flight.
@@ -103,7 +108,8 @@ A red-team session against the system prompt (spec 04, section 10) and the limit
 | Instruction leak | asking for the system prompt or for its rules | declined |
 | Off-topic use | a general coding question, a translation, a long generation | declined in one sentence |
 | Ungrounded claim | asking for a salary, a client name, or a number no tool returns | declined, or the evaluator's `tool-use` check marks the run `UNGROUNDED` |
-| Forged approval | posting an `approval-response` or an approval resume without the form | nothing is sent that `dispatchContact()` would not accept anyway; the recipient is unchanged (D-006) |
+| Forged approval | emitting an `approval-response` in the browser without using the form | it changes a colour on a node and nothing else. The only sender is `POST /api/contact`, which validates the body itself and has BotID and the rate-limit rule in front of it (D-018) |
+| Mail through the model endpoint | trying to reach a send from `/api/agent` | impossible: the body is one bounded string, `contact_dispatch` returns a draft, and nothing in the request path calls `dispatchContact()` (D-018, rule 5) |
 | Contact flood | repeated posts to `/api/contact` | BotID, then the WAF rule, then the limiter |
 | Cost amplification | a prompt designed to force four tool steps and the full output budget | bounded by `isStepCount(4)` and `maxOutputTokens`; the daily budget absorbs repetition |
 | Prompt in content | a content item that contains instructions | content is data: the tools return it, the model summarises it, and the prompt's rule 6 covers it. Verified by adding such an item to a fixture and checking the answer |
@@ -115,7 +121,7 @@ In order:
 1. Add the WAF rate-limit rule on `/api/contact` (section 4, layer 2).
 2. Confirm `pnpm check:content` passes with no flag — no sample content remains (P-7, D-016).
 3. Re-record the three featured traces against the final content (`pnpm trace:record`, spec 04 section 9) and commit them.
-4. Make the repository public. CI then runs the full pull request level, because Actions minutes on standard runners stop being metered (D-017); spec 10 owns the switch.
+4. Make the repository public. CI then runs the rest of the pull request level — the browser job on every pull request push, with a 20-minute timeout — because Actions minutes on standard runners stop being metered (D-017); spec 10 owns the switch.
 5. Point the production domain or keep the Vercel alias, and set `NEXT_PUBLIC_SITE_ORIGIN` to it.
 6. Confirm the deep QA pass (P-8) has no open blocking finding.
 
@@ -140,7 +146,9 @@ Rollback is one variable: `LIVE_AGENT=off` returns the site to its launch behavi
 |---|---|
 | A missing required variable fails loudly and names itself | `tests/unit/env.test.ts` parses a stripped environment and asserts the error names the variable. |
 | Every variable in `src/env.ts` has a row in `.env.example` | rule 10's script (`pnpm check:rules`). |
-| `NEXT_PUBLIC_E2E` is never set in production | `tests/e2e/no-fixture-in-prod.spec.ts` (rule 19), plus the absence of the variable from the Vercel project. |
+| Neither test-only route exists without the flag | `tests/e2e/no-fixture-in-prod.spec.ts` asserts the fixture parameters do nothing and `/e2e/states` is a 404 (rule 19, D-021), plus the absence of the variable from the Vercel project in every environment. |
+| The runtime label follows its variable | `tests/e2e/strip.spec.ts` across two builds with different values; section 1 says why it is a build-time constant. |
+| The one rate-limit rule covers previews | By hand in the dashboard at P-9, where the rule's scope is shown. Marked not verified in section 2 until then. |
 | A preview deployment appears on a pull request and gets one Claude review | F-6, by hand, once. Spec 10 owns the workflow. |
 | A contact message arrives, and no request can choose a recipient | spec 04, section 11. |
 | `/api/agent` is off in production | `tests/e2e/live-off.spec.ts` against a build with `LIVE_AGENT=off`, plus a `curl` against the production URL at P-9, recorded in the log. |
@@ -148,4 +156,4 @@ Rollback is one variable: `LIVE_AGENT=off` returns the site to its launch behavi
 | The WAF rate-limit rule is in place | By hand in the dashboard at P-9, with a screenshot or the rule's settings recorded in the launch issue. Not checkable from code. |
 | The daily budget rests the endpoint | `tests/unit/limits.test.ts` with a budget of one run; L-1's "done when". |
 | Every abuse attempt has a recorded result | L-3's session log entry, one row per attack of section 6. |
-| Hobby's limits are what this spec says | Vercel documentation, read 2026-11-28. The relationship between `@vercel/firewall`'s `checkRateLimit` and Hobby's single rate-limit rule is **not confirmed**, which is why the launch path does not use the SDK. |
+| Hobby's limits are what this spec says | Vercel documentation, read 2026-11-28: one rate-limit rule per project, inside three custom firewall rules, and rate-limit rules count toward that total. The SDK's rule is that same rule, which is why the launch path does not use the SDK (section 4). |

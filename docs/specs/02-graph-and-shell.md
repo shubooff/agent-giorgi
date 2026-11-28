@@ -1,9 +1,9 @@
 # 02 — Graph and shell
 
 Serves: **G-2** layout, **G-3** reducer and store, **G-4** graph view, **G-5** node components (with spec 07), **G-6** run choreography (with spec 07), **G-7** top strip, **G-8** command dock, **G-9** mobile timeline, **G-10** idle heartbeat, and the interface half of **L-2** live mode (with spec 06).
-Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool calls), **D-010** (CSS and WAAPI, no SMIL), **D-012** (our own HTML and SVG graph), **D-013** (live prompts off at launch).
+Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool calls), **D-010** (CSS and WAAPI, no SMIL), **D-012** (our own HTML and SVG graph), **D-013** (live prompts off at launch), **D-018** (contact is draft, then approve), **D-020** (one scaled layer; approval reserves its space).
 
-**G-1** (tokens and global styles) is spec 07's, not this spec's. Every duration, easing and colour named here is named by token, never by value (rule 7, rule 8).
+**G-1** (tokens and global styles) is spec 07's, not this spec's. Every duration, easing, colour and size named here is named by its token, never by its value (rule 7, rule 8); spec 07 section 2 is where those names are defined.
 
 ## 1. The shell
 
@@ -11,21 +11,43 @@ Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool
 
 ```
 <body>
-  <header class="strip">            G-7, server
-  <main class="shell" data-stage="closed" data-mode="human">
-    <div class="graph-wrap">        G-4, server; the shift target (section 6)
-      <GraphView />
-    </div>
-    <ol class="timeline">           G-9, server; the accessible run log on desktop (spec 03)
-    <aside class="stage">           spec 03
+  <header class="strip">                                 G-7, server
+  <main class="shell" data-mode="human" data-source="replay" data-run="idle">
+    <div class="graph-wrap">                             the stage shift's target (section 6)
+      <div class="graph-scale">                          the one scaled layer (D-020)
+        <GraphView />                                    G-4, server
+    <ol class="timeline">                                G-9, server; the accessible run log on desktop
+    <aside class="stage" data-stage="closed">            spec 03
   </main>
-  <footer class="dock">             G-8, server shell + one client input
+  <footer class="dock">                                  G-8, server shell + one client input
 </body>
 ```
 
-`data-stage` and `data-mode` on `main` are set by two small client components and drive layout in CSS. No viewport check in JavaScript: desktop and mobile are a media query (D-012, rule 9).
+`data-mode`, `data-source` and `data-run` live on the app root (`main`); `data-stage` lives on the stage root. Three small client components write them and the rest is CSS. No viewport check in JavaScript: desktop and mobile are a media query (D-012, rule 9).
 
-## 2. G-2 · `layout.ts`
+## 2. Attributes tests may read
+
+This section is the single definition. Specs 03, 07, 08 and 09 and both skills cite it and use exactly these names and values; nothing invents another.
+
+| Attribute | Where | Values |
+|---|---|---|
+| `data-node-id` | each node element | the node's slug, for example `tool_adr_retriever` |
+| `data-kind` | each node element | `agent`, `memory`, `tool`, `evaluator` |
+| `data-status` | each node element | that kind's status (spec 01, section 1.1.1) |
+| `data-phase` | the agent node only | the agent phase: `IDLE`, `PLANNING`, `ROUTING`, `SYNTHESIZING`, `AWAITING_APPROVAL`, `VERIFIED`, `FAILED`, `ERROR` |
+| `data-telemetry` | the telemetry line inside a node | present as a marker; the line's text is its content |
+| `data-edge-id` | each edge path | the edge's id |
+| `data-mode` | app root | `human`, `trace`, `mcp` |
+| `data-source` | app root | `replay`, `live` |
+| `data-run` | app root | `idle`, `running`, `awaiting-approval`, `finished` |
+| `data-stage` | stage root | `closed`, `open` |
+| `data-chip-id` | each featured query chip | the featured query's id |
+| `data-region` | each design region | the region name (spec 08) |
+| `data-part` | a named element inside a region that has no accessible name | the part name, for example `telemetry` or `caption` (spec 08, section 2's matching rule) |
+
+`data-run` is derived from the phase: `idle` for `IDLE`; `running` for `PLANNING`, `ROUTING` and `SYNTHESIZING`; `awaiting-approval` for `AWAITING_APPROVAL`; `finished` for `VERIFIED`, `FAILED` and `ERROR`. One client component writes it, so the CSS has one attribute to select on instead of eight.
+
+## 3. G-2 · `layout.ts`
 
 `src/lib/graph/layout.ts`. A pure function. No browser API, no `Math.random`, no `Date`. It runs on the server and in unit tests.
 
@@ -35,14 +57,13 @@ layout(config: AgentConfig): GraphLayout
 GraphLayout = {
   nodes: readonly {
     slug: string; kind: NodeKind
-    x: number; y: number          // top-left, layout units
-    w: number; h: number
+    x: number; y: number          // top-left, design units
+    w: number; h: number          // h includes the reserved approval panel where it applies
     cx: number; cy: number        // centre, for edge endpoints
   }[]
   edges: readonly {
     id: string; from: string; to: string
-    d: string                     // SVG path data, layout units
-    length: number                // path length, for the packet's duration
+    d: string                     // SVG path data, design units
   }[]
   bounds: { w: number; h: number }
 }
@@ -50,32 +71,33 @@ GraphLayout = {
 
 Rules:
 
-- **Units.** Output is in layout units, which are CSS pixels at the design size. The view scales them (section 4); the function knows nothing about the viewport.
-- **Sizes by kind,** from spec 07's node blueprints: agent, memory, tool and evaluator each have one fixed `w` and `h`. The sizes are constants in `layout.ts`, imported from the generated tokens where spec 07 provides them.
-- **Placement.** The agent node is at the centre. Memory nodes sit on a left arc and tool nodes on a right arc, ordered by each node's `order` field, spread evenly over a fixed angular span. The evaluator sits on the centre line to the right of the agent, between it and the stage edge. Angles and radii are constants, so the same config always gives the same numbers.
-- **Adding a node to the config needs no layout edit.** The arcs recompute from the count of nodes in each ring. With more nodes the span stays fixed and the gap shrinks.
-- **Edge paths** are cubic Béziers from the agent's edge to the target's edge, with control points offset along the ring's radius so an edge leaves the agent horizontally. `d` is rounded to one decimal place so the string is stable across platforms (rule: a layout test compares strings).
-- **`length`** is computed from the Bézier control points by a closed-form approximation in the same file, not by `getTotalLength()`, which needs a DOM.
-- **`bounds`** is the union of every node box plus a fixed margin, so the SVG `viewBox` and the fit unit come from one number pair.
+- **Units.** Output is in design units, which are CSS pixels at the design size. One transform scales the whole layer (section 5); the function knows nothing about the viewport.
+- **Sizes by kind** come from spec 07's size tokens — `size.node-agent-w`, `size.node-agent-h`, `size.node-memory-w` and so on for each kind — imported from the generated token module. `layout.ts` holds no measurement of its own.
+- **The contact node reserves its approval panel.** The node whose `tool` is `contact_dispatch` is laid out with `size.node-tool-h` **plus** `size.contact-panel-h` (48 px), always, in every status. The panel fades into space that is already there, so approving never moves anything (D-020). The boards show that space empty in the idle states.
+- **Placement.** The agent node is at the centre. Memory nodes sit on a left arc and tool nodes on a right arc, ordered by each node's `order` field over a fixed angular span. The evaluator sits on the centre line to the right of the agent. Angles and radii are constants, so the same config always gives the same numbers.
+- **Adding a node to the config needs no layout edit.** The arcs recompute from the count of nodes in each ring; the span stays fixed and the gap shrinks.
+- **Edge paths** are cubic Béziers from the agent's edge to the target's edge, with control points offset along the ring's radius so an edge leaves the agent horizontally. `d` is rounded to one decimal place, so the string is stable across platforms and a layout test can compare it exactly.
+- **No path length.** The layout returns none, because nothing needs one: the packet's duration is one fixed token (section 6), not a function of distance. A cubic Bézier has no closed-form arc length anyway — only approximations — so computing one would have been an error budget with no consumer.
+- **`bounds`** is the union of every node box plus a fixed margin, and is what the SVG `viewBox` and the scale both read.
 
-Edge cases: a ring with one node places it on the ring's centre line. A ring with none is allowed and contributes nothing. Two nodes with the same `order` are placed in config order and the config check does not forbid it.
+Edge cases: a ring with one node places it on the ring's centre line. A ring with none is allowed and contributes nothing. Two nodes with the same `order` are placed in config order, which the config check does not forbid.
 
-Unit tests (`tests/unit/layout.test.ts`): the same input twice gives deeply equal output; a snapshot of the shipped config; adding a tenth node changes only the right ring's coordinates; no node box overlaps another; every edge's endpoints sit on the boundary of its two node boxes.
+Unit tests (`tests/unit/layout.test.ts`): the same input twice gives deeply equal output; a snapshot of the shipped config; adding a tenth node changes only the right ring's coordinates; no node box overlaps another; every edge's endpoints sit on the boundary of its two node boxes; the contact node's `h` equals `size.node-tool-h` plus `size.contact-panel-h`.
 
-## 3. G-3 · Reducer and store
+## 4. G-3 · Reducer and store
 
-### 3.1 State
+### 4.1 State
 
 `src/lib/graph/state.ts`:
 
 ```
 RunState = {
-  phase:    'idle' | 'planning' | 'routing' | 'synthesizing' | 'verified' | 'failed' | 'error'
-  mode:     'replay' | 'live' | null        // null while idle
+  phase:    AgentPhase                       // spec 01, section 1.1.1
+  source:   'replay' | 'live' | null         // null while idle
   runId:    string | null
   queryId:  string | null
   prompt:   string | null
-  paused:   boolean                          // true between approval-request and approval-response
+  calls:    Record<string, CallState>        // keyed by callId — every call of the run
   nodes:    Record<string, NodeState>        // keyed by node slug, one entry per config node
   edges:    Record<string, EdgeState>        // keyed by edge id
   events:   readonly AgentEvent[]            // the run so far, for the trace view and the run log
@@ -87,50 +109,70 @@ RunState = {
   dropped:  number                           // events the reducer could not place
 }
 
+CallState = {
+  nodeSlug: string
+  tool:     string
+  state:    'open' | 'done' | 'error' | 'awaiting-approval' | 'denied'
+  approvalId: string | null
+}
+
 NodeState = {
-  status: 'idle' | 'active' | 'done' | 'error' | 'awaiting-approval' | 'denied'
-  callId: string | null
+  status: MemoryStatus | ToolStatus | EvaluatorStatus    // by kind, spec 01 section 1.1.1
   telemetry: string | null                   // built by src/lib/telemetry/, from event fields only
 }
 
 EdgeState = { outbound: number; inbound: number }   // monotonic counters; a change triggers one packet
 ```
 
-`initialState(config)` sets every node to `idle` and every edge to `{ outbound: 0, inbound: 0 }`.
+**Calls are keyed by `callId`, not held one-per-node.** The model may call a tool twice in one run, and AI SDK 7 emits parallel tool calls within a step, so a single `callId` on the node would make the first result arrive against a stale id and be dropped. A node's status is **derived** from its own calls: `error` if any is `error`; else `awaiting-approval` if any is; else `denied` if any is and none is open; else `active` if any is `open`; else `done` if it has any call; else `idle`.
 
-### 3.2 The reducer
+`initialState(config)` sets every node to `idle`, every edge to `{ outbound: 0, inbound: 0 }`, and `calls` to `{}`.
+
+### 4.2 The reducer
 
 `reduce(state: RunState, event: AgentEvent): RunState`. Pure. Returns the **same object by reference** when an event changes nothing, so a selector-based subscription does not re-render (rule 2).
 
 The edge of a `tool-call` or `tool-result` is the edge whose `from` is the agent slug and whose `to` is the event's `nodeSlug`. If no such edge exists the event is dropped.
 
-| Event | Guard | Phase after | Node after | Other |
+The table is **total**: every event type has a row for its guard and a row for everything else.
+
+| Event | Guard | Phase after | Calls and nodes | Other |
 |---|---|---|---|---|
-| `run-start` | any phase | `planning` | every node → `idle`, telemetry cleared | fresh state from `initialState`, then `mode`, `runId`, `queryId`, `prompt` set; `events` reset to `[event]`. A `run-start` during a run is a restart, not an error |
-| `tool-call` | phase `planning`, `routing` or `synthesizing`; node exists | `routing` | that node → `active`, `callId` set | `edges[e].outbound += 1`; telemetry → the tool's name and its input summary |
-| `tool-call` | node unknown, or phase `idle`, `verified`, `failed`, `error` | unchanged | unchanged | `dropped += 1` |
-| `tool-result` | a `tool-call` with the same `callId` is the node's current `callId` | unchanged | that node → `done` | `edges[e].inbound += 1`; telemetry → `summary`, `itemCount`, `durationMs` |
-| `tool-result` | `callId` unknown or stale | unchanged | unchanged | `dropped += 1` |
-| `tool-error` | `callId` matches | unchanged | that node → `error` | telemetry → `message`; the run continues |
-| `approval-request` | `callId` matches, node is `active` | unchanged (stays `routing`) | that node → `awaiting-approval` | `paused = true`; the stage shows the draft; focus moves to the buttons (spec 03) |
-| `approval-request` | node not `active` | unchanged | unchanged | `dropped += 1` |
-| `approval-response` | `approved: true`, node `awaiting-approval` | unchanged | that node → `active` | `paused = false` |
-| `approval-response` | `approved: false`, node `awaiting-approval` | unchanged | that node → `denied` | `paused = false` |
-| `approval-response` | node not `awaiting-approval` | unchanged | unchanged | `dropped += 1` |
-| `synthesis-start` | phase `planning` or `routing` | `synthesizing` | unchanged | — |
-| `synthesis-start` | any other phase | unchanged | unchanged | `dropped += 1` |
+| `run-start` | `runId` differs from the current one, or there is none | `PLANNING` | fresh from `initialState` | `source`, `runId`, `queryId`, `prompt` set; `events` reset to `[event]`. A `run-start` during a run is a restart (D-018: there is no resume, so nothing else resets a run) |
+| `run-start` | `runId` equals the current one | unchanged | unchanged | ignored, not counted as dropped |
+| `tool-call` | phase is `PLANNING`, `ROUTING` or `SYNTHESIZING`; the node exists; `callId` is new | `ROUTING` | `calls[callId] = { nodeSlug, tool, state: 'open' }`; the node's status re-derives to `active` | `edges[e].outbound += 1`; telemetry → the tool's name and its input summary |
+| `tool-call` | otherwise (unknown node, duplicate `callId`, phase `IDLE` or a finished phase) | unchanged | unchanged | `dropped += 1` |
+| `tool-result` | `calls[callId].state === 'open'` | unchanged | that call → `done`; the node re-derives | `edges[e].inbound += 1`; telemetry → `summary`, `itemCount`, `durationMs` |
+| `tool-result` | the call is already `done` or `error` | unchanged | unchanged | ignored, **not** counted and **no** packet: a repeated result is idempotent, so a duplicate cannot fire a second animation |
+| `tool-result` | `callId` unknown | unchanged | unchanged | `dropped += 1` |
+| `tool-result` | the call is `awaiting-approval` or `denied` | unchanged | that call → `done`; the node re-derives | this is the contact run's own path: the client emits it after `POST /api/contact` succeeds (D-018). `edges[e].inbound += 1` |
+| `tool-error` | `calls[callId]` exists and is not already `error` | unchanged | that call → `error`; the node re-derives to `error` | telemetry → `message`. The run continues |
+| `tool-error` | `callId` unknown, or the call is already `error` | unchanged | unchanged | `dropped += 1` for an unknown id; ignored for a repeat |
+| `approval-request` | `calls[callId].state === 'open'` | unchanged | that call → `awaiting-approval`, `approvalId` set; the node re-derives | the stage shows the draft; focus moves to `APPROVE` (spec 03, section 5) |
+| `approval-request` | otherwise | unchanged | unchanged | `dropped += 1` |
+| `approval-response` | `calls[callId].state === 'awaiting-approval'`, `approved: true` | unchanged | that call → `open` again, so the node reads `active` while the request runs | — |
+| `approval-response` | the same, `approved: false` | `FAILED` | that call → `denied`; the node re-derives to `denied` | no request is made (D-018) |
+| `approval-response` | otherwise | unchanged | unchanged | `dropped += 1` |
+| `synthesis-start` | phase is `PLANNING` or `ROUTING` | `SYNTHESIZING` | unchanged | — |
+| `synthesis-start` | phase is already `SYNTHESIZING` | unchanged | unchanged | ignored, **not** counted: a multi-step run that writes text in two steps is normal, not malformed |
+| `synthesis-start` | phase is `IDLE` or a finished phase | unchanged | unchanged | `dropped += 1` |
 | `text-delta` | any | unchanged | unchanged | **nothing**, by reference. Stage channel only (rule 2) |
 | `block` | any | unchanged | unchanged | **nothing**, by reference. Stage channel only |
-| `eval-result` | phase not `idle` | unchanged | evaluator node → `done` when `verdict === 'verified'`, else `error` | `evalChecks`, `verdict` set; evaluator telemetry → the failing check's name, or the count of passes |
-| `run-finish` | phase not `idle` | `verified` when `verdict === 'verified'`, else `failed` | every `active` node → `done` | `usage`, `totalMs` set; the stage opens (spec 03) |
-| `run-error` | any | `error` | every `active` or `awaiting-approval` node → `error` | `errorMessage` set; `paused = false` |
+| `eval-result` | phase is not `IDLE` | unchanged | the evaluator node → `verified`, `failed` or `ungrounded`, matching the verdict | `evalChecks` and `verdict` set; the evaluator's telemetry → the first failing check's name, or the count of passes |
+| `eval-result` | phase is `IDLE` | unchanged | unchanged | `dropped += 1` |
+| `run-finish` | phase is not `IDLE`, and some call is `awaiting-approval` | `AWAITING_APPROVAL` | every `open` call → `done` | `usage`, `totalMs` set; the stage opens on the contact card (D-018) |
+| `run-finish` | phase is not `IDLE`, and no call is `awaiting-approval` | `VERIFIED` when `verdict === 'verified'`, else `FAILED` | every `open` call → `done` | `usage`, `totalMs` set; the stage opens |
+| `run-finish` | phase is `IDLE` | unchanged | unchanged | `dropped += 1` |
+| `run-error` | any | `ERROR` | every `open` or `awaiting-approval` call → `error` | `errorMessage` set |
 | an unknown `type` | — | — | — | cannot happen: the event was parsed by `AgentEventSchema` before it reached the reducer. A value that fails parsing is counted by the source, not here |
 
-Every event except a dropped one is appended to `events`. `dropped` is shown in the trace view, so a malformed run is visible rather than silently partial.
+**After `run-finish`.** Only three events are still accepted, and only for a call that is `awaiting-approval`: `approval-response`, then `tool-result` or `tool-error` for that call (D-018). Every other event after `run-finish` is ignored without being counted — it is not evidence of a malformed run, it is a late arrival. Once the contact call leaves `awaiting-approval` the phase becomes `VERIFIED` (the request succeeded), `FAILED` (it failed, or the human denied) and nothing more is accepted.
 
-### 3.3 The store
+Every accepted event is appended to `events`. `dropped` is shown in the trace view, so a genuinely malformed run is visible rather than silently partial.
 
-`src/lib/graph/store.ts`. Zustand 5: `createStore` from `zustand/vanilla` for the store, `useStore` from `zustand` in the selector hooks. Verified against the Zustand 5 documentation on 2026-11-28.
+### 4.3 The store
+
+`src/lib/graph/store.ts`. Zustand 5: `createStore` from `zustand/vanilla` for the store, `useStore` from `zustand` in the selector hooks. Read from the Zustand 5 documentation on 2026-11-28.
 
 The store is created once per page, in a provider, so two runs cannot share state across a navigation. It exports exactly one mutator (rule 2):
 
@@ -142,126 +184,138 @@ Selectors, each subscribing to the narrowest slice:
 
 | Hook | Returns | Used by |
 |---|---|---|
-| `useAgentPhase()` | `RunState['phase']` | the agent node's phase pill, the dock |
-| `useNodeStatus(slug)` | `NodeState['status']` | each node's client part, which sets `data-status` |
+| `useAgentPhase()` | `AgentPhase` | the agent node's phase pill, `data-run`, the dock |
+| `useNodeStatus(slug)` | that node's status | each node's client part, which sets `data-status` |
 | `useNodeTelemetry(slug)` | `string \| null` | the node's telemetry line |
 | `useEdgePackets(edgeId)` | `EdgeState` | the edge's packet client part |
-| `useRunMode()` | `'replay' \| 'live' \| null` | **the mode badge only** (rule 4) |
+| `useRunSource()` | `'replay' \| 'live' \| null` | **the mode badge only** (rule 4), and `data-source` |
 | `useRunMeta()` | `{ runId, queryId, prompt, totalMs, usage }` | the top strip, the trace view |
-| `usePaused()` | `boolean` | the stage's approval state, the dock's disabled state |
+| `usePendingApproval()` | `{ callId, approvalId, draft } \| null` | the stage's approval state, the dock's disabled state |
 | `useEvalChecks()` | `readonly EvalCheck[] \| null` | the evaluator node, the stage's verdict line |
 | `useEvents()` | `readonly AgentEvent[]` | the trace view (spec 03), the run log |
 | `useStepList()` | derived step rows for the timeline | the mobile timeline and the accessible run log |
 
 `useStepList()` derives from `events` with `useShallow` (from `zustand/react/shallow`), so the timeline re-renders once per event rather than once per field.
 
-Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; a whole fixture trace replayed and the final state asserted; the approval path for both outcomes; a trace with a stale `callId` asserting `dropped` increments and nothing else changes; `reduce(s, textDelta) === s` and `reduce(s, block) === s` by reference.
+Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; a whole fixture trace replayed and the final state asserted; the contact path for both outcomes including the events after `run-finish`; **two calls to one node, with the first result arriving after the second call**, asserting both results land and `dropped` stays at zero; a repeated `tool-result` asserting `inbound` does not increase; a trace with an unknown `callId` asserting `dropped` increments and nothing else changes; `reduce(s, textDelta) === s` and `reduce(s, block) === s` by reference.
 
-## 4. G-4 · `GraphView`
+## 5. G-4 · `GraphView`
 
-`src/components/graph/GraphView.tsx`, a Server Component. It calls `layout(registry.config)` and renders:
+`src/components/graph/GraphView.tsx`, a Server Component. It calls `layout(registry.config)` and renders one scaled layer holding the edges, the nodes and the packets (D-020):
 
 ```html
-<div class="graph" style="--gw:1240; --gh:720">
-  <svg class="graph-edges" viewBox="0 0 1240 720" aria-hidden="true" focusable="false">
-    <path id="edge-tool_adr_retriever" class="edge" d="M…" data-edge="tool_adr_retriever" />
-    …one path per edge…
-  </svg>
-  <div class="graph-nodes">
-    <article class="node" data-node="tool_adr_retriever" data-kind="tool" data-status="idle"
-             style="--x:860; --y:250; --w:210; --h:76">
-      <ToolNode node={node} />            <!-- server; spec 07 has the blueprint -->
-      <NodeStatus slug="tool_adr_retriever" />   <!-- client; sets data-status and the telemetry text -->
-      <EdgePacket edge="tool_adr_retriever" />   <!-- client; runs the packet animation -->
-    </article>
-    …
+<div class="graph-wrap">                          <!-- the stage shift transforms this -->
+  <div class="graph-scale" style="--gw:1240; --gh:720">
+    <svg class="graph-edges" viewBox="0 0 1240 720" aria-hidden="true" focusable="false">
+      <path class="edge" data-edge-id="tool_adr_retriever" d="M…" />
+      …one path per edge…
+    </svg>
+    <div class="graph-packets"><!-- EdgePacket client parts, one per edge --></div>
+    <div class="graph-nodes">
+      <article class="node" data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle"
+               style="--x:860; --y:250; --w:210; --h:76">
+        <ToolNode node={node} />                  <!-- server; spec 07 has the blueprint -->
+        <NodeStatus slug="tool_adr_retriever" />  <!-- client; writes data-status and the telemetry text -->
+      </article>
+      …
+    </div>
   </div>
 </div>
 ```
 
-- **`data-status`** on the `article` is the only thing a status change writes. Every visual difference between statuses is CSS on `[data-status="…"]` (D-012). `NodeStatus` is a client component with no markup of its own: it reads `useNodeStatus(slug)` and writes the attribute on its parent through a ref, and writes the telemetry string into a `<span>` the server rendered.
-- **Fit to container.** The wrapper declares one unit and everything is expressed in it:
+- **One transform, not a custom unit** (D-020):
 
   ```css
-  .graph { container-type: inline-size; aspect-ratio: var(--gw) / var(--gh); }
-  .graph-nodes { --u: calc(100cqw / var(--gw)); }
-  .node { position: absolute;
-          left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u));
-          width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); }
+  .graph-scale { width: calc(var(--gw) * 1px); height: calc(var(--gh) * 1px);
+                 transform: scale(var(--graph-scale)); transform-origin: top left; }
+  :root { --graph-scale: 1; }
+  @media (max-width: 1400px) { :root { --graph-scale: .82 } }
+  @media (max-width: 1100px) { :root { --graph-scale: .66 } }
+  @media (max-width:  900px) { :root { --graph-scale: .54 } }
   ```
 
-  The SVG scales by its own `viewBox`, so edges and nodes stay aligned at any width with no JavaScript and no resize observer. A `max-width` from spec 07 stops the graph growing past its design size on a wide screen; below that it shrinks with the container.
-- **The dot grid and crosshairs** are a CSS background on `.graph`, built from the grid tokens. They are decoration and carry `aria-hidden` by being background, not elements.
+  The width steps make the first paint right with no JavaScript. After hydration a small observer on `.graph-wrap` writes a refined `--graph-scale`; it is the only client code that measures anything. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together — which a unit applied to `left`/`top`/`width`/`height` would not have done, leaving every node's text at design size inside a shrunken box.
+- **The packets are in the scaled layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in design units, written into the stylesheet the server renders. A packet inside a node's `<article>` would be positioned against that node instead of the graph.
+- **The dot grid and crosshairs** are a CSS background on `.graph-scale`, from the grid tokens. They are background, so they are not in the accessibility tree.
 - **Accessibility.** The SVG is `aria-hidden`. Each node is an `<article>` with a heading, so a screen reader meets nine labelled regions; the ordered run of a run is the timeline (spec 03, R-6), not the graph.
-- **JavaScript off.** Every node renders with `data-status="idle"`, every edge path is present, the grid is drawn. G-4's "done when" is exactly this, checked with the browser's JavaScript disabled.
+- **JavaScript off.** Every node renders with `data-status="idle"`, every edge path is present, the grid is drawn, and the scale comes from the media queries. G-4's "done when" is exactly this, checked with JavaScript disabled.
 
-## 5. G-5 · Node components
+## 6. G-5 · Node components
 
 Four components, one per kind, all Server Components. Spec 07 owns every measurement, colour and state style; this section fixes the markup contract they share.
 
 ```
-<article class="node" data-node data-kind data-status style="--x --y --w --h">
-  <header>  <h3>{label}</h3>  <p class="uri">{uri}</p>  </header>
-  <p class="caption">{caption}</p>
-  <p class="telemetry" data-telemetry>{server default}</p>
-  {kind === 'agent'    && <span class="phase-pill" data-phase>IDLE</span>}
-  {kind === 'tool' && slug === contact && <ApprovalButtons />}   {/* spec 03, R-4 */}
+<article class="node" data-node-id data-kind data-status style="--x --y --w --h">
+  <header>  <h3>{label}</h3>  <p data-part="uri">{uri}</p>  </header>
+  <p data-part="caption">{caption}</p>
+  <p data-part="telemetry" data-telemetry>{server default}</p>
+  {kind === 'agent' && <span data-part="phase-pill" data-phase="IDLE">IDLE</span>}
+  {kind === 'tool' && tool === 'contact_dispatch' && <ApprovalPanel />}   {/* spec 03, R-4 */}
 </article>
 ```
 
 - The server renders the idle text of the telemetry line (the node's static caption, never a fabricated number — rule 3). The client part replaces it when an event supplies one.
-- `data-phase` on the agent's pill is written by one client part from `useAgentPhase()`; the pill's text is the phase in upper case, from a map in `src/lib/telemetry/`.
-- `data-status="awaiting-approval"` on the contact node is what reveals the `APPROVE` / `DENY` buttons; the buttons are in the server HTML and hidden by CSS, so focus can move to them without waiting for hydration.
-- Every status named in `NodeState` has a style. A status with no style is a design gap and is caught by the board comparison (spec 08), not by this spec.
+- The phase pill has a **fixed width**, that of its longest value `AWAITING_APPROVAL`, so a phase change swaps text and colour inside a box that never moves.
+- `data-phase` is on the **agent node only**; `data-status` is on every node. The evaluator's statuses are `idle`, `verified`, `failed` and `ungrounded` (spec 01, section 1.1.1): `verified` and `failed` are an evaluator status *and* an agent phase, and they are not interchangeable — the evaluator node has no phase and the agent node has no status.
+- `data-part` names the elements inside a node that have no accessible name of their own, which is how spec 08 matches a board region to the page.
+- **The approval panel is always in the layout** and always in the server HTML, hidden by CSS until `data-status="awaiting-approval"`. Its height is reserved by `layout.ts` (section 3), so revealing it changes no size (D-020), and focus can move to `APPROVE` without waiting for hydration.
+- Every status in a kind's enum has a style. A kind can only be given a status from its own enum, which is a type error rather than a styling gap.
 
-## 6. G-6 · Run choreography
+## 7. G-6 · Run choreography
 
-All of it is CSS or WAAPI (D-010). Durations and easings come from `src/lib/motion/tokens.ts` by name; this spec never states a number.
+All of it is CSS or WAAPI (D-010). Every token below is a name spec 07 section 2 defines; this spec states no value.
 
-| Moment | What happens | Mechanism | Token |
+**Only four kinds of property animate anywhere in this project**: `transform`, `opacity`, colours, and `offset-distance`. Nothing animates a layout property — no `width`, `height`, `top`, `left`, `margin` or `padding` — which spec 09's choreography check enforces by reading each animation's keyframes.
+
+| Moment | What happens | Mechanism | Tokens |
 |---|---|---|---|
-| `run-start` | Nodes that are not `active` dim; the agent node gains focus | CSS transition on `.shell[data-run="running"] .node[data-status="idle"]` | `dim`, `ease-dim` |
-| `tool-call` | A packet travels agent → node | `EdgePacket` sees `outbound` increase and runs one WAAPI animation of `offsetDistance` from `0%` to `100%` on a packet element whose `offsetPath` is the edge's `d` | `packet-out`, scaled by the edge's `length` |
-| `tool-result` | A packet travels node → agent | the same, `100%` to `0%`, on `inbound` | `packet-in` |
-| `tool-call` / `tool-result` | The node's status style changes | CSS transition on `[data-status]` | `status` |
-| `synthesis-start` | The agent's pill morphs | CSS transition on the pill's width and text swap | `pill` |
-| `run-finish` | The evaluator flashes, then the stage opens | CSS animation on the evaluator node, then spec 03's drawer spring | `eval-flash`, then `stage` |
-| stage opens | The graph shifts and shrinks so the agent node stays centred in the space left | CSS transform on `.graph-wrap`, driven by `data-stage="open"` on `main` | `graph-shift`, `ease-shift` |
-| reduced motion | No packets, no heartbeat, no spring; statuses change at once; the run ends in the same final state | a `@media (prefers-reduced-motion: reduce)` block sets every duration token to `0s` and `EdgePacket` returns before animating | — |
+| run starts | Nodes that are not active dim; the agent node gains focus | CSS transition of `opacity` and `filter`, selected by `main[data-run="running"] .node[data-status="idle"]` | `motion.duration.dim`, `motion.easing.exit` |
+| `tool-call` | A packet travels agent → node | `EdgePacket` sees `outbound` increase and runs one WAAPI animation of `offset-distance` from `0%` to `100%` | `motion.duration.packet`, `motion.easing.standard` |
+| `tool-result` | A packet travels node → agent | the same, `100%` to `0%`, on `inbound` | `motion.duration.packet`, `motion.easing.standard` |
+| any status change | The node's status style changes | CSS transition of colours on `[data-status]` | `motion.duration.status`, `motion.easing.standard` |
+| `synthesis-start` | The agent's pill changes | CSS transition of `color` and `border-color` only, with the text swapped. **The pill has a fixed width — that of its longest value, `AWAITING_APPROVAL` — so nothing about it animates a size** | `motion.duration.pill` |
+| `eval-result` | The evaluator node flashes its verdict, then takes the verdict style | a CSS animation of `opacity` and colour on the node | `motion.duration.eval-flash` |
+| stage opens | The graph shifts and shrinks so the agent node stays centred in the space left | CSS `transform` on `.graph-wrap`, selected by `main.shell:has(.stage[data-stage="open"])`, composed with the scale on `.graph-scale`, after the evaluator's flash | `motion.duration.graph-shift`, `motion.easing.standard`, `motion.delay.after-eval-flash` |
+| stage opens | The drawer itself | the one `motion` spring | `motion.spring.stage.*`, settling inside `motion.duration.stage-settle-cap` |
+| idle | The heartbeat packet | section 11 | `motion.duration.packet`, at the heartbeat opacity |
+| reduced motion | No packets, no heartbeat, no spring; statuses change at once; the run ends in the same final state | a `@media (prefers-reduced-motion: reduce)` block sets `animation: none` and `transition: none`, and `EdgePacket` and `IdleHeartbeat` return before animating | — |
 
-- **One packet per counter increment.** `EdgePacket` keeps the last counter it drew in a ref; on an increase it starts one animation and does not queue. Two calls to the same node in a row produce two animations in sequence, not a growing queue, because the second starts when the counter changes and the element is reused.
-- **The shift keeps the agent centred.** `--stage-w` is the stage's width token; the wrapper translates by half of it towards the left and scales by the ratio the remaining width allows. On mobile the stage is a bottom sheet and the shift does not apply.
-- `GraphShift.tsx` is the client part that sets `data-stage` on `main`; it holds no graph state.
+- **Reduced motion is `animation: none` and `transition: none`, not a zero duration.** A zero-duration CSS animation still exists as a running animation and would be collected by the test, so the assertion "no animation with a duration above zero starts" would pass while the real assertion — that nothing animates — went unchecked. Removing the animation is what makes the check meaningful.
+- **The packet's duration is one fixed token** (650 ms for both directions). It is not scaled by the edge's length: spec 09 compares the animation's duration with the token exactly, and a computed duration could not pass that comparison.
+- **Sequenced steps use the derived delay tokens.** `motion.delay.after-<name>` is generated from each duration, so "the stage opens after the evaluator has flashed" is a token and not a number typed into a stylesheet.
+- **One packet per counter increment.** `EdgePacket` keeps the last counter it drew in a ref and starts one animation on an increase, without queueing. The reducer makes repeated results idempotent (section 4.2), so a duplicate event cannot fire a second packet.
+- **The shift keeps the agent centred.** The wrapper translates by half the `size.stage-w` token towards the left; because the wrapper is outside `.graph-scale`, the shift and the fit multiply instead of fighting. On mobile the stage is a bottom sheet and the shift does not apply.
+- `GraphShift.tsx` is the client part that holds the scale observer and nothing else; `data-stage` is written by the stage (spec 03).
 
-G-6's "done when" is a browser test that reads every animation on the page during a run and compares its duration and easing with the tokens, then runs the same interaction under reduced motion and asserts no animation and the same end state (rule 8).
+G-6's "done when" is a browser test that collects every animation during a run and compares its duration and easing with the tokens, then runs the same interaction under reduced motion and asserts that no animation with a duration above zero started and the end state is the same (rule 8, spec 09's collector).
 
-## 7. G-7 · Top strip
+## 8. G-7 · Top strip
 
 Server-rendered, one client part for the mode switcher.
 
 | Region | Content | Source |
 |---|---|---|
-| Left | `agent://giorgi-shubitidze`, a status dot, and the runtime label | `registry.config.identity.uri`; the label from `publicEnv` (section 9) |
-| Centre | the mode switcher: `HUMAN UI`, `AGENT TRACE`, `MCP` | three buttons; the active one sets `data-mode` on `main` |
+| Left | `agent://giorgi-shubitidze`, a status dot, and the runtime label | `registry.config.identity.uri`; the label from `publicEnv` (spec 06, section 1) |
+| Centre | the mode switcher: `HUMAN UI`, `AGENT TRACE`, `MCP` | three buttons; the active one sets `data-mode` on the app root to `human`, `trace` or `mcp` |
 | Right | the links from `config.links`, the `/resume` link, and the `Cmd+K` hint | `registry.config.links` (D-011) |
 
-- The three modes are a single `data-mode` value on `main`; each mode's panel is in the HTML and shown by CSS, so switching mode needs no fetch and no hydration wait. `AGENT TRACE` is spec 03 R-5, `MCP` is spec 05 P-4.
-- The runtime label is read from the environment, never a literal (rule 3). The value is a `NEXT_PUBLIC_*` variable set from the platform's region at build time (spec 06). When it is unset the strip shows `LOCAL`.
-- The status dot has three states: `idle`, `running` (during a run), `error`. It reads `useAgentPhase()`.
+- Each mode's panel is in the HTML and shown by CSS, so switching mode needs no fetch and no hydration wait. `trace` is spec 03 R-5, `mcp` is spec 05 P-4.
+- The runtime label is read from the environment, never a literal (rule 3). Spec 06 section 1 says what it is and why it is a build-time constant.
+- The status dot reads `data-run`, so it has the same four states and no logic of its own.
 
-## 8. G-8 · Command dock
+## 9. G-8 · Command dock
 
 Server shell, one client input.
 
-- **Chips.** One `<button>` per `config.featuredQueries` entry, in config order, in tab order, each starting its run: `kind: 'trace'` loads `traces/<id>.json` and plays it through the replay player (spec 03); `kind: 'contact'` plays the contact sequence.
+- **Chips.** One `<button data-chip-id="<query-id>">` per `config.featuredQueries` entry, in config order, in tab order, each starting its run: `kind: 'trace'` loads `traces/<id>.json` and plays it through the replay player (spec 03); `kind: 'contact'` plays the contact sequence.
 - **Prompt input.** Present always. Disabled when `config.features.livePrompts` is `false` (D-013), with the reason beside it as visible text, not a tooltip: live prompts are off and the chips play recorded runs. When live prompts are on (L-2), submitting posts to `/api/agent` (spec 04); the `LIVE` badge and the resting state are in spec 06 section 5.
-- **While a run is in flight** the input and the chips are disabled and the dock shows a cancel control, which cancels the player or aborts the fetch (spec 03 section 2, spec 04 section 2).
-- **`Cmd+K`** (and `Ctrl+K`) focuses the input, even when it is disabled, so the explanation is reachable by keyboard. `Esc` in the input blurs it; `Esc` elsewhere closes the stage (spec 03).
+- **While a run is in flight** (`data-run="running"`) the input and the chips are disabled and the dock shows a cancel control, which cancels the player or aborts the fetch. While `data-run="awaiting-approval"` they stay disabled: the run is waiting for the human, and the way out is `APPROVE` or `DENY` (D-018).
+- **`Cmd+K`** (and `Ctrl+K`) focuses the input, even when it is disabled, so the explanation is reachable by keyboard. `Esc` in the input blurs it; spec 03 section 3 owns what `Esc` does elsewhere.
 - The listener is on `window` in one client component, added in an effect and removed on cleanup, and it does nothing when the event's target is already an input.
 
-Edge cases: a chip clicked while its own run is playing restarts that run (the reducer treats a second `run-start` as a restart). A chip whose trace file is missing shows a `run-error` through the normal path rather than throwing.
+Edge cases: a chip clicked while its own run is playing restarts that run, because the new `run-start` carries a new `runId` (section 4.2). A chip whose trace file is missing shows a `run-error` through the normal path rather than throwing.
 
-## 9. G-9 · Mobile timeline
+## 10. G-9 · Mobile timeline
 
 `src/components/graph/MobileTimeline.tsx`, a Server Component, plus `TimelineSteps.tsx` for the live part.
 
@@ -270,29 +324,34 @@ Edge cases: a chip clicked while its own run is playing restarts that run (the r
 - Steps appear in event order, which is the run's real order. The list grows; nothing is reordered after the fact.
 - The stage on mobile is a bottom sheet (spec 03), and the graph shift does not apply.
 
-## 10. G-10 · Idle heartbeat
+## 11. G-10 · Idle heartbeat
 
-`IdleHeartbeat.tsx`, a client component, rendered once inside the graph.
+`IdleHeartbeat.tsx`, a client component, rendered once inside the scaled layer.
 
-- While `useAgentPhase() === 'idle'` and `config.features.idleHeartbeat` is true, it waits a jittered interval from the heartbeat tokens, picks one node at random, and runs one faint packet animation along that edge.
-- It stops on any phase other than `idle`: the effect's cleanup cancels the pending timer and the running animation.
-- Under `prefers-reduced-motion: reduce` it does nothing at all — it checks the media query itself rather than relying on a zeroed duration, so no timer runs.
-- It writes nothing to the store. The heartbeat is not a run and produces no events, so rule 3 is not at risk: nothing on screen claims a measurement.
+- While `useAgentPhase() === 'IDLE'` and `config.features.idleHeartbeat` is true, it waits a jittered interval from the heartbeat tokens, picks one node at random, and runs one packet animation at the heartbeat opacity.
+- It stops on any other phase: the effect's cleanup cancels the pending timer and the running animation.
+- Under `prefers-reduced-motion: reduce` it does nothing at all — it checks the media query itself rather than relying on the stylesheet, so no timer runs and no animation is started.
+- It writes nothing to the store. The heartbeat is not a run and produces no events, so nothing on screen claims a measurement (rule 3).
 
-G-10's "done when" is a browser test that sees a heartbeat animation appear while idle and sees none after a chip starts a run.
+G-10's "done when" is a browser test that sees a heartbeat animation while idle and none after a chip starts a run.
 
-## 11. How this is verified
+## 12. How this is verified
 
 | Claim | How |
 |---|---|
-| `layout.ts` is deterministic and browser-free | `tests/unit/layout.test.ts`: equal output for equal input, a committed snapshot, no overlapping boxes. The module imports nothing from `react` or the DOM, which rule 9's script checks. |
-| Every event in the contract has a tested transition | `tests/unit/reducer.test.ts`, one case per row of section 3.2, listed by event name. G-3's "done when". |
+| `layout.ts` is deterministic and browser-free | `tests/unit/layout.test.ts`: equal output for equal input, a committed snapshot, no overlapping boxes, the contact node's reserved height. The module imports nothing from `react` or the DOM, which rule 9's script checks. |
+| Every event in the contract has a tested transition, and the table is total | `tests/unit/reducer.test.ts`, one case per row of section 4.2, listed by event name and guard. G-3's "done when". |
+| Two calls to one node both land | the same suite, with the first result arriving after the second call; `dropped` stays at zero. |
+| A duplicate result fires no second packet | the same suite asserts `edges[e].inbound` does not increase. |
 | `text-delta` and `block` change nothing | the same suite, asserted by object identity. |
+| The contact run's events after `run-finish` are accepted, and nothing else is | the same suite: `approval-response` then `tool-result` move the phase to `VERIFIED`; a `tool-call` after `run-finish` is ignored and `dropped` stays at zero. |
 | The graph is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` with `javaScriptEnabled: false`: nine nodes with `data-status="idle"`, eight edge paths, the timeline list, the dock. G-4's "done when". |
-| Each node state matches its board region | spec 08's board comparison, per state, at the milestone level. Not this spec's check. |
-| Animation durations and easings equal the tokens, and reduced motion ends in the same state | `tests/e2e/motion.spec.ts` (rule 8). G-6's "done when". |
-| The runtime label is never a hard-coded string | rule 3's script, plus `tests/e2e/strip.spec.ts` asserting the label changes when the variable changes. |
-| Every chip is reachable by keyboard and starts its run | `tests/e2e/keyboard.spec.ts`: tab to each chip, `Enter`, assert a `run-start` reached the store through the trace view. G-8's "done when". |
+| The graph fits its container at any width, with type and packets scaling too | `tests/e2e/graph-fit.spec.ts` at four widths: the scaled layer's bounding box stays inside its wrapper, no node's text overflows its box, and a packet's position at 50% of its animation is on its edge path within 2px. The width-step defaults are checked with JavaScript disabled, the observer with it on. |
+| Each node state matches its board region | spec 08's board comparison, per state, from `/e2e/states` (D-021). Not this spec's check. |
+| Animation durations and easings equal the tokens, and reduced motion ends in the same state | `tests/e2e/motion.spec.ts` using spec 09's collector (rule 8): every collected animation's duration and easing equals its token, and under reduced motion no animation with a duration above zero starts. G-6's "done when". |
+| No animation touches a layout property | spec 09's choreography check reads each collected animation's keyframes and allows only `transform`, `opacity`, colours and `offset-distance`; the pill's `color` and `border-color` pass, a `width` would fail. |
+| The runtime label is never a hard-coded string | rule 3's script, plus `tests/e2e/strip.spec.ts` asserting the label changes when the variable changes between builds. |
+| Every chip is reachable by keyboard and starts its run | `tests/e2e/keyboard.spec.ts`: tab to each `[data-chip-id]`, `Enter`, assert a `run-start` reached the store through the trace view. G-8's "done when". |
 | A run on a phone viewport shows every step in order | `tests/e2e/mobile-timeline.spec.ts` at 390×844, comparing the list's text order with the fixture's event order. G-9's "done when". |
-| The heartbeat starts when idle and stops on run start | `tests/e2e/heartbeat.spec.ts` reading `document.getAnimations()`. G-10's "done when". |
-| The graph fits its container at any width | `tests/e2e/graph-fit.spec.ts` at three widths: the graph's bounding box stays inside its wrapper and no node overflows. The container-query unit of section 4 is **not verified** against a browser yet; if `cqw` inside an `aspect-ratio` container misbehaves, the fallback is one `ResizeObserver` in `GraphShift.tsx` writing a `--graph-scale` variable, which keeps the server rendering unchanged. |
+| The heartbeat starts when idle and stops on run start | `tests/e2e/heartbeat.spec.ts` using the same collector. G-10's "done when". |
+| The attributes of section 2 are the ones the page actually carries | `tests/e2e/attributes.spec.ts` asserts each attribute exists with a value from its list, in the idle state and in one paused run state. Specs 03, 07, 08 and 09 select on nothing else. |
