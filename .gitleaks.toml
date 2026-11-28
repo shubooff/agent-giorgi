@@ -7,6 +7,18 @@ title = "agent-giorgi"
 [extend]
 useDefault = true
 
-[allowlist]
+# Both entries use the plural `[[allowlists]]` form: gitleaks refuses a config that mixes it with
+# the deprecated singular `[allowlist]`, and the second entry below needs the plural form to scope
+# itself to one rule.
+[[allowlists]]
 description = "Files that hold variable names or a deliberately fake key"
 paths = ['''^\.env\.example$''', '''^\.gitleaks\.toml$''', '''^tests/fixtures/rules/23-secret/''']
+
+# design/source/source.json records a sha256 per pinned design file (spec 08 section 2). A 64-digit
+# hex string beside a file name is what `generic-api-key` is built to notice, so that one rule is
+# allowed on that one path and nothing else is: every other rule still runs over the file, and
+# `generic-api-key` still runs everywhere else. Narrow on purpose (issue #59).
+[[allowlists]]
+description = "sha256 digests of the pinned design files, not a credential"
+targetRules = ["generic-api-key"]
+paths = ['''^design/source/source\.json$''']

@@ -4,7 +4,7 @@ import { env, parsePublicEnv, parseServerEnv, publicEnv } from "../../src/env";
 const minimum = { CONTACT_TO: "owner@example.com" };
 
 describe("src/env.ts", () => {
-  it("parses the real environment at module load", () => {
+  it("parses the real environment on the first read of a key", () => {
     expect(env.CONTACT_TO).toBe("tests@example.com");
     expect(publicEnv.NEXT_PUBLIC_SITE_ORIGIN).toBe("https://tests.example.com");
   });

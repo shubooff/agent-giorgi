@@ -103,23 +103,31 @@ composed script like `check` would otherwise call the wrong one.
 - `pnpm format:check` — oxfmt, no writes.
 - `pnpm typecheck` — `tsc --noEmit` over the project. Also the pre-push hook.
 - `pnpm test` — `vitest run` over `tests/unit/`.
-- `pnpm test:e2e` — `playwright test` over `tests/e2e/`, Chromium only, against a local production
-  build. Run `pnpm build` first; Playwright starts and stops the server itself.
+- `pnpm test:e2e` — `next build` with `NEXT_PUBLIC_E2E=1`, then `playwright test` over
+  `tests/e2e/`, Chromium only, against that local production build. It builds itself, because the
+  test-only routes exist only in a build made with the flag; Playwright starts and stops the
+  server. It leaves `.next` holding a flagged build, so run `pnpm build` again before looking at
+  the production shape of the application.
 - `pnpm test:design` — the design suite (spec 08). `--board <id>`, `--region <name>`. **Stub**: no
   boards yet (F-7 pins them, G-4 runs the first one).
 - `pnpm check` — `lint`, `format:check`, `typecheck`, `test`, in that order. The gate before a
   pull request.
-- `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 9, 10, 11, 16 and 22; the
-  parser-backed rules arrive with the code they guard (see the script's header).
+- `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 7, 9, 10, 11, 16 and 22;
+  the parser-backed rules arrive with the code they guard (see the script's header).
+  `--root <dir>` scans another tree, which is how `tests/unit/rules.test.ts` runs it over the
+  fixtures of `tests/fixtures/rules/`.
 - `pnpm check:content` — content, config and trace validation: parses `agent.config.ts`, every
   `content/**/*.ts` and every `traces/*.json` through the real schemas and runs the registry's
   cross-reference checks. The `sample: true` launch gate is C-5; this script does not fail on
   samples yet.
 - `pnpm check:secrets` — gitleaks, pinned by version and sha256, cached in `.cache/gitleaks/`. Full
   history by default; `--range <a>..<b>` for the pushed range, which the pre-push hook passes.
-- `pnpm design:source` — pin or check the design source (spec 08). **Stub**: F-7 implements it.
-- `pnpm design:tokens` — regenerate the token files from the pinned design source. **Stub**: G-1
-  implements it.
+- `pnpm design:source` — write `design/source/source.json` from the pinned files; `--check` fails
+  when one no longer matches its sha256 (spec 08 section 2). The design system is pinned; the
+  canvas, the board manifest and the waiver checks arrive with F-7.
+- `pnpm design:tokens` — regenerate `src/app/tokens.css` and `src/lib/motion/tokens.ts` from
+  `design/source/design-system/tokens.json`; `--check` fails when either has drifted. Never edit
+  either file by hand: change the design system and run this.
 - `pnpm trace:record` — record one featured query into `traces/`. **Stub**: A-6 implements it.
 - `pnpm exec lefthook run pre-commit` / `pre-push` — run a hook stage by hand. `lefthook.yml` holds
   both: pre-commit formats and lints the staged files, pre-push runs `typecheck` and `check:secrets`.

@@ -66,5 +66,38 @@ const publicSource: Source = {
   NEXT_PUBLIC_E2E: process.env.NEXT_PUBLIC_E2E,
 };
 
-export const env: ServerEnv = parseServerEnv(serverSource);
-export const publicEnv: PublicEnv = parsePublicEnv(publicSource);
+// Both objects parse on the first read of any key rather than at import. Importing this module
+// therefore costs nothing and cannot throw, which is what `pnpm build` needs: the build step takes
+// no environment, here or in CI, and the test-only route of spec 03 section 7.2 has to ask in
+// exactly such a build whether NEXT_PUBLIC_E2E is set. Parsing at import made that build fail on
+// the production contact recipient, a variable the question does not involve. The first read still
+// parses the whole environment and still throws one error naming the variable, so a misconfigured
+// deployment fails on its first request rather than serving something half-configured.
+function onFirstRead<T extends object>(keys: readonly (keyof T)[], parse: () => T): T {
+  let parsed: T | undefined;
+  const target = {} as T;
+  for (const key of keys) {
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      get: () => (parsed ??= parse())[key],
+    });
+  }
+  return Object.freeze(target);
+}
+
+// The test-only routes' build-time switch (spec 03 section 7.2, rule 19), read on its own. Whether
+// `/e2e/states` and the fixture hook exist must not depend on the site origin or the contact
+// recipient: a build takes no environment, so asking the question through `publicEnv` would make
+// `pnpm build` demand variables the question does not involve. It stays a row of `PublicEnvSchema`
+// as well, so the parsed table still lists every variable this file reads (rule 10).
+export const e2e: boolean = process.env.NEXT_PUBLIC_E2E === "1";
+
+export const env: ServerEnv = onFirstRead(
+  Object.keys(ServerEnvSchema.shape) as readonly (keyof ServerEnv)[],
+  () => parseServerEnv(serverSource),
+);
+
+export const publicEnv: PublicEnv = onFirstRead(
+  Object.keys(PublicEnvSchema.shape) as readonly (keyof PublicEnv)[],
+  () => parsePublicEnv(publicSource),
+);

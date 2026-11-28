@@ -43,12 +43,38 @@ names defined here. The values live in
 `design/source/design-system/tokens.json`, and `pnpm design:tokens` generates both targets from it
 (spec 08 section 3):
 
-- `src/app/tokens.css` — CSS custom properties: `--color-*`, `--type-*`, `--space-*`, `--radius-*`,
-  `--border-*`, `--shadow-*`, `--size-*`, `--duration-*`, `--delay-after-*`, `--ease-*`.
-- `src/lib/motion/tokens.ts` — a frozen, typed object: durations and delays as numbers of
-  milliseconds, easings as strings, the stage spring's parameters, the sizes as numbers of pixels,
-  and the numeric motion values. The interaction checks read their expected values from here and
-  from nowhere else.
+- `src/app/tokens.css` — `color-scheme: dark` and the CSS custom properties on `:root`:
+  `--color-*`, `--font-sans` and `--font-mono`, `--type-*`, `--space-*`, `--radius-*`,
+  `--border-*`, `--shadow-*`, `--size-*`, `--duration-*`, `--delay-after-*`, `--ease-*` and the
+  numeric motion values (`--opacity-dim`, `--scale-active`, `--packet-radius`, the two heartbeat
+  intervals); plus one `.type-<style>` class per type style. The motion values are emitted because
+  the design system's component CSS reads them as custom properties; the stage spring is the one
+  thing in the `motion` family that is not emitted (section 2.5).
+- `src/lib/motion/tokens.ts` — a frozen, typed object exported as `tokens`: durations and delays as
+  numbers of milliseconds, easings as strings, the stage spring's parameters, the sizes as numbers
+  of pixels, and the numeric motion values. The interaction checks read their expected values from
+  here and from nowhere else. Its groups are `tokens.duration`, `tokens.delay`, `tokens.easing`,
+  `tokens.spring.stage`, `tokens.size` and `tokens.value`; each key is the token's name without its
+  family prefix, so `motion.duration.packet` below is `tokens.duration.packet` and
+  `size.node-agent-w` is `tokens.size["node-agent-w"]`.
+
+**The shape of `tokens.json` (G-1).** The pinned file is a Claude Design System artifact, and its
+shape is the artifact type's, not the nested one this spec first assumed. Every family except
+`type` is `{ "tokens": [{ "name", "value", "usage" }] }`, and each `name` is already the CSS custom
+property's name without the leading `--`: `color-bg-canvas`, `space-3` (in the family called
+`spacing`), `radius-node`, `size-stage-w`, `duration-packet`, `ease-packet`. The family called
+`motion` holds `opacity-dim`, `opacity-heartbeat`, `scale-active`, `packet-radius`, the three
+`spring-stage-*` numbers and the two heartbeat intervals. `type` holds `families` (`sans` and
+`mono`, emitted as `--font-sans` and `--font-mono`) and `groups[].styles[]`, each style with
+`fontSize`, `lineHeight`, `fontWeight` and `letterSpacing`. The pinned file is the source of truth:
+the generator reads that shape, and the group names below are how this spec and the code talk about
+the same tokens.
+
+**The font families (G-1).** Geist and Geist Mono are self-hosted through `next/font` from the
+`geist` package, which publishes each as a CSS variable on `<html>`. The generator emits
+`--font-sans: var(--font-geist-sans), <the design system's stack>` and the same for `--font-mono`,
+so the self-hosted face is used and the design system's stack stays behind it as the fallback. A
+type family the application does not self-host is a refusal, not a silent fallback (section 2.5).
 
 ### 2.1 Groups
 
@@ -127,15 +153,23 @@ interaction check computes the expected delay from the table rather than looking
 
 ### 2.5 What the generator refuses
 
-- a token named in brief section 3 is missing;
-- `signal-agent`, `signal-memory`, `signal-tool` or `signal-eval` has no `-dim` partner;
+- `tokens.json` does not validate against the Zod schema of `scripts/design-tokens.mjs`;
+- a token named in brief section 3 is missing — the required names are the ones section 2.1 to
+  2.3 list, and the script holds that list;
+- `signal-agent`, `signal-memory`, `signal-tool` or `signal-eval` has no `-dim` partner (the two
+  corals take none, section 3.7);
 - a duration or a size is not an integer;
+- a motion value is not a number;
 - a colour is not parseable;
+- one of the eight type styles is missing, a style names a family the file does not define, or a
+  family has no self-hosted `next/font` variable in the generator's table;
 - a delay token is written by hand instead of derived.
 
-The spring's parameters, not its curve, are the source of truth, so the spring is not emitted into
-`tokens.css`. (CSS can approximate a spring with `linear()` — `motion` compiles one that way — but
-the approximation is an output, never the definition.)
+The spring's parameters, not its curve, are the source of truth, so the spring is the one part of
+the `motion` family that is not emitted into `tokens.css`.
+
+(CSS can approximate a spring with `linear()` — `motion` compiles one that way — but the
+approximation is an output, never the definition.)
 
 ---
 
