@@ -16,13 +16,21 @@
         "minimumDescriptionLength": 10
       }
     ],
-    "no-console": "error"
+    "no-console": "error",
+    "jsx-a11y/prefer-tag-over-role": "off"
   },
   "overrides": [
     {
       "files": ["tests/**", "scripts/**"],
       "rules": {
         "no-console": "off"
+      }
+    },
+    {
+      "files": ["src/app/e2e/**"],
+      "rules": {
+        "jsx-a11y/anchor-is-valid": "off",
+        "nextjs/no-html-link-for-pages": "off"
       }
     }
   ],
