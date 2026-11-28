@@ -406,13 +406,17 @@ Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and a
 
 `scripts/check-content.mjs`, run as `pnpm check:content`.
 
-1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.prettifyError` output and the file path on failure. It also makes the two registry-aware checks on a trace that `TraceSchema` cannot (section 1.5): every `nodeSlug` names a node, and `queryId` names a featured query. **Implemented by C-2.**
-2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero. **C-5.**
-3. Check the cross-references the registry checks, so a content error is caught without a build. **Implemented by C-2**, by calling `buildRegistry` itself rather than restating the checks.
+1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.prettifyError` output and the file path on failure. It also makes the two registry-aware checks on a trace that `TraceSchema` cannot (section 1.5): every `nodeSlug` names a node, and `queryId` names a featured query.
+2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero.
+3. Check the cross-references the registry checks, so a content error is caught without a build — by calling `buildRegistry` itself rather than restating the checks.
+
+Only `content/**/*.ts` is parsed as content: the glob and this script agree on that, so a non-content file under `content/` (a README, or the `_draft/` folder C-3 removed) is not mistaken for an item.
+
+An unknown argument exits 2 rather than being ignored, so a mistyped flag cannot look like a pass.
 
 The script imports the TypeScript modules directly: Node 24 strips the types, and a `module.registerHooks` resolve hook turns the extensionless and `@/`-prefixed specifiers the application uses into file paths. That is the whole reason it can use the real schemas and the real registry instead of a second copy of them (rule 12).
 
-It runs in the release checklist and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag.
+It runs in the release checklist (spec 06 section 6, step 2) and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag. It is in no composed script and in no CI job: `pnpm check` does not call it, `ci.yml` has no step for it, and `lefthook.yml` does not run it. `tests/unit/content-gate.test.ts` asserts both halves — that the gate fails today, naming every sample id, and that `package.json` keeps it out of `check`.
 
 ## 6. P-7 · Owner: real content
 
