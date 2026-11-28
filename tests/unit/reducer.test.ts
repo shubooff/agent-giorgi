@@ -556,19 +556,32 @@ describe("the contact run", () => {
     expect(after.nodes[CONTACT_NODE]?.telemetry).toBe("the mail provider refused the message");
   });
 
-  it("deny leaves the run verified and the node denied, and nothing was sent", () => {
+  // Ruling P3, revised after the design QA: a denial ends the run **neutral**. Nothing was sent,
+  // so `VERIFIED` would overclaim and `FAILED` would blame the visitor for a deliberate decision.
+  // The evaluator's verdict is a fact about the answer and is untouched.
+  it("deny ends the run neutral, with the node denied and nothing sent", () => {
     const after = play([
       ...contactSequence(),
       ...sequence([approvalResponse("cc", "ap-1", false), contactBlock("form", DRAFT)]).map(
         bump(6),
       ),
     ]);
-    expect(after.phase).toBe("VERIFIED");
+    expect(after.phase).toBe("IDLE");
+    expect(after.verdict).toBe("verified");
     expect(after.calls.cc?.state).toBe("denied");
     expect(after.nodes[CONTACT_NODE]?.status).toBe("denied");
     expect(after.nodes[CONTACT_NODE]?.telemetry).toBe("DENIED");
     expect(after.edges[CONTACT_EDGE]?.inbound).toBe(0);
+    // The form the card returns to is a block after a finished run, not a stray one before a run:
+    // the phase is `IDLE` again, and the block is still accepted.
     expect(after.dropped).toBe(0);
+    expect(after.output.blocks).toBe(2);
+  });
+
+  it("a block before any run is still dropped", () => {
+    const before = play(sequence([contactBlock("form", DRAFT)]));
+    expect(before.dropped).toBe(1);
+    expect(before.output.blocks).toBe(0);
   });
 
   it("a denied call is never reopened", () => {

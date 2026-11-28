@@ -241,12 +241,14 @@ function onApprovalResponse(state: RunState, event: ApprovalResponseEvent): RunS
     reStatus(draft, call.nodeSlug);
     setNode(draft, call.nodeSlug, { telemetry: SENDING_TELEMETRY });
   } else {
-    // A denial is the human's choice, not a failure of the run: nothing was sent and the run did
-    // what it was asked to do (ruling P3).
+    // A denial ends the run **neutral** (ruling P3, revised after the design QA). Nothing was
+    // sent, so `VERIFIED` would overclaim and `FAILED` would blame the visitor for a decision they
+    // made on purpose: the phase goes back to `IDLE`, which is a grey pill and a neutral strip
+    // dot. The evaluator's verdict is a fact about the answer and is left exactly as it was.
     patchCall(draft, event.callId, { state: "denied" });
     reStatus(draft, call.nodeSlug);
     setNode(draft, call.nodeSlug, { telemetry: DENIED_TELEMETRY });
-    if (draft.finished) draft.phase = "VERIFIED";
+    if (draft.finished) draft.phase = "IDLE";
   }
   appendEvent(draft, event);
   focusOn(draft, "approval-response", [state.graph.agentSlug, call.nodeSlug]);
@@ -266,7 +268,10 @@ function onSynthesisStart(state: RunState, event: SynthesisStartEvent): RunState
 }
 
 function onBlock(state: RunState, event: BlockEvent): RunState {
-  if (state.phase === "IDLE") return dropped(state);
+  // `IDLE` means "no run has started" before a run and "the visitor denied the send" after one
+  // (ruling P3, revised). A block before a run is a dropped event; the form the contact card
+  // returns to after a denial is not, so the guard asks whether a run happened at all.
+  if (state.phase === "IDLE" && !state.finished) return dropped(state);
 
   const draft = draftOf(state);
   const blocks = state.output.blocks + 1;

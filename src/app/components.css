@@ -217,7 +217,7 @@
 
 /* The evaluator's verdict line is four checks and a sentence, so it wraps rather than clipping, and
    it is smaller than the telemetry line it sits above (prototype ruling P7). */
-.ag-stage__verdict { margin: 0; font: 400 10px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-stage__verdict { margin: 0; display: flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; font: 400 10px/14px var(--font-mono); color: var(--color-text-muted); }
 .ag-stage__verdict[data-verdict="failed"], .ag-stage__verdict[data-verdict="ungrounded"] { color: var(--color-signal-error); }
 .ag-stage__verdict[data-verdict="verified"] { color: var(--color-signal-eval); }
 .ag-stage__prose { text-wrap: pretty; }

@@ -18,6 +18,7 @@ import { BlockView } from "@/components/stage/blocks/BlockView";
 import { sampleBlocks, stageScenarios } from "@/components/stage/scenarios";
 import { StageHarness } from "@/components/stage/StageHarness";
 import { registry } from "@/lib/content/registry";
+import { GraphStoreProvider } from "@/lib/graph/store";
 import { e2e } from "../../../env";
 
 // The node URIs come from the config through the registry, by the same slug the `data-region`
@@ -463,15 +464,22 @@ export default async function StatesPage(): Promise<ReactNode> {
         </ol>
       </Section>
 
+      {/* The contact card reads the store to find the call it is deciding, so the sheet gives the
+          blocks one. It holds no run, so the card's buttons are disabled: a component sheet shows
+          each state, and the flow itself is `?stage=contact` above. */}
       <Section title="Blocks">
-        {blocks.map((block) => (
-          <div className="ag-cell" data-region={`cell-${block.block}`} key={block.id}>
-            <span className="ag-caption">{block.block}</span>
-            <div style={{ width: "472px" }}>
-              <BlockView block={block} />
+        <GraphStoreProvider config={registry.config}>
+          {blocks.map((block) => (
+            <div className="ag-cell" data-region={`cell-${block.block}`} key={block.id}>
+              <span className="ag-caption">
+                {block.block === "contact-card" ? `contact-card · ${block.state}` : block.block}
+              </span>
+              <div style={{ width: "472px" }}>
+                <BlockView block={block} />
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </GraphStoreProvider>
       </Section>
     </main>
   );

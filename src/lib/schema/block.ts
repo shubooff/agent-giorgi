@@ -15,6 +15,18 @@ export const ContactDraftSchema = z.strictObject({
   context: z.string().max(200).optional(),
 });
 
+// What `POST /api/contact` answers (A-5, #31), and what the browser makes of it. `mock` is the
+// browser's own field: true while there is no endpoint, so the card can say that nothing was sent
+// rather than claim a send nobody made (rule 3).
+export const ContactSendResponseSchema = z.strictObject({
+  ok: z.boolean(),
+  message: z.string().min(1),
+});
+
+export const ContactSendResultSchema = ContactSendResponseSchema.extend({
+  mock: z.boolean(),
+});
+
 // Rule 14: every block says which content ids its data came from, so the evaluator's grounding
 // check is a set comparison.
 const blockBase = {
@@ -135,6 +147,8 @@ export const UiBlockSchema = z.discriminatedUnion("block", [
 ]);
 
 export type ContactDraft = z.infer<typeof ContactDraftSchema>;
+export type ContactSendResponse = z.infer<typeof ContactSendResponseSchema>;
+export type ContactSendResult = z.infer<typeof ContactSendResultSchema>;
 export type AdrCardRow = z.infer<typeof AdrCardRowSchema>;
 export type StackMatrixRow = z.infer<typeof StackMatrixRowSchema>;
 export type TopologyCluster = z.infer<typeof TopologyClusterSchema>;

@@ -15,6 +15,7 @@ import type { UiBlock } from "@/lib/schema";
 import { runFinishTelemetry, verdictTelemetry } from "@/lib/telemetry/events";
 import { BlockView } from "./blocks/BlockView";
 import { RunWaterfall } from "./blocks/RunWaterfall";
+import { Icon } from "./Icon";
 import { APPROVE_BUTTON_ID } from "./ids";
 import { springStage } from "./spring";
 import { useNarrative } from "./stage-store";
@@ -160,8 +161,10 @@ export function ArtifactStage(): ReactNode {
           </button>
         </div>
         {meta.queryId === null ? null : <span className="ag-tag">{meta.queryId}</span>}
+        {/* Ruling P16: a failure keeps its coral and gains the triangle and the words. */}
         {checks === null || verdict === null ? null : (
           <p className="ag-stage__verdict" data-part="verdict-line" data-verdict={verdict}>
+            {verdict === "verified" ? null : <Icon name="warning" />}
             {verdictTelemetry(checks, verdict)}
           </p>
         )}

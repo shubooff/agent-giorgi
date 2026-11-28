@@ -74,6 +74,33 @@ export async function sampleBlocks(): Promise<readonly UiBlock[]> {
     if (code !== undefined) blocks.push(code);
   }
 
+  // Every contact state, so the sheet shows the four the flow produces as well as the form it
+  // starts from (spec 01 §1.6). They are states of one block, so each gets its own id.
+  const draft = {
+    name: "Ada Reviewer",
+    email: "ada@example.com",
+    message: "We are hiring a principal architect for our commerce platform.",
+  } as const;
+  const states = [
+    { state: "form", draft: null, message: null },
+    { state: "form", draft, message: null },
+    { state: "awaiting-approval", draft, message: null },
+    { state: "sent", draft, message: "Sent. Giorgi replies by email." },
+    { state: "failed", draft, message: "Could not send. Try again in a minute." },
+    { state: "denied", draft, message: null },
+  ] as const;
+  for (const [index, entry] of states.entries()) {
+    blocks.push({
+      block: "contact-card",
+      id: `sheet-contact-${index}`,
+      sourceIds: [],
+      sample: false,
+      state: entry.state,
+      draft: entry.draft,
+      message: entry.message,
+    });
+  }
+
   return blocks;
 }
 
