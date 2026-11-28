@@ -1,9 +1,10 @@
 // The shell's view of the run, over the graph store of spec 02 section 4.3.
 //
-// TODO(#15): the store (`src/lib/graph/store.ts`, G-3) is not in this batch yet. When it lands,
-// `useShellRun` becomes `runAttrForPhase(useAgentPhase())` plus `useRunSource()` and this module
-// keeps its signature, so nothing above it changes. Until then it reports the idle state the
-// server already rendered, which is the only state a page with no run can honestly claim (rule 3).
+// The store landed with G-3 (#15), so `useShellRun` is now what that task's note said it would
+// become: `runAttrForPhase(useAgentPhase())` and `useRunSource()`. The signature did not change, so
+// nothing above it changed either. A run with no source yet reports the server's own default rather
+// than a guess: `data-source` says what will play, and only the badge says what did (rule 4).
+import { useAgentPhase, useRunSource } from "@/lib/graph/store";
 import type { AgentPhase } from "@/lib/schema";
 import { SHELL_DEFAULTS } from "./app-root";
 
@@ -33,11 +34,8 @@ export function runAttrForPhase(phase: AgentPhase): RunAttr {
   }
 }
 
-const IDLE: ShellRun = Object.freeze({
-  run: SHELL_DEFAULTS.run,
-  source: SHELL_DEFAULTS.source,
-});
-
 export function useShellRun(): ShellRun {
-  return IDLE;
+  const phase = useAgentPhase();
+  const source = useRunSource();
+  return { run: runAttrForPhase(phase), source: source ?? SHELL_DEFAULTS.source };
 }

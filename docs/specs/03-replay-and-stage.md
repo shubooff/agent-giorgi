@@ -1,6 +1,6 @@
 # 03 — Replay and stage
 
-Serves: **R-1** replay player, **R-2** artifact stage (with spec 07), **R-3** content blocks (with spec 01), **R-4** contact card and approval, **R-5** agent trace view, **R-6** accessible run log, and the fixture half of **A-6** recorded traces (with spec 04).
+Serves: **R-1** replay player and the pacer, **R-2** artifact stage (with spec 07), **R-3** content blocks (with spec 01), **R-4** contact card and approval, **R-5** agent trace view, **R-6** accessible run log, and the fixture half of **A-6** recorded traces (with spec 04).
 Relies on: **D-001** (one union, pure reducer), **D-003** (blocks from tool results), **D-005** (recorded traces, labelled), **D-006** with **D-018** (contact is draft, then approve; `POST /api/contact` is the only sender), **D-010** (CSS and WAAPI), **D-013** (launch is recorded runs plus contact), **D-021** (two test-only routes).
 
 Sections 7.1 and 7.2 are owned here and cited by specs 08 and 09: the fixture names, and the two test-only routes.
@@ -19,7 +19,8 @@ Each one calls `store.apply(event)` for every event in order, and nothing else. 
 
 ## 2. R-1 · Replay player
 
-`src/lib/replay/player.ts`.
+`src/lib/replay/player.ts`, with the pacer in `src/lib/replay/pacer.ts` and the loader in
+`src/lib/replay/load.ts`.
 
 ```
 createPlayer(opts: {
@@ -27,24 +28,83 @@ createPlayer(opts: {
   signal?: AbortSignal
   pauseAt?: number | 'last'   // stop after emitting this event index, or play to the end (section 7)
   gapCapMs?: number           // default 1200
-}): { play(trace: Trace): Promise<'finished' | 'cancelled' | 'paused'> }
+  speed?: number              // default 1; a factor on the waiting, not on the trace
+  reducedMotion?: boolean     // default false; removes the pacer's minimum steps
+  steps?: StepTable           // the pacer's table, for tuning
+  pacer?: Pacer               // a pacer of the caller's own; the four options above are then its
+}): {
+  play(trace: Trace): Promise<'finished' | 'cancelled' | 'paused'>
+  cancel(): void
+}
 ```
 
-**Pacing.** The first event is emitted immediately. Before event *n* the player waits `min(events[n].atMs - events[n-1].atMs, gapCapMs)`, clamped at zero. The cap is 1.2 s (D-005): a recorded run with a four-second model pause stays watchable, and the trace view still shows the real `atMs` values, so the numbers on screen are the recorded ones even though the waiting was shortened (rule 3).
+**The pacer.** Between any event source and the reducer sits
+`createPacer(opts): { next(event): number; reset(): void }`. It decides **when** an event is
+applied and never what it says: every duration and offset on screen stays the recorded one
+(rule 3). An event is released no sooner than the previous event's choreography has finished, so a
+run reads as a sequence of finished movements rather than a rush. The minimum step is therefore a
+property of the event just applied, and every value is a motion token (rule 8), in the one exported
+constant `MIN_STEPS`: after a `tool-call`, the packet's flight before its result may land; after a
+`tool-result`, the return packet plus one stagger per returned item; after `eval-result`, the
+verdict flash; after `synthesis-start`, the pill; nothing at all after `text-delta`, which animates
+nothing in the graph. The numbers are first values the owner tunes against the prototype, so the
+tests cover the mechanism — that a minimum comes from a token, that the longer of the two waits
+wins, that reduced motion removes the minimum — and not the numbers.
 
-**Cancel.** `signal.aborted` is checked before every emit and the pending wait is a `setTimeout` cleared by the signal's `abort` listener. On cancel the player resolves `'cancelled'` and emits nothing more; the store keeps whatever state the run reached, and the dock offers a restart. There is no synthetic `run-error` for a cancel — the visitor cancelled, nothing failed.
+The replay player uses the pacer now and the live adapter will use the same module later, so a live
+run is paced like a recorded one without a second implementation.
 
-**Restart.** Starting a run while one is playing aborts the first player, then plays from index 0 with a new `runId`. The reducer treats a `run-start` with a new `runId` as a reset (spec 02, section 4.2), so no state leaks between the two. A second click on the same chip is exactly this path, which is R-1's "done when".
+**Pacing.** The first event is emitted immediately. Before event *n* the player waits the **longer**
+of the recorded gap, `min(events[n].atMs - events[n-1].atMs, gapCapMs)` clamped at zero, and the
+pacer's minimum step after event *n-1*. The cap is 1.2 s (D-005): a recorded run with a
+four-second model pause stays watchable, and the trace view still shows the real `atMs` values, so
+the numbers on screen are the recorded ones even though the waiting was shortened. A featured run
+takes roughly 8 to 12 seconds at 1×, which `tests/unit/pacer.test.ts` asserts within a loose band.
 
-**Timer.** `setTimeout`, not `requestAnimationFrame`: the pacing is in event time, not frame time, and the player must keep running in a background tab so a test that switches focus does not stall.
+**Speed.** `speed` divides the whole wait, the minimum step included. The events are untouched, so
+the trace view and the run log read the same at any speed.
+
+**Cancel.** `signal.aborted` is checked before every emit and the pending wait is a `setTimeout`
+cleared by the signal's `abort` listener; `cancel()` does the same without a signal, for a dock that
+has no controller to hand. On cancel the player resolves `'cancelled'` and emits nothing more; the
+store keeps whatever state the run reached, and the dock offers a restart. There is no synthetic
+`run-error` for a cancel — the visitor cancelled, nothing failed.
+
+**Restart.** Calling `play` again on the same player supersedes the first run: it resolves
+`'cancelled'`, and the second starts at index 0 with its own `runId`. The reducer treats a
+`run-start` with a new `runId` as a reset (spec 02, section 4.2), so no state leaks between the two.
+A second click on the same chip is exactly this path, which is R-1's "done when".
+
+**Timer.** `setTimeout`, not `requestAnimationFrame`: the pacing is in event time, not frame time,
+and the player must keep running in a background tab so a test that switches focus does not stall.
+
+**The loader.** `loadTrace(name, source)` parses whatever the source returns through `TraceSchema`
+and answers `{ ok: true, trace }` or `{ ok: false, message }` — a failure is a value, never an
+exception. Where the bytes come from is the caller's business: `createJsonFetchSource(baseUrl)`
+fetches `<baseUrl>/<name>.json` for the chips, the fixture hook reads `tests/fixtures/`, and a test
+hands over an object. `runErrorEvent(message)` turns a failure into the `run-error` the store
+accepts, so a missing or truncated file surfaces through the normal path. `resolvePause(raw, trace)`
+is the same answer for the `pause` parameter: an index inside the trace, `'last'`, or a message.
 
 **Edge cases.**
 
-- A trace whose `atMs` decreases, or that does not end at `run-finish` or `run-error`, cannot exist: `TraceSchema` rejects it (spec 01, section 1.5). A truncated file therefore fails to load and surfaces as a `run-error` from the loader, not as a run that never ends.
-- `gapCapMs: 0` plays the whole trace as fast as the event loop allows. Browser tests use it where pacing is not what is under test.
-- Reduced motion does not change the pacing. It removes the packets and the spring (spec 02, section 7); the run still takes its recorded time, so the run log reads the same.
+- A trace whose `atMs` decreases, or that does not end at `run-finish` or `run-error`, cannot exist:
+  `TraceSchema` rejects it (spec 01, section 1.5). A truncated file therefore fails to load and
+  surfaces as a `run-error` from the loader, not as a run that never ends.
+- `gapCapMs: 0` with `reducedMotion: true` plays the whole trace as fast as the event loop allows.
+  Browser tests use it where pacing is not what is under test, and it is what the fixture hook
+  passes. `gapCapMs: 0` on its own still waits the pacer's minimums.
+- A `speed` that is not a positive finite number, and a negative `gapCapMs`, are a `RangeError` from
+  `createPlayer` rather than a run that stalls.
+- Reduced motion does not change the recorded pacing. It removes the packets and the spring (spec
+  02, section 7) and with them the pacer's minimum steps, so the run takes its recorded time and the
+  run log reads the same.
 
-**The badge.** `REPLAY · recorded <recordedAt>` for a recorded trace; `REPLAY · fixture <name>` for a fixture, so a screenshot taken during development can never be mistaken for a recorded run. The badge is the one component that reads `useRunSource()` (rule 4).
+**The badge.** `REPLAY · recorded <recordedAt>` for a recorded trace; `REPLAY · fixture <name>` for
+a fixture, so a screenshot taken during development can never be mistaken for a recorded run. The
+`recordedAt` is a field of the trace; the fixture name comes from `fixtureRequest(location.search)`
+(section 7.2), which returns `null` when the flag is off, so neither the player nor the store has to
+carry it. The badge is the one component that reads `useRunSource()` (rule 4).
 
 ## 3. R-2 · Artifact stage
 
@@ -135,6 +195,14 @@ R-5's "done when": every value shown is a field of an event in the run. The chec
 
 `tests/fixtures/<name>.json`, hand-written, valid `Trace` objects. They drive the graph and the stage through M2 and M3 and never ship (rule 19). A-6 replaces the chips' source with `traces/` and leaves the fixtures to the tests.
 
+**No app module may import them, and the hook's `FIXTURE_MODULES` is empty because of it.** R-1 measured three shapes on `pnpm build` with no flag, and all three put the fixtures in `.next/static/`:
+
+1. a template-literal ``import(`../../../tests/fixtures/${name}.json`)`` — the bundler turns a variable path into a context over the whole folder, so every JSON under `tests/fixtures/` shipped, the rules fixtures' `expect.json` among them;
+2. six literal `import()`s, one per name — all six traces shipped as lazy chunks, 137 KB, because Turbopack emits the chunk whether or not the guarded branch can run;
+3. the same, with `NEXT_PUBLIC_E2E` read inside the hook so the flag folds to the literal `false` — unchanged.
+
+So the guard cannot carry the elimination, and rule 19 is the thing that must hold. The hook takes its source from the caller instead (`startFixtureRun({ source })`), which is what the unit suites use. **Reaching a fixture from the URL therefore needs a server-side read under the flag** — the page's Server Component reading the file with `node:fs` and handing the trace to the runner as a prop, so the bytes never enter a client chunk of a flagless build. That is an open question on R-1 and the fixture route does not work until it is answered.
+
 | Name | What it covers | Event indexes worth pausing at |
 |---|---|---|
 | `adr-run` | a `read_memory` on `enterprise-ecommerce` **and** a `search_adrs`, both before the text, then a `topology-card` and an `adr-card` block and a passing evaluator. Its `run-finish` carries `outputTokens: null`, so the trace view's empty-cell case has a fixture | 1 `tool-call`, 2 `tool-result`, 3 `tool-call`, 4 `tool-result`, 6 `block`, 7 `block`, 9 `eval-result`, 10 `run-finish` |
@@ -155,7 +223,8 @@ Both exist **only** when `NEXT_PUBLIC_E2E` is `1`, and there are exactly two:
 /e2e/states
 ```
 
-- **`/?fixture=…&pause=…`** loads the named fixture and plays it with the replay player, stopping after the event at that index. `pause=last` plays to the end. `gapCapMs` is `0` under the hook, so a test reaches a state in milliseconds. This is how the D-boards, the M-boards and the accessibility run over run states are reached.
+- **`/?fixture=…&pause=…`** loads the named fixture and plays it with the replay player, stopping after the event at that index. `pause=last` plays to the end, and so does a missing `pause`. `gapCapMs` is `0` **and the pacer's minimum steps are off** under the hook, so a test reaches a state in milliseconds: a board comparison wants the state, not the movement into it. This is how the D-boards, the M-boards and the accessibility run over run states are reached.
+- **It is mounted as `FixtureRunner`**, a client component in `src/components/replay/FixtureRunner.tsx` rendered by `src/app/page.tsx` inside `GraphStoreProvider`. It renders nothing, starts the player on mount and aborts it on unmount, and it reads `window.location.search` in an effect rather than `useSearchParams`, because that hook opts the route into dynamic rendering and `/` must prerender (rule 9). A test-only hook is not a reason to make the page dynamic.
 - **`/e2e/states`** renders every node status, every block, every top strip state and every dock state on one page, each in its own `data-region`. It is the source for the component sheets N1 to N3. Those states are **not** reachable by a `pause` value, which is why this route exists: a component sheet shows all states at once and a paused run shows one.
 - **Neither route exists on a production or preview deployment**, so no check at any level may rely on finding them there. Fixture and component states are checked against a **local production build**: `next build && next start` with `NEXT_PUBLIC_E2E=1`.
 - Unknown `fixture`, an out-of-range `pause`, or a `pause` that is neither a number nor `last`: the page renders idle and the dock shows the loader's `run-error`. It never falls back to a different fixture.
@@ -165,7 +234,8 @@ Protections (rule 19):
 - The whole hook is in `src/lib/replay/fixture-hook.ts` and the route in `src/app/e2e/states/page.tsx`; both bodies are inside the flag's check. Nothing else imports `tests/fixtures/`.
 - **The flag is `e2e`, exported from `src/env.ts` and read there as `process.env.NEXT_PUBLIC_E2E === "1"` on its own (G-1).** Not `publicEnv.NEXT_PUBLIC_E2E`: reading it through `publicEnv` parses the whole public environment, so asking whether the test routes exist would make `pnpm build` demand `NEXT_PUBLIC_SITE_ORIGIN`, which the build step takes from nowhere, here or in CI. `NEXT_PUBLIC_E2E` stays a row of `PublicEnvSchema` as well, so rule 10's check still sees every variable the file reads.
 - `pnpm test:e2e` is what builds with the flag (spec 00 §2). Playwright's `webServer` env reaches only the server process, by which time the flag has already been inlined, so it cannot create the routes on its own.
-- A production build has `NEXT_PUBLIC_E2E` unset, so the imports are dead code and neither the fixture names nor the states page appear in the bundle. `tests/e2e/no-fixture-in-prod.spec.ts` asserts both against a build made without the variable: the fixture parameters do nothing and `/e2e/states` is a 404.
+- A production build has `NEXT_PUBLIC_E2E` unset, so **no fixture name and no fixture path appears in the bundle**, which R-1 checked by grepping `.next/static/` after `pnpm build`. `tests/e2e/no-fixture-in-prod.spec.ts` asserts it against a build made without the variable: the fixture parameters do nothing and `/e2e/states` is a 404.
+- **The hook's own code is in the bundle, inert, and that is the honest statement.** This spec used to say the imports are dead code; they are not eliminated, because `e2e` is imported from `src/env.ts` and Turbopack does not fold a cross-module constant, so `e2e` is computed at runtime from the inlined variable and the guarded bodies survive. They never run: with the variable unset `e2e` is `false`, `fixtureRequest` returns `null` and `startFixtureRun` does nothing. Reading the variable inside the hook would fold it, and rule 19's own first clause forbids that — the rule and the elimination cannot both be had, and the rule is the one that matters, because what must not ship is the fixtures, not the twenty lines that would have read them.
 
 ## 8. R-6 · Accessible run log
 
@@ -181,7 +251,10 @@ R-6's "done when": axe reports no serious issue in any run state, and a screen-r
 | Claim | How |
 |---|---|
 | A chip plays a fixture trace through the store, and a second click restarts cleanly | `tests/e2e/replay.spec.ts` over `adr-run`: play, assert the final state in the trace view, click again, assert the run starts at index 0 with no leftover node status. R-1's "done when". |
-| Pacing, the gap cap, cancel and `pauseAt` behave | `tests/unit/player.test.ts` with fake timers: a trace with a 4 s gap advances after 1.2 s; an abort mid-run emits nothing further and resolves `'cancelled'`; `pauseAt: 3` and `pauseAt: 'last'` each stop in the right place. |
+| Pacing, the gap cap, the speed factor, cancel, restart and `pauseAt` behave | `tests/unit/player.test.ts` with fake timers: a trace with a 4 s gap advances after 1.2 s; an abort mid-run, and `cancel()` without a signal, each emit nothing further and resolve `'cancelled'`; a second `play` cancels the first and starts at index 0; `pauseAt: 0`, `pauseAt: 3` and `pauseAt: 'last'` each stop in the right place. R-1's "done when" for the restart. |
+| The pacer holds each event until the previous event's choreography has finished | `tests/unit/pacer.test.ts`: each minimum equals its motion token, a result's minimum grows by one stagger per returned id, the longer of the recorded gap and the minimum wins, reduced motion removes the minimum, the speed factor scales both, and a featured-shaped run takes 8 to 12 seconds at 1× within a loose band. The band is asserted, not the table's numbers, which the owner tunes. |
+| The loader turns a missing or invalid trace into a `run-error` rather than an exception | the same suite: a source that throws, a truncated trace, a non-2xx fetch, and every bad `pause` value. |
+| The fixture hook does nothing without the flag, and resolves no name by a folder context | `tests/unit/fixture-hook.test.ts` imports the hook with the variable set and unset, and asserts the off case starts no run; a name outside `FIXTURE_MODULES` raises the loader's `run-error`; a name that is not a plain name is refused before any lookup. |
 | The fixture table matches the committed files | `tests/unit/fixtures.test.ts` (section 7.1). |
 | The stage opens on `run-finish`, the agent stays centred, focus returns to the trigger | `tests/e2e/stage.spec.ts`, including the drawer's end state and that it settles inside `motion.duration.stage-settle-cap`. R-2's "done when". |
 | The desktop stage does not trap focus, and the mobile sheet does | `tests/e2e/stage-focus.spec.ts`: on desktop, `Tab` from the last stage control reaches the page; at 390×844 it cycles inside the sheet. |

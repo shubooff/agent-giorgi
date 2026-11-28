@@ -2,8 +2,8 @@
 //
 // The full script parses source with oxc-parser and enforces the whole table. It arrives with the
 // code each rule guards: rules 1, 12, 13 and 15 with C-1 (schemas), rules 3, 7, 8 and 9 with G-1
-// and G-4, rules 4, 5 and 18 with A-1 to A-5. Rule 2 arrived with G-3 and rule 19 with R-1, both at
-// the text level their sections describe. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
+// and G-4, rules 4, 5 and 18 with A-1 to A-5. Rule 2 arrived with G-3 and rule 19 with R-1, each
+// at the text level its own section describes. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
 // with them, so that each check is proven to still report.
 //
 // What is here is what can be decided today, from file names and file text alone, with no parser
@@ -11,6 +11,8 @@
 //   rule  2  nothing but src/lib/graph/store.ts writes the store, and nothing outside
 //            src/lib/graph/ imports the reducer (G-3)
 //   rule  7  no colour literal, gradient or glow blur in CSS or TSX under src/ (G-1)
+//   rule 19  NEXT_PUBLIC_E2E is read in src/env.ts alone, and tests/fixtures/ is imported
+//            by src/lib/replay/fixture-hook.ts alone (R-1)
 //   rule  9  package.json depends on no graph library
 //   rule 10  no .env* file in the repository other than .env.example;
 //            every variable src/env.ts reads has a row in .env.example
@@ -229,6 +231,42 @@ const REDUCER_IMPORT = /from\s+["'](?:@\/lib\/graph\/reducer|\.\.?\/(?:[\w.-]+\/
   }
 }
 
+// Rule 19 — the fixture test hook never reaches production (R-1, spec 03 section 7.2).
+//
+// Two file-text facts carry it. `NEXT_PUBLIC_E2E` is read in src/env.ts and nowhere else, which is
+// what keeps the question "do the test routes exist" a build-time constant rather than a read of
+// the whole public environment; and `tests/fixtures/` is imported by the hook alone, which is what
+// makes the fixture names dead code in a build without the flag. The remaining part of the rule —
+// that no fixture name appears in `.next/static/` — needs a build, so it stays the browser suite's
+// (tests/e2e/no-fixture-in-prod.spec.ts) and is not pretended to here.
+// Both patterns are matched against the file with its comments removed, and the flag only where it
+// is actually read — `<something>.NEXT_PUBLIC_E2E`. A spec, a header or an explanation naming the
+// variable is how this rule is documented, and a check that fired on the documentation would be
+// tuned away within a week.
+const FIXTURE_HOOK = "src/lib/replay/fixture-hook.ts";
+const FIXTURE_IMPORT = /(?:from|import)\s*\(?\s*["'`][^"'`]*tests\/fixtures\//;
+const E2E_READ = /[.[]\s*["']?NEXT_PUBLIC_E2E/;
+
+function withoutComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+}
+
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+
+    if (relative !== "src/env.ts" && E2E_READ.test(code)) {
+      report(file, 19, "reads NEXT_PUBLIC_E2E outside src/env.ts; import { e2e } from there");
+    }
+    if (relative !== FIXTURE_HOOK && FIXTURE_IMPORT.test(code)) {
+      report(file, 19, `imports tests/fixtures/ outside ${FIXTURE_HOOK}`);
+    }
+  }
+}
+
 // Rule 11 — every log entry names how it was verified.
 const METHODS = [
   "unit test",
@@ -288,5 +326,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 7, 9, 10, 11, 16 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 15, 18, 19) and their fixtures arrive with the code they guard — see the header of this file.",
+  "check:rules: rules 2, 7, 9, 10, 11, 16, 19 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 15, 18) and their fixtures arrive with the code they guard — see the header of this file.",
 );
