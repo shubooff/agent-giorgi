@@ -226,17 +226,27 @@ rather than a refusal here, which is weaker and is why it is written down.
 
 ### 2.6 The values the final prototype still owes
 
-Two groups are named here, used by spec 11, and have no values yet, because the first interactive
-prototype's camera was the thing the owner rejected ("camera jumps right and left, should be
-smoother") and the reworked prototype is where the numbers come from:
+**Four**, all the camera's, and they have no values yet because three prototypes of the camera were
+rejected in turn — "camera jumps right and left", then "the camera moves left and right and also
+crazy fast and it's kinda hard to follow" — and the design that answers the third verdict has not
+been built yet:
 
-- `motion.spring.camera.*` — the camera's stiffness, damping and mass, critically damped.
-- `pace-*` — one minimum step per event type, each derived from the choreography it waits for
-  (spec 11, section 5.1).
+- `motion.spring.camera.stiffness`, `.damping`, `.mass` — soft, and critically damped so the spring
+  cannot overshoot: `damping = 2 √(stiffness · mass)`. It must settle in about 1.4 to 1.8 seconds,
+  inside `motion.duration.camera-settle-cap`.
+- `motion.value.camera-zoom-min` — the floor a run's outward zoom may reach. It follows from the
+  type: no text may render below about 9 px, and the smallest type in a node is 10 px (spec 11
+  §2.2's second constraint). It is **not** `camera-zoom-idle`, which is the framing the world is
+  laid out to achieve and is already pinned at 0.8.
 
-**G-11 adds both to `design/source/design-system/tokens.json`** and runs `pnpm design:tokens`, which
-is why G-11 is the task that both receives the numbers and builds the loop. No session invents one:
-a camera parameter chosen by hand is exactly the kind of number this spec exists to prevent.
+**G-11 adds all four to `design/source/design-system/tokens.json`** and runs `pnpm design:tokens`,
+which is why G-11 is the task that both receives the numbers and builds the loop. No session invents
+one: a camera parameter chosen by hand is exactly the kind of number this spec exists to prevent.
+
+**The pacer's costs are not in this list.** They are already in, in
+`src/lib/replay/pacer.ts`'s `MIN_STEPS`, and each is a sum of the duration tokens of the
+choreography it waits for rather than a token of its own (spec 11 §5.1). `hold`, `stagger` and
+`peek-delay` are the three duration tokens that exist for them.
 
 ---
 
@@ -779,9 +789,10 @@ name — the animation of the world layer's `transform`:
 
 **The pacer is not motion and is not in this table.** It sits between the event source and the
 reducer and releases each event no sooner than the previous event's choreography has finished
-(spec 11, section 5), so the rows above never overlap and none is cut off. Its steps are the `pace-*`
-tokens, each derived from the row it waits for. It applies under reduced motion too: a run that
-fired every event into one frame would be unreadable with or without animation.
+(spec 11, section 5), so the rows above never overlap and none is cut off. Each of its costs is the
+sum of the duration tokens of the rows it waits for, which is why `hold`, `stagger` and
+`peek-delay` exist. Under reduced motion the cost is zero, because there is then no choreography to
+wait for and the run takes its recorded time instead.
 
 ### 4.7 Replay and live are the same
 

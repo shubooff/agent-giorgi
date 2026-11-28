@@ -523,7 +523,7 @@ not in it; these are the replacements, and spec 02 switches to the right-hand co
 | the graph's fit-to-container scale | — | **removed by D-026.** There is no `--graph-scale`, no width steps and no observer: the camera decides what is on screen (spec 11 §4) |
 | the graph's shift when the stage opens | — | **removed by D-026.** Opening the stage reframes the camera; `motion.duration.graph-shift` now times the reading view and the opening sequence's title |
 | the camera's move | `motion.duration.camera-settle-cap`, `motion.spring.camera.*` | a cap and a spring, not a duration and an easing (spec 07 §4.6) |
-| the pacer's step per event | the `pace-*` tokens | values from prototype v3 (spec 07 §2.6) |
+| the pacer's cost per event | a sum of duration tokens | not tokens of their own; `MIN_STEPS` in `src/lib/replay/pacer.ts`, and spec 11 §5.1 gives the compositions |
 
 ---
 

@@ -14,7 +14,7 @@ Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool
 ```
 <body>
   <header class="strip">                                 G-7, server
-  <main class="shell" data-mode="human" data-source="replay" data-run="idle" data-follow="frame">
+  <main class="shell" data-mode="human" data-source="replay" data-run="idle" data-follow="follow">
     <div class="canvas">                                 the dot grid; overflow: clip
       <div class="viewport">                             pan and zoom input (spec 11 §4.6)
         <div class="world">                              the one transformed layer — the camera's (D-020, D-026)

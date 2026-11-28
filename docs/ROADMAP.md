@@ -134,7 +134,7 @@ Done when: each node state on `/e2e/states` matches its board region, every chip
 ### G-6 · Run choreography and the pacer
 Kind: Task · Area: App · Spec: 02, 07, 11 · After: G-5
 
-Dimming and focus on run start, signal packets out on `tool-call` and back on `tool-result`, the agent's phase pill and rail, the item chips lighting from a result's `sourceIds` in the result's own order, the check nodes taking their verdicts, the output node lighting on `block`, and the reduced-motion variant. Plus **the pacer** of spec 11 section 5, between every event source and the reducer, with the `pace-*` step tokens G-11 pins; nothing calls `store.apply` directly after this task.
+Dimming and focus on run start, signal packets out on `tool-call` and back on `tool-result`, the agent's phase pill and rail, the item chips lighting from a result's `sourceIds` in the result's own order, the check nodes taking their verdicts, the output node lighting on `block`, and the reduced-motion variant. Plus the choreography the **pacer** of spec 11 section 5 already paces — R-1 built it and its costs are in — so that every row of spec 07 section 4 finishes inside the window the pacer gives it; nothing calls `store.apply` directly after this task.
 
 Done when: the interaction tests read every animation's duration and easing from the page and they equal the tokens, reduced motion ends in the same state with no animation, and the `adr-run` fixture reads from `run-start` to `run-finish` in about 10.7 seconds at 1× (spec 11 §5.1).
 
