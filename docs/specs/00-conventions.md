@@ -147,7 +147,7 @@ Each scripted or linted rule names a **fixture**: a deliberately wrong file unde
 - **Schemas**: `ThingSchema` exported from `src/lib/schema/`, with `export type Thing = z.infer<typeof ThingSchema>` beside it. Nothing else declares `Thing`.
 - **Events**: the `type` field is `kebab-case` (`tool-call`), matching the architecture's table exactly.
 - **Slugs**: `snake_case`, because AI SDK and MCP tool names must be plain identifiers. URIs are `scheme://kebab-case`.
-- **Tools**: the function is the slug (`read_memory`), its input type `ReadMemoryInput`, its output `ReadMemoryOutput`.
+- **Tools**: the slug (`read_memory`) is the tool's name — what `ToolNameSchema` holds and what is registered with the AI SDK and with MCP. The exported function is that slug in camel case (`readMemory`), as spec 04 section 4 calls it, with input type `ReadMemoryInput` and output `ReadMemoryOutput`.
 - **Tests**: `tests/unit/<subject>.test.ts`, `tests/e2e/<flow>.spec.ts`.
 - **CSS custom properties**: `--<group>-<name>`, for example `--color-signal-agent` and `--duration-packet`. The group prefixes are not ours to invent: spec 07 section 2 generates them from the design source, and they are `--color-*`, `--type-*`, `--space-*`, `--radius-*`, `--border-*`, `--shadow-*`, `--duration-*` and `--ease-*`, plus the size group. Tokens only; components use them, never define them.
 
