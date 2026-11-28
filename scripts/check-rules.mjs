@@ -60,7 +60,12 @@ const SKIP = new Set([
 // trap — the files cannot be edited to satisfy it. tests/fixtures/rules/ is the same shape from the
 // other side: every file under it is deliberately wrong, and this script is pointed at each folder
 // on purpose with `--root` (tests/unit/rules.test.ts), so a repository-wide scan must not see them.
-const SKIP_PATHS = new Set(["design/source", "design/reference", "tests/fixtures/rules"]);
+const SKIP_PATHS = new Set([
+  "design/source",
+  "design/prototype",
+  "design/reference",
+  "tests/fixtures/rules",
+]);
 
 function walk(dir, files = []) {
   if (!existsSync(dir)) return files;

@@ -8,13 +8,18 @@ Milestone **M0 — Foundations**. The documents sessions work from are merged (F
 
 **The design is version 2 (D-026).** The owner looked at the first design, asked for "more complex in general, and canvas style where the view follows the request from the agent to nodes and back", and chose four additions. Three interactive prototypes of the result were built and tried, and the camera was rejected in each: "camera jumps right and left, should be smoother", then "the camera moves left and right and also crazy fast and it's kinda hard to follow". So: a world of twenty-eight nodes in seven zones, small enough (1600 × 1050) that **the camera does not move during a run at all** — the agent is pinned, the one automatic move is the stage shift, and what follows the request is the run itself; a pacer between the event source and the reducer; an explorable graph with an inspector; three more blocks; an opening sequence; a command palette and a reading view. **`docs/specs/11-world-and-camera.md` is the design**; specs 02, 03, 04, 07, 08 and 09 were amended to match and what version 1 said that is now false was removed. The world's coordinates live in `layout.ts` (G-2 built it), not in the spec, which states the constraints instead: the whole world in view at the idle zoom, and no text below about 9 px.
 
-Next, in any order: **F-5** scaffolds the application, and **F-7** produces the design system and boards from `docs/design/BRIEF.md` (the owner runs the brief). F-7 now also owes boards for the seven surfaces version 2 adds, which have none.
+### Paused on 2026-11-28, mid-build. Resume here.
 
-**Batches (D-025).** The open batch is `batch/m1`: **F-5**, then **C-1** schemas, **C-2** config and content registry, **C-3** sample content, **C-4** tools and block registry, **C-5** the launch gate for sample content, and **D-026** (this design fold: spec 11, the amended specs, the design system's new tokens and components, and the roadmap). The owner asked on 2026-11-28 for the build to be finished in two days, so tasks run in parallel wherever their files do not overlap.
+The owner paused the build. Everything is pushed; nothing lives only on a laptop. **Read `docs/log/2026-11-28-pause-handoff.md` first**: it has the state of every branch, what each open pull request still needs, and the order to resume in. The rulings made during the build that are not yet in every spec are in `docs/research/01-rulings-spec-reconciliation.md` and `docs/research/02-rulings-prototype-and-audit.md` (P1 to P20; later ones win), the design audit is `docs/research/03-prototype-design-audit.md`, and the interactive prototype's source is `design/prototype/`.
 
-Version 2 adds six tasks to the roadmap: **G-11** camera and minimap, **G-12** explorable graph and inspector, **G-13** opening sequence, **G-14** command palette (all M2), **R-7** the three new blocks and **R-8** the reading view (M3). Each is separately shippable, and the site is complete and honest without any of them — which is the hedge against the two-day target (D-026, "Known limits").
+**In `batch/m1` (green, not yet in `main`):** the scaffold (F-5), schemas, config and registry, sample content, tools and block registry, launch gate (C-1 to C-5), tokens and global styles (G-1), the page frame, top strip and dock (G-7, G-8), the reducer, store, replay player and pacer (G-3, R-1), the world's layout, the server-rendered graph view and every node kind (G-2, G-4, G-5), the fixes from the batch's first independent review, the version 2 specs (D-026), and the Vercel build and deployment-limit configuration. The dock's chips play runs through the graph's nodes. There is no motion yet, no camera, no stage in the batch, and no mobile timeline.
 
-Nothing is rendered yet: the schemas, the config, the registry and the sample content exist, and there is no graph, no camera and no stage.
+**Open, in the order to pick them up:**
+
+1. **#85 R-2 stage, #87 R-3 blocks, #90 R-4 contact (draft).** A chain: each is stacked on the one before. All three conflict with `batch/m1`, which is why they have no CI runs; merge the batch into #85 first. #90 has four failing browser tests for one reason, now ruled on (handoff note, "Rulings made at the pause").
+2. **#88 the agent runtime (draft, into `main`, stacked on the batch).** An independent security review found four required fixes and six lesser ones and was cut short; its comment lists what it did not cover. Fix, finish the review, and only then is it mergeable.
+3. **Not started:** G-6 run choreography (packets are causal: P9), G-11 the stage shift, pan, zoom and minimap (P10, P19, P20), G-9 mobile timeline, G-10 idle heartbeat, G-12 inspector, G-13 opening sequence, G-14 palette, R-5 trace view, R-6 accessible run log, R-8 reading view, P-1 to P-4 machine protocols and the résumé page, A-7.
+4. **Then:** an independent review of everything in `batch/m1` since commit `23ddfab` (the first review covered the batch up to there), the batch pull request #68 with its `Closes` list, and the merge into `main`.
 
 ## How work runs
 
@@ -38,14 +43,13 @@ Nothing is rendered yet: the schemas, the config, the registry and the sample co
 
 ## Waiting on the owner
 
-1. **F-6** Vercel project linked with preview deployments; `CLAUDE_CODE_OAUTH_TOKEN` repository secret (until it is set the Claude review job fails and the fallback in spec 10, section 5 applies); Resend key.
-2. Switch on "Item closed → Done" and "Pull request merged → Done" in the project's Workflows page. They cannot be set through the API.
-3. Confirm the Copilot plan includes automatic code review: none appeared on pull request #54, automatically or when requested by hand.
-4. In GitHub Settings → Emails, switch on "Keep my email addresses private", so merges made on github.com carry the noreply address like every other commit here.
-5. **F-7** Run the design brief in Claude Design and approve the boards — now including boards for the seven surfaces of D-026 that have none (spec 09, section 7.2).
-6. Nothing. Every number the design needed is pinned: the camera spring (16 / 8 / 1), the pacer's costs and the world's coordinates all came from the final prototype.
-7. Two architecture questions, still open (`docs/ARCHITECTURE.md`, section 14): whether "forkable as a template" is a launch requirement, and whether the sample content may be drawn from the `M2 Next.js` decisions.
-8. **P-7** Real content in place of the samples. **P-9** Launch. **L-4** Live prompts on.
+1. Add `CONTACT_TO=<the owner's address>` to `.env.local` and to the Vercel project. Without it the contact endpoint cannot deliver (the Resend key itself was accepted on 2026-11-28) and, until #88's fix lands, `/api/agent` answers with a server error.
+2. Vercel hit the Hobby plan's daily deployment limit on 2026-11-28; previews resume about a day later. From `batch/m1` onward only `main` and `batch/*` branches deploy. Previews sit behind Vercel sign-in unless the owner switches off Vercel Authentication for previews.
+3. Switch on "Item closed → Done" and "Pull request merged → Done" in the project's Workflows page. They cannot be set through the API.
+4. The Copilot plan: no automatic review appeared on a pull request. The Claude review secret is not set (the owner: "dont have secret for now"), so batches are reviewed by a separate session.
+5. Real content in place of the samples (P-7), including the stack matrix, which is a guess; whether the samples may draw on the `M2 Next.js` decisions; and whether "forkable as a template" is a launch requirement.
+6. A look at the design system artifact and the boards. The design system artifact on claude.ai is behind the repository's pinned copy (`design/source/design-system/`); republish it from there. The first canvas of boards predates version 2.
+7. **P-9** Launch. **L-4** Live prompts on.
 
 ## What has been verified, and how
 

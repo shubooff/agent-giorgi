@@ -1,0 +1,161 @@
+
+<div class="ag-root" id="root" data-reduced="false">
+
+  <header class="ag-strip">
+    <div class="ag-strip__left">
+      <span class="ag-strip__uri">agent://giorgi-shubitidze</span>
+      <span class="ag-dot" id="strip-dot"></span>
+      <span class="ag-badge" id="strip-runtime">Online · FRA1</span>
+      <span class="ag-tag" id="mode-badge">Replay · 2026-11-29 · paced</span>
+    </div>
+    <div class="ag-tabs" role="tablist" aria-label="View" id="mode-tabs">
+      <button class="ag-tab" role="tab" id="tab-human" aria-selected="true" aria-controls="canvas" data-mode="human" tabindex="0">Human UI</button>
+      <button class="ag-tab" role="tab" id="tab-trace" aria-selected="false" aria-controls="panel-trace" data-mode="trace" tabindex="-1">Agent trace</button>
+      <button class="ag-tab" role="tab" id="tab-mcp" aria-selected="false" aria-controls="panel-mcp" data-mode="mcp" tabindex="-1">MCP</button>
+    </div>
+    <div class="ag-strip__right">
+      <span class="ag-strip__note">Links are not wired in this prototype</span>
+      <span class="ag-kbd" id="kbd-hint">⌘K</span>
+    </div>
+  </header>
+
+  <main class="shell" id="shell" data-mode="human" data-source="replay" data-run="idle"
+        data-stage-open="false" data-follow="follow" data-assembling="false">
+
+    <footer class="dockwrap">
+      <div class="ag-dock">
+        <div class="ag-input" id="prompt" aria-disabled="true">
+          <span>Ask about Giorgi's work</span>
+          <span class="ag-input__note">Live prompts are off. Pick a recorded run.</span>
+        </div>
+        <div class="ag-chips" id="chips"></div>
+        <div class="dock-foot">
+          <button class="ag-btn ag-btn--primary" id="btn-cancel" hidden>Cancel run</button>
+          <span class="ag-mono-telemetry" id="dock-note">Four recorded runs. Click any node to inspect it. ⌘K for everything.</span>
+        </div>
+      </div>
+    </footer>
+
+    <div class="canvas ag-canvas" id="canvas" role="tabpanel" aria-labelledby="tab-human">
+      <div class="viewport" id="viewport">
+        <div class="world" id="world">
+          <svg class="world-edges" id="world-edges" aria-hidden="true" focusable="false"></svg>
+          <div class="world-zones" id="world-zones" aria-hidden="true"></div>
+          <div class="world-packets" id="world-packets" aria-hidden="true"></div>
+          <div class="world-nodes" id="world-nodes"></div>
+        </div>
+      </div>
+      <ol class="ag-timeline timeline" id="timeline" aria-label="Run steps"></ol>
+    </div>
+
+    <div class="minimap" id="minimap" aria-hidden="true">
+      <div class="minimap__view" id="minimap-view"></div>
+    </div>
+    <div class="hoverpeek" id="hoverpeek" aria-hidden="true"></div>
+
+    <aside class="ag-stage stage" id="stage" data-stage="closed" aria-label="Artifact stage">
+      <div class="ag-stage__head">
+        <div class="stage__titlerow">
+          <h2 class="ag-display" id="stage-heading" tabindex="-1">Artifact stage</h2>
+          <button class="stage__close" id="stage-close" aria-label="Close artifact stage">✕</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap">
+          <span class="ag-tag" id="stage-badge">Replay · recorded 2026-11-29</span>
+          <span class="ag-mono-telemetry" id="stage-verdict" data-part="verdict"></span>
+          <span class="ag-status-line ag-status-line--error" id="stage-verdict-detail" hidden></span>
+        </div>
+      </div>
+      <div class="ag-stage__body" id="stage-body"></div>
+      <div class="ag-stage__foot" id="stage-foot" data-part="telemetry"></div>
+    </aside>
+
+    <div class="reading__scrim" id="reading-scrim" aria-hidden="true"></div>
+    <section class="reading" id="reading" aria-modal="true" role="dialog" data-open="false" aria-label="Reading view" aria-hidden="true">
+      <div class="reading__rail"><div class="reading__fill" id="reading-fill"></div></div>
+      <div class="reading__inner" id="reading-inner"></div>
+    </section>
+
+    <section class="panel panel--trace" id="panel-trace" role="tabpanel" aria-labelledby="tab-trace">
+      <div class="panel__inner">
+        <div>
+          <h2 class="ag-title">Agent trace</h2>
+          <p class="ag-body ag-muted" style="margin-top:var(--space-2)">Raw events of the current run. Every cell is a field of an event; nothing here is computed in the browser.</p>
+        </div>
+        <div id="trace-rows"></div>
+        <div class="ag-card" id="trace-totals"></div>
+      </div>
+    </section>
+
+    <section class="panel panel--mcp" id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp">
+      <div class="panel__inner">
+        <div>
+          <h2 class="ag-title">MCP</h2>
+          <p class="ag-body ag-muted" style="margin-top:var(--space-2)">The same tools the model uses, over Streamable HTTP. <code class="ag-cite">contact_dispatch</code> is not exposed: nothing that could reach a person is callable without a human.</p>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Endpoint</h3>
+          <pre class="ag-code" id="mcp-endpoint">https://&lt;deployment-origin&gt;/api/mcp</pre>
+          <span class="ag-mono-telemetry">The origin is a build-time NEXT_PUBLIC_* value, never a literal.</span>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Tools</h3>
+          <table class="ag-table">
+            <thead><tr><th>Name</th><th>Input</th><th>Returns</th></tr></thead>
+            <tbody id="mcp-tools"></tbody>
+          </table>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Claude Code</h3>
+          <pre class="ag-code" id="snip-claude">claude mcp add --transport http agent-giorgi https://&lt;deployment-origin&gt;/api/mcp</pre>
+          <div style="display:flex;align-items:center;gap:var(--space-3)">
+            <button class="ag-btn ag-btn--primary" data-copy="snip-claude">Copy</button>
+            <span class="ag-mono-telemetry">Flag spelling not verified against the client.</span>
+          </div>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Cursor</h3>
+          <pre class="ag-code" id="snip-cursor">{
+  "mcpServers": {
+    "agent-giorgi": { "url": "https://&lt;deployment-origin&gt;/api/mcp" }
+  }
+}</pre>
+          <div style="display:flex;align-items:center;gap:var(--space-3)">
+            <button class="ag-btn ag-btn--primary" data-copy="snip-cursor">Copy</button>
+            <span class="ag-mono-telemetry">Configuration key not verified against the client.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="proto" id="proto" aria-label="Prototype controls">
+      <button class="follow camera-only" data-follow="follow" aria-pressed="true">Follow</button>
+      <button class="follow camera-only" data-follow="still" aria-pressed="false">Still</button>
+      <button id="btn-recenter" class="camera-only">Recenter</button>
+      <span class="proto__sep camera-only" aria-hidden="true"></span>
+      <button id="btn-reduced" aria-pressed="false" aria-label="Reduced motion">Reduced</button>
+      <button class="speed" data-speed="1" aria-pressed="true">1×</button>
+      <button class="speed" data-speed="0.5" aria-pressed="false">0.5×</button>
+    </div>
+
+    <div class="intro" id="intro" aria-hidden="true">
+      <div class="intro__inner">
+        <h1 class="ag-display" style="font-size:40px;line-height:44px">Giorgi Shubitidze</h1>
+        <p class="ag-body ag-muted">Senior solutions architect. This page is the agent; the graph is its run.</p>
+        <span class="intro__skip">Press any key to skip</span>
+      </div>
+    </div>
+
+    <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette__box">
+        <input id="palette-input" type="text" placeholder="Run, node, decision, mode…" aria-label="Search"
+               role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+        <ul class="palette__list" id="palette-list" role="listbox" aria-label="Results"></ul>
+        <div class="palette__foot"><span id="palette-count"></span><span>↑↓ move · ⏎ open · esc close</span></div>
+      </div>
+    </div>
+
+
+  </main>
+
+  <div class="sr-live" id="live" aria-live="polite" role="status"></div>
+</div>

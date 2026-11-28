@@ -28,6 +28,7 @@ pre-commit:
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}"
       exclude:
         - "design/source/**"
+        - "design/prototype/**"
         - "design/reference/**"
         - ".claude/**"
         - "src/lib/motion/tokens.ts"
@@ -37,6 +38,8 @@ pre-commit:
       stage_fixed: true
     - name: lint
       glob: "*.{ts,tsx,js,jsx,mjs,cjs}"
+      exclude:
+        - "design/prototype/**"
       run: corepack pnpm exec oxlint --deny-warnings {staged_files}
       env:
         COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
