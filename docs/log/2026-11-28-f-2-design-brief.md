@@ -1,63 +1,71 @@
-# 2026-11-28 — F-2 · Design brief, design specs and comparison tooling
+### 2026-11-28 — F-2 Design brief, design specs and comparison tooling
 
-Issue #2. Branch `f-2-design-brief`.
+Issue #2, pull request #51, branch `f-2-design-brief`. Two commits: the draft, then a fix round
+applying both review comments as amended by the orchestrator's rulings R1–R28.
 
-## What was written
+#### What was done
 
-- `docs/design/BRIEF.md` — what the owner pastes into Claude Design. The product in one page, the
-  aesthetic direction with its eight binding rules, every token with its starting value, the motion
-  values as data, the component blueprints with their sizes, the desktop and mobile layouts, what
-  must stay identical across boards, all sixteen boards with their exact sizes and states, the
-  region names and the roles and accessible names the comparison needs, and the two artifacts to
-  deliver.
-- `docs/specs/07-design-system.md` — the tokens by reference to the generated files (so no value is
-  written twice), each component's anatomy with every status in a table, the choreography table with
-  one row per `AgentEvent` plus the five pieces of motion no single event drives, the mobile
-  equivalents, keyboard and focus, the accessible names, and how each claim is verified.
-- `docs/specs/08-design-to-code.md` — pinning the two artifacts into `design/source/` with a sha256
-  per file in `source.json` and a drift check, token generation into CSS and
-  `src/lib/motion/tokens.ts`, the board manifest with regions, expected-fail as a state in data and
-  typed waivers, the four checks and where each runs, the time budgets, the procedure when a check
-  fails, and the design-first change workflow.
-- `.claude/skills/design-check/SKILL.md` — the session-level procedure: serve the pinned boards with
-  `python3 -m http.server`, open the board and the page at the board's size, reach the state through
-  the fixture URL, compare boxes and computed styles, check motion against the tokens through
-  `document.getAnimations()`, re-run under reduced motion, axe the region, and record a clip when
-  motion is in question.
+- `docs/design/BRIEF.md` — what the owner pastes into Claude Design. The product and its nine nodes
+  with their slugs, the contact flow as draft-then-approve, nine binding aesthetic rules, every
+  token with its starting value (colour, type, spacing, radii, borders, **sizes**, motion), the
+  motion values as data with delays derived from durations, the component blueprints with their
+  sizes, desktop and mobile layouts, what must stay identical across boards, all sixteen boards with
+  their ids, exact sizes and states, `data-region` and `data-part` names, and the roles-and-names
+  table as an anatomy contract.
+- `docs/specs/07-design-system.md` — the single definition of the token set (R7), including the size
+  group, the derived delay group, and the duration names spec 02 switches to. Each component's
+  anatomy with every status of R4 (memory four, tool six, evaluator `idle | verified | failed |
+  ungrounded`, agent eight phases including `AWAITING_APPROVAL`). The choreography table with a
+  **Delay** column, one row per `AgentEvent`, the contact run's order under R9, the mobile
+  equivalents, the stage spring's three assertions, keyboard and focus under R14, and the attributes
+  cited from spec 02.
+- `docs/specs/08-design-to-code.md` — pinning the artifacts into `design/source/` with a sha256 per
+  file; token generation; the board manifest keyed by board **id** with regions, `hidden`,
+  `expected-fail` and typed waivers; the four checks with the collector of R21, the matching rules of
+  R20, the visibility filter, font assertion, normalisation list, alpha handling and the
+  `--graph-scale` pin; where each check runs under R19; the budgets; the failure procedure; the
+  design-first change workflow; and the spec 02 → spec 07 token mapping.
+- `.claude/skills/design-check/SKILL.md` — the session procedure with `pnpm exec agent-browser`,
+  against a local production build with `NEXT_PUBLIC_E2E=1`, using spec 03's fixture names, the
+  collector installed before the action, and an explicit statement that the skill is not the pull
+  request gate.
 
-## How it was checked
+Left undone: nothing in this task's scope. Not changed: `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`
+and `docs/HARNESS.md`, which the orchestrator amends separately.
 
-- **Every board appears with a size and a state.** Counted: sixteen rows across the four board
-  tables of the brief (D1–D8, M1–M4, N1–N3, R1), each with a size and a state description.
-- **Every `AgentEvent` has a row.** The twelve events of `docs/ARCHITECTURE.md` section 4
-  (`run-start`, `tool-call`, `tool-result`, `tool-error`, `approval-request`, `approval-response`,
-  `synthesis-start`, `text-delta`, `block`, `eval-result`, `run-finish`, `run-error`) each appear in
-  the desktop choreography table and in the mobile table.
-- **No animation uses a forbidden property.** Read every row of spec 07 section 4: the animated
-  properties are `transform`, `opacity`, colour properties (`color`, `border-color`,
-  `background-color`, `stroke`, `outline-color`) and `offset-distance`. One row animated
-  `outline-offset` and was corrected: the focus ring's offset is now static.
-- **The budgets add up.** Spec 08 section 5.6: one region from a session is about 21 s of command
-  time against the 2-minute budget; the whole of check 5.1 is about 160 s against the 5-minute
-  budget. Both are allocations, not measurements — the application does not exist, and the spec says
-  so and names the task that records the real figures.
-- **The `agent-browser` commands in the skill were checked against the installed CLI** (0.39.1) with
-  `agent-browser --help`, `agent-browser skills get core --full`, and `--help` on `get`, `set`,
-  `diff`, `record`, `screenshot`, `a11y` and `session`. Syntax verified: `session id --scope
-  worktree --prefix`, `set viewport <w> <h>`, `set media dark reduced-motion`, `get box|styles <sel>
-  --json`, `screenshot [selector] [path]`, `diff screenshot --baseline <f> -s <sel> -t <0-1>`,
-  `diff url <u1> <u2> -s <sel>`, `a11y --selector <css> --json`, `record start <path> --fps`,
-  `snapshot -i -s <sel>`, `batch --bail`.
+#### How it was verified
 
-## Not verified
-
-- Nothing in these four files has been run against an application or a design artifact: no
-  application code exists and the artifacts are not made yet (F-7). The skill says so at the top.
-- The shape of `tokens.json` that the Design artifact type publishes is unknown. Spec 08 assumes a
-  flat group-per-category file and says the generator validates it with Zod; if the artifact's own
-  shape differs, the adaptation belongs in one normaliser under `design/`. This is an open question
-  in the pull request.
-- Whether a pinned board HTML file loads without a runtime file of its own is unknown. The skill
-  tells a session to stop and say so rather than fetch anything.
-- The boards' heights for the four sheets (N1–N3, R1) are starting values. The canvas records the
-  real ones and spec 08 reads size from `canvas.json`, never from the brief.
+- **Read only** — every board of brief section 6 has an id, an exact size and a state: counted,
+  sixteen rows (D1–D8, M1–M4, N1–N3, R1).
+- **Read only** — every one of the twelve `AgentEvent`s of `docs/ARCHITECTURE.md` §4 has a row in
+  spec 07 §4.1 and in the mobile table §4.4, and the contact order of R9 is a table of its own
+  (§4.2).
+- **Read only** — the animated properties in spec 07 §4 are only `transform`, `opacity`, colour
+  properties and `offset-distance`. Two findings from the technical review were fixed rather than
+  waived: the mobile connector now fills by `transform: scaleY()` on an overlay segment, because
+  `offset-distance` moves an element along a path and cannot ink one; and the focus ring's static
+  offset now gives the allow-list as its reason instead of the false claim that `outline-offset` is
+  not animatable.
+- **Read only** — every node status and agent phase of R4 appears in spec 07 §3 and in board N1; N1's
+  cell count recomputed as 22 states plus 4 dimmed examples = 26.
+- **Read only** — the four evaluator checks are R10's (`schema`, `grounding`, `tool-use`,
+  `completion`), not the draft's three and not the consistency review's `budget`.
+- **Read only** — spec 08's budgets: one region ≈ 21 s of command time against the 2-minute budget;
+  the whole of check 5.1 ≈ 50 s of page work plus 16–50 s of axe against the 5-minute budget, after
+  raising the axe allowance from 0.3 s per region to 0.5–3 s per board state and reducing axe to one
+  run per state.
+- **Read only** — token names cross-checked against `origin/f-1-docs-and-specs` spec 02 §6, spec 01
+  §2 (the nine slugs) and spec 03 §7 (the fixture hook), so the names in specs 07 and 08 are the ones
+  the other drafts use.
+- **By hand, against the installed CLI** — every `agent-browser` command in the skill checked with
+  `agent-browser --help` and `agent-browser skills get core --full` (0.39.1), plus `--help` on `get`,
+  `set`, `diff`, `record`, `screenshot`, `a11y` and `session`.
+- **Not verified** — nothing here has been run against an application or a design artifact: no
+  application code exists and the artifacts are not made yet (F-7). The skill says so at its top, and
+  spec 08 §5.6 says its figures are allocations and names F-7/G-4 as the tasks that record the real
+  ones. The collector snippet in the skill §5 has never been executed in a browser.
+- **Not verified** — the shape of `tokens.json` that the Design artifact type publishes. Spec 08 §3
+  assumes a group-per-category file validated by Zod and says one normaliser absorbs a different
+  shape.
+- **Not verified** — whether a pinned board HTML file loads without a runtime file of its own. The
+  skill tells a session to stop and say so rather than fetch anything.
