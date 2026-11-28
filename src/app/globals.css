@@ -72,6 +72,11 @@ body {
   line-height: var(--type-body-line-height);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* The shell's frame: the strip at its own height and the canvas taking the rest (spec 02
+     section 1). The dock is a sibling of both and is positioned over the canvas. */
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
 }
 
 /* The canvas: a 24px dot grid in `--color-grid-dot`, with crosshairs through the agent node drawn
@@ -81,6 +86,154 @@ body {
   background-color: var(--color-bg-canvas);
   background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1px);
   background-size: 24px 24px;
+}
+
+/* ---- The page frame (G-7) -----------------------------------------------
+   What the shell needs on top of the design system's component stylesheet: where the canvas, the
+   stage's space and the dock sit, the crosshairs, the status dot's four states, and the mobile
+   strip. Token values only; `src/app/components.css` is the pinned design source and is not
+   edited here (spec 08 section 2).
+
+   The crosshairs are two 1px pseudo-elements rather than a `linear-gradient`, because rule 7's
+   gradient carve-out is the dot grid alone. They are decoration, so they are not in the
+   accessibility tree either way. */
+.shell {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.shell::before,
+.shell::after {
+  content: "";
+  position: absolute;
+  background-color: var(--color-grid-crosshair);
+  pointer-events: none;
+}
+
+.shell::before {
+  inset-inline: 0;
+  top: 50%;
+  height: var(--border-hairline);
+}
+
+.shell::after {
+  inset-block: 0;
+  left: 50%;
+  width: var(--border-hairline);
+}
+
+.shell__graph {
+  position: absolute;
+  inset: 0;
+}
+
+/* The stage's space. R-2 fills it and owns the open state and the spring (spec 03 section 3). */
+.stage {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.stage[data-stage="closed"] {
+  visibility: hidden;
+}
+
+/* The dock: `size.dock-w` wide, `space.5` above the bottom edge (spec 07 section 3.9). The wrapper
+   spans the shell so the dock centres over the canvas, and only the dock itself takes the pointer. */
+.dock-wrap {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: var(--space-5);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dock-wrap > * {
+  pointer-events: auto;
+}
+
+/* The strip's status dot has the four states of `data-run` and no logic of its own (spec 02
+   section 8). `data-run` lives on the app root, which is the strip's sibling, so the selector
+   reaches it through `body:has()` rather than by mirroring the attribute onto the dot. */
+.ag-strip .ag-dot {
+  background-color: var(--color-text-faint);
+}
+
+body:has(.shell[data-run="running"]) .ag-strip .ag-dot {
+  background-color: var(--color-signal-agent);
+}
+
+body:has(.shell[data-run="awaiting-approval"]) .ag-strip .ag-dot {
+  background-color: var(--color-signal-hitl);
+}
+
+body:has(.shell[data-run="finished"]) .ag-strip .ag-dot {
+  background-color: var(--color-signal-eval);
+}
+
+/* A design-system gap, found by the axe check of tests/e2e/strip.spec.ts and reported back for
+   F-7 (#7): `.ag-tag` paints `--color-text-faint` on `--color-bg-elevated`, which is 2.79:1 and
+   fails WCGA AA. The design system reserves `--color-text-faint` for disabled and placeholder
+   text, and the source tag is neither — it is live metadata — so the strip's tag takes
+   `--color-text-muted` (5.6:1). Only the strip's tag is changed here; the `SAMPLE` tag on blocks
+   has the same gap and belongs to R-3's region. */
+.ag-strip .ag-tag {
+  color: var(--color-text-muted);
+}
+
+/* Below 768px the strip is `size.strip-h-mobile` and holds the identity and the mode tabs only:
+   at 390px the URI and the three tabs already fill the row, so the links and the `⌘K` hint (which
+   a phone has no key for) collapse away. #61 carries the links into the mobile view. */
+@media (max-width: 767px) {
+  .ag-strip {
+    height: var(--size-strip-h-mobile);
+    grid-template-columns: 1fr auto;
+    gap: var(--space-2);
+  }
+
+  .ag-strip__right {
+    display: none;
+  }
+
+  .ag-strip__left .ag-badge,
+  .ag-strip__left .ag-tag {
+    display: none;
+  }
+
+  .ag-strip__uri {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ag-tab {
+    padding: 0 var(--space-2);
+  }
+
+  /* The dock's explanation is one nowrap line pinned to the right of a 44px row, which at 390px
+     paints past the dock's edge and is unreadable. On a phone it takes its own line: the row grows
+     instead of clipping, which keeps the field above the 44px touch target (spec 07 section 5)
+     and the reason visible, as spec 02 section 9 asks. */
+  .ag-input {
+    height: auto;
+    min-height: 44px;
+    flex-wrap: wrap;
+    padding-block: var(--space-2);
+  }
+
+  .ag-input__note {
+    margin-left: 0;
+    white-space: normal;
+  }
 }
 
 /* The focus ring: 2px in `--color-focus-ring` at a 2px offset, on every focusable thing. */

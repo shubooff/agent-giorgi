@@ -88,7 +88,7 @@ The chip plays a **scripted sequence** built in code, because the message is the
 | 0 | `run-start` (`source: 'replay'`, the chip's prompt) | the graph resets, the agent plans |
 | 1 | `tool-call` on the contact node, `tool: 'contact_dispatch'` | the contact node goes `active`, a packet travels |
 | 2 | `approval-request` with a fresh `approvalId` and **no `draft`** | the contact call goes `awaiting-approval` |
-| 3 | `block` with `contact-card`, `state: 'form'` | the stage opens with the form |
+| 3 | `block` with `contact-card`, `state: 'form'`, `draft: null` | the stage opens with an empty form |
 | 4 | `eval-result` with the four checks, `verdict: 'verified'` | the evaluator confirms the block's schema and the tool use |
 | 5 | `run-finish` with zero usage | the run ends in `AWAITING_APPROVAL`, because the contact call is still awaiting approval |
 
@@ -137,10 +137,10 @@ R-5's "done when": every value shown is a field of an event in the run. The chec
 
 | Name | What it covers | Event indexes worth pausing at |
 |---|---|---|
-| `adr-run` | one memory read, one `search_adrs`, an `adr-card` block, a passing evaluator | 1 `tool-call`, 2 `tool-result`, 4 `block`, 6 `eval-result`, 7 `run-finish` |
+| `adr-run` | a `read_memory` on `enterprise-ecommerce` **and** a `search_adrs`, both before the text, then a `topology-card` and an `adr-card` block and a passing evaluator. Its `run-finish` carries `outputTokens: null`, so the trace view's empty-cell case has a fixture | 1 `tool-call`, 2 `tool-result`, 3 `tool-call`, 4 `tool-result`, 6 `block`, 7 `block`, 9 `eval-result`, 10 `run-finish` |
 | `stack-run` | `get_stack` and a `stack-matrix` block | 1, 2, 3, 5, 6 |
 | `harness-run` | two memory reads and a `topology-card`, the multi-step case | 1, 2, 3, 4, 6, 8, 9 |
-| `contact-run` | the scripted contact sequence of section 5, up to `run-finish` | 1, 2, 3, 5 |
+| `contact-run` | the scripted contact sequence of section 5, up to `run-finish`. Its `approval-request` carries **no** draft and its `contact-card` has `draft: null`, because no model ran and the form starts empty; the `tool-call`'s `input` is `{}` for the same reason. The verdict is `verified` and the run ends in `AWAITING_APPROVAL` (spec 04, section 6) | 1, 2 `approval-request`, 3 `block`, 5 `run-finish` |
 | `eval-fail-run` | prose citing a content id no tool returned, so `grounding` fails and the verdict is `failed` (D-019) | 4 `block`, 6 `eval-result`, 7 `run-finish` |
 | `tool-error-run` | a `tool-error` mid-run, the run continuing, and a `failed` verdict | 1, 2 `tool-error`, 5, 6 |
 

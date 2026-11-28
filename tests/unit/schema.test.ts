@@ -685,8 +685,9 @@ const pairs: readonly Pair[] = [
   {
     name: "ReadMemoryOutputSchema",
     schema: ReadMemoryOutputSchema,
-    valid: { cluster, items: [topologyItem], itemCount: 1 },
-    invalid: { cluster, items: [topologyItem] },
+    valid: { cluster, items: [{ ...topologyItem, sample: true }], itemCount: 1 },
+    // A tool row carries `sample`; the block row it becomes does not (spec 01, section 4).
+    invalid: { cluster, items: [topologyItem], itemCount: 1 },
   },
   {
     name: "GetStackInputSchema",
@@ -697,8 +698,8 @@ const pairs: readonly Pair[] = [
   {
     name: "GetStackOutputSchema",
     schema: GetStackOutputSchema,
-    valid: { rows: [stackRow], itemCount: 1, categories: ["framework"] },
-    invalid: { rows: [stackRow], itemCount: 1, categories: "framework" },
+    valid: { rows: [{ ...stackRow, sample: true }], itemCount: 1, categories: ["framework"] },
+    invalid: { rows: [{ ...stackRow, sample: true }], itemCount: 1, categories: "framework" },
   },
   {
     name: "SearchAdrsInputSchema",
@@ -709,8 +710,8 @@ const pairs: readonly Pair[] = [
   {
     name: "SearchAdrsOutputSchema",
     schema: SearchAdrsOutputSchema,
-    valid: { adrs: [adrRow], itemCount: 1 },
-    invalid: { adrs: [{ ...adrRow, id: "Adr" }], itemCount: 1 },
+    valid: { adrs: [{ ...adrRow, sample: true }], itemCount: 1 },
+    invalid: { adrs: [{ ...adrRow, sample: true, id: "Adr" }], itemCount: 1 },
   },
   {
     name: "InspectGithubInputSchema",

@@ -8,7 +8,7 @@ import {
   TopologyItemSchema,
 } from "./block";
 import { StackEntrySchema } from "./content";
-import { IdSchema } from "./shared";
+import { IdSchema, SampleSchema } from "./shared";
 
 export const ToolNameSchema = z.enum([
   "read_memory",
@@ -20,13 +20,18 @@ export const ToolNameSchema = z.enum([
 
 const itemCount = z.number().int().nonnegative();
 
+// A read tool's rows carry `sample` and the block's rows do not: the block builder is pure and
+// computes the block's own `sample` from what it was handed, so the flag has to travel with the row
+// (spec 01, section 4). The builder drops it when it writes the row into the block.
 export const ReadMemoryInputSchema = z.strictObject({
   cluster: IdSchema,
 });
 
 export const ReadMemoryOutputSchema = z.strictObject({
-  cluster: TopologyClusterSchema,
-  items: z.array(TopologyItemSchema),
+  // null when the cluster does not exist: there is no label or caption to report, and inventing
+  // one would be rule 3. itemCount is then 0 and items empty, which is the honest answer.
+  cluster: TopologyClusterSchema.nullable(),
+  items: z.array(TopologyItemSchema.extend({ sample: SampleSchema })),
   itemCount,
 });
 
@@ -36,7 +41,7 @@ export const GetStackInputSchema = z.strictObject({
 });
 
 export const GetStackOutputSchema = z.strictObject({
-  rows: z.array(StackMatrixRowSchema),
+  rows: z.array(StackMatrixRowSchema.extend({ sample: SampleSchema })),
   itemCount,
   categories: z.array(z.string()),
 });
@@ -48,7 +53,7 @@ export const SearchAdrsInputSchema = z.strictObject({
 });
 
 export const SearchAdrsOutputSchema = z.strictObject({
-  adrs: z.array(AdrCardRowSchema),
+  adrs: z.array(AdrCardRowSchema.extend({ sample: SampleSchema })),
   itemCount,
 });
 

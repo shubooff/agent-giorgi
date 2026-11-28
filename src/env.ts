@@ -92,6 +92,14 @@ function onFirstRead<T extends object>(keys: readonly (keyof T)[], parse: () => 
 // as well, so the parsed table still lists every variable this file reads (rule 10).
 export const e2e: boolean = process.env.NEXT_PUBLIC_E2E === "1";
 
+// The top strip's runtime label (spec 06 section 1), read on its own for the reason `e2e` is: `/`
+// prerenders during `pnpm build`, which takes no environment, and asking `publicEnv` for the label
+// would make that build demand `NEXT_PUBLIC_SITE_ORIGIN`, a variable the strip does not involve.
+// It stays a row of `PublicEnvSchema` as well, so the parsed table still lists every variable this
+// file reads (rule 10). Blank or absent is the empty string, and the strip then prints no region
+// rather than a placeholder one: a region nobody set is not a measurement (rule 3).
+export const runtimeLabel: string = (process.env.NEXT_PUBLIC_RUNTIME_LABEL ?? "").trim();
+
 export const env: ServerEnv = onFirstRead(
   Object.keys(ServerEnvSchema.shape) as readonly (keyof ServerEnv)[],
   () => parseServerEnv(serverSource),
