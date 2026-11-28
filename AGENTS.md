@@ -23,7 +23,7 @@ The work spans many sessions. **`docs/` is the source of truth for what to build
 
 ## Issues and the project
 
-Every issue is in the user-owned GitHub Project at <https://github.com/users/shubooff/projects/4>. Its fields: **Status** (Backlog, Todo, In progress, In review, Done), **Kind** (Task, Design, Owner, Chore, Bug), **Area** (App, Agent, Design, Content, Docs, CI, Hosting). The milestone is the phase. The labels in use are `needs-owner`, `bug` and `skip-review`.
+Every issue is in the user-owned GitHub Project at <https://github.com/users/shubooff/projects/4>. The field values live in `tools/project.json`, which both tools read, and that file is the one source: **Status** (Backlog, Todo, In progress, In review, Done), **Kind** (Task, Design, Owner, Chore, Bug), **Area** (App, Agent, Design, Content, Docs, CI, Hosting). `docs/ROADMAP.md` lists only the kinds the sync script assigns to a roadmap task, which is the same list without `Bug`. The milestone is the phase. The labels in use are `needs-owner`, `bug` and `skip-review`.
 
 - Starting a task: set its issue to **In progress**. Opening its pull request: **In review**.
 - **Done** is set by the project's workflows when the issue closes or the pull request merges. Never set it by hand or from a script.
@@ -44,7 +44,7 @@ Never write these APIs from memory. Look them up first, every time.
 Traps already hit while reviewing the original spec:
 
 - `maxSteps` no longer exists. Use `stopWhen: isStepCount(n)`.
-- Tool approval is `toolApproval: { <tool>: 'user-approval' }` on `streamText`, not on the tool. The stream ends at the approval request; a second request resumes it.
+- Tool approval in AI SDK 7 is `toolApproval: { <tool>: 'user-approval' }` on `streamText`, not on the tool, and the stream ends at the approval request. **This project does not use it** (D-018): `contact_dispatch` returns a draft, the adapter emits `approval-request`, and `POST /api/contact` sends after the human presses `APPROVE`. There is no resume request.
 - Server streams are `result.stream`, sent with `createUIMessageStreamResponse({ stream: toUIMessageStream({ stream }) })`.
 - `mcp-handler` 2 is stateless, needs no Redis, uses `server.registerTool` with a full `z.object(...)`, and is mounted at the route itself.
 - Next.js 16 renamed `middleware.ts` to `proxy.ts`. This project needs neither (see `docs/ARCHITECTURE.md`, section 9).
@@ -85,7 +85,7 @@ _Filled in as each command comes into existence. Keep this section current._
 
 - `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
 - `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
-- `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed.
+- `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed; CI runs it too. `--online` also checks each pinned action SHA against its tag.
 
 ## Environment notes for this machine
 

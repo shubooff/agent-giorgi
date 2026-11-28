@@ -1,13 +1,15 @@
 # CI (roadmap F-4, spec 10 section 4, D-017). Per push — every push to a pull request and to main —
-# the fast level only, in the two jobs meant to become main's required checks:
-# - "static": lint, format, type-check, and the rule checks once that script exists. Every step
-#   runs even after an earlier one failed, so one run reports all of them.
+# this runs the fast part of the pull request level (spec 09 section 1), in the two jobs meant to
+# become main's required checks:
+# - "static": lint, format, type-check, the secret scan, and the rule checks once that script
+#   exists. Every step runs even after an earlier one failed, so one run reports all of them.
 # - "test": the unit tests.
-# The pull request and milestone levels of spec 09 run locally and in the milestone deep pass
-# (roadmap P-8). Why: the repository is private until launch (D-017), so Actions minutes are
-# metered, and in the reference project per-push heavy checks emptied them in three days.
+# The rest of the pull request level — the browser smoke — runs in the authoring session until the
+# repository is public, and the milestone level runs in the deep pass (roadmap P-8). Why: the
+# repository is private until launch (D-017), so Actions minutes are metered, and in the reference
+# project per-push heavy checks emptied them in three days.
 #
-# "browser" (build plus the end-to-end tests) runs only while the repository is public. Minutes on
+# "browser" (build plus the browser smoke) runs only while the repository is public. Minutes on
 # standard runners stop being metered then, so the job switches itself on at launch (roadmap P-9).
 #
 # The application is not scaffolded yet (roadmap F-5): with no package.json at the repository root
@@ -28,9 +30,6 @@ concurrency:
 
 permissions: {}
 
-env:
-  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-
 jobs:
   static:
     name: static
@@ -42,6 +41,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The whole history, for the secret scan: check:secrets reads every commit (R22).
+          fetch-depth: 0
+
+      # Not gated on the scaffold: this is the only thing that stops a later pull request quietly
+      # loosening permissions, unpinning an action or dropping persist-credentials. Ruby ships with
+      # the runner image, so there is nothing to install.
+      - name: Workflow rules (ruby .github/check-workflows.rb)
+        run: ruby .github/check-workflows.rb
 
       - id: setup
         uses: ./.github/actions/setup
@@ -51,6 +58,8 @@ jobs:
         run: |
           echo "No package.json at the repository root, so the static checks are skipped until roadmap F-5 scaffolds the application."
 
+      # The four scripts that `pnpm check` groups (spec 00 section 2), run as separate steps so one
+      # run reports every failure instead of stopping at the first.
       - name: Lint (pnpm lint)
         if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
         run: pnpm lint
@@ -63,15 +72,20 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
         run: pnpm typecheck
 
-      # The rule checks of spec 00. The script arrives with the rules it can enforce, so until then
-      # this step reports that it is not there instead of failing.
+      # Rule 10's only automated enforcement (R22). lefthook runs the same script pre-push.
+      - name: Secret scan (pnpm check:secrets)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
+        run: pnpm check:secrets
+
+      # The rules script of spec 00 section 4. It arrives with the rules it can enforce, so until
+      # then this step reports that it is not there instead of failing.
       - name: Rule checks (pnpm check:rules, when the script exists)
         if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
         run: |
           if node -e 'const p=require("./package.json");process.exit(p.scripts&&p.scripts["check:rules"]?0:1)'; then
             pnpm check:rules
           else
-            echo "No check:rules script in package.json yet (spec 00 names it); skipped."
+            echo "No check:rules script in package.json yet (spec 00 section 4 names it); skipped."
           fi
 
   test:
@@ -93,15 +107,20 @@ jobs:
         run: |
           echo "No package.json at the repository root, so the unit tests are skipped until roadmap F-5 scaffolds the application."
 
+      # Includes traces-validate, which is how D-005's promise that a contract change breaks a
+      # recorded trace reaches CI (spec 09 section 7.3).
       - name: Unit tests (pnpm test)
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm test
 
-  # The slow level, per push, but only while the repository is public: a build and the end-to-end
-  # tests. Twenty minutes, not ten: a build, the browser download and the suite do not fit in ten.
+  # The rest of the pull request level, per push, but only once the repository is public: a build
+  # and the browser smoke. Twenty minutes, not ten: a build, the browser download and the suite do
+  # not fit in ten. `!github.event.repository.private` fails closed on a payload that lacks the
+  # field; `repository` is absent from a workflow_dispatch payload, so if a manual trigger is ever
+  # added this job would skip on it.
   browser:
     name: browser
-    if: ${{ github.event.repository.visibility == 'public' }}
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -118,11 +137,16 @@ jobs:
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm build
 
-      - name: Browser for the end-to-end tests
+      - name: Browser for the smoke tests
         id: browser
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: End-to-end tests (pnpm test:e2e)
+      - name: Browser smoke (pnpm test:e2e)
         if: ${{ steps.setup.outputs.app == 'true' && steps.browser.outcome == 'success' }}
         run: pnpm test:e2e
+
+      # Still to add here once the repository is public: the design boards whose regions the pull
+      # request touches (R19, `pnpm test:design --board <id>`). It needs spec 08's region-to-board
+      # manifest and a changed-files step, so it arrives with F-7, not before. Until then the
+      # authoring and reviewing sessions run those boards by hand (spec 10 sections 3 and 5).

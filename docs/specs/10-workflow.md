@@ -4,10 +4,11 @@
 > calls), F-6 (owner: the `CLAUDE_CODE_OAUTH_TOKEN` secret), P-8 (the deep pass), P-9 (owner: make
 > the repository public and add the ruleset).
 > Decisions: **D-017** (the repository is private until launch, so Actions minutes are metered and
-> per-push CI stays at the fast level). The rest of this spec is the project's working rules; it
-> settles nothing architectural, so it adds no entry to `docs/DECISIONS.md`.
+> CI runs only the fast part of the pull request level). The rest of this spec is the project's
+> working rules; it settles nothing architectural, so it adds no entry to `docs/DECISIONS.md`.
 > Assumes spec 00 (conventions) for the rules table and the script names, spec 09 (quality and
-> testing) for the check levels and the milestone deep pass.
+> testing) for the three levels, the time budget and the milestone deep pass, spec 08 for the board
+> manifest, and spec 06 section 3 for the review token.
 
 This spec is how work moves from an issue to `main`. One rule holds all of it together: **every
 pull request is reviewed once by a Claude session that did not write it, and only the owner
@@ -16,20 +17,23 @@ merges.**
 ## 1. The life of a task
 
 1. **Pick an issue.** Read it, the spec it names, and the decisions that spec cites.
-2. **Set the status.** `python3 tools/project_item.py <n> --status "In progress"`.
+2. **Set the status** to `In progress`: `python3 tools/project_item.py <n> --status "In progress"`.
+   The project's fields and their values are listed once, in `AGENTS.md`, "Issues and the project".
 3. **Branch.** From current `main`: `git fetch origin && git checkout -b <id>-<slug> origin/main`.
    The name is the issue's ID and a short slug, all lower case: `g-3-graph-reducer`,
    `f-4-workflow`. One issue, one branch, one pull request.
 4. **Work.** Commit as often as is useful. Never commit to `main`.
-5. **Log.** Add `docs/log/YYYY-MM-DD-<slug>.md`: what was done and how it was verified. One file
-   per session, never an edit to another entry.
-6. **Push and open the pull request.** Title is the issue title (`<ID> · <title>`). The body
+5. **Check.** Run the pull request level that CI cannot run here: `pnpm check` locally if CI is
+   blocked, the browser smoke, and the boards whose regions the diff touches (spec 09 section 1).
+6. **Log.** Add `docs/log/YYYY-MM-DD-<slug>.md` in the format of `docs/log/README.md`: what was
+   done, how it was verified. One file per session, never an edit to another entry.
+7. **Push and open the pull request.** Title is the issue title (`<ID> · <title>`). The body
    starts with `Closes #<n>` and follows section 3.
-7. **Set the status.** `python3 tools/project_item.py <n> --status "In review"`.
-8. **Review.** One Claude review arrives (section 5). The session that wrote the pull request
+8. **Set the status** to `In review`: `python3 tools/project_item.py <n> --status "In review"`.
+9. **Review.** One Claude review arrives (section 5). The session that wrote the pull request
    fixes what the review finds; it never reviews its own work.
-9. **The owner merges**, squash. `Done` follows from the project's workflows (section 9) and is
-   never set by hand or by a script.
+10. **The owner merges**, squash. `Done` follows from the project's workflows (section 9) and is
+    never set by hand or by a script.
 
 A session that cannot finish a task says so in the pull request and leaves the issue open. It does
 not merge, and it does not close the issue.
@@ -41,13 +45,15 @@ not merge, and it does not close the issue.
   before this spec existed are the one recorded exception.
 - A commit message says what changed in the imperative, and ends with the
   `Co-Authored-By:` line for the model that wrote it.
+- `lefthook` runs the commit level on staged files (spec 09 section 1) and `pnpm check:secrets`
+  pre-push, so rule 10 is enforced before a secret can reach the remote as well as after.
 - Rebase or merge `main` into the branch if `main` has moved and the pull request conflicts. Never
   force-push over someone else's commits; a session's own branch is its own to rewrite.
 - Secrets are never committed. `.env*` files other than `.env.example` are never read (rule 10).
 
 ## 3. What a pull request says
 
-The description has these four headings, in this order, and no others:
+The description has these five headings, in this order, and no others:
 
 ```markdown
 Closes #<n>
@@ -55,15 +61,21 @@ Closes #<n>
 ## What changed
 ## How it was verified
 ## Not verified
+## Deferred at this level
 ## Open questions
 ```
 
 - **What changed** — the behaviour now in the branch, file by file where that helps. Not a diary.
-- **How it was verified** — what ran, and what it ran against. `pnpm test` (62 unit tests),
-  `pnpm test:e2e` against a local build, a preview deployment, agent-browser against `pnpm dev`.
-  Nothing claimed as working that was not run; nothing measured that was not measured.
+- **How it was verified** — what ran, and what it ran against: the command, the commit it ran
+  against, and the target (mocks, a local production build, a preview deployment). Three things are
+  named every time: which **design boards** ran (`pnpm test:design --board <id>`) and who ran them,
+  which **review path** reviewed the pull request (section 5), and anything that ran **locally
+  because CI could not run it**. Nothing claimed as working that was not run; nothing measured that
+  was not measured.
 - **Not verified** — everything the session could not run, and why. An empty section says "all of
   the above ran".
+- **Deferred at this level** — what was cut to stay inside the time budget (spec 09 section 5), one
+  line each with the reason. A check nobody can see was skipped is worse than one that failed.
 - **Open questions** — what the session could not decide. A session does not decide for the owner:
   it writes the assumption it worked against and carries on.
 
@@ -71,37 +83,58 @@ Closes #<n>
 
 ## 4. CI per push
 
-`.github/workflows/ci.yml`, on every push to a pull request and to `main`. It runs the **fast
-level** only (spec 09): the slower checks belong to the pull request and milestone levels, which
-run locally and in the deep pass. While the repository is private its minutes are metered
-(D-017), and reviewing on every push is what emptied them in the reference project in three days.
+`.github/workflows/ci.yml`, on every push to a pull request and to `main`. It runs **the fast part
+of the pull request level** (spec 09 section 1). The rest of that level — the browser smoke and the
+touched design boards — runs in the authoring session until the repository is public; the milestone
+level runs in the deep pass. While the repository is private its minutes are metered (D-017), and
+running everything on every push is what emptied them in the reference project in three days.
 
 | Job | Runs | Timeout |
 |---|---|---|
-| `static` | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, and `pnpm check:rules` when that script exists | 10 min |
+| `static` | `ruby .github/check-workflows.rb`, then `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm check:secrets`, and `pnpm check:rules` when that script exists | 10 min |
 | `test` | `pnpm test` | 10 min |
-| `browser` | `pnpm build`, then `pnpm test:e2e` — **only when the repository is public** | 20 min |
+| `browser` | `pnpm build`, then `pnpm test:e2e` — **only once the repository is public** | 20 min |
 
 Shape:
 
-- Every step in `static` runs even after an earlier one failed, so one run reports every problem.
+- `static` runs the four scripts `pnpm check` groups (spec 00 section 2) as **separate steps**, not
+  as `pnpm check`, and every step runs even after an earlier one failed, so one run reports every
+  problem instead of stopping at the first.
+- `pnpm check:secrets` is rule 10's only automated enforcement (R22), so `static` checks out the
+  whole history (`fetch-depth: 0`) for it. `lefthook` runs the same script pre-push.
+- `ruby .github/check-workflows.rb` runs **ungated**, before anything else, because it is what
+  stops a later pull request quietly loosening `permissions`, unpinning an action or dropping
+  `persist-credentials: false`. Ruby ships with the runner image.
 - Both fast jobs **pass by skipping** while the repository has no `package.json` at its root. The
   composite action `.github/actions/setup` reports `app=false`, every pnpm step skips, and the job
   is green with a notice. F-5 scaffolds the application and the same jobs start doing work with no
   edit here.
-- `browser` is gated on `github.event.repository.visibility == 'public'`. Actions minutes on
-  standard runners stop being metered when the repository goes public, so this job switches itself
-  on at launch (P-9). Its timeout is 20 minutes, not 10: a build, a browser download and the
-  end-to-end suite do not fit in ten.
-- Node 24. pnpm comes through Corepack at the version `package.json` pins in `packageManager`,
-  with the store cached by lockfile hash and `pnpm install --frozen-lockfile`. F-5 must set
-  `packageManager`, or Corepack has no version to enable.
+- **Trace and content validation.** D-005's promise — a contract change that breaks a recorded
+  trace fails the build — reaches CI through `pnpm test`, which includes the `traces-validate`
+  check (spec 09 section 7.3). The full `pnpm check:content` is release only (spec 00 section 2)
+  and is not a step here.
+- `browser` is gated on `!github.event.repository.private`, which fails closed when the field is
+  absent. Actions minutes on standard runners stop being metered when the repository goes public,
+  so this job switches itself on at launch (P-9), and from then it runs **on every pull request
+  push** with a 20-minute timeout: a build, a browser download and the smoke suite do not fit in
+  ten. `repository` is absent from a `workflow_dispatch` payload, so this job would skip on a manual
+  run if that trigger is ever added.
+- **Still missing from `browser`,** and to be added with F-7: the touched design boards (R19). It
+  needs spec 08's region-to-board manifest and a changed-files step, so until then the author and
+  the reviewing session run those boards by hand (sections 3 and 5).
+- **The JavaScript byte budget** (spec 09 section 2) needs build output, and nothing builds in CI
+  while the repository is private. Before launch it is therefore run by the authoring session and
+  named in the description; from P-9 it runs in `browser`.
+- Node 24, explicitly, not from `engines.node`: that is a range, and Corepack is gone from the Node
+  distribution from 25 on. pnpm comes through Corepack at the version `package.json` pins in
+  `packageManager`, with the store cached by lockfile hash and `pnpm install --frozen-lockfile`.
+  F-5 must set `packageManager`, or Corepack has no version to enable.
 - `permissions: {}` at the top of the file, `contents: read` on each job, and
   `persist-credentials: false` on every checkout.
 - A newer push to a pull request cancels that pull request's older run. Pushes to `main` each get
   a group of their own, so a run is never dropped when two commits land together.
 - Third-party actions are pinned to a full commit SHA with the version in a comment. Keep it that
-  way when updating one.
+  way when updating one, and prove the new pin with `ruby .github/check-workflows.rb --online`.
 
 ## 5. The review
 
@@ -109,12 +142,26 @@ Shape:
 
 `.github/workflows/claude-code-review.yml` reviews a pull request **once**, when it is opened,
 reopened, or marked ready for review after being a draft. It runs Claude Code's bundled
-`/code-review high` through `anthropics/claude-code-action` and comments; it never pushes.
+`/code-review high` through `anthropics/claude-code-action` and comments.
 
 - Drafts are skipped. A pull request labelled `skip-review` is skipped.
 - One run per pull request; a newer run cancels the running one.
 - Later pushes get **no** automatic review. For another one: mark the pull request a draft and
   ready again, or run `/code-review high --comment <n>` in a separate session.
+- **The reviewing session re-runs the design boards** of every region the pull request moves to
+  `enforced` (R19, `pnpm test:design --board <id>`). The author's own report is not evidence for a
+  region becoming enforced. Until the boards exist (F-7) there is nothing to re-run.
+- **It can only read and comment, and that is enforced by the disallow list and the permission
+  mode, not by the allow list.** The job holds `pull-requests: write` because posting comments is
+  its whole output, `contents: read` and never write, and `--permission-mode default`, under which
+  anything no rule covers is denied. `Write`, `Edit`, `WebFetch`, `WebSearch`, `git push` and the
+  two tools that read pull-request-controlled job logs are denied by name. The allow list only adds
+  the inline-comment tool and read-only git, because the action's own documentation is explicit
+  that an allow list "is a list of common commands, not a sandbox".
+- **Fork pull requests get no automatic review, and that is correct.** `on: pull_request` (not
+  `pull_request_target`) means a fork's code never runs in a job holding the secret, and the
+  action's `allow_fork_prs` default of false says the same from its side. After P-9 a fork pull
+  request takes the fallback path. Do not "fix" that with `pull_request_target`.
 
 ### The fallback
 
@@ -142,20 +189,31 @@ have to guess which findings were taken seriously.
 - **CI is red.** Fix it on the branch. A red check is never merged and never explained away. If
   the failure is in a check this task did not touch, say so in the pull request and open an issue
   for it; do not disable the check.
-- **Actions minutes are exhausted.** No job starts: every check fails in about two seconds with
-  "The job was not started because recent account payments have failed or your spending limit needs
-  to be increased". Nothing in the workflow files is at fault and nothing in them can fix it. Run
-  the fast level locally, write in "How it was verified" exactly what ran locally and that CI did
-  not run, and use the review fallback above. Only the owner can clear it, in GitHub's Billing and
-  plans; making the repository public ends the metering for good (P-9).
+- **Actions cannot run** — the spending limit is reached, or the included minutes are exhausted.
+  No job starts: every check fails in about two seconds with "The job was not started because
+  recent account payments have failed or your spending limit needs to be increased". Nothing in
+  the workflow files is at fault and nothing in them can fix it. Run the pull request level
+  locally, write in "How it was verified" exactly what ran locally and that CI did not run, and use
+  the review fallback above. Only the owner can clear it, in GitHub's Billing and plans; making the
+  repository public ends the metering for good (P-9).
+- **A job ends with zero steps run.** It did not run, whatever colour the check is. Treat it like a
+  check that never happened: say so in "Not verified" and take the fallback path for anything it
+  was supposed to prove.
 - **The secret is missing.** The review workflow does not fail. Its first step looks for the token,
-  and when there is none it posts a notice and the job ends green. Use the fallback.
+  and when there is none it posts a notice and the job ends with no further step — which is the case
+  above. Use the fallback.
 - **The pull request changes `claude-code-review.yml` itself.** Do not let that workflow review it:
   the run would use the proposed version of the reviewer, with the repository secret. Label the
   pull request `skip-review` and use the fallback. The pull request that first adds the workflow is
   the same case. Changes to CI that are not the reviewer belong in `ci.yml` or
   `.github/actions/setup`, which this rule does not touch.
-- **`main` moved.** Bring it in and run the fast level again before asking for the merge.
+  **This is a convention, not a control, and that is an accepted risk.** On a same-repository
+  pull request the workflow that runs is the pull request's own version and secrets are available,
+  so anyone who can push a branch here can rewrite that file, and the same person applies the
+  label. With one account and one owner, nothing is gained by pretending otherwise. The moment a
+  second account gets push access, the secret moves into a GitHub Environment with required
+  reviewers, which is the only mechanism that puts a human in front of a secret.
+- **`main` moved.** Bring it in and run the pull request level again before asking for the merge.
 
 ## 7. Sessions running in parallel
 
@@ -177,24 +235,30 @@ coordinate at run time, so the rules are about files.
 ## 8. Deep review
 
 Per pull request the review is one pass at `high` over that diff. The thorough pass happens
-**once per milestone**, inside the deep pass that spec 09 defines (P-8 for the launch milestone):
-`/code-review high` over the whole milestone diff, and `/security-review` before launch. Each
-finding becomes an issue. This is deliberate: an hour of checks on every pull request is what the
-reference project paid for and stopped doing.
+**once per milestone**, inside the deep pass that spec 09 section 8 defines (P-8 for the launch
+milestone): `/code-review high` over the milestone's whole diff, which is `m<N-1>-done..HEAD`, and
+`/security-review` before launch. The owner creates the tag `m<N>-done` once the pass is accepted
+(R24), so the next milestone has a range to diff from; for the first milestone the range starts at
+the repository's first commit. Each finding becomes an issue. This is deliberate: an hour of checks
+on every pull request is what the reference project paid for and stopped doing.
 
 ## 9. The owner's steps
 
 These cannot be done from a session.
 
-1. **The review secret** (F-6). In iTerm, not the desktop app's `!` prompt, which masks the token:
-   `claude setup-token`. Copy only the token, then
-   `pbpaste | tr -d '[:space:]' | gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo shubooff/agent-giorgi`.
-   The token prints across two lines, so pasting it into the `gh secret set` prompt keeps only the
-   first line.
-2. **The project's workflows.** Switch on "Item closed → Done" and "Pull request merged → Done" at
+1. **The review secret** (F-6). Spec 06 section 3 owns the steps. One detail belongs here, because
+   it is specific to this workflow: the token prints across two lines, so pasting it into the
+   `gh secret set` prompt keeps only the first line. Pipe it instead —
+   `pbpaste | tr -d '[:space:]' | gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo shubooff/agent-giorgi`
+   — and run `claude setup-token` in iTerm, not the desktop app's `!` prompt, which masks it.
+2. **Actions billing.** No job can start while the account's spending limit is reached (section 6).
+   GitHub's Billing and plans is the only place this clears.
+3. **The project's workflows.** Switch on "Item closed → Done" and "Pull request merged → Done" at
    <https://github.com/users/shubooff/projects/4> → Workflows. They cannot be set through the API,
    and until they are on, `Done` is never reached. Nothing else sets `Done`.
-3. **The ruleset at launch** (P-9). GitHub answers 403 for both branch protection and rulesets on
+4. **A milestone tag after each deep pass** (R24): `m<N>-done` on the commit the pass accepted, so
+   section 8's next review has a range.
+5. **The ruleset at launch** (P-9). GitHub answers 403 for both branch protection and rulesets on
    this private repository — "Upgrade to GitHub Pro or make this repository public" (checked
    2026-11-28) — so until launch these rules hold by convention. When the repository becomes
    public, add one ruleset on `main`:
@@ -210,19 +274,31 @@ These cannot be done from a session.
 - **The spec against the files.** Each statement in sections 4 and 5 is a line in
   `.github/workflows/ci.yml`, `.github/workflows/claude-code-review.yml` or
   `.github/actions/setup/action.yml`. A change to either side changes both.
-- **YAML and workflow shape.** The three files parse, and their jobs, triggers, permissions,
-  timeouts, step guards and action pins are asserted by a script run by hand from the repository
-  root: `ruby .github/check-workflows.rb`. It uses Ruby's bundled YAML parser, so it needs no
-  network and nothing installed. It checks shape, not behaviour: only a real run proves a workflow
-  does what it says.
+- **YAML and workflow shape.** `ruby .github/check-workflows.rb` asserts, over the three files,
+  that they parse and that their jobs, triggers, concurrency, permissions, timeouts, step guards,
+  fork safety and action pins are what sections 4 and 5 say. It runs in `static` and needs nothing
+  installed. It checks shape, not behaviour: only a real run proves a workflow does what it says.
+- **The action pins.** `ruby .github/check-workflows.rb --online` compares each pinned SHA with the
+  tag in its comment, dereferencing annotated tags. All four matched on 2026-11-28
+  (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `actions/cache` v6.1.0,
+  `anthropics/claude-code-action` v1.0.290), checked independently by the review session as well.
+- **The review job's permissions.** Reasoned from GitHub's permission model and the action's own
+  documentation at the pinned commit, **not** from a run: posting a pull-request comment needs
+  `pull-requests: write`, and `id-token: write` is needed because with no `github_token` input the
+  action authenticates as its GitHub App through the workflow's OIDC token. Not verified until a
+  run posts a comment.
 - **CI skipping cleanly.** The `static` and `test` jobs are green on a pull request in a
   repository with no `package.json`. Not proven yet: on F-4's own pull request no job started,
   because the account's Actions spending limit was reached (section 6). The first run after the
   owner clears it is the proof.
-- **CI doing work.** F-5 is done when `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
-  `pnpm test:e2e` pass locally **and** `static` and `test` pass in CI with real steps.
+- **CI doing work.** F-5's CI half is `static` and `test` only while the repository is private,
+  because `browser` is the only job that builds or starts a browser and it is switched off. So:
+  F-5 is done when `pnpm check`, `pnpm build` and `pnpm test:e2e` pass locally **and** `static` and
+  `test` pass in CI with real steps. (`docs/ROADMAP.md`'s F-5 says "pass locally and in CI" without
+  that distinction; the orchestrator owns that file.)
 - **The review path.** The first pull request opened after the owner sets the secret gets exactly
   one Claude review, with no owner action. Until then, each pull request names the fallback session
   that reviewed it.
-- **The browser job.** It is skipped on every run while the repository is private, and appears by
-  itself on the first pull request after P-9 makes the repository public.
+- **The browser job.** It is skipped on every run while the repository is private — the one thing
+  CI has confirmed so far — and appears by itself on the first pull request after P-9 makes the
+  repository public.
