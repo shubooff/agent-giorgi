@@ -1,0 +1,4 @@
+{
+  "rule": 22,
+  "reports": [{ "file": "src/lib/pending.ts", "rule": 22 }]
+}

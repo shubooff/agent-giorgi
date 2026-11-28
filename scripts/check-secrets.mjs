@@ -110,7 +110,10 @@ if (run.error !== undefined) fail(`running gitleaks failed: ${run.error.message}
 
 if (run.status === 0) {
   const config = await readFile(path.join(repoRoot, ".gitleaks.toml"), "utf8");
-  const allowed = config.includes("[allowlist]");
+  // The stanza, not the prose about it: `[allowlist]` is the deprecated singular form, and the word
+  // appears in this file's own comment explaining why it is not used, so matching it reported on
+  // the comment and would have kept saying so after both stanzas were deleted.
+  const allowed = /^\s*\[\[allowlists]]/m.test(config);
   console.log(
     `check:secrets: gitleaks ${VERSION} found no leaks in ${
       range ?? "the full history"

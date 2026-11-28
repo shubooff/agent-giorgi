@@ -77,13 +77,19 @@ export function PromptInput({
       role="textbox"
       tabIndex={0}
       aria-disabled="true"
-      aria-readonly="true"
       aria-label={placeholder}
       aria-describedby={NOTE_ID}
       onKeyDown={onEscape}
     >
       <span>{placeholder}</span>
-      <span className="ag-input__note" id={NOTE_ID}>
+      {/* The note is this element's description, and it sits inside it because that is the pinned
+          preview's markup (design/source/design-system/components/CommandDock/preview.html). A
+          `textbox`'s value is its text content, so without `aria-hidden` a screen reader read the
+          note once as part of the field's value and again as its description. `aria-describedby`
+          still resolves through a hidden subtree, so the description survives. `aria-readonly` was
+          here too and is dropped: `aria-disabled` already says the field takes no input, and the
+          preview carries neither. */}
+      <span className="ag-input__note" id={NOTE_ID} aria-hidden="true">
         {note}
       </span>
     </div>

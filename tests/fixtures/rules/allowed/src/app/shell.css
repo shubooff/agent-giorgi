@@ -8,3 +8,14 @@
   backdrop-filter: blur(12px);
   box-shadow: var(--shadow-inset-top);
 }
+/* The control for the shadow and glow clauses now that both read unitless lengths: a hairline
+   shadow written the canonical way (`0 1px 2px`) is an offset and not a glow, a var() default holds
+   digits that are not this shadow's own lengths, and a backdrop-filter carries the same carve-out
+   for a filter-drawn shadow as it does for a blur. The two function names are kept out of this
+   prose on purpose: the check reads whole lines, so naming them here would report this comment. */
+.hairline {
+  box-shadow: 0 1px 2px var(--color-border-subtle, 0 0 24px);
+}
+.frosted {
+  backdrop-filter: blur(12px) drop-shadow(0 0 8px var(--color-border-subtle));
+}

@@ -12,7 +12,16 @@
 /* Tailwind's theme, mapped onto the tokens with `inline` so a utility emits the token's variable
    rather than a copy of its value: the utilities and the `ag-` classes then resolve to the same
    custom property and cannot drift (spec 07 section 2). The keys are Tailwind's namespaces, so
-   `--color-muted` is the utility `text-muted` over the token `--color-text-muted`. */
+   `--color-muted` is the utility `text-muted` over the token `--color-text-muted`.
+
+   Every entry here renames, and that is the invariant: a key that mapped a namespace onto the token
+   of the same name would be a self-reference (`--color-grid-dot: var(--color-grid-dot)`), which
+   resolves only because `tokens.css` is imported outside any layer and so wins over `@layer theme`
+   — move that import into a layer and the property becomes cyclic and its value is dropped.
+   Absent for that reason: `--color-grid-dot` and `--color-grid-crosshair` (read as
+   `var(--color-grid-dot)` in the canvas and `.ag-canvas`, by no utility class) and the five
+   `--radius-*` tokens, whose Tailwind namespace is already `--radius-*` and which `components.css`
+   reads directly. A token needs an entry here only when a utility class has to resolve to it. */
 @theme inline {
   --color-canvas: var(--color-bg-canvas);
   --color-surface: var(--color-bg-surface);
@@ -23,8 +32,6 @@
   --color-primary: var(--color-text-primary);
   --color-muted: var(--color-text-muted);
   --color-faint: var(--color-text-faint);
-  --color-grid-dot: var(--color-grid-dot);
-  --color-grid-crosshair: var(--color-grid-crosshair);
   --color-ring: var(--color-focus-ring);
   --color-agent: var(--color-signal-agent);
   --color-agent-dim: var(--color-signal-agent-dim);
@@ -36,12 +43,6 @@
   --color-eval-dim: var(--color-signal-eval-dim);
   --color-hitl: var(--color-signal-hitl);
   --color-error: var(--color-signal-error);
-
-  --radius-node: var(--radius-node);
-  --radius-card: var(--radius-card);
-  --radius-chip: var(--radius-chip);
-  --radius-badge: var(--radius-badge);
-  --radius-pill: var(--radius-pill);
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);
