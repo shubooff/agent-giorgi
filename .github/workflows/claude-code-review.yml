@@ -1,0 +1,68 @@
+# Automatic Claude review of a pull request (roadmap F-4, spec 10 section 5). Runs Claude Code's
+# bundled /code-review skill through claude-code-action. Comments only: it never pushes.
+#
+# When: once per pull request, at high effort, when it is opened, reopened, or marked ready for
+# review after being a draft. Later pushes get no review — in the reference project the per-push
+# reviews took most of the free Actions minutes in three days. For another review, mark the pull
+# request a draft and ready again, or run /code-review high --comment <n> in a separate session.
+# Drafts and pull requests labelled skip-review are not reviewed.
+#
+# Needs the CLAUDE_CODE_OAUTH_TOKEN repository secret (roadmap F-6: `claude setup-token` in iTerm,
+# then `gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo shubooff/agent-giorgi`). Without it this
+# workflow does not fail: the first step finds no token, posts a notice, and the job ends green.
+# The fallback review is then a separate fresh session running /code-review high on the pull
+# request (spec 10 section 5).
+#
+# A pull request that changes this file must not be reviewed by it — the run would use the proposed
+# version of the reviewer with the repository secret. Label it skip-review and use the fallback.
+name: Claude code review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+# A newer review of the same pull request (reopened, or ready again) cancels the running one.
+concurrency:
+  group: claude-code-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'skip-review') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+    steps:
+      # The secrets context is not available in an `if:` condition, so the token is checked here
+      # and the review step reads this output. The value is never printed.
+      - id: token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No review token::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so this pull request was not reviewed automatically. Have a separate fresh session run /code-review high on it (spec 10 section 5)."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.token.outputs.set == 'true' }}
+        with:
+          persist-credentials: false
+          # Full history, so the review can diff the pull request against its base locally.
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        if: ${{ steps.token.outputs.set == 'true' }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: "/code-review high --comment ${{ github.event.pull_request.number }}"
+          # The action starts the inline-comment MCP server only when --allowedTools names it.
+          claude_args: '--model claude-opus-5-5 --allowedTools "mcp__github_inline_comment__create_inline_comment"'

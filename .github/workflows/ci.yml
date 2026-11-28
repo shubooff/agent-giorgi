@@ -1,0 +1,128 @@
+# CI (roadmap F-4, spec 10 section 4, D-017). Per push — every push to a pull request and to main —
+# the fast level only, in the two jobs meant to become main's required checks:
+# - "static": lint, format, type-check, and the rule checks once that script exists. Every step
+#   runs even after an earlier one failed, so one run reports all of them.
+# - "test": the unit tests.
+# The pull request and milestone levels of spec 09 run locally and in the milestone deep pass
+# (roadmap P-8). Why: the repository is private until launch (D-017), so Actions minutes are
+# metered, and in the reference project per-push heavy checks emptied them in three days.
+#
+# "browser" (build plus the end-to-end tests) runs only while the repository is public. Minutes on
+# standard runners stop being metered then, so the job switches itself on at launch (roadmap P-9).
+#
+# The application is not scaffolded yet (roadmap F-5): with no package.json at the repository root
+# the pnpm steps skip and both fast jobs pass. See .github/actions/setup.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push to a pull request cancels that pull request's stale run. Every push to main gets a
+# group of its own: GitHub keeps one pending run per group, so a shared group would drop a commit's
+# run when two land together.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  static:
+    name: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: setup
+        uses: ./.github/actions/setup
+
+      - name: Nothing to check yet
+        if: ${{ steps.setup.outputs.app != 'true' }}
+        run: |
+          echo "No package.json at the repository root, so the static checks are skipped until roadmap F-5 scaffolds the application."
+
+      - name: Lint (pnpm lint)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
+        run: pnpm lint
+
+      - name: Format (pnpm format:check)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
+        run: pnpm format:check
+
+      - name: Type-check (pnpm typecheck)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
+        run: pnpm typecheck
+
+      # The rule checks of spec 00. The script arrives with the rules it can enforce, so until then
+      # this step reports that it is not there instead of failing.
+      - name: Rule checks (pnpm check:rules, when the script exists)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
+        run: |
+          if node -e 'const p=require("./package.json");process.exit(p.scripts&&p.scripts["check:rules"]?0:1)'; then
+            pnpm check:rules
+          else
+            echo "No check:rules script in package.json yet (spec 00 names it); skipped."
+          fi
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: setup
+        uses: ./.github/actions/setup
+
+      - name: Nothing to test yet
+        if: ${{ steps.setup.outputs.app != 'true' }}
+        run: |
+          echo "No package.json at the repository root, so the unit tests are skipped until roadmap F-5 scaffolds the application."
+
+      - name: Unit tests (pnpm test)
+        if: ${{ steps.setup.outputs.app == 'true' }}
+        run: pnpm test
+
+  # The slow level, per push, but only while the repository is public: a build and the end-to-end
+  # tests. Twenty minutes, not ten: a build, the browser download and the suite do not fit in ten.
+  browser:
+    name: browser
+    if: ${{ github.event.repository.visibility == 'public' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: setup
+        uses: ./.github/actions/setup
+
+      - name: Build (pnpm build)
+        if: ${{ steps.setup.outputs.app == 'true' }}
+        run: pnpm build
+
+      - name: Browser for the end-to-end tests
+        id: browser
+        if: ${{ steps.setup.outputs.app == 'true' }}
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: End-to-end tests (pnpm test:e2e)
+        if: ${{ steps.setup.outputs.app == 'true' && steps.browser.outcome == 'success' }}
+        run: pnpm test:e2e
