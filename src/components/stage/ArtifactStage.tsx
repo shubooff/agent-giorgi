@@ -71,11 +71,19 @@ export function ArtifactStage(): ReactNode {
     }
   }, [open]);
 
+  // One move, two things told about it (ruling P10): `data-stage` flips on both roots and the
+  // spring starts, with `STAGE_MOVE_EVENT` on the app root so the camera can start the same spring
+  // on the graph in the same frame. The stage never animates the graph itself.
   useEffect(() => {
     const element = root.current;
     if (element === null) return;
-    const animation = springStage(element, open ? "open" : "closed", { sheet, reducedMotion });
-    document.getElementById(APP_ROOT_ID)?.setAttribute("data-stage", open ? "open" : "closed");
+    const appRoot = document.getElementById(APP_ROOT_ID);
+    appRoot?.setAttribute("data-stage", open ? "open" : "closed");
+    const animation = springStage(element, open ? "open" : "closed", {
+      sheet,
+      reducedMotion,
+      notify: appRoot,
+    });
     return () => {
       animation?.stop();
     };

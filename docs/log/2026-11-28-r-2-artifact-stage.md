@@ -33,6 +33,17 @@ Two things outside `src/components/stage/`:
 
 `motion@14.14.0` was added, pinned exactly.
 
+**The design QA's rulings, applied in the same branch.**
+
+- **P10.** The stage and the graph's shift are one move. The stage exports the seam rather than
+  animating the graph: `data-stage` on the app root, an `ag:stage-move` `CustomEvent` dispatched
+  there the moment the spring starts, and `STAGE_SPRING` as the configuration both sides pass.
+- **P11, P12.** Nothing in the stage uses `--color-text-faint` for text a reader needs, and every
+  element the appended CSS block styles has its user-agent margin reset.
+- **P13.** The stage's z-index is above the dock's.
+- **P14.** The sheet has a defined layout from 360 up, and between 768 and 1099 the dock gives the
+  stage's width back so the two never overlap.
+
 **Reaching a run state.** `/?fixture=…&pause=…` still plays nothing: `FIXTURE_MODULES` is empty
 because importing `tests/fixtures/` from app code ships it, which is R-1's open question. So
 `/e2e/states` — the other test-only route, not a third one — grew a `?stage=<name>` half that plays
@@ -46,7 +57,10 @@ when it works.
   `tests/unit/telemetry.test.ts` for `runFinishTelemetry` (a `null` token count renders as an empty
   side of the pair; a real zero renders as a zero).
 - **Browser test.** `corepack pnpm exec playwright test` against a local production build made with
-  `NEXT_PUBLIC_E2E=1` — 29 tests, all passing, 12 of them the new `tests/e2e/stage.spec.ts`: the
+  `NEXT_PUBLIC_E2E=1` — 16 of them the new `tests/e2e/stage.spec.ts`, all passing, including the
+  four for the design QA's rulings: no text in the stage under 9px, clipped, or on `text-faint`;
+  the stage's z-index above the dock's; the dock's right edge moving by the stage's width at 900px
+  wide; and the sheet measured at 360, 390 and 767. The rest: the
   stage opens with the run's header, tag, verdict line, narrative and footer; it is a
   `complementary` landmark that `Tab` leaves; it settles at `matrix(1, 0, 0, 1, 0, 0)` inside
   `motion.duration.stage-settle-cap`, measured by polling the computed transform rather than by

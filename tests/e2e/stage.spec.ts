@@ -148,6 +148,50 @@ test.describe("the artifact stage, on the desktop", () => {
     expect(metrics.documentScrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
   });
 
+  test("no text in the stage is under 9px, clipped, or left on text-faint", async ({ page }) => {
+    await page.goto(ADR);
+    await expect(stage(page)).toHaveAttribute("data-stage", "open");
+
+    const problems = await page.evaluate(() => {
+      const root = document.querySelector(".ag-stage");
+      if (root === null) throw new Error("no stage");
+      const faint = getComputedStyle(document.documentElement)
+        .getPropertyValue("--color-text-faint")
+        .trim();
+      const found: string[] = [];
+      for (const element of root.querySelectorAll<HTMLElement>("*")) {
+        const own = [...element.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
+        );
+        if (!own) continue;
+        const style = getComputedStyle(element);
+        const words = (element.textContent ?? "").trim().slice(0, 24);
+        // Ruling P12: nothing a reader needs renders under about 9px, and nothing is cut off.
+        if (Number.parseFloat(style.fontSize) < 9) {
+          found.push(`${words}: ${style.fontSize}`);
+        }
+        if (element.scrollWidth > element.clientWidth + 1 && style.overflowX === "hidden") {
+          found.push(`${words}: clipped horizontally`);
+        }
+        // Ruling P11: text-faint is for disabled and placeholder text only.
+        if (faint !== "" && style.color === faint && !element.matches(":disabled")) {
+          found.push(`${words}: text-faint`);
+        }
+      }
+      return found;
+    });
+    expect(problems).toEqual([]);
+  });
+
+  test("the stage sits above the dock (ruling P13)", async ({ page }) => {
+    await page.goto("/");
+    const layers = await page.evaluate(() => ({
+      stage: getComputedStyle(document.querySelector(".stage") as Element).zIndex,
+      dock: getComputedStyle(document.querySelector(".dock-wrap") as Element).zIndex,
+    }));
+    expect(Number(layers.stage)).toBeGreaterThan(Number(layers.dock));
+  });
+
   test("axe finds no serious violation with the stage open", async ({ page }) => {
     await page.goto(ADR);
     await expect(stage(page)).toHaveAttribute("data-stage", "open");
@@ -175,6 +219,26 @@ test.describe("the artifact stage, under reduced motion", () => {
     );
     expect(animated).toBe(false);
     expect(await settledTransform(page)).toBe("matrix(1, 0, 0, 1, 0, 0)");
+  });
+});
+
+test.describe("the stage between 768 and 1099 (ruling P14)", () => {
+  test.use({ viewport: { width: 900, height: 800 } });
+
+  test("the dock gives the stage its width back rather than overlapping it", async ({ page }) => {
+    await page.goto("/");
+    const closed = await page.evaluate(
+      () => (document.querySelector(".ag-dock") as HTMLElement).getBoundingClientRect().right,
+    );
+
+    // The real page has no run to play, so the rule is checked by setting the attribute the stage
+    // writes. The selector is what matters: `body:has(.shell[data-stage="open"])`.
+    const opened = await page.evaluate(() => {
+      document.getElementById("shell")?.setAttribute("data-stage", "open");
+      return (document.querySelector(".ag-dock") as HTMLElement).getBoundingClientRect().right;
+    });
+    expect(opened).toBeLessThan(closed);
+    expect(closed - opened).toBeGreaterThanOrEqual(tokens.size["stage-w"] / 2);
   });
 });
 
@@ -213,6 +277,22 @@ test.describe("the artifact stage, on a phone", () => {
       () => document.querySelector(".ag-stage")?.contains(document.activeElement) ?? false,
     );
     expect(inside).toBe(true);
+  });
+
+  test("has a defined layout at 360 as well as 390 (ruling P14)", async ({ page }) => {
+    for (const width of [360, 390, 767]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(ADR);
+      await expect(stage(page)).toHaveAttribute("data-stage", "open");
+      const metrics = await stage(page).evaluate((element) => ({
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        width: element.getBoundingClientRect().width,
+        shell: document.getElementById("shell")?.getBoundingClientRect().width ?? 0,
+      }));
+      expect(metrics.scrollWidth, `at ${width}`).toBeLessThanOrEqual(metrics.clientWidth);
+      expect(Math.round(metrics.width), `at ${width}`).toBe(Math.round(metrics.shell));
+    }
   });
 
   test("nothing inside the sheet overflows it sideways", async ({ page }) => {

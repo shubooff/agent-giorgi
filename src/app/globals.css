@@ -134,13 +134,16 @@ body {
   inset: 0;
 }
 
-/* The stage's space. R-2 fills it and owns the open state and the spring (spec 03 section 3). */
+/* The stage's space. R-2 fills it and owns the open state and the spring (spec 03 section 3).
+
+   The z-index is ruling P13's order, top to bottom: command palette, reading view, hover peeks,
+   stage, minimap and controls, dock, graph. The stage is therefore above the dock, which is 3. */
 .stage {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 2;
+  z-index: 6;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -164,6 +167,16 @@ body {
 
 .dock-wrap > * {
   pointer-events: auto;
+}
+
+/* Ruling P14: between 768 and 1099 the 672px dock and the 520px stage cannot both be centred over
+   the canvas, so the dock gives the stage its width back and centres over what is left. Above 1100
+   there is room for both and the dock stays where it is; below 768 the stage is a bottom sheet
+   above the dock (P13) and the dock keeps the full row. */
+@media (min-width: 768px) and (max-width: 1099px) {
+  body:has(.shell[data-stage="open"]) .dock-wrap {
+    right: calc(var(--size-stage-w) + var(--space-4));
+  }
 }
 
 /* The strip's status dot has the four states of `data-run` and no logic of its own (spec 02

@@ -15,6 +15,33 @@ import { tokens } from "@/lib/motion/tokens";
 
 export type StagePosition = "open" | "closed";
 
+/**
+ * The seam the camera hooks (ruling P10): **the stage and the graph's shift are one move**, driven
+ * by the same spring and started together, so they settle together.
+ *
+ * The stage does not animate the graph and the camera does not reach into the stage's animation.
+ * Two public things make the move observable instead, and both are available before the stage's own
+ * animation has a frame:
+ *
+ * 1. `data-stage` flips on the app root and on the stage root, in the same commit.
+ * 2. `STAGE_MOVE_EVENT` is dispatched on the app root at the moment the spring starts, carrying the
+ *    position it is moving to and whether reduced motion is on. A listener that starts its own
+ *    `animate(..., STAGE_SPRING)` in that handler runs on the same frame as this one.
+ *
+ * `STAGE_SPRING` is the configuration both sides pass, so neither holds a copy of the numbers.
+ */
+export const STAGE_MOVE_EVENT = "ag:stage-move";
+
+export type StageMoveDetail = {
+  readonly position: StagePosition;
+  readonly reducedMotion: boolean;
+};
+
+export const STAGE_SPRING = Object.freeze({
+  type: "spring",
+  ...tokens.spring.stage,
+} as const);
+
 /** `open` is the drawer in place; `closed` is one full width (or height) off the edge. */
 export function stageTransform(position: StagePosition, sheet: boolean): string {
   if (position === "open") return "translate(0px, 0px)";
@@ -31,13 +58,19 @@ export type StageAnimation = { readonly finished: Promise<unknown>; readonly sto
 export function springStage(
   element: HTMLElement,
   position: StagePosition,
-  options: { readonly sheet: boolean; readonly reducedMotion: boolean },
+  options: {
+    readonly sheet: boolean;
+    readonly reducedMotion: boolean;
+    readonly notify: EventTarget | null;
+  },
 ): StageAnimation | null {
   const transform = stageTransform(position, options.sheet);
+  const detail: StageMoveDetail = { position, reducedMotion: options.reducedMotion };
+  options.notify?.dispatchEvent(new CustomEvent(STAGE_MOVE_EVENT, { detail }));
   if (options.reducedMotion) {
     element.style.transform = transform;
     return null;
   }
-  const playback = animate(element, { transform }, { type: "spring", ...tokens.spring.stage });
+  const playback = animate(element, { transform }, STAGE_SPRING);
   return { finished: playback.finished, stop: () => playback.stop() };
 }
