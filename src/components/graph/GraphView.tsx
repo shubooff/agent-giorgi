@@ -112,11 +112,14 @@ function NodeOf({ node, toolCount }: { node: LayoutNode; toolCount: number }): R
       return <ItemChip node={node} />;
     case "check":
       return <CheckNode node={node} />;
-    // The content registry and the machine protocols are world furniture: no run touches them, so
-    // their one line is a caption rather than a telemetry line.
+    // The answer output is a slice of the run state, not a node with calls (spec 02 section 4.1).
+    case "output":
+      return <LeafNode node={node} line="output" />;
+    // The content registry and the machine protocols are world furniture: no run touches them,
+    // and their boxes are two lines tall, so they carry a title and a URI and nothing else.
     case "registry":
     case "protocol":
-      return <LeafNode node={node} telemetry={false} />;
+      return <LeafNode node={node} line="none" />;
     default:
       return <LeafNode node={node} />;
   }

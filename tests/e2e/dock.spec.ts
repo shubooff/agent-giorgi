@@ -18,6 +18,9 @@ async function overflowing(page: Page): Promise<string[]> {
     const limit = document.documentElement.clientWidth;
     const out: string[] = [];
     for (const element of document.body.querySelectorAll<HTMLElement>("*")) {
+      // The world is clipped by `.shell__graph` and is wider than the viewport by design since
+      // G-4; the document's own `scrollWidth` beside this one is what must not grow.
+      if (element.closest(".shell__graph") !== null) continue;
       const box = element.getBoundingClientRect();
       if (box.width > 0 && box.right > limit + 1) {
         out.push(`${element.tagName.toLowerCase()}.${element.className} right=${box.right}`);

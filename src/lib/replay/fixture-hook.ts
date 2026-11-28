@@ -1,5 +1,5 @@
 import { e2e } from "@/env";
-import type { AgentEvent } from "@/lib/schema";
+import type { AgentEvent, Trace } from "@/lib/schema";
 import { loadTrace, resolvePause, runErrorEvent, type TraceSource } from "./load";
 import { createPlayer, type PlayOutcome } from "./player";
 
@@ -27,7 +27,7 @@ export function fixtureRequest(search: string): FixtureRequest | null {
 // name is refused before it is looked up, so the parameter cannot walk out of the folder.
 const FIXTURE_NAME = /^[a-z][a-z0-9-]*$/;
 
-// **Empty, and it cannot be filled from here. Measured, twice, on `pnpm build` with no flag:**
+// **The fixtures are fetched, not imported. Measured, twice, on `pnpm build` with no flag:**
 //
 // 1. A template-literal ``import(`../../../tests/fixtures/${name}.json`)`` makes the bundler build
 //    a context over the whole folder: every JSON file under `tests/fixtures/` landed in
@@ -37,29 +37,19 @@ const FIXTURE_NAME = /^[a-z][a-z0-9-]*$/;
 //    or not the guarded branch can run. Reading `NEXT_PUBLIC_E2E` inside this file so the flag
 //    folds to `false` does not change that either; that was measured too.
 //
-// So importing the fixtures from app code ships them, and rule 19 forbids that. The hook therefore
-// takes its source from the caller: `startFixtureRun({ source })`, which every test uses, and the
-// end-to-end route needs a server-side read under the flag instead (an open question on R-1's pull
-// request). A name with no line here is an unknown fixture: the hook raises the loader's
-// `run-error`, which is the documented behaviour for a name that does not resolve.
-const FIXTURE_MODULES: Readonly<Record<string, () => Promise<unknown>>> = Object.freeze({});
+// So importing the fixtures from app code ships them, and rule 19 forbids that (R-1's open
+// question). The answer is `src/app/e2e/fixtures/[name]/route.ts`, which reads the file on the
+// server at request time and exists only in a flagged build: nothing is bundled, and the browser
+// asks for one fixture by name. A test that already has the object hands it over as `source`
+// instead and never reaches the network.
+export const FIXTURE_ROUTE = "/e2e/fixtures";
 
 export const fixtureSource: TraceSource = async (name: string) => {
   if (!e2e) throw new Error("fixtures are available only when the end-to-end flag is set");
   if (!FIXTURE_NAME.test(name)) throw new Error(`'${name}' is not a fixture name`);
-  const load = FIXTURE_MODULES[name];
-  if (load === undefined) {
-    const known = Object.keys(FIXTURE_MODULES);
-    throw new Error(
-      known.length === 0
-        ? "no fixture traces are committed yet (spec 03 section 7.1)"
-        : `no such fixture; the committed ones are ${known.join(", ")}`,
-    );
-  }
-  const loaded: unknown = await load();
-  return loaded !== null && typeof loaded === "object" && "default" in loaded
-    ? loaded.default
-    : loaded;
+  const response = await fetch(`${FIXTURE_ROUTE}/${name}`);
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return response.json();
 };
 
 export type FixtureRun =
@@ -75,6 +65,9 @@ export async function startFixtureRun(options: {
   search: string;
   signal?: AbortSignal;
   source?: TraceSource;
+  // The mode badge's words for this run (spec 03 section 2). It is a callback rather than a
+  // return value because the badge has to change when the run starts, not when it ends.
+  onTrace?: (trace: Trace, fixture: string) => void;
 }): Promise<FixtureRun | null> {
   if (!e2e) return null;
   const request = fixtureRequest(options.search);
@@ -91,6 +84,8 @@ export async function startFixtureRun(options: {
     options.apply(runErrorEvent(pause.message));
     return { ok: false, message: pause.message };
   }
+
+  options.onTrace?.(loaded.trace, request.name);
 
   const player = createPlayer({
     apply: options.apply,

@@ -1,20 +1,20 @@
 import type { ReactNode } from "react";
 import { CONTACT_TOOL, type LayoutNode } from "@/lib/graph/layout";
+import { NodeStatus } from "../state/NodeStatus";
+import { ToolIoState } from "../state/ToolIoState";
 import { nodeAttributes } from "./node-shell";
-
-export const IO_EMPTY = "—";
 
 /**
  * A tool node: the body, then the `IN / OUT` strip in space `layout.ts` always reserves, and under
  * the contact node the approve-and-deny panel in space it also always reserves (D-020, R13).
  *
- * The strip's two values are the call record's — the input of the `tool-call` and the summary of
- * the `tool-result` — so until a run has made one they are an em dash rather than a made-up
- * signature (rule 3). G-5's client part fills them.
+ * The strip's two values come from this run's own events — the `tool-call`'s input and the
+ * `tool-result`'s summary — so until a run has made one they are an em dash rather than a made-up
+ * signature (rule 3).
  *
- * **The approval panel is inert here.** It is in the server HTML with both buttons disabled and out
- * of the tab order, which reserves its space and its markup; R-4 (#26) gives it the pending state,
- * the `APPROVE` action that `dispatchContact()` ends in, and its place in the tab order.
+ * **The approval panel is inert here.** It is in the server HTML with both buttons disabled and
+ * out of the tab order, which reserves its space and its markup; R-4 (#26) gives it the pending
+ * state, the `APPROVE` action that `dispatchContact()` ends in, and its place in the tab order.
  */
 export function ToolNode({ node }: { node: LayoutNode }): ReactNode {
   const isContact = node.tool === CONTACT_TOOL;
@@ -31,19 +31,10 @@ export function ToolNode({ node }: { node: LayoutNode }): ReactNode {
         <span className="ag-mono-uri" data-part="uri">
           {node.uri}
         </span>
-        <p className="ag-node__telemetry" data-part="telemetry" data-telemetry>
-          <span>{node.caption}</span>
-        </p>
+        <NodeStatus slug={node.id} caption={node.caption ?? ""} onTool />
       </article>
       <div className="ag-io" data-part="io" aria-hidden="true">
-        <span className="ag-io__line" data-io="in">
-          <span className="ag-io__key">IN</span>
-          <span className="ag-io__val">{IO_EMPTY}</span>
-        </span>
-        <span className="ag-io__line" data-io="out">
-          <span className="ag-io__key">OUT</span>
-          <span className="ag-io__val">{IO_EMPTY}</span>
-        </span>
+        <ToolIoState slug={node.id} />
       </div>
       {isContact ? (
         <div className="ag-approval" data-part="approval-panel" aria-hidden="true">

@@ -61,14 +61,24 @@ function walk(dir, files = []) {
   return files;
 }
 
-/** `/e2e/states` for `src/app/e2e/states/page.tsx`, and whatever else lands under src/app/e2e/. */
+/**
+ * `/e2e/states` for `src/app/e2e/states/page.tsx`, and whatever else lands under src/app/e2e/ —
+ * a route handler as well as a page, since G-5 serves the fixtures from one
+ * (`src/app/e2e/fixtures/[name]/route.ts`). A dynamic segment is given a plain name to ask for,
+ * because what is being checked is that the route answers 404 at all.
+ */
 function testOnlyRoutes() {
   const root = path.join(repoRoot, "src", "app", "e2e");
   if (!existsSync(root) || !statSync(root).isDirectory()) return [];
   return walk(root)
-    .filter((file) => /[\\/]page\.tsx$/.test(file))
+    .filter((file) => /[\\/](page\.tsx|route\.ts)$/.test(file))
     .map((file) => `/${path.relative(path.join(repoRoot, "src", "app"), path.dirname(file))}`)
-    .map((route) => route.split(path.sep).join("/"))
+    .map((route) =>
+      route
+        .split(path.sep)
+        .join("/")
+        .replaceAll(/\[[^\]]+\]/g, "probe"),
+    )
     .sort();
 }
 
@@ -151,7 +161,11 @@ check(
 for (const route of routes) {
   const meta = path.join(nextDir, "server", "app", `${route.replace(/^\//, "")}.meta`);
   if (!existsSync(meta)) {
-    check(false, `${path.relative(repoRoot, meta)} exists (is ${route} prerendered?)`);
+    // A dynamic route has no prerender metadata to read, so there is no artefact-level claim to
+    // make about it: the fixture route is `force-dynamic` because its name is a request
+    // parameter. Its 404 is asserted against the running server below, which is the behaviour
+    // this check is really about; the metadata is only the cheaper way to see it for a page.
+    console.log(`  note  ${route} is dynamic: no prerender metadata, checked by its response`);
     continue;
   }
   const status = JSON.parse(readFileSync(meta, "utf8")).status;

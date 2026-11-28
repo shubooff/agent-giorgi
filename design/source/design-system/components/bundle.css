@@ -229,11 +229,11 @@
 .ag-io { height: var(--size-tool-io-h); display: flex; flex-direction: column; justify-content: center; gap: 1px;
   padding: 0 var(--space-2); }
 .ag-io__line { display: flex; align-items: center; gap: var(--space-1);
-  font: 400 10px/13px var(--font-mono); color: var(--color-text-faint);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transition: color var(--duration-status) var(--ease-standard); }
 .ag-io__key { flex: none; width: 24px; }
-.ag-io__line[data-filled] { color: var(--color-text-muted); }
+.ag-io__line[data-filled] { color: var(--color-text-primary); }
 .ag-tool[data-status="active"] .ag-io__line[data-filled] { color: var(--color-signal-tool); }
 
 /* ---- Evaluator check node ----------------------------------------------- */
@@ -246,10 +246,10 @@
               opacity var(--duration-dim) var(--ease-exit),
               transform var(--duration-status) var(--ease-standard); }
 .ag-check__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.ag-check__name { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
-.ag-check__mark { font: 600 11px/12px var(--font-mono); color: var(--color-text-faint);
+.ag-check__name { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-check__mark { display: flex; align-items: center; gap: var(--space-1); font: 600 11px/12px var(--font-mono); color: var(--color-text-faint);
   transition: color var(--duration-status) var(--ease-standard); }
-.ag-check__detail { font: 400 10px/13px var(--font-mono); color: var(--color-text-faint);
+.ag-check__detail { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
   overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .ag-check[data-status="pass"] { border-color: color-mix(in srgb, var(--color-signal-eval) 40%, transparent); }
 .ag-check[data-status="pass"] .ag-check__mark { color: var(--color-signal-eval); }
@@ -271,8 +271,6 @@
 .ag-node--protocol { width: var(--size-node-protocol-w); height: var(--size-node-protocol-h); }
 .ag-node--registry .ag-node__accent, .ag-node--protocol .ag-node__accent { background: var(--color-border-subtle); }
 .ag-node--output, .ag-node--registry, .ag-node--protocol { padding-left: calc(var(--space-3) + var(--border-accent) + var(--space-1)); }
-/* The evaluator's verdict line is the longest telemetry line in the world. */
-.ag-node--eval .ag-node__telemetry { font-size: 10px; }
 
 /* ---- Zone brackets and labels ------------------------------------------- */
 .ag-zone { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; opacity: 0.8; }
@@ -417,3 +415,39 @@
   .ag-approval .ag-btn { height: 44px; }
   .ag-reading__inner { padding: var(--space-5) var(--space-4) 100px; }
 }
+
+/* ==== BEGIN version 5 corrections (the design audit) ====
+   The prototype's own stylesheet fixes, taken in whole. */
+
+/* P12 — no user-agent margin inside a component. A browser's default `h3` margin crushed every
+   node's URI and telemetry line to a 2-10px sliver (the design audit's first item). */
+.ag-root h1, .ag-root h2, .ag-root h3, .ag-root h4, .ag-root h5, .ag-root h6,
+.ag-root p, .ag-root ul, .ag-root ol, .ag-root li, .ag-root figure, .ag-root figcaption,
+.ag-root pre, .ag-root blockquote, .ag-root dl, .ag-root dd, .ag-root table, .ag-root fieldset,
+.ag-node h1, .ag-node h2, .ag-node h3, .ag-node h4, .ag-node p,
+.ag-itemchip h1, .ag-itemchip h2, .ag-itemchip h3, .ag-itemchip h4, .ag-itemchip p,
+.ag-check h1, .ag-check h2, .ag-check h3, .ag-check h4, .ag-check p {
+  margin: 0; }
+.ag-root ul, .ag-root ol { padding-left: 0; }
+
+/* P11 — text a reader needs is never `--color-text-faint`, which the design system reserves for
+   disabled and placeholder text. A disabled control stays faint, by design. */
+.ag-tag { color: var(--color-text-muted); }
+.ag-input__note { color: var(--color-text-muted); }
+.ag-caption { color: var(--color-text-muted); }
+.ag-input[aria-disabled="true"] { color: var(--color-text-muted); }
+.ag-check__detail { color: var(--color-text-muted); }
+
+/* A flex container cannot ellipsise its own text, so the words live in a span that can. Without
+   this the telemetry line is cut flat mid-glyph with no mark that anything was cut. */
+.ag-node__telemetry, .ag-node__footer, .ag-io__line { min-width: 0; }
+.ag-node__telemetry > span, .ag-node__footer > span, .ag-io__val,
+.ag-itemchip__id, .ag-node .ag-mono-uri {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A check's detail is one line, not two. size.node-check-h is 56: 16 of padding leaves 40, and
+   the name (14) plus a 2px gap plus two clamped lines (28) is 44 - the second line was cut by the
+   node's own box with no mark. One line fits, and the whole detail is in the verdict line. */
+.ag-check__detail { -webkit-line-clamp: 1; }
+
+/* ==== END version 5 corrections ==== */

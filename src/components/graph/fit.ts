@@ -22,18 +22,19 @@ export type WorldTransform = {
 export type View = { readonly w: number; readonly h: number };
 
 // The dock is `size.dock-w` wide and sits `space.5` above the bottom edge; nothing of the world
-// should come to rest under it, so a frame is fitted into the canvas less this band. It is a
-// property of the page frame rather than of a component, which is why it is here and not a size
-// token: no component is this tall.
-export const DOCK_BAND = 176;
+// should come to rest under it, so a frame is fitted into the canvas less this band (spec 11
+// section 4.2). Every number below is a token: the camera's padding and its two zoom bounds are
+// `motion.value.camera-*`, which is where the design system puts a number that is neither a size
+// nor a duration.
+export const DOCK_BAND = tokens.size["dock-band-h"];
 
 // A canvas shorter than this is a phone in landscape, where the world is not shown at all; the
 // floor keeps the arithmetic finite rather than claiming a usable frame.
 export const MIN_VIEW_H = 200;
 
-export const FIT_PADDING = 24;
-export const FIT_MIN_SCALE = 0.16;
-export const FIT_MAX_SCALE = 1.25;
+export const FIT_PADDING = tokens.value["camera-padding"];
+export const FIT_MIN_SCALE = tokens.value["camera-zoom-min"];
+export const FIT_MAX_SCALE = tokens.value["camera-zoom-max"];
 
 // Where the agent's body centre is pinned inside the free area: half way down it.
 export const ANCHOR_Y_FRACTION = 0.5;

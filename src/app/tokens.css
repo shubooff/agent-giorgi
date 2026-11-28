@@ -106,9 +106,9 @@
   --size-node-memory-w: 220px;
   --size-node-memory-h: 84px;
   --size-node-tool-w: 210px;
-  --size-node-tool-h: 88px;
+  --size-node-tool-h: 80px;
   --size-node-eval-w: 240px;
-  --size-node-eval-h: 88px;
+  --size-node-eval-h: 80px;
   --size-strip-h: 48px;
   --size-strip-h-mobile: 44px;
   --size-dock-w: 672px;
@@ -121,9 +121,9 @@
   --size-node-output-w: 240px;
   --size-node-output-h: 84px;
   --size-node-registry-w: 240px;
-  --size-node-registry-h: 80px;
+  --size-node-registry-h: 72px;
   --size-node-protocol-w: 240px;
-  --size-node-protocol-h: 80px;
+  --size-node-protocol-h: 72px;
   --size-reading-w: 880px;
   --size-minimap-w: 200px;
   --size-dock-band-h: 176px;
@@ -175,8 +175,8 @@
   --heartbeat-interval-min: 6000ms;
   --heartbeat-interval-max: 8000ms;
   --camera-zoom-max: 1.25;
-  --camera-padding: 24px;
-  --camera-zoom-min: 0.16;
+  --camera-padding: 16;
+  --camera-zoom-min: 0.45;
 }
 
 .type-display {

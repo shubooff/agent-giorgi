@@ -1,29 +1,25 @@
 import type { ReactNode } from "react";
 import type { LayoutNode } from "@/lib/graph/layout";
+import { CheckState } from "../state/CheckState";
+import { EVAL_CHECK_NAMES } from "@/lib/graph/state";
 import { nodeAttributes } from "./node-shell";
-
-// The mark before a check has run: not a tick, not a cross, and not an empty box either — a middle
-// dot, which says the check has no result rather than claiming one.
-export const CHECK_IDLE_MARK = "·";
 
 /**
  * One of the evaluator's four checks (spec 07 section 3.5, R10). Its three statuses are `idle`,
- * `pass` and `fail`, which are the `CheckState` of spec 02 section 4.1 and not a node enum: a check
- * is not a node a tool call touches.
+ * `pass` and `fail` — the `CheckState` of spec 02 section 4.1, not a node enum: a check is not a
+ * node a tool call touches.
  *
- * The detail line is the check's own `detail` from the `eval-result` event, so it is empty until
- * one arrives (rule 3). G-5's client part fills the mark and the detail.
+ * Like an item chip it stays an `<article role="group">` rather than the `<button>` spec 11
+ * section 6 asks for, for the two reasons `ItemChip` sets out: the inspector it would open does
+ * not exist, and a control whose accessible name is the URI exactly fails WCAG 2.5.3.
  */
 export function CheckNode({ node }: { node: LayoutNode }): ReactNode {
+  // `layout.ts` sets `checkName` on every node of this kind, so the fallback cannot be reached;
+  // it names the first check rather than widening the type to allow a node without one.
+  const name = node.checkName ?? EVAL_CHECK_NAMES[0] ?? "schema";
   return (
     <article {...nodeAttributes(node)} className="ag-check" data-status="idle">
-      <div className="ag-check__head">
-        <h3 className="ag-check__name">{node.label}</h3>
-        <span className="ag-check__mark" data-part="mark">
-          {CHECK_IDLE_MARK}
-        </span>
-      </div>
-      <p className="ag-check__detail" data-part="telemetry" data-telemetry />
+      <CheckState name={name} label={node.label} />
     </article>
   );
 }

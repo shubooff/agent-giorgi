@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { SHELL_DEFAULTS } from "@/components/shell/app-root";
+import { ModeBadge } from "@/components/telemetry/ModeBadge";
 import { runtimeLabel } from "@/env";
 import { registry } from "@/lib/content/registry";
 import { ModeSwitcher } from "./ModeSwitcher";
@@ -27,12 +28,9 @@ export function TopStrip(): ReactNode {
         <span className="ag-badge">
           {runtimeLabel === "" ? "Online" : `Online · ${runtimeLabel}`}
         </span>
-        {/* TODO(#23): the replay player gives the badge its full words — `REPLAY · recorded
-            <date>` or `REPLAY · fixture <name>` (spec 03 section 2). An idle page has neither a
-            trace nor a recording date, so it says only what is true. */}
-        <span className="ag-tag" data-part="mode-badge">
-          Replay
-        </span>
+        {/* The badge is server-rendered at `Replay`, which is what is true before a run; once a
+            trace is playing it says which kind it is (spec 03 section 2). */}
+        <ModeBadge />
       </div>
 
       <ModeSwitcher initialMode={SHELL_DEFAULTS.mode} />
