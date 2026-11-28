@@ -185,3 +185,133 @@
   .ag-root *, .ag-root *::before, .ag-root *::after { animation: none !important; transition: none !important; }
   .ag-packet { opacity: 0 !important; }
 }
+
+/* ==== BEGIN version 2 component styles (G-2, G-4, G-5) ====================================
+   The node kinds the larger world added, copied from the interactive prototype's own component
+   CSS. The same rules hold: tokens only, colour for live states, only transform / opacity /
+   colour / offset-distance animate, and a status never changes a size.
+
+   Three changes the app needs, and nothing else:
+     1. The prototype writes four state borders as a raw channel triple with an alpha; each is the
+        same colour as `color-mix(in srgb, <its token> <that alpha>, transparent)`, because rule 7
+        allows no colour literal under src/ and the mix is the token rather than a new colour. The
+        block above needed exactly the same four.
+     2. The prototype puts `data-status` on the tool's wrapper as well as on its node, so the strip
+        can read it. Here the attribute is on the node element alone — spec 02 section 2 says each
+        node element carries one — and the wrapper reaches it with `:has()`.
+     3. The hover border is scoped to `[data-status="idle"]` and `[data-lit="idle"]`, so it can
+        never paint over a live status colour.
+
+   Another session may add the same block. If it is already above, this copy goes. */
+
+/* -- the agent's three-step rail, in space the layout always reserves -------------------- */
+.ag-agent { width: var(--size-node-agent-w); display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-rail { height: calc(var(--size-agent-rail-h) - var(--space-2)); display: flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-chip); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top); }
+.ag-rail__step { flex: 1; display: flex; align-items: center; justify-content: center;
+  font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-text-faint); transition: color var(--duration-pill) var(--ease-standard); }
+.ag-rail__step[data-status="active"] { color: var(--color-signal-agent); }
+.ag-rail__step[data-status="done"] { color: var(--color-text-muted); }
+.ag-rail__sep { width: 10px; height: 1px; background: var(--color-border-subtle); flex: none;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-rail__step[data-status="done"] + .ag-rail__sep { background: var(--color-text-faint); }
+
+/* -- memory item chip -------------------------------------------------------------------- */
+.ag-itemchip { width: var(--size-node-chip-w); height: var(--size-node-chip-h);
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--border-accent));
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-inset-top); text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-itemchip .ag-node__accent { top: 6px; bottom: 6px; background: var(--color-signal-memory-dim); }
+/* The prototype's item ids are all short; a real content id is not (`case-headless-storefront`),
+   and a wrapped id pushes the title out of a chip whose height is fixed. Both lines clip. */
+.ag-itemchip__id { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-itemchip__title { font: 500 11px/14px var(--font-sans); color: var(--color-text-primary); margin: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-itemchip[data-lit="lit"] { border-color: color-mix(in srgb, var(--color-signal-memory) 40%, transparent); transform: scale(var(--scale-active)); }
+.ag-itemchip[data-lit="lit"] .ag-node__accent { background: var(--color-signal-memory); }
+.ag-itemchip[data-lit="lit"] .ag-itemchip__id { color: var(--color-signal-memory); }
+.ag-itemchip[data-dimmed] { opacity: var(--opacity-dim); }
+
+/* -- tool IN / OUT strip, in space the layout always reserves ----------------------------- */
+.ag-tool { width: var(--size-node-tool-w); display: flex; flex-direction: column; gap: 0; }
+.ag-io { height: var(--size-tool-io-h); display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2); }
+.ag-io__line { display: flex; align-items: center; gap: var(--space-1);
+  font: 400 10px/13px var(--font-mono); color: var(--color-text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-io__key { flex: none; width: 24px; }
+.ag-io__val { overflow: hidden; text-overflow: ellipsis; }
+.ag-io__line[data-filled] { color: var(--color-text-muted); }
+.ag-tool:has(.ag-node--tool[data-status="active"]) .ag-io__line[data-filled] { color: var(--color-signal-tool); }
+
+/* -- evaluator check node ----------------------------------------------------------------- */
+.ag-check { width: var(--size-node-check-w); height: var(--size-node-check-h);
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-inset-top); padding: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; gap: 2px; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-check__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ag-check__name { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); margin: 0; }
+.ag-check__mark { font: 600 11px/12px var(--font-mono); color: var(--color-text-faint);
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-check__detail { font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); margin: 0;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ag-check[data-status="pass"] { border-color: color-mix(in srgb, var(--color-signal-eval) 40%, transparent); }
+.ag-check[data-status="pass"] .ag-check__mark { color: var(--color-signal-eval); }
+.ag-check[data-status="pass"] .ag-check__name { color: var(--color-text-primary); }
+.ag-check[data-status="fail"] { border-color: color-mix(in srgb, var(--color-signal-error) 40%, transparent); }
+.ag-check[data-status="fail"] .ag-check__mark, .ag-check[data-status="fail"] .ag-check__name { color: var(--color-signal-error); }
+.ag-check[data-status="fail"] .ag-check__detail { color: var(--color-signal-error); }
+.ag-check[data-dimmed] { opacity: var(--opacity-dim); }
+
+/* -- output, registry and protocol nodes --------------------------------------------------- */
+.ag-node--output { width: var(--size-node-output-w); height: var(--size-node-output-h); }
+.ag-node--output .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--output[data-status="active"] { border-color: color-mix(in srgb, var(--color-signal-agent) 40%, transparent); }
+.ag-node--output[data-status="active"] .ag-node__accent { background: var(--color-signal-agent); }
+.ag-node--output[data-status="active"] .ag-node__telemetry { color: var(--color-signal-agent); }
+.ag-node--output[data-status="done"] .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--registry { width: var(--size-node-registry-w); height: var(--size-node-registry-h); }
+.ag-node--protocol { width: var(--size-node-protocol-w); height: var(--size-node-protocol-h); }
+.ag-node--registry .ag-node__accent, .ag-node--protocol .ag-node__accent { background: var(--color-border-subtle); }
+.ag-node--output, .ag-node--registry, .ag-node--protocol { padding-left: calc(var(--space-3) + var(--border-accent) + var(--space-1)); }
+
+/* The evaluator's verdict line names four checks, which does not fit at the telemetry size: a
+   design-system gap found by the prototype (ruling P7) and reported back for F-7 (#7). */
+.ag-node--eval .ag-node__telemetry { font-size: 10px; }
+
+/* A node's URI is one line. `memory://solutions-architecture` wraps to two inside a 220px node,
+   and the second line pushes the telemetry line out of a box whose height is a token — measured at
+   1440 × 900 before this rule. A second design-system gap, reported back for F-7 (#7). */
+.ag-node .ag-mono-uri { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* A third gap. `.ag-node__telemetry` is a flex row, so that an icon can sit beside the words, and
+   `text-overflow: ellipsis` does nothing on a flex container: a long line was cut mid-word with no
+   mark, which reads as a rendering fault rather than as truncation. The words therefore go in a
+   span of their own, which is a block of text and does ellipsise. */
+.ag-node__telemetry > span,
+.ag-node__footer > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Hover only where it cannot fight a live status colour. */
+.world-nodes [role="group"][data-status="idle"]:hover,
+.world-nodes .ag-node--agent:hover,
+.world-nodes .ag-itemchip[data-lit="idle"]:hover { border-color: var(--color-border-active); }
+
+/* -- zone brackets and their labels -------------------------------------------------------- */
+.ag-zone { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; opacity: 0.8; }
+.zone-label { position: absolute; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-muted); white-space: nowrap; }
+
+/* ==== END version 2 component styles ====================================================== */

@@ -571,8 +571,15 @@ exactly these animations, which is what makes the interaction checks possible wi
 
 - **Focus ring:** `outline: 2px solid var(--color-focus-ring)`, `outline-offset: 2px`, no change of
   box or layout. Drawn on `:focus-visible`, never removed, and the same on every focusable element.
-- **Tab order follows the DOM:** top strip links, the mode tabs, the prompt input, the query chips,
-  the nodes that carry controls, then the stage when it is open.
+- **Tab order follows the DOM**, and since G-4 the DOM is: the top strip's links and the selected
+  mode tab, then **every node of the world** in its reading order — the agent, memory and its item
+  chips, the tools, the evaluator and its checks, the output, the registry, the protocols — then
+  the prompt input and the query chips, then the stage when it is open. This section drafted the
+  shorter list ("the nodes that carry controls") before the world had 28 of them; the order above
+  is what the shell renders, and `main` is between the strip and the dock.
+  **`Cmd+K` is the short way to the dock from anywhere**, which is what keeps a keyboard user from
+  tabbing through the world to reach it. Whether the world's nodes should be out of the tab order
+  until they carry a control is an open question for F-7.
 - **`Cmd+K` / `Ctrl+K`** focuses the prompt input and shows the dock's focused state (board D8).
 - **`Esc`** closes the stage, and on mobile the sheet — **except while an approval is pending
   (R14)**, when it neither closes nor denies. `DENY` is the way out.

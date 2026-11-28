@@ -15,10 +15,11 @@ rulings of 2026-11-28, which section 4 follows).
 <body>
   <header class="strip">                                 G-7, server
   <main class="shell" data-mode="human" data-source="replay" data-run="idle">
-    <div class="graph-wrap">                             the stage shift's target (section 6)
-      <div class="graph-scale">                          the one scaled layer (D-020)
+    <div class="shell__graph" data-region="graph">       the canvas the world moves inside
+      <div class="world">                                the one moved and scaled layer (D-020)
         <GraphView />                                    G-4, server
-    <ol class="timeline">                                G-9, server; the accessible run log on desktop
+    <div class="shell__timeline">                        G-9, server; the view below 768px and
+    <ol class="timeline">                                the accessible run log on desktop
     <aside class="stage" data-stage="closed">            spec 03
   </main>
   <footer class="dock">                                  G-8, server shell + one client input
@@ -64,7 +65,8 @@ GraphLayout = {
   nodes:  readonly LayoutNode[]
   edges:  readonly LayoutEdge[]
   zones:  readonly LayoutZone[]
-  bounds: Box                           // the content box: every bracket and label
+  bounds: Box                           // every zone bracket: the whole drawn world
+  nodeBounds: Box                       // every node box: what a camera frames
 }
 
 LayoutNode = {
@@ -98,11 +100,12 @@ Rules:
 - **Reserved space is part of `h`.** The agent reserves `size.agent-rail-h`, every tool reserves `size.tool-io-h`, and the node whose `tool` is `contact_dispatch` reserves `size.contact-panel-h` on top of that, always, in every status. Each one fades into space that is already there, so revealing it moves nothing (D-020). A node's `cy` is the centre of the whole box, reserved space included, which is what edges aim at.
 - **Adding a node, a content item or a protocol needs no layout edit.** The memory and tool rings read their placements from the table and repeat the last offset's step beyond it; the chips, checks and protocol nodes are derived.
 - **The item chips are one column**, in cluster order, with each cluster's chips contiguous and the whole column centred on the agent. Centring each cluster's own group on its own cluster node is what the prototype draws, and it only works while every cluster holds three or four items: with the real registry's distribution (3 / 5 / 2 memberships) two groups overlap. One column keeps every cluster's chips beside its node, never overlaps whatever the distribution is, and grows with the content.
+- **The check nodes are a two-by-two block**, filled left to right and then top to bottom. A four-wide row cannot clear the memory and the tool columns once the world is compact enough for the camera to hold still.
 - **Edge paths** are cubic Béziers that leave and arrive on the two sides the boxes actually face — decided by comparing the horizontal and the vertical distance against the boxes' own half-widths and half-heights — so two boxes side by side are joined left to right and two stacked boxes top to bottom, whatever their sizes. Both endpoints sit exactly on a border. The start is held `edgeInset` inside the side it leaves, so a fan of edges out of one box does not collapse onto its corners. `d` is rounded to one decimal place, so the string is stable across platforms.
 - **The agent's own edges are the config's**, with the config's ids, because the reducer bumps `edges[id]` by that id and the view reads the same one (section 4.1). Every other edge — cluster to chip, registry to cluster, check to verdict, registry to protocol, agent to output — is derived, has an id of its own and carries no `EdgeState`. The agent → output packet fires on `output.blocks` increasing instead (section 4.1).
 - **No path length.** The layout returns none, because nothing needs one: the packet's duration is one fixed token (section 6), not a function of distance. A cubic Bézier has no closed-form arc length anyway — only approximations — so computing one would have been an error budget with no consumer.
-- **Zones are computed from the nodes they hold**, padded by `zonePad`, so a bracket can never be out of date with the layout. A zone's label is the URI **scheme of one of its own nodes** rather than a literal, which keeps `agent://`, `memory://`, `tool://` and `eval://` out of this file (rule 15) and means a renamed scheme cannot leave a bracket mislabelled. The protocols zone is the one plain word, because its three nodes are an MCP address, a path and a request header and share no scheme.
-- **`bounds`** is the union of every zone bracket plus room for one line of its label, and is what the camera frames. The SVG `viewBox` is `world` instead, so a node near an edge of the world is never clipped.
+- **Zones are computed from the nodes they hold**, padded by `zonePad`, so a bracket can never be out of date with the layout. A zone's **label sits inside its own bracket's padding band**, at its top-left corner, so it can never land on a node and no frame needs extra room above a bracket for it. The label is the URI **scheme of one of its own nodes** rather than a literal, which keeps `agent://`, `memory://`, `tool://` and `eval://` out of this file (rule 15) and means a renamed scheme cannot leave a bracket mislabelled. The protocols zone is the one plain word, because its three nodes are an MCP address, a path and a request header and share no scheme.
+- **Two boxes, two questions.** `nodeBounds` is the union of the node boxes and is what a camera frames: a bracket is decoration, and a frame that had to hold every bracket would zoom out for no content. `bounds` is the union of the brackets, the whole drawn world. The SVG `viewBox` is `world` instead of either, so a node near an edge of the world is never clipped.
 - **Two URIs are this file's own**: `artifact://answer` for the output and `registry://content` for the registry, plus `check://<name>` for a check node. None is one of rule 15's four schemes, and none has a config node: the output is a slice of run state (section 4.1) and the registry and the checks are world furniture. A protocol node's URI is its `config.protocols[n].address`.
 - **The output node's id is `OUTPUT_ID`**, the id the reducer frames, so `focus.ids` resolve straight to boxes. `focusIndex(layout)` is the map from a focus id — a node slug, a content id or a check name — to the boxes it names; a content id in two clusters names two chips.
 
@@ -322,45 +325,32 @@ moment they land.
 
 ## 5. G-4 · `GraphView`
 
-`src/components/graph/GraphView.tsx`, a Server Component. It calls `layout(registry.config)` and renders one scaled layer holding the edges, the nodes and the packets (D-020):
+`src/components/graph/GraphView.tsx`, a Server Component. It calls `layout(registry.config, registry.items)` and renders one moved and scaled layer holding the zone brackets, the edges, the labels, the packets and the nodes (D-020):
 
 ```html
-<div class="graph-wrap">                          <!-- the stage shift transforms this -->
-  <div class="graph-scale" style="--gw:1240; --gh:720">
-    <svg class="graph-edges" viewBox="0 0 1240 720" aria-hidden="true" focusable="false">
-      <path class="edge" data-edge-id="tool_adr_retriever" d="M…" />
-      …one path per edge…
+<div class="shell__graph" data-region="graph">    <!-- the canvas the world moves inside -->
+  <div class="world" style="width: 1600px; height: 1050px">
+    <svg class="world-edges" viewBox="0 0 1600 1050" aria-hidden="true" focusable="false">
+      <path class="ag-zone" data-zone="tools" d="M…" />          …one per zone…
+      <path class="ag-edge" data-edge-id="agent_tool_adr_retriever" data-kind="tool" d="M…" />
     </svg>
-    <div class="graph-packets"><!-- EdgePacket client parts, one per edge --></div>
-    <div class="graph-nodes">
-      <article class="node" role="group" aria-label="tool://adr-retriever"
-               data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle"
-               style="--x:860; --y:250; --w:210; --h:76">
-        <ToolNode node={node} />                  <!-- server; spec 07 has the blueprint -->
-        <NodeStatus slug="tool_adr_retriever" />  <!-- client; writes data-status and the telemetry text -->
-      </article>
-      …
-    </div>
-  </div>
-</div>
+    <div class="world-zones" aria-hidden="true">   <!-- the labels, inside their brackets -->
+    <div class="world-packets" aria-hidden="true"> <!-- one dot per live edge, parked at 0% -->
+    <div class="world-nodes">
+      <div class="node-at" style="--x:955; --y:398">
+        <article class="ag-node ag-node--tool" role="group" aria-label="tool://adr-retriever"
+                 data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle">
 ```
 
-- **One transform, not a custom unit** (D-020):
-
-  ```css
-  .graph-scale { width: calc(var(--gw) * 1px); height: calc(var(--gh) * 1px);
-                 transform: scale(var(--graph-scale)); transform-origin: top left; }
-  :root { --graph-scale: 1; }
-  @media (max-width: 1400px) { :root { --graph-scale: .82 } }
-  @media (max-width: 1100px) { :root { --graph-scale: .66 } }
-  @media (max-width:  900px) { :root { --graph-scale: .54 } }
-  ```
-
-  The width steps make the first paint right with no JavaScript. After hydration a small observer on `.graph-wrap` writes a refined `--graph-scale`; it is the only client code that measures anything. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together — which a unit applied to `left`/`top`/`width`/`height` would not have done, leaving every node's text at design size inside a shrunken box.
-- **The packets are in the scaled layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in design units, written into the stylesheet the server renders. A packet inside a node's `<article>` would be positioned against that node instead of the graph.
-- **The dot grid and the crosshairs belong to the frame, not to the scaled layer** (G-7). `main.shell` carries the `.canvas` dot grid, and the crosshairs are two 1px pseudo-elements on `.shell` in `--color-grid-crosshair`. Two reasons they moved out of `.graph-scale`: a hairline inside the scaled layer would be 0.54px at the smallest step and disappear, and rule 7's gradient carve-out names `--color-grid-dot` alone, so a crosshair drawn as a `linear-gradient` would fail the check. They are decoration either way and are not in the accessibility tree. `GraphView` draws neither.
-- **Accessibility.** The SVG is `aria-hidden`. Each node is an `<article>` with a heading, exposed as a `group` named by its URI (section 6), so a screen reader meets nine labelled groups; the ordered run of a run is the timeline (spec 03, R-6), not the graph.
-- **JavaScript off.** Every node renders with `data-status="idle"`, every edge path is present, the grid is drawn, and the scale comes from the media queries. G-4's "done when" is exactly this, checked with JavaScript disabled.
+- **One transform, not a custom unit** (D-020). It is three numbers — a translation and a zoom — and it comes from one seam, `useWorldTransform(world, element)` in `src/components/graph/camera.ts`, which the camera task replaces whole. `src/components/graph/fit.ts` holds the arithmetic, pure, so the server can compute it too.
+- **The default frame is agent-anchored, not a fit of the whole world.** The agent's **body** centre — not its box centre, which the rail pulls down — is pinned to the middle of the free canvas area above the dock, and the zoom is the largest that still holds `nodeBounds` around that pin. Every automatic frame is derived from that one number, so a zoom change never slides the view, and **the frame does not move during a run**. At 1440 × 900 it is 0.766, which is what the interactive prototype settles on.
+- **The stylesheet carries the first paint.** `GraphView` renders one `<style>` with one `.world { transform: … }` rule per width step, computed from the same function; after hydration one `ResizeObserver` on the canvas refines it to the real size. It is the only client code that measures anything, and before it has measured there is no inline transform at all, so the width step stands and there is no hydration mismatch. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together.
+- **The packets are in the scaled layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in design units, written into that same server-rendered `<style>`, one rule per **live** edge. A packet inside a node's `<article>` would be positioned against that node instead of the world. G-6 therefore has a dot already attached to its edge by `data-edge-id` and has only to animate `offset-distance`.
+- **`overflow: clip`, never `hidden`.** `hidden` makes a box a scroll container, so the stage parked at `translateX(100%)` would add scrollable overflow and moving focus into it would scroll the shell sideways. The world is wider than the viewport at any zoom above the default, so this holds for `.shell` and `.shell__graph` alike.
+- **The dot grid and the crosshairs belong to the frame, not to the moved layer** (G-7). `main.shell` carries the `.canvas` dot grid, and the crosshairs are two 1px pseudo-elements on `.shell` in `--color-grid-crosshair`. Two reasons they are not in the layer: a hairline inside it would be sub-pixel at the smaller zooms and disappear, and rule 7's gradient carve-out names `--color-grid-dot` alone, so a crosshair drawn as a `linear-gradient` would fail the check. They are decoration either way and are not in the accessibility tree. `GraphView` draws neither.
+- **Accessibility.** The SVG is `aria-hidden`, and so are the labels and the packets. Each node is an element with a heading, exposed as a `group` named by its URI (section 6), so a screen reader meets 28 labelled groups; the ordered run of a run is the timeline (spec 03, R-6), not the world.
+- **Below 768px the world is not shown.** The stylesheet hides `.shell__graph` and shows `.shell__timeline`, the named empty slot G-9 (#21) fills. One markup, switched by a media query, so there is no viewport check in JavaScript (rule 9).
+- **JavaScript off.** Every node renders with its idle attribute, every edge path and zone bracket is present, the grid is drawn, and the transform comes from the width step. G-4's "done when" is exactly this, checked with JavaScript disabled.
 
 ## 6. G-5 · Node components
 
@@ -470,8 +460,9 @@ G-10's "done when" is a browser test that sees a heartbeat animation while idle 
 | `text-delta` changes nothing | the same suite, asserted by object identity. `block` no longer qualifies: since D-026 it moves the output slice and nothing else (section 4.2), which the same suite asserts node by node and edge by edge. |
 | The item chips, the check rows, the focus and the waterfall are derived from events alone | the same suite: `sourceIds` light exactly the ids a result named, each `eval-result` check writes its own row with its own `detail`, the focus is the overview when idle and after `run-finish`, and the waterfall lists each call with the `atMs` and `durationMs` the run recorded. |
 | The contact run's events after `run-finish` are accepted, and nothing else is | the same suite: `approval-response` then `tool-result` move the phase to `VERIFIED`; `tool-error` instead moves it to `FAILED`; `approval-response` with `approved: false` leaves the phase `VERIFIED` and the node `denied`; a `tool-call` after `run-finish` is ignored and `dropped` stays at zero. |
-| The graph is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` with `javaScriptEnabled: false`: nine nodes with `data-status="idle"`, eight edge paths, the timeline list, the dock. G-4's "done when". |
-| The graph fits its container at any width, with type and packets scaling too | `tests/e2e/graph-fit.spec.ts` at four widths: the scaled layer's bounding box stays inside its wrapper, no node's text overflows its box, and a packet's position at 50% of its animation is on its edge path within 2px. The width-step defaults are checked with JavaScript disabled, the observer with it on. |
+| The world is complete in the HTML with JavaScript off | `tests/e2e/world.spec.ts` with `javaScriptEnabled: false`: every node of every kind, counted by kind from the same `layout()` the page renders from, each named by its URI and idle; every edge path byte-identical to the layout's own `d`; every zone bracket, label and packet track; and a transform from the width step. G-4's "done when". |
+| The world fits its canvas at any width, with type and packets scaling too | the same suite at 1440 and 1280: **every node box and zone label** is inside the canvas — the check is on the content, not on the `.world` layer, which is the whole coordinate space and is larger than what it holds — nothing overflows the document sideways, and `.shell` and `.shell__graph` both compute `overflow: clip`. The width-step default is checked with JavaScript disabled, the observer with it on. `tests/unit/world-fit.test.ts` checks the arithmetic: the pin is the agent's body centre, every node is inside the free area, a zoom change slides nothing, the zoom stays between its bounds, and the frame equals the prototype's measured one at 1440 × 900. |
+| Below 768px the world is not shown and the timeline slot is | the same suite at 390 × 844. |
 | Each node state matches its board region | spec 08's board comparison, per state, from `/e2e/states` (D-021). Not this spec's check. |
 | Animation durations and easings equal the tokens, and reduced motion ends in the same state | `tests/e2e/motion.spec.ts` using spec 09's collector (rule 8): every collected animation's duration and easing equals its token, and under reduced motion no animation with a duration above zero starts. G-6's "done when". |
 | No animation touches a layout property | spec 09's choreography check reads each collected animation's keyframes and allows only `transform`, `opacity`, colours and `offset-distance`; the pill's `color` and `border-color` pass, a `width` would fail. |

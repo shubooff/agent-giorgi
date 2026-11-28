@@ -97,9 +97,11 @@ test.describe("the command dock", () => {
     await page.locator("[data-region='top-strip'] a").first().focus();
 
     const seen: string[] = [];
-    // A bounded walk: the strip's links, the selected mode tab, the prompt and the four chips are
-    // well inside ten presses, and the bound makes a stuck focus fail loudly instead of hanging.
-    for (let step = 0; step < 10 && seen.length <= CHIP_IDS.length; step += 1) {
+    // A bounded walk. Since G-4 the world's nodes are between the strip and the dock in document
+    // order and every one of them is focusable, so the walk is as long as the world is wide: the
+    // bound is generous, and what it still catches is a focus that sticks rather than moves.
+    // `Cmd+K` is the short way to the dock and has its own test above.
+    for (let step = 0; step < 80 && seen.length <= CHIP_IDS.length; step += 1) {
       await page.keyboard.press("Tab");
       const stop = await page.evaluate(() => ({
         chip: document.activeElement?.getAttribute("data-chip-id") ?? "",
