@@ -1,0 +1,393 @@
+# 01 — Contracts and content
+
+Serves: **C-1** schemas, **C-2** config and content registry, **C-3** sample content, **C-4** tools and block registry (with spec 04), **C-5** launch gate, **P-7** owner's real content.
+Relies on: **D-001** (one event union), **D-002** (memory reads are tool calls), **D-003** (blocks from tool results), **D-004** (evaluator), **D-005** (recorded traces), **D-016** (flagged samples).
+
+Everything in this spec lives in `src/lib/schema/` and `src/lib/content/`. Nothing else in the repository declares these shapes (spec 00, rule 12). Every object below is `z.strictObject` unless this spec says otherwise (rule 13). Library facts, read from the Zod 4 documentation on 2026-11-28: `z.discriminatedUnion` (including the nested form), `z.strictObject`, `z.literal`, `z.enum`, `z.iso.date()`, `z.infer`, `z.output`, `z.treeifyError`, `.readonly()`, and the **top-level** string formats `z.email()` and `z.url()` — in Zod 4 these are not `z.string().email()` and `z.string().url()`, which are the deprecated spelling.
+
+## 1. C-1 · Schemas
+
+Files: `src/lib/schema/{config,content,event,block,tool}.ts`, plus `index.ts` re-exporting them. Unit tests in `tests/unit/schema.test.ts` with a valid and an invalid case for every schema.
+
+### 1.1 Shared pieces
+
+```
+IdSchema        = z.string().regex(/^[a-z][a-z0-9-]*$/)        // content ids, kebab-case
+SlugSchema      = z.string().regex(/^[a-z][a-z0-9_]*$/)        // code and tool names, snake_case
+UriSchema       = z.string().regex(/^(agent|memory|tool|eval):\/\/[a-z][a-z0-9-]*$/)
+NodeKindSchema  = z.enum(['agent', 'memory', 'tool', 'evaluator'])
+SampleSchema    = z.boolean()                                   // D-016, required on every content item
+```
+
+### 1.2 Config — `agent.config.ts`
+
+```
+AgentConfigSchema = z.strictObject({
+  identity: z.strictObject({
+    uri:       UriSchema,                 // 'agent://giorgi-shubitidze'
+    name:      z.string().min(1),
+    role:      z.string().min(1),         // 'Senior Solutions Architect'
+    summary:   z.string().min(1).max(280),
+    location:  z.string().min(1),
+    sample:    SampleSchema,
+  }),
+  links: z.array(z.strictObject({
+    label: z.string().min(1),
+    href:  z.url(),
+    kind:  z.enum(['github', 'linkedin', 'email', 'other']),
+  })).min(1),
+  model: z.strictObject({
+    id:              z.string().min(1),   // e.g. 'claude-haiku-5-5'
+    maxOutputTokens: z.number().int().positive(),
+    maxSteps:        z.number().int().positive(),
+    maxPromptChars:  z.number().int().positive(),
+  }),
+  graph: z.strictObject({
+    nodes: z.array(GraphNodeSchema).min(1),
+    edges: z.array(GraphEdgeSchema).min(1),
+  }),
+  featuredQueries: z.array(FeaturedQuerySchema).min(1),
+  features: z.strictObject({
+    livePrompts:  z.boolean(),            // D-013: false until M6
+    mcp:          z.boolean(),
+    githubTool:   z.boolean(),
+    idleHeartbeat: z.boolean(),
+  }),
+})
+
+GraphNodeSchema = z.strictObject({
+  uri:      UriSchema,
+  slug:     SlugSchema,                   // the id used in code and in events
+  kind:     NodeKindSchema,
+  label:    z.string().min(1),            // shown on the node
+  caption:  z.string().min(1),            // the second line; says what it is, not what it claims
+  cluster:  IdSchema.optional(),          // memory nodes only: the read_memory cluster argument (D-002)
+  tool:     SlugSchema.optional(),        // tool nodes only: the tool name that lights it up
+  order:    z.number().int().nonnegative(), // position within its ring; layout.ts reads it (spec 02)
+})
+
+GraphEdgeSchema = z.strictObject({
+  id:   SlugSchema,
+  from: SlugSchema,                       // node slugs
+  to:   SlugSchema,
+})
+
+FeaturedQuerySchema = z.strictObject({
+  id:     IdSchema,
+  chip:   z.string().min(1).max(48),      // the dock chip's label
+  prompt: z.string().min(1).max(300),
+  kind:   z.enum(['trace', 'contact']),   // 'contact' plays the scripted sequence, spec 03
+})
+```
+
+Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
+
+1. Exactly one node of kind `agent` and exactly one of kind `evaluator`.
+2. Node `slug` and `uri` are both unique across nodes.
+3. Every memory node has `cluster`; no other node has it. Every tool node has `tool`; no other node has it.
+4. Every edge's `from` and `to` name an existing node slug; no self-edges; edge ids unique.
+5. Every `featuredQueries` entry with `kind: 'contact'` exists at most once.
+6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007).
+
+### 1.3 Content items
+
+Three kinds, one file each under `content/adr/`, `content/case-study/`, `content/stack/`. Every item has `id`, `sample`, and a `kind` discriminator so one union can parse a directory.
+
+```
+AdrSchema = z.strictObject({
+  kind:     z.literal('adr'),
+  id:       IdSchema,
+  title:    z.string().min(1),
+  date:     z.iso.date(),
+  status:   z.enum(['accepted', 'superseded', 'proposed']),
+  supersedes: z.array(IdSchema).default([]),
+  context:  z.string().min(1),
+  naive:      AdrVariantSchema,           // the obvious answer
+  enterprise: AdrVariantSchema,           // the answer that survives scale
+  consequences: z.array(z.string().min(1)).min(1),
+  clusterIds: z.array(IdSchema).min(1),   // which memory clusters return it
+  tags:     z.array(z.string().min(1)).default([]),
+  sample:   SampleSchema,
+})
+
+AdrVariantSchema = z.strictObject({
+  label:    z.string().min(1),            // 'Naive' / 'Enterprise', from the content so it can be renamed
+  summary:  z.string().min(1).max(400),
+  bullets:  z.array(z.string().min(1)).min(1).max(6),
+  cost:     z.string().min(1),            // what this choice costs, in words, not a number
+})
+
+CaseStudySchema = z.strictObject({
+  kind:     z.literal('case-study'),
+  id:       IdSchema,
+  title:    z.string().min(1),
+  period:   z.strictObject({ from: z.iso.date(), to: z.iso.date().nullable() }),
+  role:     z.string().min(1),
+  client:   z.string().min(1).nullable(),  // null unless the owner marked it publishable
+  problem:  z.string().min(1),
+  approach: z.array(z.string().min(1)).min(1),
+  outcome:  z.array(z.strictObject({
+    label: z.string().min(1),
+    value: z.string().min(1),              // a string: no number is shown unless the content states it
+  })).default([]),
+  stackIds:   z.array(IdSchema).default([]),
+  clusterIds: z.array(IdSchema).min(1),
+  sample:   SampleSchema,
+})
+
+StackEntrySchema = z.strictObject({
+  kind:     z.literal('stack'),
+  id:       IdSchema,
+  name:     z.string().min(1),
+  category: z.enum(['framework', 'platform', 'commerce', 'data', 'ai', 'tooling', 'language']),
+  depth:    z.enum(['production', 'working', 'familiar']),
+  since:    z.string().regex(/^\d{4}$/),
+  note:     z.string().min(1).max(200),
+  clusterIds: z.array(IdSchema).min(1),
+  sample:   SampleSchema,
+})
+
+ContentItemSchema = z.discriminatedUnion('kind', [AdrSchema, CaseStudySchema, StackEntrySchema])
+```
+
+`clusterIds` on every item is what makes `read_memory` real: a cluster's content is every item that names it (D-002).
+
+### 1.4 `AgentEvent`
+
+One discriminated union on `type`, matching `docs/ARCHITECTURE.md` section 4 exactly. Every variant carries the base fields, so the replay player can pace a trace and the trace view can show an index.
+
+```
+EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonnegative() }
+```
+
+`seq` is the position in the run, `atMs` the offset in milliseconds from `run-start`. Both are recorded, never computed at play time.
+
+| `type` | Fields beyond the base |
+|---|---|
+| `run-start` | `runId: z.string().min(1)`, `mode: z.enum(['replay','live'])`, `prompt: z.string().min(1).max(300)`, `queryId: IdSchema.nullable()` |
+| `tool-call` | `callId: z.string().min(1)`, `nodeSlug: SlugSchema`, `tool: SlugSchema`, `input: z.unknown()` — the one `unknown` in the union; it is re-parsed by the tool's own input schema before use, and the trace view prints it as JSON |
+| `tool-result` | `callId`, `nodeSlug`, `summary: z.string().min(1)`, `durationMs: z.number().int().nonnegative()`, `itemCount: z.number().int().nonnegative()`, `sourceIds: z.array(IdSchema)` |
+| `tool-error` | `callId`, `nodeSlug`, `message: z.string().min(1)` |
+| `approval-request` | `callId`, `nodeSlug`, `approvalId: z.string().min(1)`, `payload: ContactDraftSchema` |
+| `approval-response` | `callId`, `approvalId`, `approved: z.boolean()` |
+| `synthesis-start` | — |
+| `text-delta` | `text: z.string()` |
+| `block` | `block: UiBlockSchema` |
+| `eval-result` | `checks: z.array(EvalCheckSchema).length(4)`, `verdict: z.enum(['verified','failed','ungrounded'])` |
+| `run-finish` | `usage: UsageSchema`, `totalMs: z.number().int().nonnegative()` |
+| `run-error` | `message: z.string().min(1)` |
+
+```
+EvalCheckSchema = z.strictObject({
+  name:   z.enum(['schema', 'grounding', 'tool-use', 'budget']),
+  pass:   z.boolean(),
+  detail: z.string().min(1),              // what it compared; shown on the evaluator node
+})
+
+UsageSchema = z.strictObject({
+  inputTokens:  z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  steps:        z.number().int().nonnegative(),
+})
+
+AgentEventSchema = z.discriminatedUnion('type', [ ...the twelve above... ])
+```
+
+`input` on `tool-call` is the only `z.unknown()` in the union. It is allowed because the trace must keep what the model actually sent, including a malformed value; nothing reads it without parsing it through the tool's input schema first. Rule 1's "every boundary is Zod-validated" is satisfied at that parse, not at the event.
+
+### 1.5 Trace envelope
+
+```
+TraceSchema = z.strictObject({
+  queryId:    IdSchema,
+  recordedAt: z.iso.date(),
+  model:      z.string().min(1),
+  prompt:     z.string().min(1).max(300),
+  events:     z.array(AgentEventSchema).min(2),
+})
+```
+
+`.superRefine`: `events[0].type === 'run-start'`; the last event is `run-finish` or `run-error`; `seq` is 0,1,2,… with no gaps; `atMs` never decreases; every `callId` in a `tool-result`, `tool-error` or `approval-*` event appeared in an earlier `tool-call`; every `nodeSlug` is a node in the config.
+
+The badge text `REPLAY · recorded <date>` is built from `recordedAt` (rule 3).
+
+### 1.6 UI blocks
+
+One discriminated union on `block`. The base is shared and carries the grounding (rule 14).
+
+```
+BlockBase = {
+  id:        z.string().min(1),           // unique within a run
+  sourceIds: z.array(IdSchema).readonly(), // D-003, rule 14
+  sample:    z.boolean(),                  // true when any source item is a sample (D-016)
+}
+```
+
+| `block` | Fields | Built from |
+|---|---|---|
+| `adr-card` | `adrs: z.array(z.strictObject({ id: IdSchema, title, date, status, context, naive: AdrVariantSchema, enterprise: AdrVariantSchema, consequences: z.array(z.string()) })).min(1)`, `defaultVariant: z.enum(['naive','enterprise'])` | `search_adrs` |
+| `stack-matrix` | `rows: z.array(z.strictObject({ id, name, category, depth, since, note })).min(1)`, `categories: z.array(z.string()).min(1)` | `get_stack` |
+| `topology-card` | `cluster: z.strictObject({ id, label, caption })`, `items: z.array(z.strictObject({ id, kind: z.enum(['adr','case-study','stack']), title })).min(1)`, `durationMs: z.number().int().nonnegative()` | `read_memory` |
+| `repo-card` | `repos: z.array(z.strictObject({ name, description: z.string().nullable(), language: z.string().nullable(), stars: z.number().int().nonnegative(), pushedAt: z.iso.date(), url: z.url() })).min(1)`, `fetchedAt: z.iso.date()` | `inspect_github` |
+| `contact-card` | `state: z.enum(['form','awaiting-approval','sent','denied','failed'])`, `draft: ContactDraftSchema.nullable()`, `message: z.string().min(1).nullable()` | the contact sequence and `contact_dispatch` |
+
+`UiBlockSchema = z.discriminatedUnion('block', [ the five above ])`
+
+`repo-card` is a fifth block. `docs/ARCHITECTURE.md` section 6 names four, but task **A-7** requires a block for `inspect_github`, so one of the two had to give. This spec adds the block and the architecture's list is read as the four that existed when it was written. Raised as an open question in F-1's pull request.
+
+```
+ContactDraftSchema = z.strictObject({
+  name:    z.string().min(1).max(80),
+  email:   z.email().max(160),
+  message: z.string().min(10).max(1200),
+  context: z.string().max(200).optional(),   // which query the visitor came from
+})
+```
+
+The recipient is **not** in this schema. It comes from server configuration only (D-006, rule 5).
+
+## 2. C-2 · Config and content registry
+
+`src/lib/content/registry.ts`. One import gives everything, already validated.
+
+```
+export const registry: {
+  config:   AgentConfig
+  nodes:    readonly GraphNode[]
+  nodeBySlug: (slug: string) => GraphNode | undefined
+  nodeByUri:  (uri: string) => GraphNode | undefined
+  nodeForTool: (tool: string, input: unknown) => GraphNode | undefined
+  items:    readonly ContentItem[]
+  byId:     (id: string) => ContentItem | undefined
+  byCluster:(clusterId: string) => readonly ContentItem[]
+  adrs:     readonly Adr[]
+  caseStudies: readonly CaseStudy[]
+  stack:    readonly StackEntry[]
+  clusters: readonly { id: string; label: string; caption: string; slug: string }[]
+  featured: readonly FeaturedQuery[]
+  hasSamples: boolean
+}
+```
+
+- **Loading.** `content/**/*.ts` modules each default-export one object. The loader imports them with a static glob so the bundler can see them, parses each through `ContentItemSchema`, and throws on the first failure with the file path and `z.treeifyError(result.error)` printed. The registry is a module-level constant, so a bad file fails `pnpm build` (rule 20).
+- **Uniqueness.** Ids are unique across all three kinds. Every `clusterIds` entry names a memory node's `cluster`. Every `stackIds` entry on a case study names a stack item. A dangling reference is a load error, not a silent empty list.
+- **The slug ↔ URI map.** `GraphNode` already carries both, so the map is the node list indexed twice. `nodeByUri` is for display and for MCP resource names; `nodeBySlug` is for events and tools. `nodeForTool(tool, input)` is the one place the architecture's D-002 rule is implemented: for `read_memory` it parses `input` with `ReadMemoryInputSchema` and looks the node up by `cluster`; for every other tool it looks the node up by its `tool` field. Nothing else derives a node from a tool call.
+- **Ordering.** `items` is sorted by `kind`, then `date` descending where there is a date, then `id`. The order is stable so `/llms.txt`, `/resume` and the Markdown view are byte-identical across builds.
+
+The nine nodes and their mapping, as `agent.config.ts` ships them:
+
+| URI | slug | kind | cluster / tool |
+|---|---|---|---|
+| `agent://giorgi-shubitidze` | `agent` | agent | — |
+| `memory://enterprise-ecommerce` | `memory_enterprise_ecommerce` | memory | cluster `enterprise-ecommerce` |
+| `memory://solutions-architecture` | `memory_solutions_architecture` | memory | cluster `solutions-architecture` |
+| `memory://ai-harnesses` | `memory_ai_harnesses` | memory | cluster `ai-harnesses` |
+| `tool://nextjs-stack` | `tool_nextjs_stack` | tool | tool `get_stack` |
+| `tool://adr-retriever` | `tool_adr_retriever` | tool | tool `search_adrs` |
+| `tool://github-inspector` | `tool_github_inspector` | tool | tool `inspect_github` |
+| `tool://contact-dispatch` | `tool_contact_dispatch` | tool | tool `contact_dispatch` |
+| `eval://engineering-standards` | `eval_engineering_standards` | evaluator | — |
+
+Edges: `agent` to each memory node, `agent` to each tool node, `agent` to `eval_engineering_standards`. Eight edges. `read_memory` has no tool node of its own: it lights the memory node named by its `cluster` argument.
+
+## 3. C-3 · Sample content
+
+Three ADRs, two case studies and the stack matrix, every item `sample: true` (D-016).
+
+- **ADRs** need a naive and an enterprise variant that are both genuinely defensible, because the toggle is the point. Each names at least one `clusterIds` entry and lists consequences that follow from the enterprise choice.
+- **Case studies** have `client: null` unless the owner says otherwise, and `outcome` values are strings taken from the content, never computed.
+- **The stack matrix** covers every `category` value with at least one entry, so the `StackMatrix` block has a row group per column it renders.
+- Items are reworded from the owner's own decisions in the `M2 Next.js` project, so P-7 is an edit rather than a rewrite (D-016). Whether that source may be used is still open for the owner.
+- Every surface that shows an item shows the `SAMPLE` tag: `/`, `/resume`, `/api/markdown`, `/llms.txt`, and the MCP tool output. The tag text is a token-styled label, not a sentence.
+
+Edge cases: an item with `sample: false` mixed in among samples is allowed and shows no tag; the launch gate (C-5) counts only the `true` ones. A cluster whose every item is a sample still returns them, and the `topology-card` block's `sample` is then `true`.
+
+## 4. C-4 · Tools and the block registry
+
+The read tools are pure functions over the registry, with no model and no network except `inspect_github`. Spec 04 wires them into the live endpoint and spec 05 into MCP; this section fixes their types.
+
+```
+read_memory
+  input  { cluster: IdSchema }
+  output { cluster: { id, label, caption }, items: [{ id, kind, title }], itemCount: number }
+
+get_stack
+  input  { category: StackEntrySchema.shape.category.optional(), depth: StackEntrySchema.shape.depth.optional() }
+  output { rows: [{ id, name, category, depth, since, note }], itemCount: number, categories: string[] }
+
+search_adrs
+  input  { query: z.string().min(2).max(120).optional(), tag: z.string().optional(), limit: z.number().int().min(1).max(5).default(3) }
+  output { adrs: [ the adr-card row shape ], itemCount: number }
+
+inspect_github
+  input  { repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).optional() }
+  output { repos: [{ name, description, language, stars, pushedAt, url }], fetchedAt: string, itemCount: number }
+
+contact_dispatch
+  input  ContactDraftSchema
+  output { state: z.enum(['sent','mocked','refused']), message: string }
+```
+
+Every input has a `…InputSchema` and every output a `…OutputSchema` in `src/lib/schema/tool.ts`; the function signature is `(input: z.infer<typeof InputSchema>) => Promise<z.infer<typeof OutputSchema>>` and the output is parsed before it is returned, so a tool cannot leak an unvalidated shape (rule 1).
+
+Behaviour and edge cases:
+
+- `read_memory` with an unknown cluster returns `itemCount: 0` and an empty `items`, not an error. The node then shows `0 items` — honest, and the grounding check has nothing to compare.
+- `search_adrs` with no `query` and no `tag` returns the most recent `limit` ADRs. Matching is a case-insensitive substring over `title`, `context` and `tags`; there is no ranking model and the spec does not claim one.
+- `get_stack` with both filters applies both. An empty result is `itemCount: 0`.
+- `inspect_github` is specified in spec 04 section 7, because it is the only tool with a network call, a token and a cache.
+- `contact_dispatch` delegates to `dispatchContact()` and nothing else (rule 5).
+
+### The block registry
+
+`src/lib/agent/blocks.ts`. One map, tool name to builder:
+
+```
+export const blockFor: {
+  [K in ToolName]?: (output: ToolOutput<K>, input: ToolInput<K>) => UiBlock
+}
+```
+
+| Tool | Block | Notes |
+|---|---|---|
+| `read_memory` | `topology-card` | `sourceIds` is every returned item's id; `durationMs` is passed in by the caller from the measured wrapper, not by the tool |
+| `get_stack` | `stack-matrix` | `categories` is the distinct categories of the returned rows, in the schema's enum order |
+| `search_adrs` | `adr-card` | `defaultVariant` is `'naive'`, so the toggle starts on the obvious answer |
+| `inspect_github` | `repo-card` | — |
+| `contact_dispatch` | `contact-card` | `state` is `'sent'` or `'denied'`; the `'form'` and `'awaiting-approval'` states are produced by the contact sequence (spec 03), not by the tool |
+
+Rules the registry keeps:
+
+- A builder is a pure function. It reads only its arguments, never the registry, so the block cannot contain anything the tool did not return.
+- `sourceIds` is always the ids the tool returned. An empty result produces no block: the builder returns `undefined` and the caller emits no `block` event. A stage with no blocks shows the prose and the evaluator's `tool-use` check still passes.
+- `sample` is `true` when any source item has `sample: true`. The builder looks that up by id in the tool output, which carries it.
+- Adding a tool means adding a block or deciding it has none. A tool with no entry in the map produces no block and is a **review** item in its pull request.
+
+Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and assert the returned block parses against `UiBlockSchema`; call each with an invalid input and assert the input schema rejects it; assert `sourceIds` equals the ids in the output.
+
+## 5. C-5 · Launch gate for sample content
+
+`scripts/check-content.mjs`, run as `pnpm check:content`.
+
+1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.treeifyError` output and the file path on failure.
+2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero.
+3. Check the cross-references the registry checks, so a content error is caught without a build.
+
+It runs in the release checklist and in the launch issue (P-9), **not** in per-push CI: it is designed to fail for the whole of M1 to M5 (D-016). CI's fast level runs steps 1 and 3 only, through a `--allow-samples` flag.
+
+## 6. P-7 · Owner: real content
+
+The owner replaces each sample item in place: same `id` where the subject is the same, `sample: false`, real dates, `client` filled only where publishable. Nothing else changes, because every other surface reads the registry. Done when `pnpm check:content` passes with no flag.
+
+## 7. How this is verified
+
+| Claim | How |
+|---|---|
+| Every schema accepts a valid value and rejects an invalid one | `tests/unit/schema.test.ts`, one pair per schema, including each `AgentEvent` variant and each UI block. |
+| The config's cross-field checks fire | `tests/unit/schema.test.ts`: two agent nodes, a memory node without `cluster`, an edge to an unknown slug, `maxSteps: 5` — each a failing case. |
+| A bad content file fails the build with its path and field | `tests/unit/registry.test.ts` loads a fixture directory containing one broken item and asserts the error message contains the path and the field name. F-5 confirms `pnpm build` fails for the same fixture. |
+| The slug ↔ URI map is the only place a tool maps to a node | Rule 15 (`check:rules`) keeps URI literals out of the rest of `src/`; `tests/unit/registry.test.ts` asserts `nodeForTool('read_memory', { cluster })` returns the matching memory node for each cluster and `undefined` for an unknown one. |
+| Each tool returns a block that validates | `tests/unit/tools.test.ts` (C-4's "done when"). |
+| A trace file is a valid trace | `pnpm check:content` parses `traces/` with `TraceSchema`; CI runs it (D-005). `tests/unit/schema.test.ts` has a trace with a `seq` gap and one whose `tool-result` has no matching `tool-call`, both failing. |
+| The launch gate fails today | `pnpm check:content` exits non-zero while any sample exists; `tests/unit/content-gate.test.ts` asserts it does. |
+| `SAMPLE` is visible wherever an item is shown | `tests/e2e/sample-tag.spec.ts` checks `/`, `/resume` and `/api/markdown`; the MCP output is checked in spec 05's test. |

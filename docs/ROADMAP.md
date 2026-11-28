@@ -183,7 +183,7 @@ The drawer on desktop and the bottom sheet on mobile, the graph's shift when it 
 Done when: it opens on `run-finish`, the agent node stays centred in the remaining space, and focus returns to the trigger on close.
 
 ### R-3 · Content blocks
-Kind: Task · Area: App · Spec: 03 · After: C-4, R-2
+Kind: Task · Area: App · Spec: 01, 03 · After: C-4, R-2
 
 `ADRCard` with the naive and enterprise toggle, `TopologyCard`, `StackMatrix`.
 
@@ -329,7 +329,7 @@ Done when: the site is live, the repository is public, and CI runs the full pull
 ## M6 — Public live prompts
 
 ### L-1 · Shared limits
-Kind: Task · Area: Agent · Spec: 06 · After: A-1
+Kind: Task · Area: Agent · Spec: 04, 06 · After: A-1
 
 A shared store for the per-IP limit on `/api/agent` and the global daily token budget.
 
