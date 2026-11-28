@@ -2,18 +2,16 @@
 
 # agent://giorgi-shubitidze — project instructions
 
-> DRAFT (harness step 1). Sections marked _(step N)_ are filled when that step of the project plan lands.
-
 An agent-native engineering portfolio: a live, observable agent runtime where the career content is a node graph. Humans get a server-rendered graph and an artifact stage; machines get a remote MCP server, `/llms.txt` and Markdown content negotiation. Next.js 16 on Vercel.
 
 The work spans many sessions. **`docs/` is the source of truth for what to build and how; GitHub issues are the source of truth for what is done.** Do not rely on memory of earlier sessions and do not re-decide what `docs/DECISIONS.md` settles.
 
 ## Start of every session
 
-1. Read `docs/STATUS.md` and list the open issues of the current milestone. _(step 3, step 4)_
+1. Read `docs/STATUS.md` and list the open issues of the current milestone.
 2. Read the issue you are taking, the spec it names in `docs/specs/`, and the decisions that spec cites.
 3. Read `docs/specs/00-conventions.md` before writing code. `docs/ARCHITECTURE.md` is the overview.
-4. A task that builds or changes UI names its design boards; read them before coding. _(step 5)_
+4. A task that builds or changes UI names its design boards; read them before coding (spec 08).
 
 ## End of every session
 
@@ -65,7 +63,7 @@ Details, install status and the reasons are in `docs/HARNESS.md`.
 
 ## Rules that are never broken
 
-The full table, with what enforces each rule, is `docs/specs/00-conventions.md`. _(step 4)_
+The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 1. **Zero `any`.** Every boundary is Zod-validated: config, tool input and output, trace events, UI blocks, request bodies.
 2. **The graph store changes only through the reducer, from `AgentEvent`s.** Streaming text never enters graph state.
