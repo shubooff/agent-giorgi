@@ -7,7 +7,7 @@ Everything in this spec lives in `src/lib/schema/` and `src/lib/content/`. Nothi
 
 ## 1. C-1 · Schemas
 
-Files: `src/lib/schema/{config,content,event,block,tool}.ts`, plus `index.ts` re-exporting them. Unit tests in `tests/unit/schema.test.ts` with a valid and an invalid case for every schema.
+Files: `src/lib/schema/{shared,config,content,event,block,tool}.ts`, plus `index.ts` re-exporting them. `shared.ts` holds section 1.1's primitives and section 1.1.1's statuses, which every other file imports; the trace envelope of section 1.5 lives in `event.ts` beside the union it wraps. Unit tests in `tests/unit/schema.test.ts` with a valid and an invalid case for every schema.
 
 ### 1.1 Shared pieces
 
@@ -182,7 +182,7 @@ EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonneg
 | `tool-call` | `callId: z.string().min(1)`, `nodeSlug: SlugSchema`, `tool: SlugSchema`, `input: z.unknown()` — the one `unknown` in the union; it is re-parsed by the tool's own input schema before use, and the trace view prints it as JSON |
 | `tool-result` | `callId`, `nodeSlug`, `summary: z.string().min(1)`, `durationMs: z.number().int().nonnegative()`, `itemCount: z.number().int().nonnegative()`, `sourceIds: z.array(IdSchema)` |
 | `tool-error` | `callId`, `nodeSlug`, `message: z.string().min(1)` |
-| `approval-request` | `callId`, `nodeSlug`, `approvalId: z.string().min(1)`, `draft: ContactDraftSchema` — the draft the `contact_dispatch` tool validated and returned, which the human may then edit (D-018) |
+| `approval-request` | `callId`, `nodeSlug`, `approvalId: z.string().min(1)`, `draft: ContactDraftSchema.optional()` — **optional**: on the live path it is the draft the `contact_dispatch` tool validated and returned, which the human may then edit; on the replay path the form starts empty, so the scripted event carries no draft rather than placeholder text (spec 03, section 5). A full draft is validated when the human approves, by `POST /api/contact` (D-018) |
 | `approval-response` | `callId`, `approvalId`, `approved: z.boolean()` — emitted by the client, after `run-finish` |
 | `synthesis-start` | — |
 | `text-delta` | `text: z.string()` |
@@ -230,7 +230,9 @@ TraceSchema = z.strictObject({
 })
 ```
 
-`.superRefine`: `events[0].type === 'run-start'`; the last event is `run-finish` or `run-error`; `seq` is 0,1,2,… with no gaps; `atMs` never decreases; every `callId` in a `tool-result`, `tool-error` or `approval-*` event appeared in an earlier `tool-call`; every `nodeSlug` is a node in the config.
+`.superRefine`: `events[0].type === 'run-start'`; the last event is `run-finish` or `run-error`; `seq` is 0,1,2,… with no gaps; `atMs` never decreases; every `callId` in a `tool-result`, `tool-error` or `approval-*` event appeared in an earlier `tool-call`.
+
+**`nodeSlug` is not checked here.** `src/lib/schema/` is the base module and must not import `agent.config.ts`: the config schema lives here, so the dependency would run backwards, and rule 15 keeps the node list in the registry. That every `nodeSlug` in a trace names a node is therefore a **registry-aware** check, run by `pnpm check:content` (C-5) and by the registry's own trace helper (C-2), not by `TraceSchema`.
 
 A trace file always ends at `run-finish`, because the events a contact run adds afterwards are the human's and are never recorded (D-018). The contact chip plays a scripted sequence from code, not a trace file (spec 03, section 5), so no `Trace` in `traces/` or `tests/fixtures/` holds an `approval-response`.
 
@@ -346,7 +348,7 @@ search_adrs
 
 inspect_github
   input  { repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).optional() }
-  output { repos: [{ name, description, language, stars, pushedAt, url }], fetchedAt: string, itemCount: number }
+  output { repos: [{ name, description, language, stars, pushedAt, url }], fetchedAt: z.iso.date(), itemCount: number }
 
 contact_dispatch
   input  ContactDraftSchema
