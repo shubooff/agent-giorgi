@@ -7,8 +7,11 @@
 // below is only there to turn the extensionless and `@/`-prefixed specifiers the application uses
 // into file paths, which bundlers do and Node does not.
 //
-// The `sample: true` launch gate of spec 01 section 5 step 2 is C-5 (#12), not here. This script
-// today is steps 1 and 3.
+// It is also the launch gate (D-016, spec 01 section 5): it exits non-zero while any content item
+// carries `sample: true` or `identity.sample` is true, which it is meant to do for the whole of M1
+// to M5. `--allow-samples` runs the validation without the gate, which is the form the pull request
+// level uses. It is never wired into `pnpm check` or into CI per push — spec 00 section 2 calls it
+// release only — so nothing routine depends on content the owner has not written yet.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
@@ -17,6 +20,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as z from "zod";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
+
+const args = process.argv.slice(2);
+const allowSamples = args.includes("--allow-samples");
+const unknown = args.filter((arg) => arg !== "--allow-samples");
+if (unknown.length > 0) {
+  console.error(`check:content: unknown argument(s): ${unknown.join(", ")}`);
+  console.error("check:content: usage: pnpm check:content [--allow-samples]");
+  process.exit(2);
+}
 
 function firstThatExists(...candidates) {
   return candidates.find((candidate) => existsSync(candidate));
@@ -122,10 +134,35 @@ for (const name of traceFiles) {
   }
 }
 
-const samples = registry.items.filter((item) => item.sample).map((item) => item.id);
 console.log(
   `check:content: agent.config.ts, ${registry.items.length} content item(s) and ${traceFiles.length} trace file(s) validate; cross-references resolve.`,
 );
+
+// Step 2 of spec 01 section 5: the launch gate. Deliberately fails while the content is samples.
+const samples = registry.items.filter((item) => item.sample).map((item) => item.id);
+const identityIsSample = registry.config.identity.sample;
+
+if (allowSamples) {
+  console.log(
+    `check:content: --allow-samples, so the launch gate did not run. ${samples.length} sample item(s); identity.sample is ${identityIsSample}.`,
+  );
+  process.exit(0);
+}
+
+if (samples.length > 0 || identityIsSample) {
+  for (const id of samples) {
+    console.error(`check:content: ${id} carries sample: true`);
+  }
+  if (identityIsSample) {
+    console.error("check:content: agent.config.ts identity.sample is true");
+  }
+  fail(
+    `${samples.length} sample content item(s)${identityIsSample ? " and a sample identity" : ""} remain (D-016). ` +
+      "This is expected until P-7 replaces them: the gate is the launch checklist's, not a per-push check. " +
+      "Use --allow-samples to validate without it.",
+  );
+}
+
 console.log(
-  `check:content: ${samples.length} item(s) carry sample: true and identity.sample is ${registry.config.identity.sample}. The launch gate that fails on these is C-5 (#12).`,
+  "check:content: no sample content remains and identity.sample is false. The launch gate passes.",
 );

@@ -199,7 +199,7 @@ Each check can fail on a real run (D-019):
 |---|---|---|
 | `schema` | every tool output in the ledger and every block parses against its schema **at run time**, re-parsed here and not trusted from its type | how many outputs and blocks were checked, and the first failing path when one fails |
 | `grounding` | every content id cited in `text` (the `[adr-003]` form) was returned by a tool in this run, **and** if tools returned any items the text cites at least one | the cited ids, and which of them were not returned |
-| `tool-use` | at least one `tool-result` is in the ledger | the number of tool results |
+| `tool-use` | at least one `tool-result` is in the ledger, **or** a `contact_dispatch` call was validated and raised an `approval-request` | the number of tool results, or that the contact call is awaiting approval and no retrieval ran |
 | `completion` | `finishReason` is `stop`, and `steps` is below `maxSteps`, and `outputTokens` is below `maxOutputTokens` | the finish reason, the step count against the limit, and the token count against the limit |
 
 Verdict: `ungrounded` when `tool-use` fails, whatever else did; `failed` when any other check fails; `verified` when all four pass.
@@ -208,6 +208,7 @@ Why these four and not the earlier set: `budget` could not fail, because `stopWh
 
 Edge cases:
 
+- **A contact run is `verified`, and it ends in `AWAITING_APPROVAL`.** `contact_dispatch` never produces a `tool-result` on the run's own path: it validates the draft, the adapter raises `approval-request`, and the human decides afterwards (D-018). A `tool-use` check that only counted tool results would make every contact run `ungrounded`, which would be a lie about a run that did exactly what it was asked to do — hence the second clause in the table above. `grounding` passes because nothing was retrieved and nothing is cited, `schema` because the draft and the `contact-card` both parse, and `completion` because the run stopped normally. The verdict is therefore `verified` while the agent's phase is `AWAITING_APPROVAL`: the verdict judges the run, the phase says a human is still owed a decision, and the two are not the same thing (spec 02, section 4.2).
 - A run with no blocks and no citations passes `schema` and `grounding` and, if a tool ran, `tool-use`. That is correct: prose grounded in a tool result with nothing structured to show is a valid answer.
 - A missing token count (`null`, section 1 of spec 01) does not fail `completion`; the `detail` says the count was missing, and `finishReason` and `steps` still decide.
 - A citation of an id that exists in the corpus but was not returned in this run **fails**. That is deliberate: the agent must answer from what it retrieved, not from what it remembers.
@@ -265,7 +266,7 @@ A-5's "done when": a message sent from a preview deployment arrives in the owner
 
 The script never invents an event and never edits one. If a run fails, the trace is not written and the old file stays. The contact chip is not recorded: its sequence is scripted in code, because the message is the visitor's (D-005, D-018), so there are **three** recorded traces.
 
-`pnpm check:content` validates `traces/` in CI, so a change to `AgentEventSchema` that breaks a recorded trace fails the build (D-005). A-6's "done when": the chips play runs recorded from the model, with real durations and token counts, labelled with the recording date.
+`pnpm check:content` validates `traces/` against `TraceSchema`, so a change to `AgentEventSchema` that breaks a recorded trace is caught (D-005). It is **not** a CI step: spec 00 section 2 makes it release only, because it is also the launch gate and fails while any content is a sample (spec 01 section 5). D-005's promise reaches CI through `pnpm test`, which carries the trace-validation suite (spec 09 section 7.3). A-6's "done when": the chips play runs recorded from the model, with real durations and token counts, labelled with the recording date.
 
 ## 10. A-1 · The system prompt (D-008)
 
@@ -301,6 +302,6 @@ A unit test asserts each of the nine is present, so a reword cannot quietly drop
 | A request cannot choose a recipient | `tests/unit/dispatch.test.ts`: a body with a `to` field is rejected by the strict schema; `dispatchContact` reads `env.CONTACT_TO` and a test with a changed env asserts the address it sent to. |
 | BotID is called first, and the route is registered | `tests/unit/contact-route.test.ts` with `botid/server` mocked asserts `checkBotId()` is the first call; `tests/unit/botid-registration.test.ts` asserts every route that calls `checkBotId()` appears in the `initBotId` list. What BotID does on a local production build is **not** asserted (section 8). |
 | `inspect_github` works without a token and does not re-fetch within a request | `tests/unit/github.test.ts` with `fetch` stubbed. The hour itself is the `revalidate` option and is **not** asserted by a test; it is read from the configuration. |
-| A recorded trace is valid and plays | `pnpm check:content` in CI; `tests/e2e/replay.spec.ts` plays each file in `traces/` once it exists. |
+| A recorded trace is valid and plays | `pnpm check:content` (release level, and in the launch checklist) plus the trace-validation suite `pnpm test` carries; `tests/e2e/replay.spec.ts` plays each file in `traces/` once it exists. |
 | The system prompt carries all nine instructions | `tests/unit/system-prompt.test.ts`. |
 | The named AI SDK 7 APIs exist as written | Read from Context7 on 2026-11-28, listed at the top of this spec. The three marked not verified are confirmed by A-1, A-5 and A-7 against the installed packages. |

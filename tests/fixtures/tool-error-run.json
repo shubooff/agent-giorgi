@@ -1,0 +1,98 @@
+{
+  "queryId": "stack-depth",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "Show Giorgi's public repositories and the tooling behind them.",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "fixture-tool-error-run",
+      "mode": "replay",
+      "prompt": "Show Giorgi's public repositories and the tooling behind them.",
+      "queryId": "stack-depth"
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 363,
+      "callId": "call_gh_1",
+      "nodeSlug": "tool_github_inspector",
+      "tool": "inspect_github",
+      "input": {
+        "repo": "agent-giorgi"
+      }
+    },
+    {
+      "type": "tool-error",
+      "seq": 2,
+      "atMs": 1621,
+      "callId": "call_gh_1",
+      "nodeSlug": "tool_github_inspector",
+      "message": "GitHub API request failed: 403 rate limit exceeded for the server token"
+    },
+    {
+      "type": "tool-call",
+      "seq": 3,
+      "atMs": 1904,
+      "callId": "call_stack_2",
+      "nodeSlug": "tool_nextjs_stack",
+      "tool": "get_stack",
+      "input": {
+        "category": "tooling"
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 4,
+      "atMs": 1963,
+      "callId": "call_stack_2",
+      "nodeSlug": "tool_nextjs_stack",
+      "summary": "3 stack entries in category \"tooling\"",
+      "durationMs": 59,
+      "itemCount": 3,
+      "sourceIds": ["stack-github-actions", "stack-opentelemetry", "stack-playwright"]
+    },
+    {
+      "type": "eval-result",
+      "seq": 5,
+      "atMs": 2284,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 tool output re-parsed at run time; valid. No blocks in this run"
+        },
+        {
+          "name": "grounding",
+          "pass": false,
+          "detail": "no content ids cited, although get_stack returned 3 items"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result and 1 tool error in the ledger"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finishReason 'stop'; 2 steps of 4; 96 output tokens of 1200"
+        }
+      ],
+      "verdict": "failed"
+    },
+    {
+      "type": "run-finish",
+      "seq": 6,
+      "atMs": 2330,
+      "usage": {
+        "inputTokens": 1655,
+        "outputTokens": 96,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 2330
+    }
+  ]
+}
