@@ -1,5 +1,15 @@
 <!-- `next dev` writes its own block (BEGIN:nextjs-agent-rules … END:nextjs-agent-rules) at the top of this file once the app is scaffolded. Commit it; do not remove it. -->
 
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
 # agent://giorgi-shubitidze — project instructions
 
 An agent-native engineering portfolio: a live, observable agent runtime where the career content is a node graph. Humans get a server-rendered graph and an artifact stage; machines get a remote MCP server, `/llms.txt` and Markdown content negotiation. Next.js 16 on Vercel.
@@ -81,6 +91,36 @@ The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 _Filled in as each command comes into existence. Keep this section current._
 
+The seventeen `pnpm` scripts are the whole set (spec 00, section 2); the names do not change. On this
+machine call them as `corepack pnpm <script>`, because the Homebrew `pnpm` is a different major and a
+composed script like `check` would otherwise call the wrong one.
+
+- `pnpm dev` — `next dev` on port 3000. The preview pane (`.claude/launch.json`) starts this.
+- `pnpm build` — `next build`. `/` must prerender; a dynamic `/` fails the build (rule 9).
+- `pnpm start` — `next start`, the production server over the last build.
+- `pnpm lint` — oxlint over `src`, `agent.config.ts` and `tests`, configured in `.oxlintrc.json`.
+- `pnpm format` — oxfmt, writing. It skips `docs/`, `.claude/` and Markdown (`.oxfmtrc.json`).
+- `pnpm format:check` — oxfmt, no writes.
+- `pnpm typecheck` — `tsc --noEmit` over the project. Also the pre-push hook.
+- `pnpm test` — `vitest run` over `tests/unit/`.
+- `pnpm test:e2e` — `playwright test` over `tests/e2e/`, Chromium only, against a local production
+  build. Run `pnpm build` first; Playwright starts and stops the server itself.
+- `pnpm test:design` — the design suite (spec 08). `--board <id>`, `--region <name>`. **Stub**: no
+  boards yet (F-7 pins them, G-4 runs the first one).
+- `pnpm check` — `lint`, `format:check`, `typecheck`, `test`, in that order. The gate before a
+  pull request.
+- `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 9, 10, 11, 16 and 22; the
+  parser-backed rules arrive with the code they guard (see the script's header).
+- `pnpm check:content` — content, config and trace validation. **Stub**: nothing to validate yet
+  (C-1, C-2, C-5, A-6).
+- `pnpm check:secrets` — gitleaks, pinned by version and sha256, cached in `.cache/gitleaks/`. Full
+  history by default; `--range <a>..<b>` for the pushed range, which the pre-push hook passes.
+- `pnpm design:source` — pin or check the design source (spec 08). **Stub**: F-7 implements it.
+- `pnpm design:tokens` — regenerate the token files from the pinned design source. **Stub**: G-1
+  implements it.
+- `pnpm trace:record` — record one featured query into `traces/`. **Stub**: A-6 implements it.
+- `pnpm exec lefthook run pre-commit` / `pre-push` — run a hook stage by hand. `lefthook.yml` holds
+  both: pre-commit formats and lints the staged files, pre-push runs `typecheck` and `check:secrets`.
 - `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
 - `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
 - `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed; CI runs it too. `--online` also checks each pinned action SHA against its tag.
