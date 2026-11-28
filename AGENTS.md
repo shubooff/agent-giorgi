@@ -111,8 +111,10 @@ composed script like `check` would otherwise call the wrong one.
   pull request.
 - `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 9, 10, 11, 16 and 22; the
   parser-backed rules arrive with the code they guard (see the script's header).
-- `pnpm check:content` — content, config and trace validation. **Stub**: nothing to validate yet
-  (C-1, C-2, C-5, A-6).
+- `pnpm check:content` — content, config and trace validation: parses `agent.config.ts`, every
+  `content/**/*.ts` and every `traces/*.json` through the real schemas and runs the registry's
+  cross-reference checks. The `sample: true` launch gate is C-5; this script does not fail on
+  samples yet.
 - `pnpm check:secrets` — gitleaks, pinned by version and sha256, cached in `.cache/gitleaks/`. Full
   history by default; `--range <a>..<b>` for the pushed range, which the pre-push hook passes.
 - `pnpm design:source` — pin or check the design source (spec 08). **Stub**: F-7 implements it.

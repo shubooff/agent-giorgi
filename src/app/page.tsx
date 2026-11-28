@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { registry } from "@/lib/content/registry";
 
 export default function Page(): ReactNode {
   return (
@@ -7,7 +8,7 @@ export default function Page(): ReactNode {
         data-testid="scaffold"
         className="font-mono text-sm tracking-tight text-text-muted uppercase"
       >
-        agent://giorgi-shubitidze
+        {registry.config.identity.uri}
       </p>
     </main>
   );

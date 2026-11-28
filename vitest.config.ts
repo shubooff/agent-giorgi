@@ -1,6 +1,12 @@
+import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // tsconfig's "@/*" paths are a bundler feature; Vitest needs its own alias for the modules under
+  // src/ that use them.
+  resolve: {
+    alias: [{ find: /^@\//, replacement: `${path.resolve(import.meta.dirname, "src")}/` }],
+  },
   test: {
     include: ["tests/unit/**/*.test.ts"],
     environment: "node",
