@@ -2,7 +2,7 @@
    Do not edit: `pnpm design:tokens --check` fails on any difference. Spec 07 section 2, spec 08 section 3. */
 //
 // Durations and delays are milliseconds, sizes are pixels, easings are CSS easing functions, and
-// the stage spring holds the parameters the motion library reads. The interaction checks read
+// the two springs hold the parameters the motion library and the camera read. The checks read
 // their expected values from here and from nowhere else (spec 08 section 3), and src/lib/graph/
 // layout.ts reads `tokens.size` rather than holding constants of its own.
 
@@ -17,6 +17,11 @@ export const tokens = Object.freeze({
     "graph-shift": 700,
     "heartbeat": 1400,
     "stage-settle-cap": 1000,
+    "camera": 700,
+    "camera-settle-cap": 900,
+    "hold": 420,
+    "stagger": 110,
+    "peek-delay": 260,
   }),
   delay: Object.freeze({
     "none": 0,
@@ -29,6 +34,11 @@ export const tokens = Object.freeze({
     "after-graph-shift": 700,
     "after-heartbeat": 1400,
     "after-stage-settle-cap": 1000,
+    "after-camera": 700,
+    "after-camera-settle-cap": 900,
+    "after-hold": 420,
+    "after-stagger": 110,
+    "after-peek-delay": 260,
   }),
   easing: Object.freeze({
     "standard": "cubic-bezier(0.2, 0, 0, 1)",
@@ -41,6 +51,11 @@ export const tokens = Object.freeze({
       "damping": 28,
       "mass": 0.8,
     }),
+    camera: Object.freeze({
+      "stiffness": 90,
+      "damping": 19,
+      "mass": 1,
+    }),
   }),
   size: Object.freeze({
     "stage-w": 520,
@@ -50,12 +65,24 @@ export const tokens = Object.freeze({
     "node-memory-w": 220,
     "node-memory-h": 84,
     "node-tool-w": 210,
-    "node-tool-h": 76,
+    "node-tool-h": 88,
     "node-eval-w": 240,
-    "node-eval-h": 72,
+    "node-eval-h": 88,
     "strip-h": 48,
     "strip-h-mobile": 44,
     "dock-w": 672,
+    "agent-rail-h": 36,
+    "node-chip-w": 168,
+    "node-chip-h": 40,
+    "tool-io-h": 34,
+    "node-check-w": 150,
+    "node-check-h": 56,
+    "node-output-w": 240,
+    "node-output-h": 84,
+    "node-registry-w": 240,
+    "node-registry-h": 80,
+    "node-protocol-w": 240,
+    "node-protocol-h": 80,
   }),
   value: Object.freeze({
     "opacity-dim": 0.22,

@@ -48,13 +48,13 @@ names defined here. The values live in
   `--border-*`, `--shadow-*`, `--size-*`, `--duration-*`, `--delay-after-*`, `--ease-*` and the
   numeric motion values (`--opacity-dim`, `--scale-active`, `--packet-radius`, the two heartbeat
   intervals); plus one `.type-<style>` class per type style. The motion values are emitted because
-  the design system's component CSS reads them as custom properties; the stage spring is the one
-  thing in the `motion` family that is not emitted (section 2.5).
+  the design system's component CSS reads them as custom properties; the two springs are the only
+  things in the `motion` family that are not emitted (section 2.5).
 - `src/lib/motion/tokens.ts` — a frozen, typed object exported as `tokens`: durations and delays as
-  numbers of milliseconds, easings as strings, the stage spring's parameters, the sizes as numbers
+  numbers of milliseconds, easings as strings, the two springs' parameters, the sizes as numbers
   of pixels, and the numeric motion values. The interaction checks read their expected values from
   here and from nowhere else. Its groups are `tokens.duration`, `tokens.delay`, `tokens.easing`,
-  `tokens.spring.stage`, `tokens.size` and `tokens.value`; each key is the token's name without its
+  `tokens.spring.stage`, `tokens.spring.camera`, `tokens.size` and `tokens.value`; each key is the token's name without its
   family prefix, so `motion.duration.packet` below is `tokens.duration.packet` and
   `size.node-agent-w` is `tokens.size["node-agent-w"]`.
 
@@ -91,6 +91,7 @@ type family the application does not self-host is a refusal, not a silent fallba
 | `motion.delay` | section 2.4 |
 | `motion.easing` | `standard`, `exit`, `packet` |
 | `motion.spring.stage` | `stiffness` 320, `damping` 28, `mass` 0.8 |
+| `motion.spring.camera` | `stiffness` 90, `damping` 19, `mass` 1 — critically damped, so the camera never overshoots and settles inside `motion.duration.camera-settle-cap` (version 2) |
 | `motion.value` | `opacity-dim` 0.22, `opacity-heartbeat` 0.25, `scale-active` 1.03, `packet-radius` 3.5, `heartbeat-interval-min` 6000, `heartbeat-interval-max` 8000 |
 
 ### 2.2 Sizes (R7)
@@ -102,12 +103,28 @@ holding its own constants (spec 02 section 3).
 |---|---|---|
 | `size.stage-w` | 520 px | the artifact stage's width, settled by R9; the graph's shift is derived from it |
 | `size.contact-panel-h` | 48 px | the approve/deny panel's height, always reserved below the contact node (R13) |
-| `size.node-agent-w`, `-h` | 280, 140 | the core agent node |
+| `size.node-agent-w`, `-h` | 280, 140 | the core agent node's body |
 | `size.node-memory-w`, `-h` | 220, 84 | a memory node |
-| `size.node-tool-w`, `-h` | 210, 76 | a tool node's body; the contact node's body is the same, with the panel reserved below it |
-| `size.node-eval-w`, `-h` | 240, 72 | the evaluator node |
+| `size.node-tool-w`, `-h` | 210, 88 | a tool node's body; the contact node's body is the same, with the strip and the panel reserved below it |
+| `size.node-eval-w`, `-h` | 240, 88 | the evaluator's verdict node |
 | `size.strip-h`, `size.strip-h-mobile` | 48, 44 | the top strip |
 | `size.dock-w` | 672 px | the command dock |
+
+**Version 2 (G-2).** The world grew from nine nodes to twenty-eight in seven zones (spec 02
+section 3), which added four kinds and two more always-reserved strips, and made two bodies taller
+so that neither clips its own telemetry line — `size.node-tool-h` 76 → 88, because a tool node
+carries its URI and its telemetry on separate lines, and `size.node-eval-h` 72 → 88, because the
+verdict line names four checks. Both were measured against the interactive prototype.
+
+| Token | Value | What it fixes |
+|---|---|---|
+| `size.agent-rail-h` | 36 px | the agent's `PLAN → ROUTE → SYNTHESIZE` rail, always reserved below its body |
+| `size.tool-io-h` | 34 px | a tool node's `IN / OUT` strip, always reserved below its body |
+| `size.node-chip-w`, `-h` | 168, 40 | one memory item chip |
+| `size.node-check-w`, `-h` | 150, 56 | one evaluator check node |
+| `size.node-output-w`, `-h` | 240, 84 | the answer output node |
+| `size.node-registry-w`, `-h` | 240, 80 | the content registry node |
+| `size.node-protocol-w`, `-h` | 240, 80 | one machine protocol node |
 
 ### 2.3 Durations
 
@@ -125,6 +142,11 @@ everywhere (R7). Spec 08 section 8 carries the mapping from spec 02's draft name
 | `motion.duration.graph-shift` | 700 ms | the graph's transform when the stage opens or closes |
 | `motion.duration.heartbeat` | 1400 ms | one idle pulse travelling one edge |
 | `motion.duration.stage-settle-cap` | 1000 ms | the cap the stage spring must settle inside (R21) |
+| `motion.duration.camera` | 700 ms | one camera move between two frames of the world (version 2) |
+| `motion.duration.camera-settle-cap` | 900 ms | the cap the camera spring must settle inside |
+| `motion.duration.hold` | 420 ms | how long the camera holds a frame before the next step |
+| `motion.duration.stagger` | 110 ms | the step between two staggered item chips lighting |
+| `motion.duration.peek-delay` | 260 ms | the wait before a hover preview opens |
 
 `status` and `dim` share a value and are two names, because one is a colour change and the other an
 opacity change, and the design may split them without a code change. The same is true of
@@ -165,8 +187,9 @@ interaction check computes the expected delay from the table rather than looking
   family has no self-hosted `next/font` variable in the generator's table;
 - a delay token is written by hand instead of derived.
 
-The spring's parameters, not its curve, are the source of truth, so the spring is the one part of
-the `motion` family that is not emitted into `tokens.css`.
+A spring's parameters, not its curve, are the source of truth, so the two springs — the stage's and
+the camera's — are the parts of the `motion` family that are not emitted into `tokens.css`. They
+live in `src/lib/motion/tokens.ts` as `tokens.spring.stage` and `tokens.spring.camera`.
 
 (CSS can approximate a spring with `linear()` — `motion` compiles one that way — but the
 approximation is an output, never the definition.)

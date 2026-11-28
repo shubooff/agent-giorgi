@@ -106,12 +106,24 @@
   --size-node-memory-w: 220px;
   --size-node-memory-h: 84px;
   --size-node-tool-w: 210px;
-  --size-node-tool-h: 76px;
+  --size-node-tool-h: 88px;
   --size-node-eval-w: 240px;
-  --size-node-eval-h: 72px;
+  --size-node-eval-h: 88px;
   --size-strip-h: 48px;
   --size-strip-h-mobile: 44px;
   --size-dock-w: 672px;
+  --size-agent-rail-h: 36px;
+  --size-node-chip-w: 168px;
+  --size-node-chip-h: 40px;
+  --size-tool-io-h: 34px;
+  --size-node-check-w: 150px;
+  --size-node-check-h: 56px;
+  --size-node-output-w: 240px;
+  --size-node-output-h: 84px;
+  --size-node-registry-w: 240px;
+  --size-node-registry-h: 80px;
+  --size-node-protocol-w: 240px;
+  --size-node-protocol-h: 80px;
 
   /* Durations. */
   --duration-fast: 120ms;
@@ -123,6 +135,11 @@
   --duration-graph-shift: 700ms;
   --duration-heartbeat: 1400ms;
   --duration-stage-settle-cap: 1000ms;
+  --duration-camera: 700ms;
+  --duration-camera-settle-cap: 900ms;
+  --duration-hold: 420ms;
+  --duration-stagger: 110ms;
+  --duration-peek-delay: 260ms;
 
   /* Delays, derived: one per duration, so no delay value is typed twice (spec 07 section 2.4). */
   --delay-none: 0ms;
@@ -135,14 +152,19 @@
   --delay-after-graph-shift: var(--duration-graph-shift);
   --delay-after-heartbeat: var(--duration-heartbeat);
   --delay-after-stage-settle-cap: var(--duration-stage-settle-cap);
+  --delay-after-camera: var(--duration-camera);
+  --delay-after-camera-settle-cap: var(--duration-camera-settle-cap);
+  --delay-after-hold: var(--duration-hold);
+  --delay-after-stagger: var(--duration-stagger);
+  --delay-after-peek-delay: var(--duration-peek-delay);
 
   /* Easings. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-packet: cubic-bezier(0.35, 0, 0.65, 1);
 
-  /* Motion values. The stage spring's parameters are its source of truth, so the spring is
-     not emitted here; it lives in src/lib/motion/tokens.ts (spec 07 section 2.5). */
+  /* Motion values. A spring's parameters are its source of truth, so neither the stage's nor
+     the camera's is emitted here; both live in src/lib/motion/tokens.ts (spec 07 section 2.5). */
   --opacity-dim: 0.22;
   --opacity-heartbeat: 0.25;
   --scale-active: 1.03;

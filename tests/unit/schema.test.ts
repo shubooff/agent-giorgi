@@ -283,6 +283,15 @@ function validConfig(): AgentConfig {
         kind: "contact",
       },
     ],
+    protocols: [
+      {
+        id: "mcp",
+        label: "MCP server",
+        address: "mcp://api/mcp",
+        caption: "The read tools over Streamable HTTP",
+        snippet: "claude mcp add --transport http agent-giorgi <origin>/api/mcp",
+      },
+    ],
     features: { livePrompts: false, mcp: true, githubTool: true, idleHeartbeat: true },
   };
 }

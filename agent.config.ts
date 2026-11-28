@@ -154,6 +154,32 @@ const agentConfig: AgentConfig = parseOrThrow(
         kind: "contact",
       },
     ],
+    // The three machine entrances of spec 05, drawn as the world's protocol zone (spec 02
+    // section 3). `<deployment-origin>` is a placeholder in the snippet on purpose: the real
+    // origin is a deployment's own and is read from the environment, never committed here.
+    protocols: [
+      {
+        id: "mcp",
+        label: "MCP server",
+        address: "mcp://api/mcp",
+        caption: "The four read tools over Streamable HTTP",
+        snippet: "claude mcp add --transport http agent-giorgi <deployment-origin>/api/mcp",
+      },
+      {
+        id: "llms-txt",
+        label: "llms.txt",
+        address: "/llms.txt",
+        caption: "Identity, links, every cluster and item by id",
+        snippet: "curl <deployment-origin>/llms.txt",
+      },
+      {
+        id: "markdown",
+        label: "Markdown view",
+        address: "Accept: text/markdown",
+        caption: "The same page as Markdown, chosen by the request header",
+        snippet: 'curl -H "Accept: text/markdown" <deployment-origin>/',
+      },
+    ],
     features: {
       livePrompts: false,
       mcp: true,

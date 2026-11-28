@@ -110,6 +110,20 @@ const REQUIRED = {
     "size-strip-h",
     "size-strip-h-mobile",
     "size-dock-w",
+    // The version 2 world (G-2): the kinds the larger graph added, and the two strips that are
+    // always reserved below a body (spec 07 section 2.2).
+    "size-agent-rail-h",
+    "size-node-chip-w",
+    "size-node-chip-h",
+    "size-tool-io-h",
+    "size-node-check-w",
+    "size-node-check-h",
+    "size-node-output-w",
+    "size-node-output-h",
+    "size-node-registry-w",
+    "size-node-registry-h",
+    "size-node-protocol-w",
+    "size-node-protocol-h",
   ],
   duration: [
     "fast",
@@ -121,6 +135,11 @@ const REQUIRED = {
     "graph-shift",
     "heartbeat",
     "stage-settle-cap",
+    "camera",
+    "camera-settle-cap",
+    "hold",
+    "stagger",
+    "peek-delay",
   ].map((name) => `duration-${name}`),
   ease: ["ease-standard", "ease-exit", "ease-packet"],
   motion: [
@@ -131,6 +150,9 @@ const REQUIRED = {
     "spring-stage-stiffness",
     "spring-stage-damping",
     "spring-stage-mass",
+    "spring-camera-stiffness",
+    "spring-camera-damping",
+    "spring-camera-mass",
     "heartbeat-interval-min",
     "heartbeat-interval-max",
   ],
@@ -326,8 +348,8 @@ function cssText() {
   lines.push(...declarations("ease", "Easings."));
 
   lines.push(
-    "\n  /* Motion values. The stage spring's parameters are its source of truth, so the spring is",
-    "     not emitted here; it lives in src/lib/motion/tokens.ts (spec 07 section 2.5). */",
+    "\n  /* Motion values. A spring's parameters are its source of truth, so neither the stage's nor",
+    "     the camera's is emitted here; both live in src/lib/motion/tokens.ts (spec 07 section 2.5). */",
   );
   for (const [name, value] of families.motion) {
     if (name.startsWith("spring-")) continue;
@@ -370,10 +392,13 @@ function tsText() {
     name.slice("size-".length),
     String(numberOf(value)),
   ]);
-  const spring = ["stiffness", "damping", "mass"].map((name) => [
-    name,
-    String(numberOf(families.motion.get(`spring-stage-${name}`))),
-  ]);
+  const springOf = (which) =>
+    ["stiffness", "damping", "mass"].map((name) => [
+      name,
+      String(numberOf(families.motion.get(`spring-${which}-${name}`))),
+    ]);
+  const spring = springOf("stage");
+  const springCamera = springOf("camera");
   const values = [...families.motion]
     .filter(([name]) => !name.startsWith("spring-"))
     .map(([name, value]) => [name, String(numberOf(value))]);
@@ -381,7 +406,7 @@ function tsText() {
   return `${GENERATED.replace("Spec 07 section 2.", "Spec 07 section 2, spec 08 section 3.")}
 //
 // Durations and delays are milliseconds, sizes are pixels, easings are CSS easing functions, and
-// the stage spring holds the parameters the motion library reads. The interaction checks read
+// the two springs hold the parameters the motion library and the camera read. The checks read
 // their expected values from here and from nowhere else (spec 08 section 3), and src/lib/graph/
 // layout.ts reads \`tokens.size\` rather than holding constants of its own.
 
@@ -398,6 +423,9 @@ ${entries(easings, "    ")}
   spring: Object.freeze({
     stage: Object.freeze({
 ${entries(spring, "      ")}
+    }),
+    camera: Object.freeze({
+${entries(springCamera, "      ")}
     }),
   }),
   size: Object.freeze({
