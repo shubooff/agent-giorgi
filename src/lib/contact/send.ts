@@ -20,16 +20,20 @@ export type ContactSendOutcome = {
 
 const UNREACHABLE = "The request did not reach the server. Nothing was sent.";
 
+// A literal, with no option to override it. The one write path should not take a URL from its
+// caller (rule 5), and a test has `fetch` itself to stub.
+const ENDPOINT = "/api/contact";
+
 export async function sendContact(
   draft: ContactDraft,
-  options: { readonly signal?: AbortSignal; readonly endpoint?: string } = {},
+  options: { readonly signal?: AbortSignal } = {},
 ): Promise<ContactSendOutcome> {
   const started = performance.now();
   const since = (): number => Math.round(performance.now() - started);
 
   let response: Response;
   try {
-    response = await fetch(options.endpoint ?? "/api/contact", {
+    response = await fetch(ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(draft),

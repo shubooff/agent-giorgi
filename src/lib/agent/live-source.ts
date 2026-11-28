@@ -123,9 +123,11 @@ export type LiveRunStart =
  */
 export async function startLiveRun(
   prompt: string,
-  options: LiveSourceOptions & { readonly endpoint?: string },
+  options: LiveSourceOptions,
 ): Promise<LiveRunStart> {
-  const response = await fetch(options.endpoint ?? "/api/agent", {
+  // A literal, for the reason `src/lib/contact/send.ts` has one: a caller does not choose where a
+  // request goes, and a test has `fetch` itself to stub.
+  const response = await fetch("/api/agent", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt }),
