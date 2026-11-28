@@ -81,9 +81,10 @@ export function agentFooterTelemetry(at: AgentFooter): string {
         ? null
         : `${at.usage.inputTokens ?? "?"}/${at.usage.outputTokens ?? "?"} TOK`;
     const steps = at.usage?.steps === undefined ? null : `${at.usage.steps} STEPS`;
-    const failing = at.phase === "FAILED" && at.firstFailingCheck !== null
-      ? CHECK_WORD[at.firstFailingCheck]
-      : null;
+    const failing =
+      at.phase === "FAILED" && at.firstFailingCheck !== null
+        ? CHECK_WORD[at.firstFailingCheck]
+        : null;
     return [`${at.totalMs}ms`, tokens, steps, failing].filter((part) => part !== null).join(" · ");
   }
   if (at.phase === "ROUTING") return `${at.steps} STEPS`;

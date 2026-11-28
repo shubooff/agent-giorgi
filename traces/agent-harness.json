@@ -1,0 +1,269 @@
+{
+  "queryId": "agent-harness",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "What has Giorgi built with AI agents, and what makes one of those harnesses accountable rather than impressive?",
+  "sample": true,
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "fixture-harness-run",
+      "mode": "replay",
+      "prompt": "What has Giorgi built with AI agents, and what makes one of those harnesses accountable rather than impressive?",
+      "queryId": "agent-harness"
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 401,
+      "callId": "call_mem_1",
+      "nodeSlug": "memory_ai_harnesses",
+      "tool": "read_memory",
+      "input": {
+        "cluster": "ai-harnesses"
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 2,
+      "atMs": 468,
+      "callId": "call_mem_1",
+      "nodeSlug": "memory_ai_harnesses",
+      "summary": "ai-harnesses: 5 items",
+      "durationMs": 67,
+      "itemCount": 5,
+      "sourceIds": [
+        "adr-003",
+        "case-agent-harness",
+        "stack-anthropic-claude",
+        "stack-mcp",
+        "stack-vercel-ai-sdk"
+      ]
+    },
+    {
+      "type": "tool-call",
+      "seq": 3,
+      "atMs": 1224,
+      "callId": "call_mem_2",
+      "nodeSlug": "memory_solutions_architecture",
+      "tool": "read_memory",
+      "input": {
+        "cluster": "solutions-architecture"
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 4,
+      "atMs": 1310,
+      "callId": "call_mem_2",
+      "nodeSlug": "memory_solutions_architecture",
+      "summary": "solutions-architecture: 12 items",
+      "durationMs": 86,
+      "itemCount": 12,
+      "sourceIds": [
+        "adr-003",
+        "adr-002",
+        "adr-001",
+        "case-agent-harness",
+        "case-headless-storefront",
+        "stack-github-actions",
+        "stack-kubernetes",
+        "stack-opentelemetry",
+        "stack-playwright",
+        "stack-postgres",
+        "stack-typescript",
+        "stack-vercel"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 5,
+      "atMs": 1318,
+      "block": {
+        "block": "topology-card",
+        "id": "block-topology-1",
+        "sourceIds": [
+          "adr-003",
+          "case-agent-harness",
+          "stack-anthropic-claude",
+          "stack-mcp",
+          "stack-vercel-ai-sdk"
+        ],
+        "sample": true,
+        "cluster": {
+          "id": "ai-harnesses",
+          "label": "ai-harnesses",
+          "caption": "Typed tools, evaluation, approval gates"
+        },
+        "items": [
+          {
+            "id": "adr-003",
+            "kind": "adr",
+            "title": "Typed tool calls, a deterministic evaluator and an approval gate on every write"
+          },
+          {
+            "id": "case-agent-harness",
+            "kind": "case-study",
+            "title": "An agent harness for engineering workflows, with typed tools and human approval"
+          },
+          {
+            "id": "stack-anthropic-claude",
+            "kind": "stack",
+            "title": "Claude models"
+          },
+          {
+            "id": "stack-mcp",
+            "kind": "stack",
+            "title": "Model Context Protocol"
+          },
+          {
+            "id": "stack-vercel-ai-sdk",
+            "kind": "stack",
+            "title": "AI SDK"
+          }
+        ],
+        "durationMs": 67
+      }
+    },
+    {
+      "type": "block",
+      "seq": 6,
+      "atMs": 1325,
+      "block": {
+        "block": "topology-card",
+        "id": "block-topology-2",
+        "sourceIds": [
+          "adr-003",
+          "adr-002",
+          "adr-001",
+          "case-agent-harness",
+          "case-headless-storefront",
+          "stack-github-actions",
+          "stack-kubernetes",
+          "stack-opentelemetry",
+          "stack-playwright",
+          "stack-postgres",
+          "stack-typescript",
+          "stack-vercel"
+        ],
+        "sample": true,
+        "cluster": {
+          "id": "solutions-architecture",
+          "label": "solutions-architecture",
+          "caption": "Boundaries, trade-offs, decision records"
+        },
+        "items": [
+          {
+            "id": "adr-003",
+            "kind": "adr",
+            "title": "Typed tool calls, a deterministic evaluator and an approval gate on every write"
+          },
+          {
+            "id": "adr-002",
+            "kind": "adr",
+            "title": "Idempotent order placement, and never retrying a payment with an unknown outcome"
+          },
+          {
+            "id": "adr-001",
+            "kind": "adr",
+            "title": "Tag-based invalidation between the storefront and the commerce backend"
+          },
+          {
+            "id": "case-agent-harness",
+            "kind": "case-study",
+            "title": "An agent harness for engineering workflows, with typed tools and human approval"
+          },
+          {
+            "id": "case-headless-storefront",
+            "kind": "case-study",
+            "title": "Headless storefront migration off a monolithic commerce platform"
+          },
+          {
+            "id": "stack-github-actions",
+            "kind": "stack",
+            "title": "GitHub Actions"
+          },
+          {
+            "id": "stack-kubernetes",
+            "kind": "stack",
+            "title": "Kubernetes"
+          },
+          {
+            "id": "stack-opentelemetry",
+            "kind": "stack",
+            "title": "OpenTelemetry"
+          },
+          {
+            "id": "stack-playwright",
+            "kind": "stack",
+            "title": "Playwright"
+          },
+          {
+            "id": "stack-postgres",
+            "kind": "stack",
+            "title": "PostgreSQL"
+          },
+          {
+            "id": "stack-typescript",
+            "kind": "stack",
+            "title": "TypeScript"
+          },
+          {
+            "id": "stack-vercel",
+            "kind": "stack",
+            "title": "Vercel"
+          }
+        ],
+        "durationMs": 86
+      }
+    },
+    {
+      "type": "text-delta",
+      "seq": 7,
+      "atMs": 1588,
+      "text": "Giorgi built an agent harness for engineering workflows [case-agent-harness], and the part that makes it accountable is structural rather than conversational. Every tool has an input and an output schema validated at run time, evaluation is a deterministic function over the recorded run rather than a second model, and a write tool returns a draft that a human has to approve before anything leaves the system [adr-003]. An identifier cited in the prose but not retrieved during that run counts as a failure, so the agent answers from what it fetched rather than from what it remembers. The same habit shows up in his commerce work, where an unknown payment outcome is never retried [adr-002]."
+    },
+    {
+      "type": "eval-result",
+      "seq": 8,
+      "atMs": 2010,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "2 tool outputs and 2 blocks re-parsed at run time; all valid"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited case-agent-harness, adr-003, adr-002; all three were returned by read_memory in this run"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "2 tool results in the ledger"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finishReason 'stop'; 3 steps of 4; 312 output tokens of 1200"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 9,
+      "atMs": 2064,
+      "usage": {
+        "inputTokens": 2240,
+        "outputTokens": 312,
+        "steps": 3,
+        "finishReason": "stop"
+      },
+      "totalMs": 2064
+    }
+  ]
+}

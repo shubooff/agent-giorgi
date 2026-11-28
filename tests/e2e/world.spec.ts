@@ -189,6 +189,55 @@ test.describe("the world with JavaScript on", () => {
     expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
   });
 
+  // Ruling P14: every width from 360 to 1920 has a defined layout, and between 768 and 1099 —
+  // where the world is shown but the canvas is at its shortest — nothing may be laid under the
+  // dock. The frame reserves `size.dock-band-h` for exactly that, and this is what proves it:
+  // the band is arithmetic in `fit.ts`, and arithmetic can be right while the page is not.
+  for (const [width, height] of [
+    [768, 900],
+    [900, 620],
+    [1024, 768],
+    [1099, 600],
+    [1440, 900],
+    [1920, 1080],
+  ] as const) {
+    test(`nothing is laid under the dock at ${String(width)} × ${String(height)}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await expect(page.locator(".world")).toBeVisible();
+
+      const under = await page.evaluate(() => {
+        const dock = document.querySelector(".ag-dock")?.getBoundingClientRect();
+        if (dock === undefined) return ["no dock"];
+        const hits: string[] = [];
+        for (const part of document.querySelectorAll<HTMLElement>(
+          "[data-node-id], .ag-zone-label",
+        )) {
+          const box = part.getBoundingClientRect();
+          if (box.width === 0) continue;
+          if (
+            box.right > dock.left &&
+            box.left < dock.right &&
+            box.bottom > dock.top &&
+            box.top < dock.bottom
+          ) {
+            hits.push(part.getAttribute("data-node-id") ?? part.className);
+          }
+        }
+        return hits;
+      });
+      expect(under).toEqual([]);
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
+    });
+  }
+
   test("finds no serious or critical axe violation with the world on the page", async ({
     page,
   }) => {

@@ -172,9 +172,39 @@ describe("starting a fixture run", () => {
     await expect(fixtureSource("adr run")).rejects.toThrow("is not a fixture name");
   });
 
-  it("a name with no line in the fixture map is an unknown fixture, never a folder context", async () => {
+  it("asks the fixture route for one fixture by name, and never imports the folder", async () => {
+    const { fixtureSource, FIXTURE_ROUTE } = await loadHook("1");
+    const calls: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = ((input: string) => {
+      calls.push(input);
+      return Promise.resolve(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }) as typeof fetch;
+    try {
+      await expect(fixtureSource("adr-run")).resolves.toEqual({ ok: true });
+      expect(calls).toEqual([`${FIXTURE_ROUTE}/adr-run`]);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("surfaces the route's own status when a fixture is not there", async () => {
     const { fixtureSource } = await loadHook("1");
-    await expect(fixtureSource("missing-run")).rejects.toThrow(/no fixture traces/);
+    const original = globalThis.fetch;
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        new Response(null, { status: 404, statusText: "Not Found" }),
+      )) as typeof fetch;
+    try {
+      await expect(fixtureSource("missing-run")).rejects.toThrow("404");
+    } finally {
+      globalThis.fetch = original;
+    }
   });
 
   it("its own source resolves nothing, and that reaches the store as a run-error", async () => {

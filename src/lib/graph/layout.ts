@@ -146,11 +146,11 @@ const PLACE = Object.freeze({
   // Two columns of two. A four-wide row cannot clear the memory and the tool columns once the
   // world is compact enough for the camera to hold still.
   checkColDx: [-40, 130],
-  checkRowDy: [290, 370],
+  checkRowDy: [286, 366],
   outputDx: 640,
-  registry: { dx: -300, dy: -370 },
+  registry: { dx: -300, dy: -336 },
   protocolDx: [40, 300, 560],
-  protocolDy: -355,
+  protocolDy: -340,
   zonePad: 34,
   // A zone label sits inside the top-left corner, in the bracket's own padding band, so it can
   // never land on a node and the frame needs no extra room above a bracket for it.
@@ -340,6 +340,13 @@ function snake(value: string): string {
   return value.replaceAll("-", "_");
 }
 
+// A check's label is its own name in words: `tool-use` is shown as `Tool use`. Derived rather than
+// typed, so a fifth check needs no table.
+function words(value: string): string {
+  const spaced = value.replaceAll("-", " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
 // A column longer than its placement list repeats the last step, so an extra memory cluster, tool
 // or protocol lands beside the one before it rather than on top of it, with no edit to the table.
 function at(steps: readonly number[], index: number): number {
@@ -508,7 +515,7 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
         id: `check_${snake(name)}`,
         kind: "check",
         uri: `check://${name}`,
-        label: name,
+        label: words(name),
         cx: PLACE.agent.x + at(PLACE.checkColDx, index % columns),
         cy: PLACE.agent.y + at(PLACE.checkRowDy, Math.floor(index / columns)),
         w: size["node-check-w"],

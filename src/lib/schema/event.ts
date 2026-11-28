@@ -1,6 +1,6 @@
 import * as z from "zod";
 import { ContactDraftSchema, UiBlockSchema } from "./block";
-import { EvaluatorStatusSchema, IdSchema, SlugSchema } from "./shared";
+import { EvaluatorStatusSchema, IdSchema, SampleSchema, SlugSchema } from "./shared";
 
 // seq is the position in the run, atMs the offset in milliseconds from run-start. Both are
 // recorded, never computed at play time.
@@ -151,6 +151,11 @@ export const TraceSchema = z
     recordedAt: z.iso.date(),
     model: z.string().min(1),
     prompt: z.string().min(1).max(300),
+    // A trace written by hand rather than recorded from a live run (D-016's rule for content,
+    // applied to runs). The mode badge then says `REPLAY · sample run` instead of
+    // `REPLAY · recorded <date>`, because a date on a hand-written run would claim it happened.
+    // `trace:record` (A-6) writes recordings, which carry `sample: false` or nothing at all.
+    sample: SampleSchema.optional(),
     events: z.array(AgentEventSchema).min(2),
   })
   .superRefine((trace, ctx) => {

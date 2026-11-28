@@ -102,11 +102,22 @@ is the same answer for the `pause` parameter: an index inside the trace, `'last'
   02, section 7) and with them the pacer's minimum steps, so the run takes its recorded time and the
   run log reads the same.
 
-**The badge.** `REPLAY · recorded <recordedAt>` for a recorded trace; `REPLAY · fixture <name>` for
-a fixture, so a screenshot taken during development can never be mistaken for a recorded run. The
-`recordedAt` is a field of the trace; the fixture name comes from `fixtureRequest(location.search)`
-(section 7.2), which returns `null` when the flag is off, so neither the player nor the store has to
-carry it. The badge is the one component that reads `useRunSource()` (rule 4).
+**The badge.** `src/components/telemetry/ModeBadge.tsx`, the one component that reads
+`useRunSource()` (rule 4). Before a run it says `Replay` and nothing more: there is no trace, so
+there is no date to give. Once one is playing:
+
+| Trace | Badge | Why |
+|---|---|---|
+| recorded (`trace:record`, A-6) | `Replay · recorded <recordedAt>` | the date is a field of the file |
+| **hand-written** (`sample: true`) | **`Replay · sample run`** | a hand-written run never claims a date, which is D-016's rule for content applied to runs. `TraceSchema` carries the optional flag; a recording omits it |
+| a fixture | `Replay · fixture <name>` | a screenshot taken during development can never be mistaken for a recorded run |
+| live (L-2) | `Live` | |
+
+**The envelope is not in the graph store.** The store holds the run, which is a stream of
+`AgentEvent`s (rule 2), and a recording date is a property of the file rather than of anything that
+happened in the run. It travels instead through one small client context,
+`src/components/replay/trace-meta.ts`, which the player and the fixture runner write and the badge
+reads.
 
 ## 3. R-2 · Artifact stage
 
@@ -206,15 +217,21 @@ R-5's "done when": every value shown is a field of an event in the run. The chec
 
 ### 7.1 The fixtures
 
-`tests/fixtures/<name>.json`, hand-written, valid `Trace` objects. They drive the graph and the stage through M2 and M3 and never ship (rule 19). A-6 replaces the chips' source with `traces/` and leaves the fixtures to the tests.
+`tests/fixtures/<name>.json`, hand-written, valid `Trace` objects. They drive the graph and the stage through M2 and M3 and never ship (rule 19).
 
-**No app module may import them, and the hook's `FIXTURE_MODULES` is empty because of it.** R-1 measured three shapes on `pnpm build` with no flag, and all three put the fixtures in `.next/static/`:
+**`traces/` is the chips' source and already exists** (G-5): one file per featured query, named by its id, written by hand from the fixtures above and carrying `sample: true`, which is what makes the badge say `sample run` instead of claiming a date. A-6 replaces each file with a real recording from `trace:record`, which omits the flag; nothing else about the path changes, and `tests/unit/traces.test.ts` holds the folder to one file per featured query either way.
+
+**No app module may import them.** R-1 measured three shapes on `pnpm build` with no flag, and all three put the fixtures in `.next/static/`:
 
 1. a template-literal ``import(`../../../tests/fixtures/${name}.json`)`` — the bundler turns a variable path into a context over the whole folder, so every JSON under `tests/fixtures/` shipped, the rules fixtures' `expect.json` among them;
 2. six literal `import()`s, one per name — all six traces shipped as lazy chunks, 137 KB, because Turbopack emits the chunk whether or not the guarded branch can run;
 3. the same, with `NEXT_PUBLIC_E2E` read inside the hook so the flag folds to the literal `false` — unchanged.
 
-So the guard cannot carry the elimination, and rule 19 is the thing that must hold. The hook takes its source from the caller instead (`startFixtureRun({ source })`), which is what the unit suites use. **Reaching a fixture from the URL therefore needs a server-side read under the flag** — the page's Server Component reading the file with `node:fs` and handing the trace to the runner as a prop, so the bytes never enter a client chunk of a flagless build. That is an open question on R-1 and the fixture route does not work until it is answered.
+So the guard cannot carry the elimination, and rule 19 is the thing that must hold. R-1 left `FIXTURE_MODULES` empty and `/?fixture=…` not working, with the open question of how to reach a fixture from a URL at all.
+
+**G-5's answer is a route, not an import**: `src/app/e2e/fixtures/[name]/route.ts` reads the file from disk with `node:fs` **on the server, at request time**, and the hook's `fixtureSource` fetches it. Nothing is bundled, because nothing is imported; the name is validated against `^[a-z][a-z0-9-]*$` and the resolved path is checked to still be inside `tests/fixtures/` before the read; the trace is parsed with `TraceSchema` there as well as in the player, so a malformed fixture fails with the route's own 422 rather than as a `run-error` that reads like the application's; and the whole body is behind the flag, so the route answers 404 without it. It is `force-dynamic` on purpose: the name is a request parameter, and prerendering would mean enumerating the fixtures at build time, which is the import problem by another road. `pnpm check:routes` asserts the 404 against a build made with no flag, alongside `/e2e/states`.
+
+A unit suite that already has the trace object hands it over as `startFixtureRun({ source })` and never reaches the network.
 
 | Name | What it covers | Event indexes worth pausing at |
 |---|---|---|
@@ -229,11 +246,12 @@ The exact indexes are a property of each committed file; `tests/unit/fixtures.te
 
 ### 7.2 The routes
 
-Both exist **only** when `NEXT_PUBLIC_E2E` is `1`, and there are exactly two:
+All of these exist **only** when `NEXT_PUBLIC_E2E` is `1`:
 
 ```
 /?fixture=<name>&pause=<index|last>
 /e2e/states
+/e2e/fixtures/<name>            the one the hook fetches (section 7.1); never asked for by hand
 ```
 
 - **`/?fixture=…&pause=…`** loads the named fixture and plays it with the replay player, stopping after the event at that index. `pause=last` plays to the end, and so does a missing `pause`. `gapCapMs` is `0` **and the pacer's minimum steps are off** under the hook, so a test reaches a state in milliseconds: a board comparison wants the state, not the movement into it. This is how the D-boards, the M-boards and the accessibility run over run states are reached.
@@ -244,7 +262,7 @@ Both exist **only** when `NEXT_PUBLIC_E2E` is `1`, and there are exactly two:
 
 Protections (rule 19):
 
-- The whole hook is in `src/lib/replay/fixture-hook.ts` and the route in `src/app/e2e/states/page.tsx`; both bodies are inside the flag's check. Nothing else imports `tests/fixtures/`.
+- The whole hook is in `src/lib/replay/fixture-hook.ts`, the component sheet in `src/app/e2e/states/page.tsx` and the fixture route in `src/app/e2e/fixtures/[name]/route.ts`; every body is inside the flag's check. **Nothing imports `tests/fixtures/` at all** — the route reads it from disk at request time, which is what makes that true rather than nearly true.
 - **The flag is `e2e`, exported from `src/env.ts` and read there as `process.env.NEXT_PUBLIC_E2E === "1"` on its own (G-1).** Not `publicEnv.NEXT_PUBLIC_E2E`: reading it through `publicEnv` parses the whole public environment, so asking whether the test routes exist would make `pnpm build` demand `NEXT_PUBLIC_SITE_ORIGIN`, which the build step takes from nowhere, here or in CI. `NEXT_PUBLIC_E2E` stays a row of `PublicEnvSchema` as well, so rule 10's check still sees every variable the file reads.
 - `pnpm test:e2e` is what builds with the flag (spec 00 §2). Playwright's `webServer` env reaches only the server process, by which time the flag has already been inlined, so it cannot create the routes on its own.
 - A production build has `NEXT_PUBLIC_E2E` unset, so **no fixture name and no fixture path appears in the bundle**, which R-1 checked by grepping `.next/static/` after `pnpm build`. `pnpm check:routes` asserts it against a build made without the variable: the flag is not inlined as on, `/e2e/states` is prerendered with status 404 and the running server answers 404 for it, and no marker from that page reaches `.next/static/`. The route is built either way; it is the content that is unreachable.
@@ -267,7 +285,9 @@ R-6's "done when": axe reports no serious issue in any run state, and a screen-r
 | Pacing, the gap cap, the speed factor, cancel, restart and `pauseAt` behave | `tests/unit/player.test.ts` with fake timers: a trace with a 4 s gap advances after 1.2 s; an abort mid-run, and `cancel()` without a signal, each emit nothing further and resolve `'cancelled'`; a second `play` cancels the first and starts at index 0; `pauseAt: 0`, `pauseAt: 3` and `pauseAt: 'last'` each stop in the right place. R-1's "done when" for the restart. |
 | The pacer holds each event until the previous event's choreography has finished | `tests/unit/pacer.test.ts`: each minimum equals its motion token, a result's minimum grows by one stagger per returned id, the longer of the recorded gap and the minimum wins, reduced motion removes the minimum, the speed factor scales both, and a featured-shaped run takes 8 to 12 seconds at 1× within a loose band. The band is asserted, not the table's numbers, which the owner tunes. |
 | The loader turns a missing or invalid trace into a `run-error` rather than an exception | the same suite: a source that throws, a truncated trace, a non-2xx fetch, and every bad `pause` value. |
-| The fixture hook does nothing without the flag, and resolves no name by a folder context | `tests/unit/fixture-hook.test.ts` imports the hook with the variable set and unset, and asserts the off case starts no run; a name outside `FIXTURE_MODULES` raises the loader's `run-error`; a name that is not a plain name is refused before any lookup. |
+| The fixture hook does nothing without the flag, and imports no fixture | `tests/unit/fixture-hook.test.ts` imports the hook with the variable set and unset, and asserts the off case starts no run; that `fixtureSource` asks the fixture route for one name and nothing else; that the route's own status reaches the caller when a fixture is not there; and that a name that is not a plain name is refused before any request. `pnpm check:routes` asserts the route answers 404 in a build made with no flag. |
+| `/?fixture=…&pause=…` reaches a real run state | `tests/e2e/node-states.spec.ts` (spec 02 section 12): five fixtures, each at `pause=last` or an index, asserted on the attributes the nodes carry. This is the suite that proves the hook works end to end, which it did not before G-5. |
+| A hand-written recording never claims a date | `tests/unit/traces.test.ts`: every file in `traces/` parses, is named for its featured query, carries its query's own prompt, and carries `sample: true`; the schema accepts a recording without the flag and rejects a non-boolean one. `tests/e2e/node-states.spec.ts` asserts the badge says `sample run` after a chip click and `fixture <name>` under the hook. |
 | The fixture table matches the committed files | `tests/unit/fixtures.test.ts` (section 7.1). |
 | The stage opens on `run-finish`, the agent stays centred, focus returns to the trigger | `tests/e2e/stage.spec.ts`, including the drawer's end state and that it settles inside `motion.duration.stage-settle-cap`. R-2's "done when". |
 | The desktop stage does not trap focus, and the mobile sheet does | `tests/e2e/stage-focus.spec.ts`: on desktop, `Tab` from the last stage control reaches the page; at 390×844 it cycles inside the sheet. |
