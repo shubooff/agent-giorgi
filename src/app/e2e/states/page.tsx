@@ -2,16 +2,43 @@
 // strip state and dock state on one page, each in its own `data-region`, so the N1 to N3 board
 // comparisons and the sessions that build these components have one place to look at them.
 //
-// It exists only in a build made with NEXT_PUBLIC_E2E=1: without the flag the whole body below is
-// unreachable and the route answers 404 (rule 19). `pnpm test:e2e` builds with the flag;
-// `pnpm build` does not, so no normal or deployed build serves it.
+// Without NEXT_PUBLIC_E2E=1 the body below is unreachable and the route answers 404 (rule 19). The
+// route itself is still **built**: `next build` lists it, it is in the route manifests, and its
+// compiled code is in `.next/server/`. What a build without the flag does not do is serve it, inline
+// the flag as on, or put any of this page's text in `.next/static/`. `pnpm check:routes` asserts
+// exactly those three over an unflagged build; `pnpm test:e2e` builds with the flag, so the browser
+// suites never see the unflagged shape.
 //
 // The markup is the pinned previews' markup (design/source/design-system/components/*/preview.html)
 // transcribed to JSX, with the states driven by the arrays below. **To add a state**, add an entry
 // to the matching array, or a new <Section> with the preview's markup; nothing else here changes.
 import { notFound } from "next/navigation";
 import type { CSSProperties, ReactNode } from "react";
+import { registry } from "@/lib/content/registry";
 import { e2e } from "../../../env";
+
+// The node URIs come from the config through the registry, by the same slug the `data-region`
+// attributes already use: rule 15 keeps every `agent://` `memory://` `tool://` and `eval://`
+// literal in agent.config.ts, and the sheet has no carve-out from it. A missing slug throws at
+// module load, which is the honest failure — a sheet showing a wrong URI proves nothing.
+function uriOf(slug: string): string {
+  const node = registry.nodeBySlug(slug);
+  if (node === undefined) throw new Error(`/e2e/states: agent.config.ts has no node "${slug}"`);
+  return node.uri;
+}
+
+const AGENT_URI = uriOf("agent");
+const MEMORY_URI = uriOf("memory_enterprise_ecommerce");
+const ADR_RETRIEVER_URI = uriOf("tool_adr_retriever");
+const CONTACT_DISPATCH_URI = uriOf("tool_contact_dispatch");
+const ENGINEERING_STANDARDS_URI = uriOf("eval_engineering_standards");
+
+// A zone's label is the URI scheme of one of its own members, never a literal, exactly as
+// `layout.ts` derives it (spec 11 section 2.4). Same rule 15, same reason.
+function schemeOf(uri: string): string {
+  const [scheme] = uri.split("://");
+  return `${scheme}://`;
+}
 
 export const metadata = { title: "Component states", robots: { index: false, follow: false } };
 
@@ -80,14 +107,14 @@ function AgentNode({
     <div
       className="ag-node ag-node--agent"
       role="group"
-      aria-label="agent://giorgi-shubitidze"
+      aria-label={AGENT_URI}
       data-kind="agent"
       data-phase={phase}
     >
       <div className="ag-node__head">
         <span className="ag-dot" data-part="status-dot" />
         <span className="ag-node__uri" data-part="uri">
-          agent://giorgi-shubitidze
+          {AGENT_URI}
         </span>
       </div>
       <div className="ag-node__row">
@@ -178,7 +205,7 @@ function ContactNode({ open }: { open: boolean }): ReactNode {
         kind="tool"
         status={open ? "awaiting-approval" : "idle"}
         title="Contact dispatch"
-        uri="tool://contact-dispatch"
+        uri={CONTACT_DISPATCH_URI}
         telemetry={open ? "AWAITING APPROVAL" : undefined}
         icon={open ? HAND : undefined}
       />
@@ -365,7 +392,7 @@ function ToolIo({
 }): ReactNode {
   return (
     <div className="ag-tool" data-status={status}>
-      <LeafNode kind="tool" status={status} title="ADR retriever" uri="tool://adr-retriever" />
+      <LeafNode kind="tool" status={status} title="ADR retriever" uri={ADR_RETRIEVER_URI} />
       <div className="ag-io" data-part="io" aria-hidden="true">
         <span
           className="ag-io__line"
@@ -443,7 +470,7 @@ export default function StatesPage(): ReactNode {
   return (
     <main className="ag-root canvas" data-testid="states">
       <h1 className="ag-caption" style={{ padding: "var(--space-5) var(--space-5) 0" }}>
-        agent://giorgi-shubitidze · component states
+        {AGENT_URI} · component states
       </h1>
 
       <Section title="Agent node · eight phases">
@@ -461,7 +488,7 @@ export default function StatesPage(): ReactNode {
               kind="memory"
               status={state.status}
               title="Enterprise e-commerce"
-              uri="memory://enterprise-ecommerce"
+              uri={MEMORY_URI}
               telemetry={"telemetry" in state ? state.telemetry : undefined}
               icon={"icon" in state ? state.icon : undefined}
             />
@@ -476,7 +503,7 @@ export default function StatesPage(): ReactNode {
               kind="tool"
               status={state.status}
               title="ADR retriever"
-              uri="tool://adr-retriever"
+              uri={ADR_RETRIEVER_URI}
               telemetry={"telemetry" in state ? state.telemetry : undefined}
               icon={"icon" in state ? state.icon : undefined}
             />
@@ -487,7 +514,7 @@ export default function StatesPage(): ReactNode {
             kind="tool"
             status="denied"
             title="Contact dispatch"
-            uri="tool://contact-dispatch"
+            uri={CONTACT_DISPATCH_URI}
             telemetry="DENIED"
           />
         </Cell>
@@ -506,7 +533,7 @@ export default function StatesPage(): ReactNode {
               kind="evaluator"
               status={state.status}
               title="Engineering standards"
-              uri="eval://engineering-standards"
+              uri={ENGINEERING_STANDARDS_URI}
               telemetry={"telemetry" in state ? state.telemetry : undefined}
               icon={"icon" in state ? state.icon : undefined}
             />
@@ -608,7 +635,7 @@ export default function StatesPage(): ReactNode {
             className="ag-zone-label"
             style={{ position: "absolute", left: "20px", top: "2px" }}
           >
-            tool://
+            {schemeOf(ADR_RETRIEVER_URI)}
           </span>
         </div>
       </Section>
@@ -802,7 +829,7 @@ export default function StatesPage(): ReactNode {
         <div data-region="strip" style={{ width: "100%" }}>
           <header className="ag-strip">
             <div className="ag-strip__left">
-              <span className="ag-strip__uri">agent://giorgi-shubitidze</span>
+              <span className="ag-strip__uri">{AGENT_URI}</span>
               <span className="ag-dot" style={{ background: "var(--color-signal-eval)" }} />
               <span className="ag-badge">Online · FRA1</span>
               <span className="ag-tag">Replay · recorded 2026-11-29</span>

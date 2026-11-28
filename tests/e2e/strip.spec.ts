@@ -64,8 +64,19 @@ test.describe("the top strip and the page frame", () => {
     const height = await strip.evaluate((element) => (element as HTMLElement).offsetHeight);
     expect(height).toBe(tokens.size["strip-h"]);
 
-    // The dot grid is a background on the canvas, so an unresolved token name fails here.
-    await expect(page.locator("main#shell")).toHaveCSS("background-color", "rgb(9, 10, 12)");
+    // The dot grid is a background on the canvas, so an unresolved token name fails here. Compared
+    // against the token's own resolved value, not a colour typed here: the design source owns
+    // --color-bg-canvas, and a change to it is not a reason for this test to fail (R7).
+    const canvas = await page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--color-bg-canvas)";
+      document.body.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return expected;
+    });
+    expect(canvas).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(page.locator("main#shell")).toHaveCSS("background-color", canvas);
   });
 
   test("prints the runtime label from the environment and no region when it is unset", async ({

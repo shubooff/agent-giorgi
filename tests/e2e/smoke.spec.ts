@@ -8,8 +8,20 @@ test("/ is served, is styled, and loads the Geist fonts", async ({ page }) => {
   const marker = page.locator("[data-region='top-strip'] [data-part='uri']");
   await expect(marker).toHaveText("agent://giorgi-shubitidze");
 
-  // The canvas colour of src/app/tokens.css, so an unstyled page fails here.
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(9, 10, 12)");
+  // The body resolves to the canvas token, compared against the token's own resolved value rather
+  // than a colour typed here: a design-source change to --color-bg-canvas must not break a test
+  // that is about the page being styled at all. An unstyled page has a transparent body and no
+  // token on the root, so `expected` is "rgba(0, 0, 0, 0)" and the body is not it.
+  const canvas = await page.evaluate(() => {
+    const probe = document.createElement("div");
+    probe.style.backgroundColor = "var(--color-bg-canvas)";
+    document.body.append(probe);
+    const expected = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { expected, body: getComputedStyle(document.body).backgroundColor };
+  });
+  expect(canvas.expected).not.toBe("rgba(0, 0, 0, 0)");
+  expect(canvas.body).toBe(canvas.expected);
 
   const fonts = await marker.evaluate((node) => {
     const root = node.ownerDocument.documentElement;

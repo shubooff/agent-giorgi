@@ -91,9 +91,13 @@ The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 _Filled in as each command comes into existence. Keep this section current._
 
-The seventeen `pnpm` scripts are the whole set (spec 00, section 2); the names do not change. On this
-machine call them as `corepack pnpm <script>`, because the Homebrew `pnpm` is a different major and a
-composed script like `check` would otherwise call the wrong one.
+The eighteen `pnpm` scripts are the whole set (spec 00, section 2); the names do not change. On this
+machine prefer `corepack pnpm <script>`: Corepack ships with Node 24 and always runs the version
+`packageManager` pins. A bare `pnpm` also works — the Homebrew pnpm 11.25.0 self-switches to the
+pinned 12.23.0 — but it first prints a `[WARN] … not recognized … "permissions"` from its own
+older settings schema, which describes that launcher and not the install (see `pnpm-workspace.yaml`).
+No composed script nests a package-manager call: `check` chains its four steps with `node --run`, so
+it behaves the same under either invocation.
 
 - `pnpm dev` — `next dev` on port 3000. The preview pane (`.claude/launch.json`) starts this.
 - `pnpm build` — `next build`. `/` must prerender; a dynamic `/` fails the build (rule 9).
@@ -110,12 +114,18 @@ composed script like `check` would otherwise call the wrong one.
   the production shape of the application.
 - `pnpm test:design` — the design suite (spec 08). `--board <id>`, `--region <name>`. **Stub**: no
   boards yet (F-7 pins them, G-4 runs the first one).
-- `pnpm check` — `lint`, `format:check`, `typecheck`, `test`, in that order. The gate before a
-  pull request.
+- `pnpm check` — `lint`, `format:check`, `typecheck`, `test`, in that order, each through
+  `node --run` so no nested `pnpm` has to resolve. The gate before a pull request.
 - `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 7, 9, 10, 11, 16 and 22;
   the parser-backed rules arrive with the code they guard (see the script's header).
   `--root <dir>` scans another tree, which is how `tests/unit/rules.test.ts` runs it over the
-  fixtures of `tests/fixtures/rules/`.
+  fixtures of `tests/fixtures/rules/`. A repository-wide run skips that folder: every file in it is
+  deliberately wrong.
+- `pnpm check:routes` — rule 19's build half: `/e2e/states` answers 404, `NEXT_PUBLIC_E2E` is not
+  inlined as on, and no marker from the page reaches `.next/static/`, all over a build made
+  **without** the flag. `--build` makes that build first; without it the existing `.next` is used.
+  It refuses to run with `NEXT_PUBLIC_E2E` set, because `pnpm test:e2e` leaves a flagged build
+  behind.
 - `pnpm check:content` — content, config and trace validation: parses `agent.config.ts`, every
   `content/**/*.ts` and every `traces/*.json` through the real schemas and runs the registry's
   cross-reference checks. It is **also the launch gate** and exits non-zero while any item carries
@@ -132,7 +142,8 @@ composed script like `check` would otherwise call the wrong one.
   either file by hand: change the design system and run this.
 - `pnpm trace:record` — record one featured query into `traces/`. **Stub**: A-6 implements it.
 - `pnpm exec lefthook run pre-commit` / `pre-push` — run a hook stage by hand. `lefthook.yml` holds
-  both: pre-commit formats and lints the staged files, pre-push runs `typecheck` and `check:secrets`.
+  both: pre-commit formats and lints the staged files and runs the two design `--check` jobs
+  (spec 08 §5.5), pre-push runs `typecheck` and `check:secrets`.
 - `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
 - `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
 - `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed; CI runs it too. `--online` also checks each pinned action SHA against its tag.

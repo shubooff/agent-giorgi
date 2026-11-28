@@ -546,6 +546,6 @@ not in it; these are the replacements, and spec 02 switches to the right-hand co
 | No board state has a serious or critical accessibility issue | check 5.4, one axe run per state | pull request |
 | Every board passes | checks 5.1, 5.3 and 5.4 over the whole manifest | milestone |
 | The built pages match the boards pixel for pixel within tolerance | check 5.2, in CI on Linux, references rendered in the same job | milestone |
-| Fixture states are never reached on a deployment | the checks run against a local production build with `NEXT_PUBLIC_E2E=1` (R6); spec 03's `no-fixture-in-prod` test covers the absence | pull request |
+| Fixture states are never reached on a deployment | the checks run against a local production build with `NEXT_PUBLIC_E2E=1` (R6); spec 03's `pnpm check:routes` covers the 404 over an unflagged build | pull request |
 | A session can compare one region against its board in under 2 minutes | the `design-check` skill, timed and recorded in the session log the first time it runs against a real page | once, at F-7 or G-4 |
 | The whole of check 5.1 fits in 5 minutes | `pnpm test:design` timed, section 5.6 corrected, and only then may the suite enter CI | once, at G-4 |
