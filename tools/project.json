@@ -1,0 +1,20 @@
+{
+  "repo": "shubooff/agent-giorgi",
+  "roadmap": "docs/ROADMAP.md",
+  "project": {
+    "owner": "shubooff",
+    "owner_type": "user",
+    "number": 4,
+    "id": "PVT_kwHOCaiNIc4Btl06",
+    "url": "https://github.com/users/shubooff/projects/4"
+  },
+  "fields": {
+    "Status": ["Backlog", "Todo", "In progress", "In review", "Done"],
+    "Kind": ["Task", "Design", "Owner", "Chore", "Bug"],
+    "Area": ["App", "Agent", "Design", "Content", "Docs", "CI", "Hosting"]
+  },
+  "never_set_status": ["Done"],
+  "kind_labels": {
+    "Owner": "needs-owner"
+  }
+}
