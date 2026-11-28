@@ -118,8 +118,10 @@ composed script like `check` would otherwise call the wrong one.
   fixtures of `tests/fixtures/rules/`.
 - `pnpm check:content` — content, config and trace validation: parses `agent.config.ts`, every
   `content/**/*.ts` and every `traces/*.json` through the real schemas and runs the registry's
-  cross-reference checks. The `sample: true` launch gate is C-5; this script does not fail on
-  samples yet.
+  cross-reference checks. It is **also the launch gate** and exits non-zero while any item carries
+  `sample: true`, which it is meant to do until P-7 (D-016). `--allow-samples` validates without
+  the gate, which is the form to use at the pull request level. Release only: it is in no composed
+  script and in no CI job.
 - `pnpm check:secrets` — gitleaks, pinned by version and sha256, cached in `.cache/gitleaks/`. Full
   history by default; `--range <a>..<b>` for the pushed range, which the pre-push hook passes.
 - `pnpm design:source` — write `design/source/source.json` from the pinned files; `--check` fails
