@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { registry } from "@/lib/content/registry";
 import "./globals.css";
 
+// The title is the agent's own URI, read from the config rather than typed here: rule 15 keeps
+// every `agent://` literal in agent.config.ts, and this is shipped metadata on every page.
 export const metadata: Metadata = {
-  title: "agent://giorgi-shubitidze",
+  title: registry.config.identity.uri,
   description: "An agent-native engineering portfolio.",
 };
 

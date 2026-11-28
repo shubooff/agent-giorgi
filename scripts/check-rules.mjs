@@ -1,9 +1,9 @@
 // pnpm check:rules — the rules script of docs/specs/00-conventions.md section 4.
 //
 // The full script parses source with oxc-parser and enforces the whole table. It arrives with the
-// code each rule guards: rules 1, 12, 13 and 15 with C-1 (schemas), rules 3, 7, 8 and 9 with G-1
-// and G-4, rules 4, 5 and 18 with A-1 to A-5. Rule 2 arrived with G-3 and rule 19 with R-1, each
-// at the text level its own section describes. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
+// code each rule guards: rules 1, 12 and 13 with C-1 (schemas), rules 3, 7, 8 and 9 with G-1
+// and G-4, rules 4, 5 and 18 with A-1 to A-5. Rule 2 arrived with G-3, rule 19 with R-1 and rule 15
+// with the review of batch m1, each at the text level its own section describes. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
 // with them, so that each check is proven to still report.
 //
 // What is here is what can be decided today, from file names and file text alone, with no parser
@@ -17,6 +17,7 @@
 //   rule 10  no .env* file in the repository other than .env.example;
 //            every variable src/env.ts reads has a row in .env.example
 //   rule 11  every docs/log/ entry says "How it was verified" and names a method
+//   rule 15  no agent:// memory:// tool:// or eval:// literal under src/ outside the registry
 //   rule 16  no loading.tsx under src/app/, no proxy.ts at the root
 //   rule 22  no TODO or FIXME without a #<number>
 //
@@ -54,10 +55,12 @@ const SKIP = new Set([
   "playwright-report",
 ]);
 
-// Relative paths this script never reads: the pinned design source and the rendered references
-// are byte for byte what the artifacts hold (spec 08 section 2), so a check firing on them would
-// be a trap — the files cannot be edited to satisfy it.
-const SKIP_PATHS = new Set(["design/source", "design/reference"]);
+// Relative paths this script never reads. The pinned design source and the rendered references are
+// byte for byte what the artifacts hold (spec 08 section 2), so a check firing on them would be a
+// trap — the files cannot be edited to satisfy it. tests/fixtures/rules/ is the same shape from the
+// other side: every file under it is deliberately wrong, and this script is pointed at each folder
+// on purpose with `--root` (tests/unit/rules.test.ts), so a repository-wide scan must not see them.
+const SKIP_PATHS = new Set(["design/source", "design/reference", "tests/fixtures/rules"]);
 
 function walk(dir, files = []) {
   if (!existsSync(dir)) return files;
@@ -85,15 +88,63 @@ const allFiles = walk(scanRoot);
 //    `--color-grid-dot` (design README, "Shape and space"). A `gradient()` is allowed only on a
 //    declaration that names that token, so a decorative gradient fill still fails.
 // 3. The dock sits on one static `backdrop-filter: blur()` and nothing else does (spec 07
-//    section 1). `blur()` is allowed only in a `backdrop-filter` declaration; in `filter`, which
-//    is how a glow is drawn, it still fails.
+//    section 1). `blur()` and `drop-shadow()` are allowed only in a `backdrop-filter` declaration;
+//    in `filter`, which is how a glow is drawn, either still fails.
 //
 // Still to come with oxc-parser: narrowing the TSX side to string literals and `style` attributes
-// rather than the whole line. Until then a `#rgb` in an `href`, `xlinkHref` or `hash` is skipped
-// as the fragment it is, which is the one false positive worth spelling out.
+// rather than the whole line. Until then a `#rgb` in an `href`, `xlinkHref` or `hash` is skipped as
+// the fragment it is, which is the one false positive worth spelling out — the *value* is removed
+// from the line and the rest of the line is still tested, because a `style="color:#ff0000"` beside
+// an `href` on one line is exactly the case this rule exists for.
 const COLOUR_FUNCTIONS = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/;
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
-const FRAGMENT = /\b(?:href|xlinkHref|hash)\b/;
+// Rule 7 skips "a `#` value in an `href`, `xlinkHref` or `hash`" — the value, not the line it sits
+// on. Skipping the whole line let `style="color:#ff0000"` through whenever an `href` shared it, so
+// the values are removed and the rest of the line is still tested. The attribute forms are
+// `href="…"`, `href={…}`, `href: …` and a bare `#…` fragment right after the word `hash`.
+const FRAGMENT_VALUE =
+  /\b(?:href|xlinkHref|hash)\s*(?:=\s*(?:"[^"]*"|'[^']*'|\{[^}]*\})|:\s*[^,;}\n]*|\)\s*===?\s*(?:"[^"]*"|'[^']*'))/g;
+
+function withoutFragments(line) {
+  return line.replace(FRAGMENT_VALUE, " ");
+}
+// A `box-shadow` length: px, rem and em, or a bare `0`, which is how a zero offset is normally
+// written. Matching only px-suffixed numbers is what let `0 0 24px …` through — the canonical
+// spelling of a glow — because the first two of its three lengths carry no unit.
+const SHADOW_LENGTH = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em)?$/;
+const GLOW_PX = 2;
+
+/** `var(--x, 0 0 4px)` and `rgb(1 2 3)` hold digits that are not this shadow's lengths. */
+function withoutCalls(value) {
+  let out = value;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const next = out.replace(/[\w-]*\([^()]*\)/g, " ");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * The blur and spread of each comma-separated shadow, in px. The first two lengths of a shadow are
+ * its x and y offsets, which may be any size; the third is the blur radius and the fourth the
+ * spread, and either over 2px reads as a glow (rule 7). `rem` and `em` are taken at the root's
+ * 16px, which is what `tokens.css` sets.
+ */
+function shadowBlurRadii(value) {
+  return withoutCalls(value)
+    .split(",")
+    .flatMap((shadow) => {
+      const lengths = shadow
+        .trim()
+        .split(/\s+/)
+        .filter((token) => SHADOW_LENGTH.test(token));
+      return lengths.slice(2).map((length) => {
+        const scale = /rem|em$/.test(length) ? 16 : 1;
+        return Math.abs(Number.parseFloat(length)) * scale;
+      });
+    });
+}
 {
   const roots = ["src/components/", "src/app/", "src/lib/"];
   const GENERATED_TOKENS = "src/app/tokens.css";
@@ -111,17 +162,12 @@ const FRAGMENT = /\b(?:href|xlinkHref|hash)\b/;
           if (COLOUR_FUNCTIONS.test(line)) {
             report(file, 7, `${at}: a colour function; use a token (var(--color-…))`);
           }
-          if (HEX.test(line) && !FRAGMENT.test(line)) {
+          if (HEX.test(withoutFragments(line))) {
             report(file, 7, `${at}: a hex colour literal; use a token (var(--color-…))`);
           }
-          if (/box-shadow\s*:/.test(line)) {
-            const radius = /box-shadow\s*:[^;]*/
-              .exec(line)[0]
-              .match(/-?\d+(?:\.\d+)?px/g)
-              ?.slice(2);
-            if (radius?.some((length) => Math.abs(Number.parseFloat(length)) > 2) === true) {
-              report(file, 7, `${at}: a box-shadow blur over 2px reads as a glow`);
-            }
+          const shadow = /box-shadow\s*:([^;]*)/.exec(line);
+          if (shadow !== null && shadowBlurRadii(shadow[1]).some((px) => px > GLOW_PX)) {
+            report(file, 7, `${at}: a box-shadow blur over ${GLOW_PX}px reads as a glow`);
           }
         }
         if (/gradient\(/.test(line) && !line.includes("var(--color-grid-dot)")) {
@@ -132,6 +178,11 @@ const FRAGMENT = /\b(?:href|xlinkHref|hash)\b/;
         // template literal, CSS file or `style` attribute" (spec 00 section 4).
         if (/(?<![.\w])blur\(/.test(line) && !/backdrop-filter\s*:[^;]*\bblur\(/.test(line)) {
           report(file, 7, `${at}: a blur outside backdrop-filter reads as a glow`);
+        }
+        // `filter: drop-shadow(0 0 16px …)` is the other way a glow is drawn, and the one the
+        // `blur(` check above never sees. Same carve-out: a `backdrop-filter` may hold it.
+        if (/\bdrop-shadow\(/.test(line) && !/backdrop-filter\s*:[^;]*\bdrop-shadow\(/.test(line)) {
+          report(file, 7, `${at}: a drop-shadow outside backdrop-filter reads as a glow`);
         }
       });
   }
@@ -267,6 +318,37 @@ function withoutComments(text) {
   }
 }
 
+// Rule 15 — URIs live in the registry (spec 00 section 4).
+//
+// `agent://`, `memory://`, `tool://` and `eval://` appear in `agent.config.ts` and
+// `src/lib/content/registry.ts` only; code elsewhere uses the slug and asks the registry
+// (`registry.nodeBySlug(slug).uri`) when it needs the URI itself. Matched against the file with its
+// comments removed, for the same reason as rule 19: the headers that document this rule name the
+// schemes, and a check that fired on its own documentation would be tuned away.
+//
+// The rule's second half — that a tool name given to the AI SDK or to MCP matches
+// `^[a-z][a-z0-9_]*$` — needs the parser to find the registration call, so it arrives with A-1.
+const URI_SCHEME = /\b(?:agent|memory|tool|eval):\/\//;
+const URI_FILES = new Set(["src/lib/content/registry.ts"]);
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/") || URI_FILES.has(relative)) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+    code.split("\n").forEach((line, index) => {
+      const match = URI_SCHEME.exec(line);
+      if (match !== null) {
+        report(
+          file,
+          15,
+          `line ${index + 1}: the ${match[0]} literal belongs in agent.config.ts; read it from the registry`,
+        );
+      }
+    });
+  }
+}
+
 // Rule 11 — every log entry names how it was verified.
 const METHODS = [
   "unit test",
@@ -326,5 +408,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 7, 9, 10, 11, 16, 19 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 15, 18) and their fixtures arrive with the code they guard — see the header of this file.",
+  "check:rules: rules 2, 7, 9, 10, 11, 15, 16, 19 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 18) and their fixtures arrive with the code they guard — see the header of this file.",
 );
