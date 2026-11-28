@@ -50,7 +50,7 @@ content/ + agent.config.ts ──(Zod)──► content registry ──► tools
 
 | Event | Carries | Effect on the graph |
 |---|---|---|
-| `run-start` | run id, source (`replay` or `live`), prompt | Agent → `PLANNING`; other nodes dim |
+| `run-start` | run id, mode (`replay` or `live`), prompt | Agent → `PLANNING`; other nodes dim |
 | `tool-call` | call id, node id, input | Agent → `ROUTING`; node → active; packet travels out |
 | `tool-result` | call id, node id, summary, measured `durationMs` | Node → done; packet travels back |
 | `tool-error` | call id, node id, message | Node → error |
@@ -188,6 +188,8 @@ Taken in this draft (each becomes an entry in `docs/DECISIONS.md` in step 4):
 - D-015 Contact sends through Resend's test sender to the owner's own address until a domain exists (owner: no domain yet, 2026-11-28).
 - D-016 Content starts as samples. Every sample item carries `sample: true` and shows a `SAMPLE` tag; a check blocks the public launch while any sample remains (owner: "come up with something, later we add mine", 2026-11-28). The samples are reworded from the owner's own decisions in `M2 Next.js`, so replacing them is an edit, not a rewrite.
 - D-017 The repository `shubooff/agent-giorgi` is private until launch. Actions minutes are metered while it is private, so per-push CI stays at the fast level until then.
+- D-023 The repository is public from 2026-11-28 and GitHub Actions is the gate for every pull request (owner). Commit author addresses were rewritten to the owner's noreply address first. Supersedes D-017.
+- D-024 A ruleset protects `main` (pull request required, `static` and `test` required, no force push), and GitHub Copilot reviews every pull request alongside the Claude review (owner).
 - D-018 Contact is draft, then approve. The agent endpoint takes only a prompt, streams only `AgentEvent`s and cannot send; `/api/contact` is the one endpoint that sends. Replaces the AI SDK's pause-and-resume tool approval, which needed the browser to send back message history that a visitor could forge. Amends D-006 and D-007.
 - D-019 The evaluator's checks are schema, grounding by cited ids, tool use and completion, each able to fail on a real run. Amends D-004.
 - D-020 The graph scales by one transform on the layer holding edges and nodes, and approval never changes a size.

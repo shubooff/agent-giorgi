@@ -67,6 +67,6 @@ Left behind, because they caused the cost:
 
 - Ninety-two boards with a byte-exact reference export and a 0.1 % pixel gate. This project has about a dozen boards, and compares layout and computed styles first (those do not differ between macOS and Linux).
 - A Docker browser pinned by digest for every local run. Pixel comparison here runs only in CI, where the browser is always the same Linux Chromium.
-- Local checks standing in for CI as the normal case. Once this repository is public, GitHub Actions minutes on standard runners are not metered, so CI is the gate and local runs are for speed. Until then it is private (D-017) and shares the account's metered minutes, so per-push CI stays at the fast level and, if the minutes run out, the fallback is the local check plus `/code-review` in a separate session.
+- Local checks standing in for CI as the normal case. This repository is public (D-023), where GitHub Actions minutes on standard runners are not metered, so CI is the gate and local runs are for speed. If Actions cannot run, the fallback is the local check plus `/code-review` in a separate session.
 - A 38 KB `CLAUDE.md`. Here it stays short and points to `docs/`.
 - A release check of over an hour run by a script. Here the deep pass is a session at the end of a milestone (step 6).

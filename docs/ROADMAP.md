@@ -39,9 +39,9 @@ Done when: a pull request opened by a session gets CI and one Claude review with
 ### F-5 · Scaffold the application
 Kind: Task · Area: App · Spec: 00 · After: F-1, F-4
 
-Next.js 16.4 (App Router, React Compiler, strict TypeScript), Tailwind CSS 4, Geist fonts, lint and format, lefthook, Vitest, Playwright, `agent-browser` as a dev dependency, `src/env.ts`, every script spec 00 names, the secret scan (`pnpm check:secrets`, gitleaks pinned by checksum) with its pre-push hook, and `qa/` in `.gitignore`. An empty page that builds.
+Next.js 16.4 (App Router, React Compiler, strict TypeScript), Tailwind CSS 4, Geist fonts, lint and format, lefthook, Vitest, Playwright, `agent-browser` as a dev dependency, `src/env.ts`, every script spec 00 names, the secret scan (`pnpm check:secrets`, gitleaks pinned by checksum) with its pre-push hook, Lighthouse pinned as a dev dependency, and `qa/` in `.gitignore`. An empty page that builds.
 
-Done when: every script passes locally, the fast part of the pull request level (`pnpm check`, `pnpm check:secrets`) passes in CI or, while Actions cannot run, is shown passing locally in the pull request, and `AGENTS.md` lists the commands.
+Done when: every script passes locally, the `static`, `test` and `browser` jobs pass in CI on the pull request, and `AGENTS.md` lists the commands.
 
 ### F-6 · Owner: accounts and secrets
 Kind: Owner · Area: Hosting · Spec: 06 · After: —
@@ -299,7 +299,7 @@ The JavaScript byte budget for `/`, and lab LCP and CLS checks at the milestone 
 Done when: the budgets are set from a measured build and a check fails when one is exceeded.
 
 ### P-6 · README and open-source polish
-Kind: Task · Area: Docs · Spec: 05 · After: P-1, P-2
+Kind: Task · Area: Docs · Spec: — · After: P-1, P-2
 
 README with what the project is, how to run it, how to connect over MCP, and how to deploy a fork; the licence; the final `ARCHITECTURE.md`; and the decision on the vendored skills that state no licence (`.claude/skills/SOURCES.md`).
 
@@ -322,9 +322,9 @@ Done when: the pass report is in the session log, no finding marked blocking is 
 ### P-9 · Owner: launch
 Kind: Owner · Area: Hosting · Spec: 06 · After: P-7, P-8
 
-Add the WAF rate-limit rule on `/api/contact`, make the repository public, add the branch ruleset from spec 10, point the production domain or alias, and re-record the traces against the final content.
+Add the WAF rate-limit rule on `/api/contact`, point the production domain or alias, and re-record the traces against the final content. The repository is already public (D-023).
 
-Done when: the site is live, the repository is public, and CI runs the full pull request level.
+Done when: the site is live and a real message sent from it arrives.
 
 ## M6 — Public live prompts
 
