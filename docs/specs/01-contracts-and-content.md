@@ -296,10 +296,12 @@ export const registry: {
 }
 ```
 
-- **Loading.** `content/**/*.ts` modules each default-export one object. The loader imports them with a static glob so the bundler can see them, parses each through `ContentItemSchema`, and throws on the first failure with the file path and `z.treeifyError(result.error)` printed. The registry is a module-level constant, so a bad file fails `pnpm build` (rule 20).
+- **The files.** `src/lib/content/` holds four: `load.ts` (`parseOrThrow` and `parseContentEntries`, both pure), `modules.ts` (the glob, and nothing else), `build.ts` (`buildRegistry`, pure over a config and a list of entries), and `registry.ts`, which puts them together and re-exports `buildRegistry` so one import still gives everything. `buildRegistry` is in its own file because `scripts/check-content.mjs` runs it under plain Node, which has no `import.meta.glob`.
+- **Loading.** `content/**/*.ts` modules each default-export one object. The loader imports them with `import.meta.glob("/content/**/*.ts", { eager: true })` — Turbopack resolves it at build time and its keys are the project-root-absolute file paths, which is what the error messages name. It reads each namespace's `default`, parses it through `ContentItemSchema`, and throws on the first failure with the file path and `z.prettifyError(result.error)` printed. The registry is a module-level constant, so a bad file fails `pnpm build` (rule 20). The glob's documented `{ import: "default" }` option returns `undefined` for every key under Turbopack 16.4.6, which is why the namespace is globbed instead; `prettifyError` is used rather than `treeifyError` because its output is one readable block in a build log.
 - **Uniqueness.** Ids are unique across all three kinds. Every `clusterIds` entry names a memory node's `cluster`. Every `stackIds` entry on a case study names a stack item. A dangling reference is a load error, not a silent empty list.
 - **The slug ↔ URI map.** `GraphNode` already carries both, so the map is the node list indexed twice. `nodeByUri` is for display and for MCP resource names; `nodeBySlug` is for events and tools. `nodeForTool(tool, input)` is the one place the architecture's D-002 rule is implemented: for `read_memory` it parses `input` with `ReadMemoryInputSchema` and looks the node up by `cluster`; for every other tool it looks the node up by its `tool` field. Nothing else derives a node from a tool call.
-- **Ordering.** `items` is sorted by `kind`, then `date` descending where there is a date, then `id`. The order is stable so `/llms.txt`, `/resume` and the Markdown view are byte-identical across builds.
+- **Ordering.** `items` is sorted by `kind` in `ContentKindSchema`'s order (`adr`, `case-study`, `stack`), then by date descending where there is a date — an ADR's `date`, a case study's `period.from`; a stack entry has none and falls through — then by `id`. The order is stable so `/llms.txt`, `/resume` and the Markdown view are byte-identical across builds.
+- **`hasSamples`** is `true` when `config.identity.sample` is `true` or any item is a sample, so the one flag answers "is anything on this page a sample" for C-5's gate and for the `SAMPLE` tag.
 
 The nine nodes and their mapping, as `agent.config.ts` ships them:
 
@@ -396,9 +398,11 @@ Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and a
 
 `scripts/check-content.mjs`, run as `pnpm check:content`.
 
-1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.treeifyError` output and the file path on failure.
-2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero.
-3. Check the cross-references the registry checks, so a content error is caught without a build.
+1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.prettifyError` output and the file path on failure. It also makes the two registry-aware checks on a trace that `TraceSchema` cannot (section 1.5): every `nodeSlug` names a node, and `queryId` names a featured query. **Implemented by C-2.**
+2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero. **C-5.**
+3. Check the cross-references the registry checks, so a content error is caught without a build. **Implemented by C-2**, by calling `buildRegistry` itself rather than restating the checks.
+
+The script imports the TypeScript modules directly: Node 24 strips the types, and a `module.registerHooks` resolve hook turns the extensionless and `@/`-prefixed specifiers the application uses into file paths. That is the whole reason it can use the real schemas and the real registry instead of a second copy of them (rule 12).
 
 It runs in the release checklist and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag.
 
