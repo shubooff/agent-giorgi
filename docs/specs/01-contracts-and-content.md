@@ -61,6 +61,11 @@ AgentConfigSchema = z.strictObject({
     edges: z.array(GraphEdgeSchema).min(1),
   }),
   featuredQueries: z.array(FeaturedQuerySchema).min(1),
+  // The machine entrances of spec 05, one node each in the version 2 world (spec 02 §3), so the
+  // list is here and the layout derives those nodes rather than naming them a second time.
+  // `address` is not a graph URI and is not `UriSchema`: one of the three is a request header and
+  // another a path, so the only thing they share is that a machine reads them.
+  protocols: z.array(MachineProtocolSchema).min(1),   // { id, label, address, caption, snippet }
   features: z.strictObject({
     livePrompts:  z.boolean(),            // D-013: false until M6
     mcp:          z.boolean(),
@@ -102,6 +107,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 4. Every edge's `from` and `to` name an existing node slug; no self-edges; edge ids unique.
 5. Every `featuredQueries` entry with `kind: 'contact'` exists at most once.
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007).
+7. `protocols` ids are unique, because the world draws one node per id (spec 02 §3).
 
 ### 1.3 Content items
 
