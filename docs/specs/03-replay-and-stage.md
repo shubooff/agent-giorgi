@@ -87,24 +87,24 @@ The chip plays a **scripted sequence** built in code, because the message is the
 |---|---|---|
 | 0 | `run-start` (`source: 'replay'`, the chip's prompt) | the graph resets, the agent plans |
 | 1 | `tool-call` on the contact node, `tool: 'contact_dispatch'` | the contact node goes `active`, a packet travels |
-| 2 | `approval-request` with an empty `draft` and a fresh `approvalId` | the contact call goes `awaiting-approval` |
+| 2 | `approval-request` with a fresh `approvalId` and **no `draft`** | the contact call goes `awaiting-approval` |
 | 3 | `block` with `contact-card`, `state: 'form'` | the stage opens with the form |
 | 4 | `eval-result` with the four checks, `verdict: 'verified'` | the evaluator confirms the block's schema and the tool use |
 | 5 | `run-finish` with zero usage | the run ends in `AWAITING_APPROVAL`, because the contact call is still awaiting approval |
 
 `run-finish` carries `inputTokens: 0`, `outputTokens: 0`, `steps: 1` and `finishReason: 'stop'`, which is true: no model ran. The trace view shows those zeros rather than a plausible number.
 
-On the live path the order is the same (D-018): `run-start`, `tool-call`, `approval-request` with the draft the tool validated, optional text, `eval-result`, `run-finish`.
+On the live path the order is the same (D-018): `run-start`, `tool-call`, `approval-request` carrying the draft the tool validated, optional text, `eval-result`, `run-finish`. The `draft` field is optional (spec 01, section 1.4): the replay path's empty form is the absence of a draft, not placeholder text.
 
-Then, driven by the visitor:
+Then, driven by the visitor. **Approving is one step, not two.** The card's primary button, labelled `Approve and send`, and the graph node's `APPROVE` are the same action with the same handler; both are **disabled until the form validates**, so there is no separate "submit, then approve".
 
-1. **Edit and submit.** The form is pre-filled from the draft and the visitor may change every field — what is sent is the form as the human left it, not what the model wrote. It validates with `ContactDraftSchema` in the browser for the error messages, and the server validates again for real. Submitting sets the card's `state` to `awaiting-approval` and **moves focus to `APPROVE`**.
-2. **`APPROVE`.** `POST /api/contact` with the form's values. The client emits `approval-response { approved: true }` first, so the node reads `active` while the request runs. On a 2xx it then emits `tool-result` for the contact call, with the duration it measured, and a `block` with `state: 'sent'` and the server's message; the phase becomes `VERIFIED`. On a non-2xx it emits `tool-error` with the server's message and a block with `state: 'failed'`; the phase becomes `FAILED`. The visitor approved and the send failed, and saying otherwise would be a lie.
-3. **`DENY`.** No request is made. The client emits `approval-response { approved: false }`; the call and the node go `denied`, the phase becomes `FAILED`, and the card's `state` becomes `denied` with the draft still on screen so the visitor can edit and submit again.
+1. **Edit.** The form is pre-filled from the draft when the event carried one and empty when it did not, and the visitor may change every field — what is sent is the form as the human left it, not what the model wrote. It validates with `ContactDraftSchema` in the browser, which is what enables `Approve and send` and what writes the field errors; the server validates again for real, and the server's validation is the one that counts.
+2. **`APPROVE` / `Approve and send`.** `POST /api/contact` with the form's values. The client emits `approval-response { approved: true }` first, so the node reads `active` while the request runs. On a 2xx it then emits `tool-result` for the contact call, with the duration it measured, and a `block` with `state: 'sent'` and the server's message; the phase becomes `VERIFIED`. On a non-2xx it emits `tool-error` with the server's message and a block with `state: 'failed'`; the phase becomes `FAILED`. The visitor approved and the send failed, and saying otherwise would be a lie.
+3. **`DENY`.** It cancels. No request is made. The client emits `approval-response { approved: false }`; the call and the node go `denied`, and the card re-renders in the `'form'` state with the visitor's text kept, so they can change it and approve after all. The **phase becomes `VERIFIED`**: nothing was sent, and a denial is the human's choice rather than a failure of the run (spec 02, section 4.2).
 
 **The approval panel never changes a size** (D-020). It is in the server HTML on the contact node, in the 48 px `layout.ts` always reserves (`size.contact-panel-h`), and `data-status="awaiting-approval"` fades it in by animating `opacity` only. Both the node's buttons and the stage's copies dispatch the same handler, so a mobile visitor does not have to find the node.
 
-**Edge cases.** A second submit while awaiting approval is ignored. `Esc` while an approval is pending does nothing (section 3). A network failure on `APPROVE` is the `'failed'` state, not a retry loop. Re-submitting after a denial starts from the `'form'` state with a new `approvalId` and a new `tool-call`, because the previous call is `denied` and the reducer will not reopen it.
+**Edge cases.** A second `APPROVE` while the request is in flight is ignored. `Esc` while an approval is pending does nothing (section 3). A network failure on `APPROVE` is the `'failed'` state, not a retry loop. Approving after a denial starts from the `'form'` state with a new `approvalId` and a new `tool-call`, because the previous call is `denied` and the reducer will not reopen it. The `contact-card` block's `'denied'` state is therefore not reached by this flow — the card shows the form again — and R-4 removes it from the union if nothing else needs it.
 
 R-4's "done when": the flow works by keyboard alone, with `/api/contact` mocked.
 
@@ -185,7 +185,7 @@ R-6's "done when": axe reports no serious issue in any run state, and a screen-r
 | The desktop stage does not trap focus, and the mobile sheet does | `tests/e2e/stage-focus.spec.ts`: on desktop, `Tab` from the last stage control reaches the page; at 390×844 it cycles inside the sheet. |
 | `Esc` is inert while an approval is pending | `tests/e2e/contact.spec.ts` presses `Esc` and asserts the stage is still open, the node is still `awaiting-approval`, and no request was made. |
 | Each block renders its sample content | `tests/unit/blocks.test.tsx` per block, plus spec 08's comparison per block state from `/e2e/states`. R-3's "done when". |
-| The contact flow works by keyboard alone, all three outcomes | `tests/e2e/contact.spec.ts` with `/api/contact` mocked: tab to the form, edit, submit, assert focus is on `APPROVE`, `Enter`, assert `tool-result` and `state: 'sent'`; then the failure path with a 502; then the deny path. R-4's "done when". |
+| The contact flow works by keyboard alone, all three outcomes | `tests/e2e/contact.spec.ts` with `/api/contact` mocked: tab to the form, fill it, assert `Approve and send` becomes enabled only once it validates, `Enter` on it, assert `tool-result`, `state: 'sent'` and the phase `VERIFIED`; then the failure path with a 502 and the phase `FAILED`; then the deny path, which leaves the phase `VERIFIED`, the node `denied` and the form on screen with its text. R-4's "done when". |
 | `POST /api/contact` is the only request the browser makes to send | the same suite asserts no request to `/api/agent` is made by `APPROVE` (D-018). |
 | Every value in the trace view is a field of an event, and nothing is summed | `tests/e2e/trace-view.spec.ts` compares the rendered table and the totals row with `tests/fixtures/adr-run.json` cell by cell, and asserts an empty cell where a token count is `null`. R-5's "done when". |
 | Both test-only routes reach their states, and neither exists in production | `tests/e2e/fixture-hook.spec.ts` and `tests/e2e/e2e-states.spec.ts` against a local production build with the flag; `tests/e2e/no-fixture-in-prod.spec.ts` without it (rule 19, D-021). |
