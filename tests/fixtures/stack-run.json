@@ -1,0 +1,297 @@
+{
+  "queryId": "stack-depth",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "What is Giorgi's stack, and how deep does it go in each part of it?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "fixture-stack-run",
+      "mode": "replay",
+      "prompt": "What is Giorgi's stack, and how deep does it go in each part of it?",
+      "queryId": "stack-depth"
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 388,
+      "callId": "call_stack_1",
+      "nodeSlug": "tool_nextjs_stack",
+      "tool": "get_stack",
+      "input": {}
+    },
+    {
+      "type": "tool-result",
+      "seq": 2,
+      "atMs": 441,
+      "callId": "call_stack_1",
+      "nodeSlug": "tool_nextjs_stack",
+      "summary": "19 stack entries across 7 categories",
+      "durationMs": 53,
+      "itemCount": 19,
+      "sourceIds": [
+        "stack-aspnet-core",
+        "stack-nextjs",
+        "stack-react",
+        "stack-azure",
+        "stack-kubernetes",
+        "stack-vercel",
+        "stack-commercetools",
+        "stack-stripe",
+        "stack-kafka",
+        "stack-postgres",
+        "stack-redis",
+        "stack-anthropic-claude",
+        "stack-mcp",
+        "stack-vercel-ai-sdk",
+        "stack-github-actions",
+        "stack-opentelemetry",
+        "stack-playwright",
+        "stack-csharp",
+        "stack-typescript"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 3,
+      "atMs": 448,
+      "block": {
+        "block": "stack-matrix",
+        "id": "block-stack-1",
+        "sourceIds": [
+          "stack-aspnet-core",
+          "stack-nextjs",
+          "stack-react",
+          "stack-azure",
+          "stack-kubernetes",
+          "stack-vercel",
+          "stack-commercetools",
+          "stack-stripe",
+          "stack-kafka",
+          "stack-postgres",
+          "stack-redis",
+          "stack-anthropic-claude",
+          "stack-mcp",
+          "stack-vercel-ai-sdk",
+          "stack-github-actions",
+          "stack-opentelemetry",
+          "stack-playwright",
+          "stack-csharp",
+          "stack-typescript"
+        ],
+        "sample": true,
+        "rows": [
+          {
+            "id": "stack-aspnet-core",
+            "name": "ASP.NET Core",
+            "category": "framework",
+            "depth": "production",
+            "since": "2019",
+            "note": "Integration layers and internal APIs in front of commerce and ERP systems, including the idempotent order endpoint and its reconciliation jobs."
+          },
+          {
+            "id": "stack-nextjs",
+            "name": "Next.js",
+            "category": "framework",
+            "depth": "production",
+            "since": "2021",
+            "note": "Server-rendered storefronts and this site. Chosen for the caching and revalidation model as much as for rendering; tag-based invalidation is the reason it fits commerce."
+          },
+          {
+            "id": "stack-react",
+            "name": "React",
+            "category": "framework",
+            "depth": "production",
+            "since": "2019",
+            "note": "Storefront and backoffice interfaces. Server components first, client code only where state has to be animated or typed into."
+          },
+          {
+            "id": "stack-azure",
+            "name": "Azure",
+            "category": "platform",
+            "depth": "working",
+            "since": "2020",
+            "note": "Where the backend services and queues sat in enterprise work. App services, managed Postgres, service bus; infrastructure read and changed, not owned end to end."
+          },
+          {
+            "id": "stack-kubernetes",
+            "name": "Kubernetes",
+            "category": "platform",
+            "depth": "familiar",
+            "since": "2022",
+            "note": "Read manifests, debugged deployments and sized resources with a platform team. Not where this architect claims depth."
+          },
+          {
+            "id": "stack-vercel",
+            "name": "Vercel",
+            "category": "platform",
+            "depth": "production",
+            "since": "2022",
+            "note": "Hosting for server-rendered front ends, plus the firewall and bot checks that make a public endpoint affordable to run."
+          },
+          {
+            "id": "stack-commercetools",
+            "name": "API-first commerce backend (commercetools)",
+            "category": "commerce",
+            "depth": "production",
+            "since": "2021",
+            "note": "Catalogue, cart, pricing and order APIs behind a headless storefront. Customer-specific pricing is the part that shapes every caching decision."
+          },
+          {
+            "id": "stack-stripe",
+            "name": "Stripe",
+            "category": "commerce",
+            "depth": "working",
+            "since": "2022",
+            "note": "Payment authorisation and capture, with idempotency keys passed through from the checkout intent so a retried request cannot become a second charge."
+          },
+          {
+            "id": "stack-kafka",
+            "name": "Kafka",
+            "category": "data",
+            "depth": "familiar",
+            "since": "2022",
+            "note": "Consumed catalogue and stock change events to drive invalidation. Consumer-side work; topic design and operations belonged to another team."
+          },
+          {
+            "id": "stack-postgres",
+            "name": "PostgreSQL",
+            "category": "data",
+            "depth": "production",
+            "since": "2019",
+            "note": "The system of record for order intents, approvals and anything that has to survive a crash between two network calls."
+          },
+          {
+            "id": "stack-redis",
+            "name": "Redis",
+            "category": "data",
+            "depth": "working",
+            "since": "2021",
+            "note": "Shared cache and short-lived locks. Used for things that are the same for everyone; never for a value that depends on who is asking."
+          },
+          {
+            "id": "stack-anthropic-claude",
+            "name": "Claude models",
+            "category": "ai",
+            "depth": "production",
+            "since": "2024",
+            "note": "The model tier behind agent harnesses and coding workflows. Model choice is a config value, because the right tier for retrieval and summarising is not the right tier for everything."
+          },
+          {
+            "id": "stack-mcp",
+            "name": "Model Context Protocol",
+            "category": "ai",
+            "depth": "working",
+            "since": "2025",
+            "note": "Exposing the same validated content to machine clients as read-only tools, generated from one registry so a human page and an agent cannot disagree."
+          },
+          {
+            "id": "stack-vercel-ai-sdk",
+            "name": "AI SDK",
+            "category": "ai",
+            "depth": "working",
+            "since": "2025",
+            "note": "Streaming, typed tool calls and step limits in the harness. The stream is mapped to a typed event union so the interface never reads provider parts directly."
+          },
+          {
+            "id": "stack-github-actions",
+            "name": "GitHub Actions",
+            "category": "tooling",
+            "depth": "production",
+            "since": "2021",
+            "note": "Checks that have to pass before a branch merges: types, lint, unit, contract suites and content validation. A red check is a blocked merge, not a notification."
+          },
+          {
+            "id": "stack-opentelemetry",
+            "name": "OpenTelemetry",
+            "category": "tooling",
+            "depth": "working",
+            "since": "2023",
+            "note": "Traces and spans across storefront, integration layer and backend, so a slow page names the call that was slow instead of inviting a guess."
+          },
+          {
+            "id": "stack-playwright",
+            "name": "Playwright",
+            "category": "tooling",
+            "depth": "production",
+            "since": "2022",
+            "note": "Browser tests over the journeys that actually break: checkout, approval flows and keyboard paths, at mobile and desktop viewports."
+          },
+          {
+            "id": "stack-csharp",
+            "name": "C# and .NET",
+            "category": "language",
+            "depth": "production",
+            "since": "2019",
+            "note": "Backend services and integration work. Where the commerce and ERP side of enterprise e-commerce usually lives, and where most of the long-running jobs ran."
+          },
+          {
+            "id": "stack-typescript",
+            "name": "TypeScript",
+            "category": "language",
+            "depth": "production",
+            "since": "2018",
+            "note": "The default for everything here. Strict mode, no escape hatches: a boundary without a validated type is a boundary that will surprise someone later."
+          }
+        ],
+        "categories": [
+          "framework",
+          "platform",
+          "commerce",
+          "data",
+          "ai",
+          "tooling",
+          "language"
+        ]
+      }
+    },
+    {
+      "type": "text-delta",
+      "seq": 4,
+      "atMs": 702,
+      "text": "Giorgi groups his stack by how deep the experience goes rather than by how long the list is. Production is where he has run things other people depend on: TypeScript [stack-typescript], Next.js [stack-nextjs] and an API-first commerce backend [stack-commercetools] on the e-commerce side, Claude models [stack-anthropic-claude] on the agent side. Working means used in earnest but not owned end to end, such as the AI SDK [stack-vercel-ai-sdk] and the Model Context Protocol [stack-mcp]. Familiar means read and debugged alongside the team that owns it, which is where Kubernetes [stack-kubernetes] and Kafka [stack-kafka] sit."
+    },
+    {
+      "type": "eval-result",
+      "seq": 5,
+      "atMs": 980,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 tool output and 1 block re-parsed at run time; all valid"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited stack-typescript, stack-nextjs, stack-commercetools, stack-anthropic-claude, stack-vercel-ai-sdk, stack-mcp, stack-kubernetes, stack-kafka; all were returned by get_stack in this run"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result in the ledger"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finishReason 'stop'; 1 step of 4; 198 output tokens of 1200"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 6,
+      "atMs": 1024,
+      "usage": {
+        "inputTokens": 1712,
+        "outputTokens": 198,
+        "steps": 1,
+        "finishReason": "stop"
+      },
+      "totalMs": 1024
+    }
+  ]
+}

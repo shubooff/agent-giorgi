@@ -1,0 +1,104 @@
+{
+  "queryId": "contact-giorgi",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "Draft a message to Giorgi about a role or a project.",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "fixture-contact-run",
+      "mode": "replay",
+      "prompt": "Draft a message to Giorgi about a role or a project.",
+      "queryId": "contact-giorgi"
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 240,
+      "callId": "call_contact_1",
+      "nodeSlug": "tool_contact_dispatch",
+      "tool": "contact_dispatch",
+      "input": {
+        "name": "Visitor",
+        "email": "visitor@example.com",
+        "message": "Replace this text with your message to Giorgi: what the role or the project is, and how to reach you.",
+        "context": "contact-giorgi"
+      }
+    },
+    {
+      "type": "approval-request",
+      "seq": 2,
+      "atMs": 268,
+      "callId": "call_contact_1",
+      "nodeSlug": "tool_contact_dispatch",
+      "approvalId": "approval-fixture-contact-1",
+      "draft": {
+        "name": "Visitor",
+        "email": "visitor@example.com",
+        "message": "Replace this text with your message to Giorgi: what the role or the project is, and how to reach you.",
+        "context": "contact-giorgi"
+      }
+    },
+    {
+      "type": "block",
+      "seq": 3,
+      "atMs": 276,
+      "block": {
+        "block": "contact-card",
+        "id": "block-contact-1",
+        "sourceIds": [],
+        "sample": false,
+        "state": "form",
+        "draft": {
+          "name": "Visitor",
+          "email": "visitor@example.com",
+          "message": "Replace this text with your message to Giorgi: what the role or the project is, and how to reach you.",
+          "context": "contact-giorgi"
+        },
+        "message": null
+      }
+    },
+    {
+      "type": "eval-result",
+      "seq": 4,
+      "atMs": 300,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 tool output and 1 block re-parsed at run time; all valid"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "no content ids cited and no items returned; nothing to ground"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 contact call validated and awaiting approval; no retrieval ran in this run"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finishReason 'stop'; 1 step of 4; 0 output tokens of 1200, because no model ran"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 5,
+      "atMs": 318,
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "steps": 1,
+        "finishReason": "stop"
+      },
+      "totalMs": 318
+    }
+  ]
+}

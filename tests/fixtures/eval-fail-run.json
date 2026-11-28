@@ -1,0 +1,147 @@
+{
+  "queryId": "adr-tradeoffs",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "What does Giorgi think about evaluating agent runs, and how does that connect to his caching work?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "fixture-eval-fail-run",
+      "mode": "replay",
+      "prompt": "What does Giorgi think about evaluating agent runs, and how does that connect to his caching work?",
+      "queryId": "adr-tradeoffs"
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 395,
+      "callId": "call_adr_2",
+      "nodeSlug": "tool_adr_retriever",
+      "tool": "search_adrs",
+      "input": {
+        "query": "caching",
+        "limit": 2
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 2,
+      "atMs": 468,
+      "callId": "call_adr_2",
+      "nodeSlug": "tool_adr_retriever",
+      "summary": "1 decision record matched \"caching\"",
+      "durationMs": 73,
+      "itemCount": 1,
+      "sourceIds": [
+        "adr-001"
+      ]
+    },
+    {
+      "type": "synthesis-start",
+      "seq": 3,
+      "atMs": 1105
+    },
+    {
+      "type": "block",
+      "seq": 4,
+      "atMs": 1112,
+      "block": {
+        "block": "adr-card",
+        "id": "block-adr-2",
+        "sourceIds": [
+          "adr-001"
+        ],
+        "sample": true,
+        "adrs": [
+          {
+            "id": "adr-001",
+            "title": "Tag-based invalidation between the storefront and the commerce backend",
+            "date": "2024-03-14",
+            "status": "accepted",
+            "context": "A headless storefront renders catalogue, category and product pages from a commerce backend whose read API is rate-limited and slower than our page budget. Price and availability change through several paths: merchandiser edits, an overnight ERP import, and stock movements from the warehouse. The same pages also show customer-specific values once a visitor signs in — their contract price, their order history, their saved cart. The storefront has to be fast enough to be indexed well and correct enough that a price on a product page is the price at checkout.",
+            "naive": {
+              "label": "Naive",
+              "summary": "Cache whole rendered pages for a short time and let them expire. Pick a TTL low enough that nobody notices stale data, and when something must change now, purge everything.",
+              "bullets": [
+                "One TTL per route, tuned by hand until complaints stop.",
+                "A full purge after each ERP import, because nobody knows which pages the import touched.",
+                "Customer-specific values rendered into the same cached page, keyed by nothing, or by a cookie that multiplies the cache.",
+                "Correctness argued from the TTL: \"it is at most five minutes old\"."
+              ],
+              "cost": "Cheap to build and easy to explain in a design review. Pays for itself with stale prices nobody can account for, a thundering herd after every purge, and a real risk of serving one customer their neighbour's contract price."
+            },
+            "enterprise": {
+              "label": "Enterprise",
+              "summary": "Cache only what is the same for everyone, tag each cached fetch with the entity ids it read, and invalidate by tag from the events that change those entities. Customer-specific data is never cached: it is requested per request, from a component boundary that is explicitly dynamic.",
+              "bullets": [
+                "Every backend read is tagged with its own ids — product, variant, category, price list — so a single product change invalidates a handful of entries, not a region.",
+                "The ERP import and the stock feed publish change events; a webhook route maps each event to tags and revalidates them. Invalidation is driven by the writer, not guessed by the reader.",
+                "Signed-in values (contract price, cart, order history) are read inside a dynamic boundary with caching off, and the shared shell around them stays static.",
+                "A short stale window with background revalidation absorbs the burst after a bulk import, so a thousand invalidated pages do not become a thousand simultaneous backend reads.",
+                "The cache key never contains a session, a cookie or a customer id. If a value depends on who is asking, it is not in the shared cache at all.",
+                "Each cached response carries the tags it was built from, so a stale page can be traced to the event that should have invalidated it."
+              ],
+              "cost": "The writers have to emit change events, which means work in systems that are not the storefront and are often owned by another team. Every new backend read has to declare its tags, and a missed tag is a silently stale page, so the tagging needs a review habit and a test that asserts it."
+            },
+            "consequences": [
+              "Invalidation becomes a contract between the commerce backend and the storefront: the event payloads and the tag naming are versioned and reviewed like an API.",
+              "Catalogue pages can be cached for a long time instead of minutes, because they no longer rely on expiry for correctness.",
+              "Customer-specific rendering costs a request to the backend every time, which sets a floor on signed-in page latency and has to be budgeted rather than cached away.",
+              "A missed tag is the failure mode to watch for. It is invisible until someone reports a wrong price, so the test suite asserts the tag set of each backend read and the import pipeline is checked against a list of entities it touched.",
+              "Bulk imports need a rate limit on invalidation, or the revalidation burst becomes the outage the cache was there to prevent."
+            ]
+          }
+        ],
+        "defaultVariant": "naive"
+      }
+    },
+    {
+      "type": "text-delta",
+      "seq": 5,
+      "atMs": 1340,
+      "text": "Giorgi treats caching correctness and agent correctness as the same problem: do not let a system claim something it cannot show. The caching record [adr-001] makes invalidation the writer's job, tagged by entity, instead of resting on a short expiry. The evaluation record [adr-003] applies the same rule to an agent run, where a deterministic check compares the identifiers cited in the prose with the ones a tool actually returned. This run retrieved only the caching record, so the second citation has nothing behind it."
+    },
+    {
+      "type": "eval-result",
+      "seq": 6,
+      "atMs": 1702,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 tool output and 1 block re-parsed at run time; all valid"
+        },
+        {
+          "name": "grounding",
+          "pass": false,
+          "detail": "cited adr-001, adr-003; adr-003 was not returned by any tool in this run"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result in the ledger"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finishReason 'stop'; 2 steps of 4; 221 output tokens of 1200"
+        }
+      ],
+      "verdict": "failed"
+    },
+    {
+      "type": "run-finish",
+      "seq": 7,
+      "atMs": 1744,
+      "usage": {
+        "inputTokens": 1790,
+        "outputTokens": 221,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 1744
+    }
+  ]
+}
