@@ -124,12 +124,16 @@ itself was never opened, printed, grepped or copied.
 
 ## Not verified
 
-1. **A live run driving the graph in a browser.** The graph view (G-4), the stage (R-2) and the
-   contact card (R-4) are not in `batch/m1`, and the fixture URL hook does not work yet (its
-   `FIXTURE_MODULES` is empty by measurement, R-1's own note). There is nothing on a page for a run
-   to drive, so `tests/e2e/approval-live.spec.ts` was not written: it would assert nothing. The
-   store-level equivalent is `tests/unit/live-source.test.ts`. **Half of A-2's and A-4's "done
-   when" is therefore open** and belongs to the session that lands the graph and the card.
+1. **A live run driving the graph in a browser.** G-4's world landed in `batch/m1` while this
+   branch was open and is merged in here, so the nodes are on the page — but their `data-status` is
+   a server-rendered `"idle"` literal, because G-5's `NodeStatus` is not in yet and nothing reads the
+   graph store into the DOM; `RunAttributes` writes `data-run` from the *shell* store, which no
+   event reaches either. The stage (R-2) and the contact card (R-4) are absent, and the fixture URL
+   hook does not work (its `FIXTURE_MODULES` is empty by measurement, R-1's own note). So there is
+   still nothing on a page a run can be seen to drive, and `tests/e2e/approval-live.spec.ts` was not
+   written: it would assert nothing. The store-level equivalent is `tests/unit/live-source.test.ts`.
+   **Half of A-2's and A-4's "done when" is therefore open**, and belongs to the session that wires
+   the store into the nodes and lands the card.
 2. **A contact message arriving in an inbox.** Blocked on `CONTACT_TO`, above. The code path to
    Resend is verified; delivery is not.
 3. **BotID's real verdict.** Not obtainable outside Vercel. What is asserted is the ordering and
