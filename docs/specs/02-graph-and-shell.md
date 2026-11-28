@@ -1,7 +1,9 @@
 # 02 — Graph and shell
 
 Serves: **G-2** layout, **G-3** reducer and store, **G-4** graph view, **G-5** node components (with spec 07), **G-6** run choreography (with spec 07), **G-7** top strip, **G-8** command dock, **G-9** mobile timeline, **G-10** idle heartbeat, and the interface half of **L-2** live mode (with spec 06).
-Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool calls), **D-010** (CSS and WAAPI, no SMIL), **D-012** (our own HTML and SVG graph), **D-013** (live prompts off at launch), **D-018** (contact is draft, then approve), **D-020** (one scaled layer; approval reserves its space).
+Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool calls), **D-010** (CSS and WAAPI, no SMIL), **D-012** (our own HTML and SVG graph), **D-013** (live prompts off at launch), **D-018** (contact is draft, then approve), **D-020** (one scaled layer; approval reserves its space), **D-026** (the graph is a larger world
+with a camera — pending as a written decision, settled for the run engine by the orchestrator's
+rulings of 2026-11-28, which section 4 follows).
 
 **G-1** (tokens and global styles) is spec 07's, not this spec's. Every duration, easing, colour and size named here is named by its token, never by its value (rule 7, rule 8); spec 07 section 2 is where those names are defined.
 
@@ -86,6 +88,12 @@ Unit tests (`tests/unit/layout.test.ts`): the same input twice gives deeply equa
 
 ## 4. G-3 · Reducer and store
 
+**The graph is a larger world with a camera** (D-026). The state therefore carries four things this
+spec did not have when it was drafted, and every one of them is derived from event fields and from
+nothing else: which content **items** a result returned, each evaluator **check**'s own result, the
+**focus** the camera frames, and the **output** the answer's blocks arrive at. The call record grew
+a start offset and a duration, so the run waterfall is a view of the run's own calls.
+
 ### 4.1 State
 
 `src/lib/graph/state.ts`:
@@ -97,9 +105,14 @@ RunState = {
   runId:    string | null
   queryId:  string | null
   prompt:   string | null
+  finished: boolean                          // run-finish or run-error has been seen
   calls:    Record<string, CallState>        // keyed by callId — every call of the run
   nodes:    Record<string, NodeState>        // keyed by node slug, one entry per config node
   edges:    Record<string, EdgeState>        // keyed by edge id
+  items:    Record<string, boolean>          // content id → returned in this run
+  checks:   Record<EvalCheckName, CheckState>    // the evaluator's four checks
+  output:   OutputState
+  focus:    Focus
   events:   readonly AgentEvent[]            // the run so far, for the trace view and the run log
   evalChecks: readonly EvalCheck[] | null
   verdict:  'verified' | 'failed' | 'ungrounded' | null
@@ -107,13 +120,19 @@ RunState = {
   totalMs:  number | null
   errorMessage: string | null
   dropped:  number                           // events the reducer could not place
+  graph:    GraphIndex                       // built once from the config; never changes
 }
 
 CallState = {
+  callId:   string
   nodeSlug: string
   tool:     string
   state:    'open' | 'done' | 'error' | 'awaiting-approval' | 'denied'
   approvalId: string | null
+  draft:    ContactDraft | null              // the approval-request's draft, or null (ruling P1)
+  seq:      number                           // the tool-call's position in the run
+  startMs:  number                           // the tool-call's atMs
+  durationMs: number | null                  // the tool-result's durationMs, null until it arrives
 }
 
 NodeState = {
@@ -121,84 +140,161 @@ NodeState = {
   telemetry: string | null                   // built by src/lib/telemetry/, from event fields only
 }
 
-EdgeState = { outbound: number; inbound: number }   // monotonic counters; a change triggers one packet
+EdgeState   = { outbound: number; inbound: number }   // monotonic; a change triggers one packet
+CheckState  = { status: 'idle' | 'pass' | 'fail'; detail: string | null }
+OutputState = { status: 'idle' | 'active' | 'done'; blocks: number }
+Focus       = { kind: 'idle' | AgentEvent['type']; ids: readonly string[]; at: number }
+GraphIndex  = { agentSlug: string; evaluatorSlug: string | null
+                kindBySlug: Record<string, NodeKind>
+                edgeIds: readonly string[]; edgeIdByTarget: Record<string, string> }
 ```
 
-**Calls are keyed by `callId`, not held one-per-node.** The model may call a tool twice in one run, and AI SDK 7 emits parallel tool calls within a step, so a single `callId` on the node would make the first result arrive against a stale id and be dropped. A node's status is **derived** from its own calls: `error` if any is `error`; else `awaiting-approval` if any is; else `denied` if any is and none is open; else `active` if any is `open`; else `done` if it has any call; else `idle`.
+**Calls are keyed by `callId`, not held one-per-node.** The model may call a tool twice in one run,
+and AI SDK 7 emits parallel tool calls within a step, so a single `callId` on the node would make
+the first result arrive against a stale id and be dropped. A node's status is **derived** from its
+own calls: `error` if any is `error`; else `awaiting-approval` if any is; else `denied` if any is
+and none is open; else `active` if any is `open`; else `done` if it has any call; else `idle`.
 
-`initialState(config)` sets every node to `idle`, every edge to `{ outbound: 0, inbound: 0 }`, and `calls` to `{}`.
+**`items` is keyed by content id, not by a node slug.** A `tool-result`'s `sourceIds` are content
+ids, the view lights the item chips of the ids it names, and the config does not enumerate content,
+so an id absent from the record was not returned. `useItemLit(id)` is therefore a boolean and needs
+no entry to exist first.
+
+**`focus` is what the camera frames**, and its `ids` hold node slugs, content ids and check names
+together, because those three are what can be active. An **empty `ids` is the overview**: frame the
+whole world. That is the idle state and the state after `run-finish`. `at` is the number of events
+accepted when the focus was set, so a camera can tell a repeat of the same frame from a new one.
+
+**`output` is a slice, not a node.** The answer's output has no entry in `agent.config.ts` until
+D-026 lands, so the reducer keeps its status and its block count and frames it by the id
+`OUTPUT_ID` (`"output"`), which the camera resolves itself. Nothing bumps an edge for it: the view
+fires its agent → output packet on `blocks` increasing, exactly as `EdgePacket` does on an
+`EdgeState`.
+
+**`graph` is the config, indexed.** `reduce` keeps the signature this spec gives it — `(state,
+event) => state`, with no second argument — and a restart needs a fresh run without being handed
+the config again, so `initialState(config)` builds the index once and every state carries it.
+
+`initialState(config)` sets every node to `idle`, every edge to `{ outbound: 0, inbound: 0 }`, every
+check to `{ status: 'idle', detail: null }`, `output` to `{ status: 'idle', blocks: 0 }`, `focus` to
+the idle overview, and `calls` and `items` to `{}`.
 
 ### 4.2 The reducer
 
-`reduce(state: RunState, event: AgentEvent): RunState`. Pure. Returns the **same object by reference** when an event changes nothing, so a selector-based subscription does not re-render (rule 2).
+`reduce(state: RunState, event: AgentEvent): RunState`. Pure. Returns the **same object by
+reference** when an event changes nothing, so a selector-based subscription does not re-render
+(rule 2). An untouched node, edge, call or check keeps its own object too, which is what lets one
+node re-render alone.
 
-The edge of a `tool-call` or `tool-result` is the edge whose `from` is the agent slug and whose `to` is the event's `nodeSlug`. If no such edge exists the event is dropped.
+The edge of a `tool-call` or `tool-result` is the edge whose `from` is the agent slug and whose `to`
+is the event's `nodeSlug`. If no such edge exists the event is dropped.
 
 The table is **total**: every event type has a row for its guard and a row for everything else.
 
 | Event | Guard | Phase after | Calls and nodes | Other |
 |---|---|---|---|---|
-| `run-start` | `runId` differs from the current one, or there is none | `PLANNING` | fresh from `initialState` | `source`, `runId`, `queryId`, `prompt` set; `events` reset to `[event]`. A `run-start` during a run is a restart (D-018: there is no resume, so nothing else resets a run) |
+| `run-start` | `runId` differs from the current one, or there is none | `PLANNING` | fresh from `initialState` | `source`, `runId`, `queryId`, `prompt` set; `events` reset to `[event]`; focus → the agent. A `run-start` during a run **or after one has finished** is a restart (D-018: there is no resume, so nothing else resets a run) |
 | `run-start` | `runId` equals the current one | unchanged | unchanged | ignored, not counted as dropped |
-| `tool-call` | phase is `PLANNING`, `ROUTING` or `SYNTHESIZING`; the node exists; `callId` is new | `ROUTING` | `calls[callId] = { nodeSlug, tool, state: 'open' }`; the node's status re-derives to `active` | `edges[e].outbound += 1`; telemetry → the tool's name and its input summary |
-| `tool-call` | otherwise (unknown node, duplicate `callId`, phase `IDLE` or a finished phase) | unchanged | unchanged | `dropped += 1` |
-| `tool-result` | `calls[callId].state === 'open'` | unchanged | that call → `done`; the node re-derives | `edges[e].inbound += 1`; telemetry → `summary`, `itemCount`, `durationMs` |
-| `tool-result` | the call is already `done` or `error` | unchanged | unchanged | ignored, **not** counted and **no** packet: a repeated result is idempotent, so a duplicate cannot fire a second animation |
+| `tool-call` | phase is `PLANNING`, `ROUTING` or `SYNTHESIZING`; the node exists; an agent → node edge exists; `callId` is new | `ROUTING` | `calls[callId] = { nodeSlug, tool, state: 'open', seq, startMs }`; the node's status re-derives to `active` | `edges[e].outbound += 1`; telemetry → the tool's name and its input summary; focus → the agent and the node |
+| `tool-call` | otherwise (unknown node, no edge, duplicate `callId`, phase `IDLE` or a finished phase) | unchanged | unchanged | `dropped += 1` |
+| `tool-result` | `calls[callId].state === 'open'` | unchanged, unless the run has finished and the call carries an `approvalId` — then **`VERIFIED`**, the contact run's own send (ruling P3) | that call → `done`, `durationMs` set; the node re-derives | `edges[e].inbound += 1`; telemetry → `summary` or `itemCount`, with `durationMs`; every id in `sourceIds` → `items[id] = true`; focus → the agent, the node, then those ids in the order the result lists them |
+| `tool-result` | the call is already `done` or `error`, or is `denied` | unchanged | unchanged | ignored, **not** counted and **no** packet: a repeated result is idempotent, so a duplicate cannot fire a second animation, and a `denied` call is never reopened (spec 03, section 5) |
 | `tool-result` | `callId` unknown | unchanged | unchanged | `dropped += 1` |
-| `tool-result` | the call is `awaiting-approval` or `denied` | **`VERIFIED`** | that call → `done`; the node re-derives | this is the contact run's own path: the client emits it after `POST /api/contact` succeeds (D-018). The send is the last thing the run was waiting for, so the phase leaves `AWAITING_APPROVAL`. `edges[e].inbound += 1` |
-| `tool-error` | `calls[callId]` exists and is not already `error`, and the phase is not `AWAITING_APPROVAL` | unchanged | that call → `error`; the node re-derives to `error` | telemetry → `message`. The run continues |
-| `tool-error` | the phase is `AWAITING_APPROVAL` and the call is the contact call | **`FAILED`** | that call → `error`; the node re-derives to `error` | the client emits it when `POST /api/contact` fails: the human approved and the send did not happen (D-018) |
-| `tool-error` | `callId` unknown, or the call is already `error` | unchanged | unchanged | `dropped += 1` for an unknown id; ignored for a repeat |
-| `approval-request` | `calls[callId].state === 'open'` | unchanged | that call → `awaiting-approval`, `approvalId` set; the node re-derives | the stage opens the contact form, pre-filled from `draft` when the event carries one and empty when it does not; `APPROVE` stays disabled until the form is valid (spec 03, section 5) |
+| `tool-error` | `calls[callId]` is `open` or `awaiting-approval` | unchanged, unless the run has finished and the call carries an `approvalId` — then **`FAILED`**: the human approved and the send did not happen (D-018, ruling P3) | that call → `error`; the node re-derives to `error` | telemetry → `message`. The run continues |
+| `tool-error` | `callId` unknown | unchanged | unchanged | `dropped += 1` |
+| `tool-error` | the call is already `error`, or is `denied` | unchanged | unchanged | ignored, not counted |
+| `approval-request` | `calls[callId].state === 'open'` | unchanged | that call → `awaiting-approval`, `approvalId` and `draft` set; the node re-derives | the stage opens the contact form, pre-filled from `draft` when the event carries one and empty when it does not (ruling P1); `Approve and send` stays disabled until the form is valid, and it is the same one action as the node's `APPROVE` (ruling P2) |
 | `approval-request` | otherwise | unchanged | unchanged | `dropped += 1` |
-| `approval-response` | `calls[callId].state === 'awaiting-approval'`, `approved: true` | unchanged | that call → `open` again, so the node reads `active` while the request runs | — |
-| `approval-response` | the same, `approved: false` | **`VERIFIED`** | that call → `denied`; the node re-derives to `denied` | no request is made (D-018). A denial is the human's choice, not a run failure: nothing was sent and the run did what it was asked to do, so the phase is `VERIFIED` while the node reads `denied` |
-| `approval-response` | otherwise | unchanged | unchanged | `dropped += 1` |
-| `synthesis-start` | phase is `PLANNING` or `ROUTING` | `SYNTHESIZING` | unchanged | — |
+| `approval-response` | `calls[callId].state === 'awaiting-approval'`, `approved: true` | unchanged | that call → `open` again, so the node reads `active` while the request runs | telemetry → sending |
+| `approval-response` | the same, `approved: false` | **`VERIFIED`** when the run has finished, else unchanged | that call → `denied`; the node re-derives to `denied` | no request is made (D-018). A denial is the human's choice, not a run failure: nothing was sent and the run did what it was asked to do (ruling P3), and the card returns to its form with the visitor's text kept |
+| `approval-response` | otherwise, during a run | unchanged | unchanged | `dropped += 1` |
+| `synthesis-start` | phase is `PLANNING` or `ROUTING` | `SYNTHESIZING` | unchanged | focus → the agent |
 | `synthesis-start` | phase is already `SYNTHESIZING` | unchanged | unchanged | ignored, **not** counted: a multi-step run that writes text in two steps is normal, not malformed |
 | `synthesis-start` | phase is `IDLE` or a finished phase | unchanged | unchanged | `dropped += 1` |
 | `text-delta` | any | unchanged | unchanged | **nothing**, by reference. Stage channel only (rule 2) |
-| `block` | any | unchanged | unchanged | **nothing**, by reference. Stage channel only |
-| `eval-result` | phase is not `IDLE` | unchanged | the evaluator node → `verified`, `failed` or `ungrounded`, matching the verdict | `evalChecks` and `verdict` set; the evaluator's telemetry → the first failing check's name, or the count of passes |
+| `block` | phase is not `IDLE` | unchanged | unchanged | `output.blocks += 1`, and `output.status` → `active`, or `done` when the run has already finished; focus → the agent and `OUTPUT_ID`. The view sends one agent → output packet and opens the stage (spec 03, section 3). It still changes no node and no edge |
+| `block` | phase is `IDLE` | unchanged | unchanged | `dropped += 1` |
+| `eval-result` | phase is not `IDLE` | unchanged | the evaluator node → `verified`, `failed` or `ungrounded`, matching the verdict | `evalChecks` and `verdict` set; `checks[name]` → `pass` or `fail` with that check's own `detail`; the evaluator's telemetry → every check's mark and the first failing check's `detail`; focus → the four check rows, the evaluator and the agent |
 | `eval-result` | phase is `IDLE` | unchanged | unchanged | `dropped += 1` |
-| `run-finish` | phase is not `IDLE`, and some call is `awaiting-approval` | `AWAITING_APPROVAL` | every `open` call → `done` | `usage`, `totalMs` set; the stage opens on the contact card (D-018) |
-| `run-finish` | phase is not `IDLE`, and no call is `awaiting-approval` | `VERIFIED` when `verdict === 'verified'`, else `FAILED` | every `open` call → `done` | `usage`, `totalMs` set; the stage opens |
+| `run-finish` | phase is not `IDLE`, and some call is `awaiting-approval` | `AWAITING_APPROVAL` | every `open` call → `done` | `usage`, `totalMs` and `finished` set; focus → the overview; the stage opens on the contact card (D-018) |
+| `run-finish` | phase is not `IDLE`, and no call is `awaiting-approval` | `VERIFIED` when `verdict === 'verified'`, else `FAILED` | every `open` call → `done` | the same, plus `output.status` → `done` **when a block arrived**; a run that produced none leaves the output `idle`, because nothing arrived |
 | `run-finish` | phase is `IDLE` | unchanged | unchanged | `dropped += 1` |
-| `run-error` | any | `ERROR` | every `open` or `awaiting-approval` call → `error` | `errorMessage` set |
+| `run-error` | any phase, `IDLE` included | `ERROR` | every `open` or `awaiting-approval` call → `error` | `errorMessage` and `finished` set. `IDLE` is allowed on purpose: a trace that fails to load surfaces as a `run-error` with no run behind it (spec 03, section 7.2) |
 | an unknown `type` | — | — | — | cannot happen: the event was parsed by `AgentEventSchema` before it reached the reducer. A value that fails parsing is counted by the source, not here |
 
-**After `run-finish`.** Only three events are still accepted, and only for a call that is `awaiting-approval`: `approval-response`, then `tool-result` or `tool-error` for that call (D-018). Every other event after `run-finish` is ignored without being counted — it is not evidence of a malformed run, it is a late arrival. Once the contact call leaves `awaiting-approval` the phase becomes `VERIFIED` (the request succeeded, or the human denied and nothing was sent) or `FAILED` (the human approved and the request failed), and nothing more is accepted. Only a failed send is a `FAILED` run; a denial is not.
+The evaluator node is never re-derived from calls, because it has none: its status is its verdict.
 
-Every accepted event is appended to `events`. `dropped` is shown in the trace view, so a genuinely malformed run is visible rather than silently partial.
+**After `run-finish` or `run-error`.** Four events are still accepted. Three are the contact run's
+own (D-018): `approval-response` for a call that is `awaiting-approval`, then `tool-result` or
+`tool-error` for a call that carries an `approvalId`. The fourth is `block`, which is how the
+contact card's `'sent'` and `'failed'` states arrive after the run has ended (spec 03, section 5).
+A `run-start` is always accepted, because it is a restart. Every other event after a run has
+finished is ignored **without being counted** — it is not evidence of a malformed run, it is a late
+arrival. That includes a second `APPROVE` while the send is in flight, which spec 03 section 5
+requires to be ignored. Once the contact call leaves `awaiting-approval` the phase becomes
+`VERIFIED` (the request succeeded, or the human denied and nothing was sent) or `FAILED` (the human
+approved and the request failed). Only a failed send is a `FAILED` run; a denial is not.
+
+Every accepted event is appended to `events`. `dropped` is shown in the trace view, so a genuinely
+malformed run is visible rather than silently partial.
 
 ### 4.3 The store
 
-`src/lib/graph/store.ts`. Zustand 5: `createStore` from `zustand/vanilla` for the store, `useStore` from `zustand` in the selector hooks. Read from the Zustand 5 documentation on 2026-11-28.
+`src/lib/graph/store.ts`. Zustand 5: `createStore` from `zustand/vanilla` for the store, `useStore`
+from `zustand` and `useShallow` from `zustand/react/shallow` in the selector hooks. Read from the
+Zustand 5 documentation on 2026-11-28.
 
-The store is created once per page, in a provider, so two runs cannot share state across a navigation. It exports exactly one mutator (rule 2):
+The store is created once per page, in `GraphStoreProvider`, so two runs cannot share state across a
+navigation. The provider lives in the same file and is one `createElement` call rather than JSX,
+because rule 2 names this file as the only one that may write the store. It exports exactly one
+mutator (rule 2):
 
 ```
-apply(event: AgentEvent): void      // calls reduce and sets the result
+apply(event: AgentEvent): void      // reduces, and sets nothing at all when reduce returns the
+                                    // same state by reference
 ```
 
 Selectors, each subscribing to the narrowest slice:
 
 | Hook | Returns | Used by |
 |---|---|---|
-| `useAgentPhase()` | `AgentPhase` | the agent node's phase pill, `data-run`, the dock |
+| `useAgentPhase()` | `AgentPhase` | the agent node's phase pill, the dock |
+| `useRunAttr()` | `'idle' \| 'running' \| 'awaiting-approval' \| 'finished'` | the one client part that writes `data-run` |
 | `useNodeStatus(slug)` | that node's status | each node's client part, which sets `data-status` |
 | `useNodeTelemetry(slug)` | `string \| null` | the node's telemetry line |
 | `useEdgePackets(edgeId)` | `EdgeState` | the edge's packet client part |
+| `useItemLit(id)` | `boolean` | an item chip, lit when a result returned that content id |
+| `useCheck(name)` | `CheckState` | one evaluator check row |
+| `useFocus()` | `Focus` | the camera |
+| `useCalls()` | `readonly CallState[]`, in the order they were made | the run waterfall |
+| `useOutput()` | `OutputState` | the output node and its packet |
 | `useRunSource()` | `'replay' \| 'live' \| null` | **the mode badge only** (rule 4), and `data-source` |
 | `useRunMeta()` | `{ runId, queryId, prompt, totalMs, usage }` | the top strip, the trace view |
 | `usePendingApproval()` | `{ callId, approvalId, draft } \| null` | the stage's approval state, the dock's disabled state |
 | `useEvalChecks()` | `readonly EvalCheck[] \| null` | the evaluator node, the stage's verdict line |
+| `useVerdict()` | `EvalVerdict \| null` | the verdict line |
 | `useEvents()` | `readonly AgentEvent[]` | the trace view (spec 03), the run log |
+| `useDropped()` | `number` | the trace view |
+| `useRunErrorMessage()` | `string \| null` | the dock's error line |
 | `useStepList()` | derived step rows for the timeline | the mobile timeline and the accessible run log |
+| `useApply()` | `(event: AgentEvent) => void` | the replay player and the contact flow |
 
-`useStepList()` derives from `events` with `useShallow` (from `zustand/react/shallow`), so the timeline re-renders once per event rather than once per field.
+A hook that returns a fresh object or array — `useEdgePackets`, `useCheck`, `useCalls`, `useOutput`,
+`useRunMeta`, `usePendingApproval` — compares it with `useShallow`. `useStepList()` instead selects
+`events`, whose array identity changes once per accepted event, and builds its rows in `useMemo`: a
+selector that built fresh row objects would be unequal to its own previous result on every store
+change, however it was compared.
 
-Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; a whole fixture trace replayed and the final state asserted; the contact path for both outcomes including the events after `run-finish`; **two calls to one node, with the first result arriving after the second call**, asserting both results land and `dropped` stays at zero; a repeated `tool-result` asserting `inbound` does not increase; a trace with an unknown `callId` asserting `dropped` increments and nothing else changes; `reduce(s, textDelta) === s` and `reduce(s, block) === s` by reference.
+Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; the contact path for
+all three outcomes including the events after `run-finish`; **two calls to one node, with the first
+result arriving after the second call**, asserting both results land and `dropped` stays at zero; a
+repeated `tool-result` asserting `inbound` does not increase; a trace with an unknown `callId`
+asserting `dropped` increments and nothing else changes; `reduce(s, textDelta) === s` by reference;
+and a totality sweep applying every event type to every reachable phase.
+`tests/unit/store.test.ts` covers the one mutator, the per-store isolation and the step rows.
+`tests/unit/fixture-replay.test.ts` replays every trace in `tests/fixtures/` whole and asserts that
+nothing was dropped; it discovers the files rather than naming them, so the fixtures are covered the
+moment they land.
 
 ## 5. G-4 · `GraphView`
 
@@ -347,7 +443,8 @@ G-10's "done when" is a browser test that sees a heartbeat animation while idle 
 | Every event in the contract has a tested transition, and the table is total | `tests/unit/reducer.test.ts`, one case per row of section 4.2, listed by event name and guard. G-3's "done when". |
 | Two calls to one node both land | the same suite, with the first result arriving after the second call; `dropped` stays at zero. |
 | A duplicate result fires no second packet | the same suite asserts `edges[e].inbound` does not increase. |
-| `text-delta` and `block` change nothing | the same suite, asserted by object identity. |
+| `text-delta` changes nothing | the same suite, asserted by object identity. `block` no longer qualifies: since D-026 it moves the output slice and nothing else (section 4.2), which the same suite asserts node by node and edge by edge. |
+| The item chips, the check rows, the focus and the waterfall are derived from events alone | the same suite: `sourceIds` light exactly the ids a result named, each `eval-result` check writes its own row with its own `detail`, the focus is the overview when idle and after `run-finish`, and the waterfall lists each call with the `atMs` and `durationMs` the run recorded. |
 | The contact run's events after `run-finish` are accepted, and nothing else is | the same suite: `approval-response` then `tool-result` move the phase to `VERIFIED`; `tool-error` instead moves it to `FAILED`; `approval-response` with `approved: false` leaves the phase `VERIFIED` and the node `denied`; a `tool-call` after `run-finish` is ignored and `dropped` stays at zero. |
 | The graph is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` with `javaScriptEnabled: false`: nine nodes with `data-status="idle"`, eight edge paths, the timeline list, the dock. G-4's "done when". |
 | The graph fits its container at any width, with type and packets scaling too | `tests/e2e/graph-fit.spec.ts` at four widths: the scaled layer's bounding box stays inside its wrapper, no node's text overflows its box, and a packet's position at 50% of its animation is on its edge path within 2px. The width-step defaults are checked with JavaScript disabled, the observer with it on. |
