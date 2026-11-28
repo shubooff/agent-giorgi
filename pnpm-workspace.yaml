@@ -4,9 +4,11 @@
 # Only these two packages may run install scripts: lefthook installs the hook runner's binary,
 # agent-browser unpacks its platform binary. Everything else installs without running code.
 #
-# `skills: false` on agent-browser is deliberate. pnpm 12 links a dependency's own
+# `skills: false` on agent-browser and on `ai` is deliberate. pnpm 12 links a dependency's own
 # `skills/<name>/SKILL.md` into `.claude/skills/` once approved; this project's skills are vendored
 # and pinned in `skills-lock.json` (docs/HARNESS.md section 3), so nothing may add one by install.
+# `ai` 7 ships `skills/ai-sdk/`, and without its line below every install ends with "Packages
+# awaiting approval: ai skills" — a pending decision rather than a settled one (A-1).
 #
 # **The allowlist is in force, and it does not fail open.** Both halves were measured on
 # pnpm 12.23.0 (docs/log/2026-11-28-review-m1-fixes.md), and either is a minute to repeat in a
@@ -24,6 +26,8 @@
 permissions:
   agent-browser:
     build: true
+    skills: false
+  ai:
     skills: false
   lefthook:
     build: true
