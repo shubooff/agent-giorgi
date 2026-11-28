@@ -107,11 +107,14 @@ export type GraphLayout = {
   readonly nodes: readonly LayoutNode[];
   readonly edges: readonly LayoutEdge[];
   readonly zones: readonly LayoutZone[];
-  // Every zone bracket and label, which is what the overview camera frames.
+  // Every zone bracket: the whole drawn world.
   readonly bounds: Box;
+  // Every node box: what a camera frames, since a bracket is decoration and framing one would
+  // zoom out for no content.
+  readonly nodeBounds: Box;
 };
 
-export const WORLD = Object.freeze({ w: 2600, h: 1600 });
+export const WORLD = Object.freeze({ w: 1600, h: 1050 });
 
 export const CONTACT_TOOL = "contact_dispatch";
 
@@ -123,30 +126,36 @@ export const CONTACT_TOOL = "contact_dispatch";
 // A number here is a placement in the world, never a measurement of a component: the components'
 // own sizes are tokens (spec 07 section 2.2).
 const PLACE = Object.freeze({
-  agent: { x: 1270, y: 850 },
+  // The agent's body centre. Everything else is an offset from it, so moving the agent moves the
+  // world and nothing has to be re-typed.
+  agent: { x: 700, y: 520 },
   memory: [
-    { dx: -400, dy: -170 },
-    { dx: -440, dy: 0 },
-    { dx: -400, dy: 170 },
+    { dx: -300, dy: -190 },
+    { dx: -300, dy: 0 },
+    { dx: -300, dy: 190 },
   ],
   tool: [
-    { dx: 400, dy: -200 },
-    { dx: 440, dy: -70 },
-    { dx: 440, dy: 60 },
-    { dx: 400, dy: 190 },
+    { dx: 360, dy: -220 },
+    { dx: 360, dy: -78 },
+    { dx: 360, dy: 64 },
+    { dx: 360, dy: 210 },
   ],
-  chipX: 470,
+  chipDx: -560,
   chipSpan: 52,
-  verdict: { x: 1270, y: 1285 },
-  checksY: 1485,
-  checkGap: 24,
-  outputX: 2180,
-  registry: { x: 870, y: 380 },
-  protocolY: 230,
-  protocolX0: 1330,
-  protocolGapX: 310,
+  verdict: { dx: 45, dy: 190 },
+  // Two columns of two. A four-wide row cannot clear the memory and the tool columns once the
+  // world is compact enough for the camera to hold still.
+  checkColDx: [-40, 130],
+  checkRowDy: [290, 370],
+  outputDx: 640,
+  registry: { dx: -300, dy: -370 },
+  protocolDx: [40, 300, 560],
+  protocolDy: -355,
   zonePad: 34,
-  zoneLabelGap: 20,
+  // A zone label sits inside the top-left corner, in the bracket's own padding band, so it can
+  // never land on a node and the frame needs no extra room above a bracket for it.
+  zoneLabelInsetX: 8,
+  zoneLabelInsetY: 4,
   zoneCorner: 26,
   // An edge's start is held this far inside the side it leaves, so a fan of edges out of one box
   // does not collapse onto its corners.
@@ -331,6 +340,32 @@ function snake(value: string): string {
   return value.replaceAll("-", "_");
 }
 
+// A column longer than its placement list repeats the last step, so an extra memory cluster, tool
+// or protocol lands beside the one before it rather than on top of it, with no edit to the table.
+function at(steps: readonly number[], index: number): number {
+  const inRange = steps[index];
+  if (inRange !== undefined) return inRange;
+  const last = steps[steps.length - 1] ?? 0;
+  const before = steps[steps.length - 2] ?? last;
+  return last + (last - before) * (index - (steps.length - 1));
+}
+
+function offsetAt(
+  offsets: readonly { readonly dx: number; readonly dy: number }[],
+  index: number,
+): { dx: number; dy: number } {
+  return {
+    dx: at(
+      offsets.map((offset) => offset.dx),
+      index,
+    ),
+    dy: at(
+      offsets.map((offset) => offset.dy),
+      index,
+    ),
+  };
+}
+
 // An item chip for every cluster membership of every ADR and case study: an item that two clusters
 // hold is in the world twice, because both clusters do hold it and `useItemLit(id)` lights both.
 // Stack entries have no chip — they are the stack matrix's rows, not a cluster's items.
@@ -384,31 +419,9 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
     }),
   );
 
-  // A ring longer than its placement list repeats the last offset's step, so a tenth node lands
-  // below the ninth rather than on top of it and no layout edit is needed to add one.
-  const ringAt = (
-    offsets: readonly { readonly dx: number; readonly dy: number }[],
-    index: number,
-  ): { dx: number; dy: number } => {
-    const inRange = offsets[index];
-    if (inRange !== undefined) return inRange;
-    const last = offsets[offsets.length - 1];
-    const before = offsets[offsets.length - 2];
-    if (last === undefined) return { dx: 0, dy: 0 };
-    const step =
-      before === undefined
-        ? { dx: 0, dy: PLACE.chipSpan }
-        : {
-            dx: last.dx - before.dx,
-            dy: last.dy - before.dy,
-          };
-    const over = index - (offsets.length - 1);
-    return { dx: last.dx + step.dx * over, dy: last.dy + step.dy * over };
-  };
-
   const clusters = ofKind(config, "memory");
   clusters.forEach((cluster, index) => {
-    const at = ringAt(PLACE.memory, index);
+    const at = offsetAt(PLACE.memory, index);
     push(
       box({
         id: cluster.slug,
@@ -439,7 +452,7 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
         kind: "chip",
         uri: `${item.kind}://${item.id}`,
         label: item.title,
-        cx: PLACE.chipX,
+        cx: PLACE.agent.x + PLACE.chipDx,
         cy: columnTop + index * PLACE.chipSpan,
         w: size["node-chip-w"],
         bodyH: size["node-chip-h"],
@@ -451,7 +464,7 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
 
   const toolNodes = ofKind(config, "tool");
   toolNodes.forEach((tool, index) => {
-    const at = ringAt(PLACE.tool, index);
+    const at = offsetAt(PLACE.tool, index);
     const isContact = tool.tool === CONTACT_TOOL;
     push(
       box({
@@ -479,15 +492,16 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
       uri: evaluatorNode.uri,
       label: evaluatorNode.label,
       caption: evaluatorNode.caption,
-      cx: PLACE.verdict.x,
-      cy: PLACE.verdict.y,
+      cx: PLACE.agent.x + PLACE.verdict.dx,
+      cy: PLACE.agent.y + PLACE.verdict.dy,
       w: size["node-eval-w"],
       bodyH: size["node-eval-h"],
     }),
   );
 
-  // One node per check name, in the evaluator's own order, centred under the verdict.
-  const checkStep = size["node-check-w"] + PLACE.checkGap;
+  // One node per check name, in the evaluator's own order, filling the two-by-two block left to
+  // right and then top to bottom: schema, grounding / tool-use, completion.
+  const columns = PLACE.checkColDx.length;
   const checks = EVAL_CHECK_NAMES.map((name, index) =>
     push(
       box({
@@ -495,8 +509,8 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
         kind: "check",
         uri: `check://${name}`,
         label: name,
-        cx: PLACE.verdict.x + (index - (EVAL_CHECK_NAMES.length - 1) / 2) * checkStep,
-        cy: PLACE.checksY,
+        cx: PLACE.agent.x + at(PLACE.checkColDx, index % columns),
+        cy: PLACE.agent.y + at(PLACE.checkRowDy, Math.floor(index / columns)),
         w: size["node-check-w"],
         bodyH: size["node-check-h"],
         checkName: name,
@@ -513,7 +527,7 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
       uri: "artifact://answer",
       label: "Answer",
       caption: "The blocks the stage draws",
-      cx: PLACE.outputX,
+      cx: PLACE.agent.x + PLACE.outputDx,
       cy: PLACE.agent.y,
       w: size["node-output-w"],
       bodyH: size["node-output-h"],
@@ -527,8 +541,8 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
       uri: "registry://content",
       label: "Content registry",
       caption: "Every cluster and item, validated at build time",
-      cx: PLACE.registry.x,
-      cy: PLACE.registry.y,
+      cx: PLACE.agent.x + PLACE.registry.dx,
+      cy: PLACE.agent.y + PLACE.registry.dy,
       w: size["node-registry-w"],
       bodyH: size["node-registry-h"],
     }),
@@ -542,8 +556,8 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
         uri: protocol.address,
         label: protocol.label,
         caption: protocol.caption,
-        cx: PLACE.protocolX0 + index * PLACE.protocolGapX,
-        cy: PLACE.protocolY,
+        cx: PLACE.agent.x + at(PLACE.protocolDx, index),
+        cy: PLACE.agent.y + PLACE.protocolDy,
         w: size["node-protocol-w"],
         bodyH: size["node-protocol-h"],
         snippet: protocol.snippet,
@@ -626,19 +640,36 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
       y0: r1(y0),
       x1: r1(x1),
       y1: r1(y1),
-      labelX: r1(x0),
-      labelY: r1(y0 - PLACE.zoneLabelGap),
+      labelX: r1(x0 + PLACE.zoneLabelInsetX),
+      labelY: r1(y0 + PLACE.zoneLabelInsetY),
       d: bracket({ x0: r1(x0), y0: r1(y0), x1: r1(x1), y1: r1(y1) }),
     });
   }
 
-  // The content box: every bracket and every label, which is what the overview frames. The label
-  // sits above its bracket, so the top edge leaves room for one line of it.
-  const labelRoom = PLACE.zoneLabelGap + 12;
-  const x0 = Math.min(...zones.map((zone) => zone.x0));
-  const y0 = Math.min(...zones.map((zone) => zone.y0 - labelRoom));
-  const x1 = Math.max(...zones.map((zone) => zone.x1));
-  const y1 = Math.max(...zones.map((zone) => zone.y1));
+  // Two boxes, and they answer different questions. `nodeBounds` is the union of the node boxes:
+  // it is what a camera frames, because a bracket is decoration and a frame that had to hold every
+  // bracket would zoom out for no content. `bounds` is the union of the brackets, which is the
+  // whole drawn world; a zone label is inside its own bracket, so neither needs room above it.
+  const spread = (values: readonly number[], fallback: number): number =>
+    values.length === 0 ? fallback : Math.min(...values);
+
+  const nodeBounds = boxAround(nodes);
+  const x0 = spread(
+    zones.map((zone) => zone.x0),
+    nodeBounds.x0,
+  );
+  const y0 = spread(
+    zones.map((zone) => zone.y0),
+    nodeBounds.y0,
+  );
+  const x1 = -spread(
+    zones.map((zone) => -zone.x1),
+    -nodeBounds.x1,
+  );
+  const y1 = -spread(
+    zones.map((zone) => -zone.y1),
+    -nodeBounds.y1,
+  );
 
   return {
     world: { w: WORLD.w, h: WORLD.h },
@@ -646,7 +677,16 @@ export function layout(config: AgentConfig, items: readonly ContentItem[]): Grap
     edges,
     zones,
     bounds: { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 },
+    nodeBounds,
   };
+}
+
+function boxAround(nodes: readonly LayoutNode[]): Box {
+  const x0 = Math.min(...nodes.map((node) => node.x));
+  const y0 = Math.min(...nodes.map((node) => node.y));
+  const x1 = Math.max(...nodes.map((node) => node.x + node.w));
+  const y1 = Math.max(...nodes.map((node) => node.y + node.h));
+  return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 };
 }
 
 // The camera frames `focus.ids`, which hold node slugs, content ids and check names together
