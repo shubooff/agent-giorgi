@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/* Placeholder tokens. G-1 replaces this block with src/app/tokens.css, generated from the design
+   system F-7 pins (spec 07 section 2, spec 08 section 2); the values below are the colours of
+   docs/research/00-original-spec.md section 4, so the scaffold is dark rather than unstyled.
+   Components use these names and never define or inline a colour (rule 7). */
+@theme {
+  --color-canvas: #090a0c;
+  --color-surface: #111317;
+  --color-elevated: #181b21;
+  --color-border-subtle: #232730;
+  --color-border-active: #3b4252;
+  --color-text-primary: #f3f4f6;
+  --color-text-muted: #8b949e;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-text-primary);
+}

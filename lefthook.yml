@@ -1,0 +1,44 @@
+# The commit level of spec 09 section 1. Two stages, two budgets.
+#
+# pre-commit (20 s): oxfmt and oxlint over the staged files only. `stage_fixed: true` re-stages
+# what oxfmt rewrote, so the commit holds formatted code. Nothing here builds or starts a browser.
+#
+# pre-push (about 1 min): `pnpm typecheck` over the whole project, because tsc has no staged-file
+# mode, and `pnpm check:secrets`, so a secret is caught before it reaches the remote (rule 23).
+# The scan runs over the full history here, not the pushed range: it took 161 ms over 23 commits,
+# well inside the stage's minute, and it is strictly stronger. `check:secrets --range <a>..<b>`
+# exists for when the history is large enough that the whole scan stops being free.
+#
+# Every job goes through `corepack pnpm`, not a bare `pnpm`: a hook runs in the user's own shell,
+# and on a machine where another pnpm major is first on PATH a bare `pnpm` refuses to run against
+# this project's `packageManager` pin. Corepack ships with Node 24 and always picks the pinned one.
+$schema: ./node_modules/lefthook/schema.json
+
+assert_lefthook_installed: true
+
+pre-commit:
+  parallel: false
+  jobs:
+    - name: format
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}"
+      run: corepack pnpm exec oxfmt {staged_files}
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      stage_fixed: true
+    - name: lint
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs}"
+      run: corepack pnpm exec oxlint --deny-warnings {staged_files}
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: typecheck
+      run: corepack pnpm typecheck
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    - name: check:secrets
+      run: corepack pnpm check:secrets
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
