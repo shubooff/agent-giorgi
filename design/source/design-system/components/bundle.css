@@ -173,3 +173,247 @@
   .ag-root *, .ag-root *::before, .ag-root *::after { animation: none !important; transition: none !important; }
   .ag-packet { opacity: 0 !important; }
 }
+
+/* =========================================================================
+   v2 — the world, the camera and depth (D-026, spec 11)
+
+   Everything below was taken from the interactive prototype of 2026-11-28 and
+   is subject to the same four rules: tokens only, colour for live states,
+   only transform / opacity / colour / offset-distance animate, and a state
+   never changes a size. Alpha tints are written as `color-mix(… , transparent)`
+   of their own token rather than as a colour literal.
+
+   Shell placement — where the minimap, the palette, the reading view and the
+   world layer sit, and how the camera transforms that layer — is the
+   application's (spec 11 sections 1 and 4), not the design system's. These
+   rules give each component its own look and its intrinsic box.
+   ========================================================================= */
+
+/* ---- The agent's three-step rail, in space the layout always reserves ---- */
+.ag-agent { width: var(--size-node-agent-w); display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-rail { height: calc(var(--size-agent-rail-h) - var(--space-2)); display: flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-chip); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top); }
+.ag-rail__step { flex: 1; display: flex; align-items: center; justify-content: center;
+  font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-text-faint); transition: color var(--duration-pill) var(--ease-standard); }
+.ag-rail__step[data-status="active"] { color: var(--color-signal-agent); }
+.ag-rail__step[data-status="done"] { color: var(--color-text-muted); }
+.ag-rail__sep { width: 10px; height: 1px; background: var(--color-border-subtle); flex: none;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-rail__step[data-status="done"] + .ag-rail__sep { background: var(--color-text-faint); }
+
+/* ---- Memory item chip: lit only by a result's sourceIds ----------------- */
+.ag-itemchip { width: var(--size-node-chip-w); height: var(--size-node-chip-h);
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--border-accent));
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-inset-top); cursor: pointer; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-itemchip .ag-node__accent { top: 6px; bottom: 6px; background: var(--color-signal-memory-dim); }
+.ag-itemchip__id { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-itemchip__title { font: 500 11px/14px var(--font-sans); color: var(--color-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-itemchip[data-lit="lit"] { border-color: color-mix(in srgb, var(--color-signal-memory) 40%, transparent); transform: scale(var(--scale-active)); }
+.ag-itemchip[data-lit="lit"] .ag-node__accent { background: var(--color-signal-memory); }
+.ag-itemchip[data-lit="lit"] .ag-itemchip__id { color: var(--color-signal-memory); }
+.ag-itemchip[data-dimmed] { opacity: var(--opacity-dim); }
+/* Rule 6: only at rest, so a hover cannot replace what the run is saying. */
+.ag-itemchip[data-lit="idle"]:hover { border-color: var(--color-border-active); }
+
+/* ---- Tool IN / OUT signature strip, always reserved -------------------- */
+.ag-tool { width: var(--size-node-tool-w); display: flex; flex-direction: column; gap: 0; }
+.ag-io { height: var(--size-tool-io-h); display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2); }
+.ag-io__line { display: flex; align-items: center; gap: var(--space-1);
+  font: 400 10px/13px var(--font-mono); color: var(--color-text-faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-io__key { flex: none; width: 24px; }
+.ag-io__line[data-filled] { color: var(--color-text-muted); }
+.ag-tool[data-status="active"] .ag-io__line[data-filled] { color: var(--color-signal-tool); }
+
+/* ---- Evaluator check node ----------------------------------------------- */
+.ag-check { width: var(--size-node-check-w); height: var(--size-node-check-h);
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-inset-top); padding: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; gap: 2px; cursor: pointer; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-check__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ag-check__name { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.ag-check__mark { font: 600 11px/12px var(--font-mono); color: var(--color-text-faint);
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-check__detail { font: 400 10px/13px var(--font-mono); color: var(--color-text-faint);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ag-check[data-status="pass"] { border-color: color-mix(in srgb, var(--color-signal-eval) 40%, transparent); }
+.ag-check[data-status="pass"] .ag-check__mark { color: var(--color-signal-eval); }
+.ag-check[data-status="pass"] .ag-check__name { color: var(--color-text-primary); }
+.ag-check[data-status="fail"] { border-color: color-mix(in srgb, var(--color-signal-error) 40%, transparent); }
+.ag-check[data-status="fail"] .ag-check__mark, .ag-check[data-status="fail"] .ag-check__name { color: var(--color-signal-error); }
+.ag-check[data-status="fail"] .ag-check__detail { color: var(--color-signal-error); }
+.ag-check[data-dimmed] { opacity: var(--opacity-dim); }
+.ag-check[data-status="idle"]:hover { border-color: var(--color-border-active); }
+
+/* ---- Output, registry and protocol nodes -------------------------------- */
+.ag-node--output { width: var(--size-node-output-w); height: var(--size-node-output-h); }
+.ag-node--output .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--output[data-status="active"] { border-color: color-mix(in srgb, var(--color-signal-agent) 40%, transparent); }
+.ag-node--output[data-status="active"] .ag-node__accent { background: var(--color-signal-agent); }
+.ag-node--output[data-status="active"] .ag-node__telemetry { color: var(--color-signal-agent); }
+.ag-node--output[data-status="done"] .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--registry { width: var(--size-node-registry-w); height: var(--size-node-registry-h); }
+.ag-node--protocol { width: var(--size-node-protocol-w); height: var(--size-node-protocol-h); }
+.ag-node--registry .ag-node__accent, .ag-node--protocol .ag-node__accent { background: var(--color-border-subtle); }
+.ag-node--output, .ag-node--registry, .ag-node--protocol { padding-left: calc(var(--space-3) + var(--border-accent) + var(--space-1)); }
+/* The evaluator's verdict line is the longest telemetry line in the world. */
+.ag-node--eval .ag-node__telemetry { font-size: 10px; }
+
+/* ---- Zone brackets and labels ------------------------------------------- */
+.ag-zone { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; opacity: 0.8; }
+.ag-zone-label { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-muted); white-space: nowrap; }
+
+/* ---- Minimap ------------------------------------------------------------- */
+/* --world-aspect is the world's height over its width; the component sets it from the layout,
+   so the minimap cannot disagree with a world that has been re-laid out. */
+.ag-minimap { width: var(--size-minimap-w); height: calc(var(--size-minimap-w) * var(--world-aspect, 0.615));
+  position: relative;
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  background: color-mix(in srgb, var(--color-bg-sunken) 85%, transparent);
+  box-shadow: var(--shadow-inset-top); overflow: hidden; }
+.ag-minimap__node { position: absolute; background: var(--color-border-active); border-radius: 1px;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-minimap__node[data-kind="agent"] { background: var(--color-text-muted); }
+.ag-minimap__node[data-lit="memory"] { background: var(--color-signal-memory); }
+.ag-minimap__node[data-lit="tool"] { background: var(--color-signal-tool); }
+.ag-minimap__node[data-lit="agent"] { background: var(--color-signal-agent); }
+.ag-minimap__node[data-lit="eval"] { background: var(--color-signal-eval); }
+.ag-minimap__node[data-lit="error"] { background: var(--color-signal-error); }
+.ag-minimap__view { position: absolute; left: 0; top: 0; border: var(--border-hairline) solid var(--color-focus-ring);
+  border-radius: 2px; transform-origin: 0 0; pointer-events: none; }
+
+/* ---- View control: the camera's three modes and RECENTER ---------------- */
+.ag-viewcontrol { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top); }
+.ag-viewcontrol__label { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+.ag-viewcontrol button { height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-badge);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: transparent;
+  color: var(--color-text-muted); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.ag-viewcontrol button:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.ag-viewcontrol button[aria-pressed="true"] { color: var(--color-text-primary); border-color: var(--color-border-active); background: var(--color-bg-elevated); }
+
+/* ---- Hover peek ---------------------------------------------------------- */
+.ag-peek { pointer-events: none; opacity: 0;
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-badge);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-elevated);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); max-width: 320px;
+  transition: opacity var(--duration-fast) var(--ease-standard); }
+/* Rule 7: it waits duration-peek-delay before it appears, and the component places it clear
+   of its own node. The delay is on the transition so no timer is needed to show it. */
+.ag-peek[data-open] { opacity: 1; transition-delay: var(--delay-after-peek-delay); }
+
+/* ---- Opening sequence ---------------------------------------------------- */
+.ag-intro { display: grid; place-items: center; pointer-events: none; opacity: 0;
+  transition: opacity var(--duration-graph-shift) var(--ease-standard); }
+.ag-intro[data-open] { opacity: 1; pointer-events: auto; }
+.ag-intro__inner { display: flex; flex-direction: column; gap: var(--space-2); align-items: center; text-align: center; padding: 0 var(--space-4); }
+.ag-intro__skip { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+
+/* ---- Command palette ----------------------------------------------------- */
+.ag-palette { display: none; justify-content: center; align-items: flex-start; padding-top: 12vh;
+  background: color-mix(in srgb, var(--color-bg-canvas) 60%, transparent); }
+.ag-palette[data-open] { display: flex; }
+.ag-palette__box { width: min(640px, calc(100% - var(--space-7))); max-height: 60vh; display: flex; flex-direction: column;
+  background: var(--color-bg-surface); border: var(--border-hairline) solid var(--color-border-active);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-stage), var(--shadow-inset-top); overflow: hidden; }
+.ag-palette__input { height: 48px; border: 0; border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+  background: var(--color-bg-sunken); color: var(--color-text-primary);
+  font: 400 15px/22px var(--font-sans); padding: 0 var(--space-4); outline: none; }
+.ag-palette__list { list-style: none; margin: 0; padding: var(--space-2); overflow-y: auto; }
+.ag-palette__item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-chip); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard); }
+.ag-palette__item[aria-selected="true"] { background: var(--color-bg-elevated); }
+.ag-palette__kind { flex: none; width: 76px; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-faint); }
+.ag-palette__label { font: 500 13px/18px var(--font-sans); color: var(--color-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-palette__hint { margin-left: auto; font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; }
+.ag-palette__empty { padding: var(--space-4); font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
+
+/* ---- Inspector: the stage in inspect mode -------------------------------- */
+/* Rule 8: the body cross-fades between an answer and an inspection; it never flashes empty. */
+.ag-stage__body { transition: opacity var(--duration-fast) var(--ease-standard); }
+.ag-stage__body[data-swapping] { opacity: 0; }
+.ag-stage__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.ag-stage__close { flex: none; width: 28px; height: 28px; border-radius: var(--radius-chip);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-surface);
+  color: var(--color-text-muted); cursor: pointer; font: 400 14px/1 var(--font-mono); }
+.ag-stage__close:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.ag-inspect__row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.ag-inspect__kind { flex: none; width: 76px; }
+
+/* ---- Reading view -------------------------------------------------------- */
+.ag-reading { width: min(var(--size-reading-w), 100%); background: var(--color-bg-surface);
+  box-shadow: var(--shadow-stage), var(--shadow-inset-top); overflow-y: auto; }
+.ag-reading__rail { position: sticky; top: 0; height: 2px; background: var(--color-border-subtle); z-index: 2; }
+.ag-reading__fill { height: 2px; width: 100%; background: var(--color-text-muted); transform: scaleX(0); transform-origin: left; }
+.ag-reading__inner { padding: var(--space-6) var(--space-7) 120px; display: flex; flex-direction: column; gap: var(--space-5); max-width: 720px; }
+.ag-reading__lede { font: 400 18px/28px var(--font-sans); color: var(--color-text-primary); margin: 0; }
+.ag-reading h3 { font: 600 18px/24px var(--font-sans); letter-spacing: -0.02em; margin: var(--space-5) 0 0; }
+.ag-reading p { font: 400 15px/22px var(--font-sans); color: var(--color-text-muted); margin: var(--space-2) 0 0; }
+.ag-figrow { display: flex; gap: var(--space-5); flex-wrap: wrap; }
+.ag-fig { position: relative; flex: 1 1 200px; padding: var(--space-4); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-card); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top);
+  display: flex; flex-direction: column; gap: var(--space-1); }
+.ag-fig__value { font: 600 28px/32px var(--font-sans); letter-spacing: -0.02em; }
+.ag-fig__unit { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.ag-fig__note { font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
+
+/* ---- Sequence diagram block ---------------------------------------------- */
+.ag-seq { width: 100%; }
+.ag-seq text { font: 400 10px/12px var(--font-mono); fill: var(--color-text-muted); }
+.ag-seq .ag-seq__lane { stroke: var(--color-border-subtle); stroke-width: 1; }
+.ag-seq .ag-seq__arrow { stroke: var(--color-text-muted); stroke-width: 1; fill: none; }
+.ag-seq .ag-seq__head { fill: var(--color-text-muted); }
+.ag-seq .ag-seq__lanehead { fill: var(--color-text-primary); }
+
+/* ---- Code compare block --------------------------------------------------- */
+.ag-codecols { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+.ag-codecol { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ag-codecol .ag-code { overflow-x: auto; white-space: pre; }
+/* Two columns only where there is room for them: the reading view, not the 520px stage. */
+.ag-reading .ag-codecols { grid-template-columns: 1fr 1fr; }
+
+/* ---- Run waterfall block -------------------------------------------------- */
+.ag-wf { display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-wf__row { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-3); align-items: center; }
+.ag-wf__track { position: relative; height: 16px; background: var(--color-bg-sunken); border-radius: var(--radius-badge); }
+.ag-wf__bar { position: absolute; top: 3px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--color-signal-tool-dim); }
+.ag-wf__bar[data-kind="memory"] { background: var(--color-signal-memory-dim); }
+.ag-wf__bar[data-state="error"] { background: var(--color-signal-error); }
+.ag-wf__axis { display: flex; justify-content: space-between; font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+
+/* Rule 9: an interrupted animation fades, it never snaps. A packet cancelled by a restart goes
+   out over `fast` with `ease-exit` rather than disappearing mid-flight. */
+.ag-packet[data-fading] { opacity: 0 !important; transition: opacity var(--duration-fast) var(--ease-exit); }
+
+@media (max-width: 767px) {
+  .ag-strip { height: var(--size-strip-h-mobile); grid-template-columns: 1fr auto; gap: var(--space-2); padding: 0 var(--space-4); }
+  .ag-strip__right { display: none; }
+  .ag-strip__left .ag-badge, .ag-strip__left .ag-tag { display: none; }
+  .ag-strip__uri { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-tab { padding: 0 var(--space-2); }
+  .ag-minimap, .ag-viewcontrol { display: none; }
+  .ag-approval .ag-btn { height: 44px; }
+  .ag-reading__inner { padding: var(--space-5) var(--space-4) 100px; }
+}

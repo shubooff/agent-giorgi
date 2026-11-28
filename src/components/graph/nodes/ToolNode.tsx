@@ -19,7 +19,10 @@ export const IO_EMPTY = "—";
 export function ToolNode({ node }: { node: LayoutNode }): ReactNode {
   const isContact = node.tool === CONTACT_TOOL;
   return (
-    <div className="ag-tool">
+    // The strip's colour follows the tool's status, and the design system reads that from the
+    // wrapper (`.ag-tool[data-status="active"] .ag-io__line`), so the attribute is here as well as
+    // on the node element. The node element is still the one `data-node-id` names.
+    <div className="ag-tool" data-status="idle">
       <article {...nodeAttributes(node)} className="ag-node ag-node--tool" data-status="idle">
         <span className="ag-node__accent" data-part="accent" />
         <div className="ag-node__head">

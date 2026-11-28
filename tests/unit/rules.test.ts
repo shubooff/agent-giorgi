@@ -10,13 +10,28 @@ import { describe, expect, it } from "vitest";
 // must stay clean. This is how we know a check is still working rather than quietly passing.
 //
 // More fixture folders arrive with the rules they prove (see scripts/check-rules.mjs's header);
-// this test needs no change when one is added, because it reads the folder list from disk.
+// the per-folder tests need no change when one is added, because they read the folder list from
+// disk. "every enforced rule has a fixture" below is what makes a missing folder fail rather than
+// pass silently: it takes the list of enforced rules from the script's own success line, so adding
+// a rule to the script without a fixture breaks this suite.
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const fixtureRoot = path.join(repoRoot, "tests", "fixtures", "rules");
 const script = path.join(repoRoot, "scripts", "check-rules.mjs");
 
-type Expected = { readonly reports: readonly { readonly file: string; readonly rule: number }[] };
+// Rule 9 (package.json depends on no graph library) and rule 10's .env* and .env.example clauses
+// read the repository itself rather than --root, so they cannot be driven from a fixture tree.
+// Rule 10's `process.env` clause can, and 10-process-env/ covers it.
+const REPOSITORY_ONLY = new Set([9]);
+
+// 23-secret/ is gitleaks' fixture, not this script's: its `expect.json` is empty because
+// check-rules.mjs must say nothing about it, and that the scan still reports the fake key is
+// proven by running the pinned binary over the folder (the fixture file says how).
+
+type Expected = {
+  readonly rule?: number;
+  readonly reports: readonly { readonly file: string; readonly rule: number }[];
+};
 
 /** `src/app/raw.css: R7 line 4: …` to `src/app/raw.css R7`, the pair expect.json lists. */
 function pairs(output: string): string[] {
@@ -33,9 +48,32 @@ const folders = readdirSync(fixtureRoot, { withFileTypes: true })
   .map((entry) => entry.name)
   .sort();
 
+/** The rule numbers in the script's own "rules 2, 7, … pass" line, which is its enforced set. */
+function enforcedRules(): number[] {
+  const run = spawnSync(process.execPath, [script], { cwd: repoRoot, encoding: "utf8" });
+  const line = /check:rules: rules ([\d, and]+) pass/.exec(`${run.stdout}\n${run.stderr}`);
+  const list = line?.[1];
+  if (list === undefined) throw new Error(`no success line in check:rules output:\n${run.stderr}`);
+  return [...list.matchAll(/\d+/g)].map((match) => Number(match[0]));
+}
+
 describe("check-rules.mjs over tests/fixtures/rules/", () => {
-  it("has at least one fixture folder", () => {
-    expect(folders.length).toBeGreaterThan(0);
+  it("has a fixture folder for every rule it enforces", () => {
+    const missing = enforcedRules()
+      .filter((rule) => !REPOSITORY_ONLY.has(rule))
+      .filter(
+        (rule) => !folders.some((folder) => folder.startsWith(`${String(rule).padStart(2, "0")}-`)),
+      );
+    expect(missing).toEqual([]);
+  });
+
+  it("keeps allowed/ as the clean control", () => {
+    expect(folders).toContain("allowed");
+    const run = spawnSync(process.execPath, [script, "--root", path.join(fixtureRoot, "allowed")], {
+      encoding: "utf8",
+    });
+    expect(pairs(`${run.stdout}\n${run.stderr}`)).toEqual([]);
+    expect(run.status).toBe(0);
   });
 
   for (const folder of folders) {
@@ -49,6 +87,17 @@ describe("check-rules.mjs over tests/fixtures/rules/", () => {
 
       expect(reported).toEqual(wanted);
       expect(run.status).toBe(wanted.length === 0 ? 0 : 1);
+
+      // The folder's own rule and no other: a fixture that also tripped rule 22 would pass the
+      // equality above while proving nothing about the rule it is named for.
+      if (expected.rule !== undefined) {
+        expect(expected.reports.map((one) => one.rule)).toEqual(
+          expected.reports.map(() => expected.rule),
+        );
+        expect([...new Set(reported.map((pair) => pair.split(" ").at(-1)))]).toEqual([
+          `R${expected.rule}`,
+        ]);
+      }
     });
   }
 });

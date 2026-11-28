@@ -1,0 +1,4 @@
+{
+  "rule": 10,
+  "reports": [{ "file": "src/lib/leak.ts", "rule": 10 }]
+}

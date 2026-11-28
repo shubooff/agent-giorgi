@@ -41,7 +41,7 @@ test.describe("the world, with JavaScript disabled", () => {
     await page.goto("/");
     await expect(page.locator("path.ag-edge")).toHaveCount(world.edges.length);
     await expect(page.locator("path.ag-zone")).toHaveCount(world.zones.length);
-    await expect(page.locator(".zone-label")).toHaveCount(world.zones.length);
+    await expect(page.locator(".ag-zone-label")).toHaveCount(world.zones.length);
     await expect(page.locator(".ag-packet")).toHaveCount(
       world.edges.filter((edge) => edge.live).length,
     );
@@ -112,7 +112,7 @@ function measureFit(): {
   const canvas = document.querySelector(".shell__graph");
   if (canvas === null) return null;
   const outer = canvas.getBoundingClientRect();
-  const parts = [...document.querySelectorAll<HTMLElement>("[data-node-id], .zone-label")];
+  const parts = [...document.querySelectorAll<HTMLElement>("[data-node-id], .ag-zone-label")];
   if (parts.length === 0) return null;
 
   const outside: string[] = [];

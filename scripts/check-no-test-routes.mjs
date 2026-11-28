@@ -1,0 +1,173 @@
+// pnpm check:routes — rule 19's build-level half: the test-only routes of spec 03 section 7.2 do
+// not serve their content in a build made without NEXT_PUBLIC_E2E.
+//
+// Before this script, nothing asserted it. `pnpm test:e2e` builds *with* the flag, so every
+// Playwright run sees a flagged build and the one safety property of /e2e/states was carried by two
+// documents stating it as fact. It is checked here instead, over an unflagged build, because the
+// claim is about a build and not about a page.
+//
+// What is asserted, and in this order, so a failure names the cheapest thing that is wrong:
+//
+// 1. NEXT_PUBLIC_E2E is not set in this process. The whole check is meaningless otherwise, and a
+//    flagged build left behind by `pnpm test:e2e` is the normal state of `.next` on a dev machine,
+//    so --build is the way to be sure.
+// 2. The flag is not inlined as on. Next inlines a NEXT_PUBLIC_* read at build time, so a flagged
+//    build's chunks hold `NEXT_PUBLIC_E2E:"1"` and an unflagged build's hold the read itself.
+//    Measured both ways on Next 16.4.6 (docs/log/2026-11-28-review-m1-fixes.md).
+// 3. Each route's prerender metadata carries `"status": 404`. A flagged build has no `status` key
+//    for the same route, which is what makes this assertion able to fail.
+// 4. No marker from a test-only page reaches `.next/static/`, which is what the browser ever loads.
+// 5. The built server answers 404 for each route. The behaviour, not the artefact.
+//
+// The route list comes from `src/app/e2e/**/page.tsx` on disk, so a fixture route added later is
+// covered without editing this script.
+//
+// `--build` runs `next build` first, with the variable removed from the child's environment.
+// Without it the existing `.next` is used, which is how it runs after a build step that already
+// happened: in CI's `browser` job the unflagged `pnpm build` is already there, so this costs a
+// server start and a few requests rather than a second build.
+
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+const repoRoot = path.resolve(import.meta.dirname, "..");
+const next = path.join(repoRoot, "node_modules", ".bin", "next");
+const nextDir = path.join(repoRoot, ".next");
+const build = process.argv.includes("--build");
+const port = 3150;
+
+// Text that exists only to be looked for: a string from a test-only page that no other page holds.
+const PAGE_MARKERS = ["component states", 'data-testid="states"'];
+const FLAG_ON = 'NEXT_PUBLIC_E2E:"1"';
+
+const failures = [];
+function check(ok, what) {
+  if (ok) console.log(`  ok    ${what}`);
+  else {
+    console.error(`  FAIL  ${what}`);
+    failures.push(what);
+  }
+}
+
+function walk(dir, files = []) {
+  if (!existsSync(dir)) return files;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, files);
+    else if (entry.isFile()) files.push(full);
+  }
+  return files;
+}
+
+/** `/e2e/states` for `src/app/e2e/states/page.tsx`, and whatever else lands under src/app/e2e/. */
+function testOnlyRoutes() {
+  const root = path.join(repoRoot, "src", "app", "e2e");
+  if (!existsSync(root) || !statSync(root).isDirectory()) return [];
+  return walk(root)
+    .filter((file) => /[\\/]page\.tsx$/.test(file))
+    .map((file) => `/${path.relative(path.join(repoRoot, "src", "app"), path.dirname(file))}`)
+    .map((route) => route.split(path.sep).join("/"))
+    .sort();
+}
+
+function grepFiles(dir, needles) {
+  const hits = [];
+  for (const file of walk(dir)) {
+    const text = readFileSync(file, "latin1");
+    for (const needle of needles) {
+      if (text.includes(needle)) hits.push(`${path.relative(repoRoot, file)} holds ${needle}`);
+    }
+  }
+  return hits;
+}
+
+async function serves404(routes) {
+  const server = spawn(next, ["start", "--port", String(port)], {
+    cwd: repoRoot,
+    env: { ...process.env, NEXT_PUBLIC_E2E: undefined },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      if (Date.now() > deadline) throw new Error(`next start did not answer on ${base}`);
+      try {
+        await fetch(base);
+        break;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+    // The control: if `/` is not 200 the server is wrong and every 404 below would be vacuous.
+    check((await fetch(base)).status === 200, "GET / answers 200 (the build is being served)");
+    for (const route of routes) {
+      const response = await fetch(`${base}${route}`);
+      const body = await response.text();
+      check(response.status === 404, `GET ${route} answers 404 (was ${response.status})`);
+      check(
+        !PAGE_MARKERS.some((marker) => body.includes(marker)),
+        `GET ${route} serves none of the page's own markers`,
+      );
+    }
+  } finally {
+    server.kill("SIGTERM");
+  }
+}
+
+if (process.env.NEXT_PUBLIC_E2E !== undefined) {
+  console.error(
+    `check:routes: NEXT_PUBLIC_E2E is set to ${JSON.stringify(process.env.NEXT_PUBLIC_E2E)} in this process. ` +
+      "This check only means something over a build made without it; unset it and run again.",
+  );
+  process.exit(2);
+}
+
+if (build) {
+  console.log("check:routes: next build, without NEXT_PUBLIC_E2E");
+  const env = { ...process.env };
+  delete env.NEXT_PUBLIC_E2E;
+  const run = spawnSync(next, ["build"], { cwd: repoRoot, env, stdio: "inherit" });
+  if (run.status !== 0) {
+    console.error("check:routes: the build failed, so nothing below was checked.");
+    process.exit(1);
+  }
+} else if (!existsSync(nextDir)) {
+  console.error("check:routes: no .next/ to check. Run `pnpm build` first, or pass --build.");
+  process.exit(2);
+}
+
+const routes = testOnlyRoutes();
+console.log(`check:routes: ${routes.length} test-only route(s): ${routes.join(", ") || "none"}`);
+
+check(
+  grepFiles(path.join(nextDir, "static"), [FLAG_ON]).length === 0 &&
+    grepFiles(path.join(nextDir, "server"), [FLAG_ON]).length === 0,
+  `NEXT_PUBLIC_E2E is not inlined as on (no ${FLAG_ON} in .next/)`,
+);
+
+for (const route of routes) {
+  const meta = path.join(nextDir, "server", "app", `${route.replace(/^\//, "")}.meta`);
+  if (!existsSync(meta)) {
+    check(false, `${path.relative(repoRoot, meta)} exists (is ${route} prerendered?)`);
+    continue;
+  }
+  const status = JSON.parse(readFileSync(meta, "utf8")).status;
+  check(status === 404, `${route} is prerendered with status 404 (was ${JSON.stringify(status)})`);
+}
+
+const leaked = grepFiles(path.join(nextDir, "static"), PAGE_MARKERS);
+check(leaked.length === 0, `no test-only page marker in .next/static/ (${leaked.join("; ")})`);
+
+if (routes.length > 0) await serves404(routes);
+
+if (failures.length > 0) {
+  console.error(`\ncheck:routes: ${failures.length} failure(s).`);
+  process.exit(1);
+}
+
+console.log(
+  "\ncheck:routes: the test-only routes are built but answer 404, the flag is not inlined as on, and no page marker reaches .next/static/.",
+);

@@ -89,11 +89,13 @@ Spec 03 §7 owns the fixtures and the test-only routes. They exist only when `NE
 
 Every check below names the state it needs as a route, so no test drives the app through clicks to arrive somewhere. Fixture traces are test data and never ship.
 
-## 4. The four interactive checks
+## 4. The five interactive checks
 
-Interactive design is checked in four ways. The first three are machine checks; the fourth is not, and says so.
+Interactive design is checked in five ways. The first four are machine checks; the fifth is not, and says so. (It was four until D-026 added the camera, which the collector of check 2 cannot see.)
 
-The attributes these checks read are defined once, in spec 02's section "Attributes tests may read" (R1), and are cited here, never redefined: `data-node-id`, `data-kind` (agent, memory, tool, evaluator), `data-status`, `data-phase` (on the **agent node**), `data-telemetry`, `data-edge-id`, `data-mode` (app root: human, trace, mcp), `data-source` (app root: replay, live), `data-run` (app root: idle, running, awaiting-approval, finished), `data-stage` (stage root: closed, open), `data-chip-id`, `data-region`, `data-part`.
+The attributes these checks read are defined once, in spec 02's section "Attributes tests may read" (R1), and are cited here, never redefined: `data-node-id`, `data-kind` (agent, memory, tool, evaluator, and D-026's chip, check, output, registry, protocol), `data-status`, `data-phase` (on the **agent node**), `data-lit` (an item chip), `data-telemetry`, `data-edge-id`, `data-mode` (app root: human, trace, mcp), `data-source` (app root: replay, live), `data-run` (app root: idle, running, awaiting-approval, finished), `data-stage` (stage root: closed, open), `data-chip-id`, `data-region`, `data-part`.
+
+**There is a fifth check, and it is a machine check: check 5, the camera** (D-026). It is separate because the camera is not an `Animation` and the collector of check 2 cannot see it.
 
 Statuses and phases come from spec 01 (R4) and differ by node kind: memory `idle | active | done | error`; tool the same plus `awaiting-approval | denied`; evaluator `idle | verified | failed | ungrounded`. Agent phases: `IDLE, PLANNING, ROUTING, SYNTHESIZING, AWAITING_APPROVAL, VERIFIED, FAILED, ERROR`.
 
@@ -151,7 +153,46 @@ Run the same interaction again with `prefers-reduced-motion: reduce` (Playwright
 
 Same state, no motion. If the reduced-motion run ends anywhere else, the animation is carrying state, which is the bug this check exists to find.
 
-### Check 4 — Feel
+### Check 4 — The camera (D-026)
+
+The camera is one soft critically damped spring over `x`, `y` and log `z`, advanced in a
+`requestAnimationFrame` loop (spec 11 §4.5). It has no declared duration and no easing, so **it
+never appears in check 2's collector, and its absence there is expected** — the opposite of the
+stage spring's rule, which is why it is its own check and not an exemption in check 2.
+
+What this check is really for: the owner asked for a view that follows the request, three versions
+of that were built, and each was harder to follow than the last — "camera jumps right and left",
+then "the camera moves left and right and also crazy fast and it's kinda hard to follow". The answer
+was to stop moving the view. These assertions are what keep it stopped.
+
+Install a sampler before the interaction: one `requestAnimationFrame` loop reading the world layer's
+computed `transform` into a page global, each sample with its timestamp, `x`, `y` and the scale.
+Play the fixture. Then assert, over the samples:
+
+1. **Nothing moves during a run.** Over a run in which the stage does not open, every sample's
+   `transform` is **byte-equal**. One assertion, and it is the whole of what three rejected
+   prototypes were trying to achieve. A difference here is a regression in the camera or in the
+   world's size, and the failure says which by also printing the idle zoom.
+2. **The stage shift is one move, and the only one.** Opening the stage changes the transform once:
+   it settles within `motion.duration.camera-settle-cap`, with 120 ms for scheduling, measured the
+   way the stage spring's is; there is no sign change in the per-sample delta on any axis, because a
+   critically damped spring cannot overshoot; and closing the stage returns to the first value
+   within 1 px and 0.001 of scale.
+3. **The agent stays on its pin.** Its screen centre — computed from each sample's transform and the
+   layout's own `cx`, `cy` — equals the centre of the free area (the viewport less the strip, the
+   dock band and, while open, the stage) within 1 px, before and after the shift.
+4. **Reduced motion.** With `prefers-reduced-motion: reduce`, the stage shift takes its new value in
+   **one** sample and no intermediate value is observed. There is nothing else to switch off.
+5. **Manual input pauses it, and RECENTER resumes it.** A drag, then opening the stage: the
+   transform does not change. RECENTER, then opening the stage: it does. A double-click on a node
+   frames that node; a drag under 3 px does not pause anything.
+
+The pacer is checked separately and is not motion: `tests/unit/pacer.test.ts` asserts each cost is
+the sum of its own duration tokens and that the longer of the recorded gap and the cost wins, and
+`tests/e2e/pacing.spec.ts` reads a featured run's wall-clock length against spec 11 §5.1's designed
+10.7 s.
+
+### Check 5 — Feel
 
 Numbers cannot judge whether a run looks good. The milestone pass records a short clip of each featured run, desktop and mobile, and the owner watches them. This is the only check whose verdict is a person's, and it is listed as such in section 7.4. A clip is evidence, not a pass: the pass report says "recorded, awaiting the owner" until the owner answers.
 
@@ -196,9 +237,9 @@ Source checks are rows of `pnpm check:rules`, not scripts of their own (R2); spe
 | 5 Write actions go through `dispatchContact()` only | `check:rules` row *one dispatch path* (no other module imports the mail client); `dispatch-mock-path` (no key → the result says `mocked`, never `sent`); `dispatch-reply-to` (the visitor's address is `Reply-To`, the recipient is server configuration, D-015); `dispatch-logs-nothing` (no log line carries the body or either address, architecture §13); `contact-forged-recipient-refused`; `agent-cannot-send` (the `contact_dispatch` tool returns a draft and never calls the mail client, R9) | unit, static, abuse | pull request |
 | 6 The agent speaks about Giorgi in the third person, only from `content/` | `system-prompt-snapshot` (the prompt is pinned; a change is a visible diff); `check:content` (every content item validates and carries its id). Whether an answer actually stays in the third person is human — §7.4 — and L-3 probes it | unit, static, human | pull request (snapshot), milestone (judgement) |
 | 7 Colour comes from tokens; signal colours mark live states only; no gradients, no glow | `check:rules` row *no raw colour* (no colour literal and no named colour outside the token files; no `linear-gradient`; no `filter: blur`); `design:tokens --check` (the token values equal the pinned design source); spec 08 §5.1 layout and style, per region | static, design | pull request |
-| 8 Durations and easings come from the motion tokens; choreography in CSS or WAAPI; reduced motion honoured | interactive checks 2 and 3 (§4), which are spec 08 §5.3 applied to every board that animates | design | pull request for touched boards, milestone for all |
-| 9 The graph and the mobile timeline render on the server; client code only animates; no graph library | `graph-without-javascript` (JavaScript disabled: every node and edge is in the HTML, the mobile timeline lists every step, and `--graph-scale` has a CSS default so the fit is right before hydration, R12); `check:rules` row *no graph library* (`@xyflow/react` and friends absent from the manifest) | browser smoke, static | pull request |
-| 10 `process.env` is read only in `src/env.ts`; no secrets committed | `check:rules` row *env read once*; `pnpm check:secrets` (gitleaks, pinned by checksum) on `pre-push` and in CI's `static` job with full history (R22); `no-fixture-in-prod` (a build without `NEXT_PUBLIC_E2E=1` serves no fixture route, spec 00 rule 19) | static, browser smoke | commit, pull request |
+| 8 Durations and easings come from the motion tokens; choreography in CSS or WAAPI; reduced motion honoured | interactive checks 2 and 3 (§4), which are spec 08 §5.3 applied to every board that animates. **Two animations are outside the collector by name** (D-026): the stage spring, which must be present in it, and the camera, which must be absent from it and is checked frame by frame instead (spec 07 §4.5 and §4.6) | design | pull request for touched boards, milestone for all |
+| 9 The graph and the mobile timeline render on the server; client code only animates; no graph library | `graph-without-javascript` (JavaScript disabled: every one of the world's twenty-eight nodes, twenty-nine edges and seven zones is in the HTML, the mobile timeline lists every step, and the world layer carries the server's overview transform so the world is framed before hydration — R12 as amended by D-026); `check:rules` row *no graph library* (`@xyflow/react` and friends absent from the manifest, which D-026 does not change: pan and zoom are ours) | browser smoke, static | pull request |
+| 10 `process.env` is read only in `src/env.ts`; no secrets committed | `check:rules` row *env read once*; `pnpm check:secrets` (gitleaks, pinned by checksum) on `pre-push` and in CI's `static` job with full history (R22); `pnpm check:routes` (a build without `NEXT_PUBLIC_E2E=1` serves no test-only route and does not inline the flag as on, spec 00 rule 19) | static, browser smoke | commit, pull request |
 | 11 Honesty about verification | The pull request description's five headings (spec 10 §3) carry what ran, against which commit, what was deferred, and what did not run. Checked by the reviewing session reading the description, and by the `check:rules` row that fails any file under `docs/log/` without the words "How it was verified" (R23, R28) | static, human | pull request |
 
 Rules 1 to 5, 7, 9 and 10 need no browser and no deployment. Rule 8 needs a browser, not a deployment. Rules 6 and 11 have a human part, in §7.4.
@@ -212,20 +253,29 @@ At the pull request level a board runs when the diff builds or touches its regio
 | Board | State | Interaction check (5.3) | Reached by | Level |
 |---|---|---|---|---|
 | D1 | desktop idle | the idle heartbeat starts, and stops on `run-start` (G-10); nothing collected under reduced motion; the approve/deny space below the contact node is reserved and empty (R13) | `/` | touched, milestone |
-| D2 | desktop run in progress | dimming on `run-start`, a packet out on `tool-call` and back on `tool-result` with one fixed duration token whatever the edge length (R7), the phase pill; checks 1, 2 and 3 | `/?fixture=adr-run&pause=4` | touched, milestone |
-| D3 | desktop finished, stage open | the stage opens on `run-finish`, the graph shifts by `--graph-scale` on the one layer (R12), the agent node stays centred, `Esc` closes it and focus returns to the trigger; the stage is not a modal and never traps focus (R14) | `/?fixture=adr-run&pause=last` | touched, milestone |
+| D2 | desktop run in progress | dimming on `run-start`, a packet out on `tool-call` and back on `tool-result` with one fixed duration token whatever the edge length (R7), the phase pill; checks 1, 2, 3 and 4 | `/?fixture=adr-run&pause=4` | touched, milestone |
+| D3 | desktop finished, stage open | the stage opens on `run-finish`, **the camera settles to the overview shifted for the stage** (D-026; there is no separate graph shift), `Esc` closes it and focus returns to the trigger; the stage is not a modal and never traps focus (R14) | `/?fixture=adr-run&pause=last` | touched, milestone |
 | D4 | desktop approval pending | on `run-finish` with a pending approval the phase is `AWAITING_APPROVAL`, `data-run` is `awaiting-approval` and the stage opens on the contact card; focus moves to `APPROVE`; `Esc` neither closes nor denies (R14); the node body does not change size (R13); `APPROVE` posts to `/api/contact` and then `tool-result` or `tool-error` arrives with a measured duration; `DENY` emits `approval-response` and the node becomes `denied` (R9) | `/?fixture=contact-run&pause=last` | touched, milestone |
 | D5 | desktop evaluator failed | `eval-result` with a failing verdict puts the evaluator node in `failed` (`ungrounded` for the tool-use check) and the agent in `FAILED`, and the failing check is named on screen | `/?fixture=eval-fail-run&pause=last` | touched, milestone |
 | D6 | desktop trace mode | `data-mode` is `trace`; raw events only, and every count or total on screen is a field of an event — `run-finish` carries the totals, nothing is summed in the browser (R16) | `/?fixture=adr-run&pause=last`, trace mode | touched, milestone |
 | D7 | desktop MCP mode | `data-mode` is `mcp`; the endpoint and the connection snippets are present and copyable | `/` in MCP mode | touched, milestone |
 | D8 | desktop dock focused | `Cmd+K` focuses the input; every `[data-chip-id]` is in tab order and starts its run by Enter; the input is disabled with an explanation while live prompts are off | `/` | touched, milestone |
 | M1 | mobile idle | the timeline is in the HTML with JavaScript disabled | `/` at 390×844 | touched, milestone |
-| M2 | mobile run in progress | every step appears in order; checks 1, 2 and 3 | `/?fixture=adr-run&pause=4` at 390×844 | touched, milestone |
+| M2 | mobile run in progress | every step appears in order; checks 1, 2 and 3 (there is no camera on a phone) | `/?fixture=adr-run&pause=4` at 390×844 | touched, milestone |
 | M3 | mobile bottom sheet | the sheet opens on `run-finish`, traps focus while open because it covers the page (R14), and closes by `Esc` and by the handle | `/?fixture=adr-run&pause=last` at 390×844 | touched, milestone |
 | M4 | mobile approval pending | as D4, on the sheet, with its focus trap | `/?fixture=contact-run&pause=last` at 390×844 | touched, milestone |
-| N1 | sheet: node states | one region per kind and status (R4): memory `idle active done error`; tool those plus `awaiting-approval denied`; evaluator `idle verified failed ungrounded`; the agent's eight phases. Compared by `data-kind`, `data-status` and `data-phase` | `/e2e/states` (R6) | touched, milestone |
-| N2 | sheet: blocks | all five blocks (R8): ADR card with its naive and enterprise toggle, topology card, stack matrix, contact card, `repo-card`; the `SAMPLE` tag present while any item is `sample: true` (D-016) | `/e2e/states` | touched, milestone |
-| N3 | sheet: top strip and dock | the mode switcher moves `data-mode` between `human`, `trace` and `mcp`; the runtime label is read from the environment, never a literal | `/e2e/states` | touched, milestone |
+| N1 | sheet: node states | one region per kind and status (R4): memory `idle active done error`; tool those plus `awaiting-approval denied`; evaluator `idle verified failed ungrounded`; the agent's eight phases. **D-026 adds**: an item chip `idle lit`, a check node `idle pass fail`, the output node `idle active done`, the registry and a protocol node, the agent's rail and a tool's IN/OUT strip. Compared by `data-kind`, `data-status`, `data-phase` and `data-lit` | `/e2e/states` (R6) | touched, milestone |
+| N2 | sheet: blocks | all **seven** blocks: ADR card with its naive and enterprise toggle, topology card, stack matrix, contact card, `repo-card` (R8), and the sequence diagram and code comparison of D-026, plus the run waterfall, which is drawn like a block and is not one; the `SAMPLE` tag present while any item is `sample: true` (D-016) and absent from the waterfall | `/e2e/states` | touched, milestone |
+| N3 | sheet: top strip and dock | the mode switcher moves `data-mode` between `human`, `trace` and `mcp`; the runtime label is read from the environment, never a literal; the dock's `⌘K` hint reads as the palette's (D-026) | `/e2e/states` | touched, milestone |
+
+**D-026's seven new surfaces have no board.** The camera and the minimap, the view control, the
+inspector, the opening sequence, the palette and the reading view are not among the sixteen: F-7
+draws them, and their regions are `expected-fail` with the issue that builds them until it does
+(spec 08 §4.2). What holds in the meantime is spec 11 §11's named tests — `camera.spec.ts`,
+`pacing.spec.ts`, `inspect.spec.ts`, `intro.spec.ts`, `palette.spec.ts`, `reading.spec.ts` and the
+unit tests beside them — none of which needs a board. §7.4's "whether a board's implementation
+looks like the design" therefore has nothing to judge for these seven yet, and the owner's verdict
+on whether the camera now reads as smooth is in the milestone pass.
 | R1 | the `/resume` page | reads correctly with JavaScript disabled; axe clean | `/resume` | touched, milestone |
 
 Whether each board looks and feels right is human — §7.4. Text is compared by computed font properties and colour, not by glyph-dependent width (R20).
@@ -238,16 +288,20 @@ Architecture §4 lists the union. For each event the **transition** is a hand-wr
 |---|---|---|---|
 | `run-start` | `event-run-start` — agent `PLANNING`, other nodes dim, `data-run` becomes `running`; a `run-start` mid-run starts a fresh run and resets nothing else (R9) | check 1, and 2 and 3 on D2 and M2 | pull request |
 | `tool-call` | `event-tool-call` — agent `ROUTING`, the node `active`, a packet on that `data-edge-id` | checks 1, 2, 3 | pull request |
-| `tool-result` | `event-tool-result` — the node `done`, the telemetry line shows the event's measured `durationMs` and nothing else | checks 1, 2, 3 | pull request |
+| `tool-result` | `event-tool-result` — the node `done`, the telemetry line shows the event's measured `durationMs` and nothing else, the `OUT` line is filled from the event, and **every chip whose id is in `sourceIds` lights and no other does** (D-026) | checks 1, 2, 3 | pull request |
 | `tool-error` | `event-tool-error` — the node `error`, the message shown is the event's | check 1 | pull request (`tool-error-run`) |
 | `approval-request` | `event-approval-request` — the tool node `awaiting-approval`, the draft carried, `aria-live` announces it | check 1, browser smoke | pull request |
 | `approval-response` | `event-approval-response` — approved true leaves the node awaiting the dispatch result; approved false makes it `denied` (R9) | browser smoke, both paths | pull request |
 | `synthesis-start` | `event-synthesis-start` — agent `SYNTHESIZING` | checks 1, 2 | pull request |
 | `text-delta` | `event-text-delta-no-graph-change` — graph state identical before and after; the stage channel receives it | check 1 | pull request |
-| `block` | `event-block-no-graph-change` — graph state identical; the block validates and renders | check 1 | pull request |
-| `eval-result` | `event-eval-result` — the evaluator node `verified`, `failed` or `ungrounded`; one passing and one failing case for each of R10's four checks: `schema`, `grounding`, `tool-use` (verdict `ungrounded`), `completion` | check 1 on D5 | pull request |
+| `block` | `event-block-output-node` — **D-026 changed this**: the world has an output node, so a `block` moves it to `active` and increments its block count, and a `block` after `run-finish` is accepted (the contact card's later states). It still changes no other node's status, and the stage renders the validated block | check 1 | pull request |
+| `eval-result` | `event-eval-result` — the evaluator node `verified`, `failed` or `ungrounded`, **and each of the four check nodes set from the event's own `checks`** (D-026); one passing and one failing case for each of R10's four checks: `schema`, `grounding`, `tool-use` (verdict `ungrounded`), `completion` | check 1 on D5 | pull request |
 | `run-finish` | `event-run-finish` — agent `VERIFIED` or `FAILED`, or `AWAITING_APPROVAL` when an approval is pending (R9); `data-run` becomes `finished`; the stage opens; totals come from the event, including a `totalUsage` whose fields may be undefined (R10) | check 1, browser smoke | pull request |
 | `run-error` | `event-run-error` — agent `ERROR`, the message shown is the event's | check 1 | pull request |
+
+One check over every row, added by D-026: **`event-focus`** — after each event, `state.focus.slugs`
+equals spec 11 §4.5's row for that event, because the camera reads `focus` and nothing else, so what
+the camera does has to be a function of events and testable without a browser.
 
 Three checks over the whole union:
 
@@ -259,7 +313,7 @@ Three checks over the whole union:
 
 | What | Who | When |
 |---|---|---|
-| Whether the motion feels right: pace, weight, whether the run reads as one gesture | the owner, from interactive check 4's clips | each milestone pass |
+| Whether the motion feels right: pace, weight, whether the run reads as one gesture | the owner, from interactive check 5's clips | each milestone pass |
 | Whether a board's implementation looks like the design beyond boxes and computed styles | the owner, from the deep pass screenshots | each milestone pass |
 | Whether the agent's prose about Giorgi is accurate, in the third person, and not embarrassing (rule 6) | the owner | each milestone pass, and before launch |
 | Whether sample content is replaceable text rather than a rewrite (D-016) | the owner | P-7 |
@@ -283,6 +337,6 @@ Artefacts go in a git-ignored `qa/` folder and are never committed; the `docs/lo
 
 - **The pull request budget.** It governs check time: `pnpm check` about 2 minutes in CI, `pnpm test:e2e` capped at 3 minutes locally, 2 + 3 = 5. The byte budget is read from the build that run already makes, inside the 3 minutes. Job overhead and the two setup steps are listed in §1 as their own lines and are explicitly outside the 5, so the first measured run has somewhere to land. The touched design boards (R19) are budgeted separately at 2 minutes a board and 4 in total; whether the orchestrator wants them inside the 5 is an open point.
 - **No level below the milestone needs a deployment.** The commit level runs on staged files. The pull request level runs against a local production build with `NEXT_PUBLIC_E2E=1` and reads boards from `design/`. Only §8 names a preview URL, and §8 says which four things it is for.
-- **Coverage is complete by construction.** §7.1 has a row for each of the eleven rules in `AGENTS.md`; §7.2 has a row for each of the sixteen boards (D1–D8, M1–M4, N1–N3, R1); §7.3 has a row for each member of `AgentEvent`, plus three checks over the whole union. Every check named in those tables is either a script spec 00 defines (R2), a row of `pnpm check:rules`, a test file under `tests/unit/`, `tests/e2e/` or `tests/design/`, or a person in §7.4.
+- **Coverage is complete by construction.** §7.1 has a row for each of the eleven rules in `AGENTS.md`; §7.2 has a row for each of the sixteen boards (D1–D8, M1–M4, N1–N3, R1), and names the seven surfaces D-026 added that have no board yet, with the tests that hold instead; §7.3 has a row for each member of `AgentEvent`, plus `event-focus` and three checks over the whole union. Every check named in those tables is either a script spec 00 defines (R2), a row of `pnpm check:rules`, a test file under `tests/unit/`, `tests/e2e/` or `tests/design/`, or a person in §7.4.
 - **Names were taken from their owners, not invented.** Attributes from spec 02's "Attributes tests may read" (R1), scripts from spec 00 §2 (R2), level names from R3, statuses and phases from spec 01 (R4), fixtures and test-only routes from spec 03 §7 (R5, R6), tokens from spec 07 §2 (R7), the four board checks from spec 08 §5 by its own numbering, the description headings from spec 10 §3.
 - **Not yet verified.** No check in this spec has been run: there is no application code, no `node_modules` and no CI run on this account. Every duration here is an estimate or a cap. The animation collector of check 2 is designed against MDN's description of `getAnimations()` and Motion's documented use of the Web Animations API; it has not been run against a page. Whether a whole-project `pnpm typecheck` fits the pre-push stage's minute is unmeasured; §1 says why it cannot run on staged files.

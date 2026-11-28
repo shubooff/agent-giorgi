@@ -12,7 +12,16 @@
 /* Tailwind's theme, mapped onto the tokens with `inline` so a utility emits the token's variable
    rather than a copy of its value: the utilities and the `ag-` classes then resolve to the same
    custom property and cannot drift (spec 07 section 2). The keys are Tailwind's namespaces, so
-   `--color-muted` is the utility `text-muted` over the token `--color-text-muted`. */
+   `--color-muted` is the utility `text-muted` over the token `--color-text-muted`.
+
+   Every entry here renames, and that is the invariant: a key that mapped a namespace onto the token
+   of the same name would be a self-reference (`--color-grid-dot: var(--color-grid-dot)`), which
+   resolves only because `tokens.css` is imported outside any layer and so wins over `@layer theme`
+   — move that import into a layer and the property becomes cyclic and its value is dropped.
+   Absent for that reason: `--color-grid-dot` and `--color-grid-crosshair` (read as
+   `var(--color-grid-dot)` in the canvas and `.ag-canvas`, by no utility class) and the five
+   `--radius-*` tokens, whose Tailwind namespace is already `--radius-*` and which `components.css`
+   reads directly. A token needs an entry here only when a utility class has to resolve to it. */
 @theme inline {
   --color-canvas: var(--color-bg-canvas);
   --color-surface: var(--color-bg-surface);
@@ -23,8 +32,6 @@
   --color-primary: var(--color-text-primary);
   --color-muted: var(--color-text-muted);
   --color-faint: var(--color-text-faint);
-  --color-grid-dot: var(--color-grid-dot);
-  --color-grid-crosshair: var(--color-grid-crosshair);
   --color-ring: var(--color-focus-ring);
   --color-agent: var(--color-signal-agent);
   --color-agent-dim: var(--color-signal-agent-dim);
@@ -36,12 +43,6 @@
   --color-eval-dim: var(--color-signal-eval-dim);
   --color-hitl: var(--color-signal-hitl);
   --color-error: var(--color-signal-error);
-
-  --radius-node: var(--radius-node);
-  --radius-card: var(--radius-card);
-  --radius-chip: var(--radius-chip);
-  --radius-badge: var(--radius-badge);
-  --radius-pill: var(--radius-pill);
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);
@@ -171,6 +172,13 @@ body {
   transition: opacity var(--duration-dim) var(--ease-standard);
 }
 
+/* A zone label is placed by the layout, inside its own bracket's padding band. The design system
+   gives `.ag-zone-label` its type and colour and no position, because where a thing sits in the
+   world is the application's (spec 11, the component stylesheet's own note). */
+.world-zones .ag-zone-label {
+  position: absolute;
+}
+
 /* Below 768px the world is not shown: at that width the overview fit is smaller than the smallest
    readable zoom, so the view is the mobile timeline instead (G-9, #21), which `.shell__timeline`
    below is the named slot for. One markup, switched by a media query, so there is no viewport check
@@ -252,6 +260,33 @@ body:has(.shell[data-run="finished"]) .ag-strip .ag-dot {
    has the same gap and belongs to R-3's region. */
 .ag-strip .ag-tag {
   color: var(--color-text-muted);
+}
+
+/* Three more gaps, all found by looking at the world at 1440 × 900 (G-4) and all reported back for
+   F-7 (#7). Each is a line of real content that the design system's own previews never carried,
+   and each one cost a node its telemetry line before it was fixed.
+
+   1. A real content id is not as short as a preview's: `case-headless-storefront` wrapped a chip's
+      id line and pushed its title out of a box whose height is a token.
+   2. A node's URI is one line. `memory://solutions-architecture` wraps to two inside a 220px node,
+      and the second line pushed the telemetry line out of the box.
+   3. `.ag-node__telemetry` is a flex row, so an icon can sit beside the words, and
+      `text-overflow: ellipsis` does nothing on a flex container: a long caption was cut mid-word
+      with no mark, which reads as a rendering fault rather than as truncation. The words go in a
+      span of their own, which is a block of text and does ellipsise. */
+.ag-itemchip__id,
+.ag-node .ag-mono-uri {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ag-node__telemetry > span,
+.ag-node__footer > span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Below 768px the strip is `size.strip-h-mobile` and holds the identity and the mode tabs only:

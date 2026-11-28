@@ -17,9 +17,11 @@ import {
   toolResult,
 } from "./helpers/events";
 
-// The pacer's numbers are first values the owner will tune, so these cases test the mechanism: that
-// a minimum comes from a motion token, that the longer of the recorded gap and the minimum wins,
-// and that reduced motion removes the minimum altogether.
+// The pacer's numbers are the final prototype's, and each one is a sum of the motion tokens of the
+// choreography it waits for (spec 11 section 5.1). These cases test the mechanism rather than the
+// arithmetic: that a minimum is built from tokens and not from a literal, that the longer of the
+// recorded gap and the minimum wins, and that reduced motion removes the minimum altogether. A
+// retuned token therefore moves the pacing without touching a case here.
 
 function eventsOf(pending: Parameters<typeof sequence>[0], gaps?: readonly number[]): AgentEvent[] {
   return [...sequence(pending, gaps === undefined ? {} : { gaps })];
@@ -34,25 +36,32 @@ describe("the minimum step after an event", () => {
     ]);
 
     expect(minStepAfter(start as AgentEvent)).toBe(tokens.duration.dim);
-    // A packet must reach the node before its result may come back.
-    expect(minStepAfter(call as AgentEvent)).toBe(tokens.duration.packet);
-    // The return packet, plus one stagger per returned item.
+    // The pill, then the packet out, then the called node's status change.
+    expect(minStepAfter(call as AgentEvent)).toBe(
+      tokens.delay["after-pill"] + tokens.duration.packet + tokens.duration.status,
+    );
+    // The beat, the return packet, the status change, and one stagger per returned item.
     expect(minStepAfter(result as AgentEvent)).toBe(
-      tokens.duration.packet + 2 * tokens.duration.fast,
+      tokens.duration.hold +
+        tokens.duration.packet +
+        tokens.duration.status +
+        2 * tokens.duration.stagger,
     );
   });
 
-  it("a result that returned no ids waits the packet alone", () => {
+  it("a result that returned no ids waits no stagger", () => {
     const [, , result] = eventsOf([
       runStart(),
       toolCall("c1", TOOL, "search_adrs"),
       toolResult("c1", TOOL, { sourceIds: [] }),
     ]);
-    expect(minStepAfter(result as AgentEvent)).toBe(tokens.duration.packet);
+    expect(minStepAfter(result as AgentEvent)).toBe(
+      tokens.duration.hold + tokens.duration.packet + tokens.duration.status,
+    );
   });
 
-  it("prose holds nothing back, and the table covers every event type", () => {
-    expect(MIN_STEPS.after["text-delta"]).toBe(0);
+  it("prose holds back only its own line, and the table covers every event type", () => {
+    expect(MIN_STEPS.after["text-delta"]).toBe(tokens.duration.fast);
     expect(Object.keys(MIN_STEPS.after)).toHaveLength(12);
     for (const value of Object.values(MIN_STEPS.after)) {
       expect(Number.isInteger(value)).toBe(true);
@@ -86,7 +95,9 @@ describe("the pacer", () => {
     );
     pacer.next(start as AgentEvent);
     expect(pacer.next(call as AgentEvent)).toBe(tokens.duration.dim);
-    expect(pacer.next(result as AgentEvent)).toBe(tokens.duration.packet);
+    expect(pacer.next(result as AgentEvent)).toBe(
+      tokens.delay["after-pill"] + tokens.duration.packet + tokens.duration.status,
+    );
   });
 
   it("the recorded gap wins when it is longer, still capped at 1.2 s", () => {

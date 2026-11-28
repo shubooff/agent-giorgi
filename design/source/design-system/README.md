@@ -47,4 +47,13 @@ Two, both 12px, drawn with a 1.5px stroke in the current colour: a hand for appr
 
 ## Focus and keyboard
 
-A 2px ring in `color-focus-ring` at a 2px offset, on every focusable thing. `⌘K` focuses the dock. `Esc` closes the stage, except while an approval is pending.
+A 2px ring in `color-focus-ring` at a 2px offset, on every focusable thing. `⌘K` opens the command palette, which holds the prompt input's action along with every run, node, decision, mode and camera setting. `Esc` closes the reading view, then the stage — except while an approval is pending, when it does neither.
+
+## The world, the camera and depth (version 2)
+
+The graph is no longer nine nodes on one screen. It is a **world** holding twenty-eight nodes in seven labelled zones: the agent, three memory clusters and their ten item chips, four tools, the evaluator and its four checks, the output node, the content registry and three protocol nodes. One layer holds all of it, and a **camera** — a translate and a scale on that layer — keeps whatever the request is touching on screen.
+
+- **Nothing on screen is invented, still.** An item chip lights only because a result listed its id; a check node changes only on an `eval-result`; the waterfall's bars are placed by the events' own offsets.
+- **Depth is opt-in.** The ninety-second visitor sees the run and the answer. Clicking any node inspects it on the stage; a decision's **Read** button opens the reading view. Nothing hides behind a hover.
+- **The camera does not follow the run; the run does.** The agent's centre is pinned to the centre of the free canvas area and **nothing moves the camera during a run** — the world is small enough to hold one. The single automatic move is the stage shift: the pin and the zoom retarget together on one soft critically damped spring. There is no mode to choose; what the visitor has is pan, zoom, double-click to frame and `RECENTER`. Under reduced motion the shift is instant, and below 768px there is no camera — the timeline is the view. **What follows the request is the run: packets, dimming, and chips and checks lighting.**
+- **Structure takes no colour.** Zones, the registry and the protocol nodes are hairline and grey in every state. Colour is still signal only.

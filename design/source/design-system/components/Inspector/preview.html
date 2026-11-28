@@ -1,0 +1,44 @@
+<!-- @dsCard group="Stage" height=560 subtitle="The stage in inspect mode: a tool, a check, a protocol" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;600&display=swap"><style>html,body{margin:0;background:var(--color-bg-canvas)}</style></head><body class="ag-root ag-canvas">
+<aside class="ag-stage" aria-label="Artifact stage" data-stage="open" style="height:540px;overflow-y:auto">
+  <div class="ag-stage__head">
+    <div class="ag-stage__titlerow">
+      <h2 class="ag-display" tabindex="-1">ADR retriever</h2>
+      <button class="ag-stage__close" aria-label="Close artifact stage">&#10005;</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap"><span class="ag-tag">Inspect &#183; tool://adr-retriever</span></div>
+  </div>
+  <div class="ag-stage__body">
+    <div class="ag-card">
+      <h3 class="ag-title">ADR retriever</h3>
+      <p class="ag-body ag-muted">Case-insensitive substring over title, context and tags. There is no ranking model.</p>
+      <table class="ag-table"><tbody>
+        <tr><td>name</td><td>search_adrs</td></tr>
+        <tr><td>input</td><td>{ query?, tag?, limit=3 }</td></tr>
+        <tr><td>output</td><td>{ adrs[], itemCount }</td></tr>
+        <tr><td>status</td><td>done</td></tr>
+      </tbody></table>
+      <span class="ag-mono-badge ag-muted">Last call in this run</span>
+      <pre class="ag-code">IN  query: caching &#183; limit: 3
+OUT 2 ADRs &#183; 2 &#183; 22ms</pre>
+    </div>
+    <div class="ag-card">
+      <h3 class="ag-title">Grounding</h3>
+      <p class="ag-body ag-muted">Every content id the answer cites must appear in a tool result of this run.</p>
+      <span class="ag-mono-telemetry">&#10003; cited adr-001 and adr-002; both were returned by search_adrs</span>
+    </div>
+    <div class="ag-card">
+      <h3 class="ag-title">Enterprise e-commerce</h3>
+      <div class="ag-inspect__row"><span class="ag-mono-badge ag-muted ag-inspect__kind">adr</span><button class="ag-chip">Tag-based cache invalidation</button><span class="ag-cite" style="margin-left:auto">adr-001</span></div>
+      <div class="ag-inspect__row"><span class="ag-mono-badge ag-muted ag-inspect__kind">case-study</span><button class="ag-chip">Checkout at peak</button><span class="ag-cite" style="margin-left:auto">case-checkout</span></div>
+    </div>
+    <div class="ag-card">
+      <h3 class="ag-title">MCP server</h3>
+      <p class="ag-body ag-muted">The four read tools over Streamable HTTP. <code class="ag-cite">contact_dispatch</code> is not exposed.</p>
+      <pre class="ag-code">claude mcp add --transport http agent-giorgi https://&lt;deployment-origin&gt;/api/mcp</pre>
+      <div><button class="ag-btn ag-btn--primary">Copy</button></div>
+    </div>
+  </div>
+  <div class="ag-stage__foot" data-part="telemetry">Nothing ran. This is the registry as it stands.</div>
+</aside>
+</body></html>

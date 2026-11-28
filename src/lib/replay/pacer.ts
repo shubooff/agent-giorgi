@@ -1,3 +1,4 @@
+import { EVAL_CHECK_NAMES } from "@/lib/graph/state";
 import { tokens } from "@/lib/motion/tokens";
 import type { AgentEvent } from "@/lib/schema";
 
@@ -11,8 +12,12 @@ import type { AgentEvent } from "@/lib/schema";
 // `tool-call` its packet must reach the node before the result comes back, after a `tool-result`
 // the return packet must land, and each returned item adds one stagger.
 //
-// These are first values. The owner tunes them against the prototype, so the table is one exported
-// constant and the tests cover the mechanism rather than the numbers.
+// The numbers are the final prototype's, read from it on 2026-11-28 and recorded in spec 11
+// section 5.1: each step is the sum of the motion tokens of the choreography it waits for, so the
+// table is derived rather than chosen. With them a featured run reads in about 9 to 11 seconds at
+// 1x. The table is one exported constant, and the tests cover the mechanism — that a step is a sum
+// of tokens, that the longer of the two waits wins, that reduced motion removes the minimum — so
+// retuning a token moves the pacing without touching a test.
 
 export type StepTable = {
   readonly after: Readonly<Record<AgentEvent["type"], number>>;
@@ -21,21 +26,29 @@ export type StepTable = {
 
 export const MIN_STEPS: StepTable = Object.freeze({
   after: Object.freeze({
+    // The dim.
     "run-start": tokens.duration.dim,
-    "tool-call": tokens.duration.packet,
-    "tool-result": tokens.duration.packet,
-    "tool-error": tokens.duration.status,
-    "approval-request": tokens.duration.status,
+    // The pill, then the packet out, then the called node's status change.
+    "tool-call": tokens.delay["after-pill"] + tokens.duration.packet + tokens.duration.status,
+    // The beat, the packet back, the status change — plus one stagger per returned item, below.
+    "tool-result": tokens.duration.hold + tokens.duration.packet + tokens.duration.status,
+    // The status change and the message fading in.
+    "tool-error": tokens.duration.status + tokens.duration.fast,
+    // The coral, the panel fading into its reserved space, and focus moving to APPROVE.
+    "approval-request": tokens.duration.hold,
     "approval-response": tokens.duration.status,
     "synthesis-start": tokens.duration.pill,
-    // Prose is the stage's channel and animates nothing in the graph, so it holds nothing back.
-    "text-delta": tokens.delay.none,
-    block: tokens.duration.packet,
-    "eval-result": tokens.duration["eval-flash"],
-    "run-finish": tokens.duration["graph-shift"],
-    "run-error": tokens.duration.status,
+    // Prose animates nothing in the graph; it holds back only its own line.
+    "text-delta": tokens.duration.fast,
+    // The agent → output packet, then the block's own fade on the stage.
+    block: tokens.duration.packet + tokens.duration.fast,
+    // One stagger per check, then the last one's status change.
+    "eval-result": EVAL_CHECK_NAMES.length * tokens.duration.stagger + tokens.duration.status,
+    // The evaluator's verdict flash, then the stage and the camera.
+    "run-finish": tokens.duration["eval-flash"] + tokens.duration["graph-shift"],
+    "run-error": tokens.duration.pill + tokens.duration.dim,
   }),
-  perReturnedItem: tokens.duration.fast,
+  perReturnedItem: tokens.duration.stagger,
 });
 
 export function minStepAfter(event: AgentEvent, steps: StepTable = MIN_STEPS): number {

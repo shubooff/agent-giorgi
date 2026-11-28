@@ -1,17 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { registry } from "../../src/lib/content/registry";
-import { ContentItemSchema, StackEntrySchema } from "../../src/lib/schema";
+import { parseContentEntries } from "../../src/lib/content/load";
+import { StackEntrySchema } from "../../src/lib/schema";
 
 // The registry is a module-level constant built from the real glob, so importing it is already the
 // assertion that every committed content file parses. These cases are the claims C-3 (#10) makes
 // about the set itself.
 describe("content/", () => {
-  it("parses every committed file through ContentItemSchema", () => {
+  // There was a loop here re-parsing `registry.items` through ContentItemSchema. It could not fail:
+  // those items are what the schema itself produced at module load, so the import above had already
+  // thrown on anything invalid. What is worth asserting is that the loader still refuses — a module
+  // with no default export, and a default export the schema rejects. If either stopped throwing,
+  // the import that carries "every committed file parses" would stop carrying it.
+  it("loads the committed files, and refuses a module that does not parse", () => {
     expect(registry.items.length).toBeGreaterThan(0);
-    for (const item of registry.items) {
-      const result = ContentItemSchema.safeParse(item);
-      expect(result.error?.issues ?? [], item.id).toEqual([]);
-    }
+
+    const good = registry.items[0];
+    expect(good).toBeDefined();
+    expect(parseContentEntries({ "content/a.ts": { default: good } })).toHaveLength(1);
+
+    expect(() => parseContentEntries({ "content/b.ts": { nope: good } })).toThrow(
+      /must default-export one content item/,
+    );
+    expect(() =>
+      parseContentEntries({ "content/c.ts": { default: { ...good, kind: "not-a-kind" } } }),
+    ).toThrow(/content\/c\.ts/);
   });
 
   it("holds three ADRs, two case studies and the stack matrix", () => {

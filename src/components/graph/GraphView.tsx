@@ -64,7 +64,7 @@ export function GraphView(): ReactNode {
           {world.zones.map((zone) => (
             <span
               key={zone.key}
-              className="zone-label"
+              className="ag-zone-label"
               data-zone={zone.key}
               style={{ left: `${String(zone.labelX)}px`, top: `${String(zone.labelY)}px` }}
             >
