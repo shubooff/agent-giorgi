@@ -4,7 +4,7 @@ Each task below is one GitHub issue in `shubooff/agent-giorgi`, titled `<ID> · 
 
 Format, read by the sync script: a `## ` heading is a milestone; a `### <ID> · <title>` heading starts a task; the next line holds `Kind`, `Area`, `Spec` and `After` separated by ` · `; everything up to the next heading is the issue body.
 
-Kinds: Task, Design, Owner (only the owner can do it), Chore. Areas: App, Agent, Design, Content, Docs, CI, Hosting.
+Kinds: Task, Design, Owner (only the owner can do it), Chore, Bug. Areas: App, Agent, Design, Content, Docs, CI, Hosting.
 
 ## M0 — Foundations
 
@@ -25,9 +25,9 @@ Done when: the owner can paste the brief into Claude Design and get boards that 
 ### F-3 · QA plan
 Kind: Task · Area: Docs · Spec: 09 · After: —
 
-Write `docs/specs/09-quality-and-testing.md`: the three check levels (per commit, per pull request, per milestone) with a time budget for each, what each test type covers, how interactive behaviour is checked (state machine, animation timing against tokens, reduced motion, keyboard, approval flow), and the playbook for the deep QA session, as the `qa-pass` skill.
+Write `docs/specs/09-quality-and-testing.md`: the three check levels (commit, pull request, milestone) with a time budget for each, what each test type covers, how interactive behaviour is checked (state machine, animation timing against tokens, reduced motion, keyboard, approval flow), and the playbook for the deep QA session, as the `qa-pass` skill.
 
-Done when: for every rule in `AGENTS.md` and every board state there is a named check and a level it runs at, and the per pull request level fits in five minutes.
+Done when: for every rule in `AGENTS.md` and every board state there is a named check and a level it runs at, and the pull request level fits in five minutes.
 
 ### F-4 · Development rules, CI and the review workflow
 Kind: Task · Area: CI · Spec: 10 · After: —
@@ -39,9 +39,9 @@ Done when: a pull request opened by a session gets CI and one Claude review with
 ### F-5 · Scaffold the application
 Kind: Task · Area: App · Spec: 00 · After: F-1, F-4
 
-Next.js 16.4 (App Router, React Compiler, strict TypeScript), Tailwind CSS 4, Geist fonts, lint and format, lefthook, Vitest, Playwright, `agent-browser` as a dev dependency, `src/env.ts`, and the `package.json` scripts CI calls. An empty page that builds.
+Next.js 16.4 (App Router, React Compiler, strict TypeScript), Tailwind CSS 4, Geist fonts, lint and format, lefthook, Vitest, Playwright, `agent-browser` as a dev dependency, `src/env.ts`, every script spec 00 names, the secret scan (`pnpm check:secrets`, gitleaks pinned by checksum) with its pre-push hook, Lighthouse pinned as a dev dependency, and `qa/` in `.gitignore`. An empty page that builds.
 
-Done when: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e` pass locally and in CI, and `AGENTS.md` lists the commands.
+Done when: every script passes locally, the `static`, `test` and `browser` jobs pass in CI on the pull request, and `AGENTS.md` lists the commands.
 
 ### F-6 · Owner: accounts and secrets
 Kind: Owner · Area: Hosting · Spec: 06 · After: —
@@ -120,16 +120,16 @@ Done when: every event in the contract has a tested transition and `text-delta` 
 ### G-4 · Graph view
 Kind: Task · Area: App · Spec: 02 · After: G-1, G-2
 
-`GraphView`: nodes and edges rendered on the server, scaled to fit the container, with the dot grid and crosshairs.
+`GraphView`: nodes and edges rendered on the server, scaled to fit the container, with the dot grid and crosshairs. First task to run a design board for real, so it also records how long the design checks take.
 
-Done when: the graph is complete in the HTML with JavaScript disabled and matches the idle board.
+Done when: the graph is complete in the HTML with JavaScript disabled and matches the idle board, and the measured duration of one board and of the layout check is written into spec 08.
 
 ### G-5 · Node components
 Kind: Task · Area: App · Spec: 02, 07 · After: G-3, G-4
 
-Agent, memory, tool and evaluator nodes with every status styled from `data-status`, and the telemetry line.
+Agent, memory, tool and evaluator nodes with every status styled from `data-status`, and the telemetry line. Adds the test-only page `/e2e/states`, which later tasks extend with their own states.
 
-Done when: each node state matches its board region.
+Done when: each node state on `/e2e/states` matches its board region, and the page does not exist in a normal build.
 
 ### G-6 · Run choreography
 Kind: Task · Area: App · Spec: 02, 07 · After: G-5
@@ -229,21 +229,21 @@ Done when: a live run drives the graph with no component changed since replay.
 ### A-3 · Evaluator
 Kind: Task · Area: Agent · Spec: 04 · After: C-4
 
-The deterministic checks (schema, grounding, tool use, budget) and the `eval-result` event, with unit tests for a pass and for each failure.
+The deterministic checks (schema, grounding by cited ids, tool use, completion) and the `eval-result` event, with unit tests for a pass and for each failure (D-019).
 
-Done when: a run that cites an id no tool returned shows a failed evaluator in the interface.
+Done when: a run whose text cites an id no tool returned shows a failed evaluator in the interface.
 
-### A-4 · Tool approval on the live path
+### A-4 · Contact draft on the live path
 Kind: Task · Area: Agent · Spec: 04 · After: A-2, R-4
 
-`toolApproval` for `contact_dispatch`: the stream stops at the request, the node waits, and the answer resumes or cancels the run.
+The live `contact_dispatch` tool validates the model's draft and returns it; the adapter emits `approval-request`; the run ends awaiting approval with the contact card filled with the draft. Sending stays with `/api/contact` (D-018).
 
-Done when: approve and deny both end in the right state in a browser test with the model mocked.
+Done when: a browser test with the model mocked shows approve and deny both ending in the right state, and a unit test shows the agent endpoint has no code path to `dispatchContact()`.
 
 ### A-5 · Contact dispatch
 Kind: Task · Area: Agent · Spec: 04, 06 · After: R-4
 
-`dispatchContact()` and `POST /api/contact`: Zod validation, fixed recipient, Resend through the test sender with the visitor in `Reply-To`, BotID Basic, and the labelled mock when no key is set.
+`dispatchContact()` and `POST /api/contact`, the only caller: Zod validation, length caps, fixed recipient, Resend through the test sender with the visitor in `Reply-To`, BotID Basic, and the labelled mock when no key is set.
 
 Done when: a message sent from a preview deployment arrives in the owner's inbox, and a request with a different recipient is refused.
 
@@ -301,7 +301,7 @@ Done when: the budgets are set from a measured build and a check fails when one 
 ### P-6 · README and open-source polish
 Kind: Task · Area: Docs · Spec: — · After: P-1, P-2
 
-README with what the project is, how to run it, how to connect over MCP, and how to deploy a fork; the licence; the final `ARCHITECTURE.md`.
+README with what the project is, how to run it, how to connect over MCP, and how to deploy a fork; the licence; the final `ARCHITECTURE.md`; and the decision on the vendored skills that state no licence (`.claude/skills/SOURCES.md`).
 
 Done when: someone can fork, edit `agent.config.ts` and deploy by following the README alone.
 
@@ -317,14 +317,14 @@ Kind: Task · Area: CI · Spec: 09 · After: P-1, P-2, P-3, P-4, P-5
 
 The milestone-level pass from spec 09: every board and interaction, accessibility, performance on a preview deployment, an exploratory session, and a full code review. Each finding becomes an issue.
 
-Done when: the pass report is in the session log and no finding marked blocking is open.
+Done when: the pass report is in the session log, no finding marked blocking is open, and the owner has created the tag `m5-done`.
 
 ### P-9 · Owner: launch
 Kind: Owner · Area: Hosting · Spec: 06 · After: P-7, P-8
 
-Add the WAF rate-limit rule on `/api/contact`, make the repository public, point the production domain or alias, and re-record the traces against the final content.
+Add the WAF rate-limit rule on `/api/contact`, point the production domain or alias, and re-record the traces against the final content. The repository is already public (D-023).
 
-Done when: the site is live, the repository is public, and CI runs the full pull request level.
+Done when: the site is live and a real message sent from it arrives.
 
 ## M6 — Public live prompts
 

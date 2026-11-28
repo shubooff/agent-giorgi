@@ -16,7 +16,7 @@ The harness has one job: a session that opens this repository cold should be abl
 | Preview pane | The owner watches the same dev server the session uses | `.claude/launch.json` | Drafted |
 | Vercel skills | React and Next.js performance rules, composition patterns, web interface guidelines, BotID, CDN caching | Vendored into `.claude/skills/`, pinned in `skills-lock.json`, provenance in `.claude/skills/SOURCES.md` (section 3) | Done |
 | Vercel platform | Deployments, logs, environment variables | Vercel CLI as `pnpm dlx vercel` after the owner's `vercel login`; the GitHub integration builds previews | Waiting on owner |
-| Project skills | `design-check`, `qa-pass`, `trace-record` | `.claude/skills/`, written in steps 5 and 6 | Later |
+| Project skills | `design-check`, `qa-pass` | `.claude/skills/`, written in steps 5 and 6 | Later |
 | Git hooks | Format, lint and type-check staged files in about 15 seconds | `lefthook.yml` | After scaffold |
 | `.claude/settings.json` | Deny rules only: sessions cannot read `.env`, `.env.local`, `.env.*.local` | Repository | Drafted |
 
@@ -61,12 +61,12 @@ Borrowed, because they were cheap and held up:
 - "Expected fail" as a state in data: an unbuilt design region runs as a test that is expected to fail, and the pull request that builds it must flip it.
 - Motion checked by reading `document.getAnimations()` against the tokens, and reduced motion checked by running the same interaction again.
 - Claude review once per pull request (opened, reopened, ready for review), never per push.
-- Three check levels: per commit, per pull request, per release.
+- Three check levels: commit, pull request, milestone.
 
 Left behind, because they caused the cost:
 
 - Ninety-two boards with a byte-exact reference export and a 0.1 % pixel gate. This project has about a dozen boards, and compares layout and computed styles first (those do not differ between macOS and Linux).
 - A Docker browser pinned by digest for every local run. Pixel comparison here runs only in CI, where the browser is always the same Linux Chromium.
-- Local checks standing in for CI as the normal case. Once this repository is public, GitHub Actions minutes on standard runners are not metered, so CI is the gate and local runs are for speed. Until then it is private (D-017) and shares the account's metered minutes, so per-push CI stays at the fast level and, if the minutes run out, the fallback is the local check plus `/code-review` in a separate session.
+- Local checks standing in for CI as the normal case. This repository is public (D-023), where GitHub Actions minutes on standard runners are not metered, so CI is the gate and local runs are for speed. If Actions cannot run, the fallback is the local check plus `/code-review` in a separate session.
 - A 38 KB `CLAUDE.md`. Here it stays short and points to `docs/`.
 - A release check of over an hour run by a script. Here the deep pass is a session at the end of a milestone (step 6).
