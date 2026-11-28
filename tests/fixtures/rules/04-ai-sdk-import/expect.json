@@ -1,0 +1,7 @@
+{
+  "rule": 4,
+  "reports": [
+    { "file": "src/components/dock/LiveChip.tsx", "rule": 4 },
+    { "file": "src/components/telemetry/RunLabel.tsx", "rule": 4 }
+  ]
+}

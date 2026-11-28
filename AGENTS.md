@@ -116,7 +116,7 @@ it behaves the same under either invocation.
   boards yet (F-7 pins them, G-4 runs the first one).
 - `pnpm check` — `lint`, `format:check`, `typecheck`, `test`, in that order, each through
   `node --run` so no nested `pnpm` has to resolve. The gate before a pull request.
-- `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 7, 9, 10, 11, 16 and 22;
+- `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 2, 4, 5, 7, 9, 10, 11, 15, 16, 18, 19 and 22;
   the parser-backed rules arrive with the code they guard (see the script's header).
   `--root <dir>` scans another tree, which is how `tests/unit/rules.test.ts` runs it over the
   fixtures of `tests/fixtures/rules/`. A repository-wide run skips that folder: every file in it is
@@ -140,7 +140,10 @@ it behaves the same under either invocation.
 - `pnpm design:tokens` — regenerate `src/app/tokens.css` and `src/lib/motion/tokens.ts` from
   `design/source/design-system/tokens.json`; `--check` fails when either has drifted. Never edit
   either file by hand: change the design system and run this.
-- `pnpm trace:record` — record one featured query into `traces/`. **Stub**: A-6 implements it.
+- `pnpm trace:record <queryId>` — record one featured query from the live endpoint into `traces/`
+  (spec 04 §9). `--server <origin>` / `--port <n>` for another server, `--no-start` to refuse to
+  start one. It needs `LIVE_AGENT=on` and `ANTHROPIC_API_KEY` where the server reads them, and it
+  reports which variable to set rather than reading `.env.local`. Costs model tokens.
 - `pnpm exec lefthook run pre-commit` / `pre-push` — run a hook stage by hand. `lefthook.yml` holds
   both: pre-commit formats and lints the staged files and runs the two design `--check` jobs
   (spec 08 §5.5), pre-push runs `typecheck` and `check:secrets`.

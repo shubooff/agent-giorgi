@@ -25,6 +25,13 @@ export default defineConfig({
     // NEXT_PUBLIC_E2E is inlined when the app is built, so this only reaches the server process.
     // R-1 needs it in the build itself for /?fixture=… (spec 03 section 7); CI's build step takes
     // no environment today, so that move belongs to the task that adds the fixture hook.
-    env: { NEXT_PUBLIC_E2E: "1" },
+    //
+    // CONTACT_TO is a test value, for the reason vitest.config.ts sets the same one (spec 00
+    // section 6): `src/env.ts` parses the whole environment on the first read of any key, so a
+    // route reading `LIVE_AGENT` — which `/api/agent` does before anything else — needs the always
+    // required variables present or it answers 500 instead of its own 503. `LIVE_AGENT` itself is
+    // deliberately absent, so the server runs with the `off` default that tests/e2e/live-off.spec.ts
+    // asserts, and no key is set, so `/api/contact` takes its labelled mock path.
+    env: { NEXT_PUBLIC_E2E: "1", CONTACT_TO: "e2e@example.test" },
   },
 });

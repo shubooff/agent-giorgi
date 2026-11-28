@@ -1,0 +1,698 @@
+{
+  "queryId": "stack-depth",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "What is Giorgi's stack, and how deep does it go in each part of it?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "4cb4eb08-c3e2-4a47-b53e-fa8d5ed3c81e",
+      "mode": "live",
+      "prompt": "What is Giorgi's stack, and how deep does it go in each part of it?",
+      "queryId": null
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 916,
+      "callId": "toolu_01YFmxGndwJYv1vUf7QikC1A",
+      "nodeSlug": "tool_nextjs_stack",
+      "tool": "get_stack",
+      "input": {}
+    },
+    {
+      "type": "tool-result",
+      "seq": 2,
+      "atMs": 919,
+      "callId": "toolu_01YFmxGndwJYv1vUf7QikC1A",
+      "nodeSlug": "tool_nextjs_stack",
+      "summary": "19 stack rows",
+      "durationMs": 1,
+      "itemCount": 19,
+      "sourceIds": [
+        "stack-anthropic-claude",
+        "stack-aspnet-core",
+        "stack-azure",
+        "stack-commercetools",
+        "stack-csharp",
+        "stack-github-actions",
+        "stack-kafka",
+        "stack-kubernetes",
+        "stack-mcp",
+        "stack-nextjs",
+        "stack-opentelemetry",
+        "stack-playwright",
+        "stack-postgres",
+        "stack-react",
+        "stack-redis",
+        "stack-stripe",
+        "stack-typescript",
+        "stack-vercel",
+        "stack-vercel-ai-sdk"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 3,
+      "atMs": 919,
+      "block": {
+        "block": "stack-matrix",
+        "id": "b-0",
+        "sourceIds": [
+          "stack-anthropic-claude",
+          "stack-aspnet-core",
+          "stack-azure",
+          "stack-commercetools",
+          "stack-csharp",
+          "stack-github-actions",
+          "stack-kafka",
+          "stack-kubernetes",
+          "stack-mcp",
+          "stack-nextjs",
+          "stack-opentelemetry",
+          "stack-playwright",
+          "stack-postgres",
+          "stack-react",
+          "stack-redis",
+          "stack-stripe",
+          "stack-typescript",
+          "stack-vercel",
+          "stack-vercel-ai-sdk"
+        ],
+        "sample": true,
+        "rows": [
+          {
+            "id": "stack-anthropic-claude",
+            "name": "Claude models",
+            "category": "ai",
+            "depth": "production",
+            "since": "2024",
+            "note": "The model tier behind agent harnesses and coding workflows. Model choice is a config value, because the right tier for retrieval and summarising is not the right tier for everything."
+          },
+          {
+            "id": "stack-aspnet-core",
+            "name": "ASP.NET Core",
+            "category": "framework",
+            "depth": "production",
+            "since": "2019",
+            "note": "Integration layers and internal APIs in front of commerce and ERP systems, including the idempotent order endpoint and its reconciliation jobs."
+          },
+          {
+            "id": "stack-azure",
+            "name": "Azure",
+            "category": "platform",
+            "depth": "working",
+            "since": "2020",
+            "note": "Where the backend services and queues sat in enterprise work. App services, managed Postgres, service bus; infrastructure read and changed, not owned end to end."
+          },
+          {
+            "id": "stack-commercetools",
+            "name": "API-first commerce backend (commercetools)",
+            "category": "commerce",
+            "depth": "production",
+            "since": "2021",
+            "note": "Catalogue, cart, pricing and order APIs behind a headless storefront. Customer-specific pricing is the part that shapes every caching decision."
+          },
+          {
+            "id": "stack-csharp",
+            "name": "C# and .NET",
+            "category": "language",
+            "depth": "production",
+            "since": "2019",
+            "note": "Backend services and integration work. Where the commerce and ERP side of enterprise e-commerce usually lives, and where most of the long-running jobs ran."
+          },
+          {
+            "id": "stack-github-actions",
+            "name": "GitHub Actions",
+            "category": "tooling",
+            "depth": "production",
+            "since": "2021",
+            "note": "Checks that have to pass before a branch merges: types, lint, unit, contract suites and content validation. A red check is a blocked merge, not a notification."
+          },
+          {
+            "id": "stack-kafka",
+            "name": "Kafka",
+            "category": "data",
+            "depth": "familiar",
+            "since": "2022",
+            "note": "Consumed catalogue and stock change events to drive invalidation. Consumer-side work; topic design and operations belonged to another team."
+          },
+          {
+            "id": "stack-kubernetes",
+            "name": "Kubernetes",
+            "category": "platform",
+            "depth": "familiar",
+            "since": "2022",
+            "note": "Read manifests, debugged deployments and sized resources with a platform team. Not where this architect claims depth."
+          },
+          {
+            "id": "stack-mcp",
+            "name": "Model Context Protocol",
+            "category": "ai",
+            "depth": "working",
+            "since": "2025",
+            "note": "Exposing the same validated content to machine clients as read-only tools, generated from one registry so a human page and an agent cannot disagree."
+          },
+          {
+            "id": "stack-nextjs",
+            "name": "Next.js",
+            "category": "framework",
+            "depth": "production",
+            "since": "2021",
+            "note": "Server-rendered storefronts and this site. Chosen for the caching and revalidation model as much as for rendering; tag-based invalidation is the reason it fits commerce."
+          },
+          {
+            "id": "stack-opentelemetry",
+            "name": "OpenTelemetry",
+            "category": "tooling",
+            "depth": "working",
+            "since": "2023",
+            "note": "Traces and spans across storefront, integration layer and backend, so a slow page names the call that was slow instead of inviting a guess."
+          },
+          {
+            "id": "stack-playwright",
+            "name": "Playwright",
+            "category": "tooling",
+            "depth": "production",
+            "since": "2022",
+            "note": "Browser tests over the journeys that actually break: checkout, approval flows and keyboard paths, at mobile and desktop viewports."
+          },
+          {
+            "id": "stack-postgres",
+            "name": "PostgreSQL",
+            "category": "data",
+            "depth": "production",
+            "since": "2019",
+            "note": "The system of record for order intents, approvals and anything that has to survive a crash between two network calls."
+          },
+          {
+            "id": "stack-react",
+            "name": "React",
+            "category": "framework",
+            "depth": "production",
+            "since": "2019",
+            "note": "Storefront and backoffice interfaces. Server components first, client code only where state has to be animated or typed into."
+          },
+          {
+            "id": "stack-redis",
+            "name": "Redis",
+            "category": "data",
+            "depth": "working",
+            "since": "2021",
+            "note": "Shared cache and short-lived locks. Used for things that are the same for everyone; never for a value that depends on who is asking."
+          },
+          {
+            "id": "stack-stripe",
+            "name": "Stripe",
+            "category": "commerce",
+            "depth": "working",
+            "since": "2022",
+            "note": "Payment authorisation and capture, with idempotency keys passed through from the checkout intent so a retried request cannot become a second charge."
+          },
+          {
+            "id": "stack-typescript",
+            "name": "TypeScript",
+            "category": "language",
+            "depth": "production",
+            "since": "2018",
+            "note": "The default for everything here. Strict mode, no escape hatches: a boundary without a validated type is a boundary that will surprise someone later."
+          },
+          {
+            "id": "stack-vercel",
+            "name": "Vercel",
+            "category": "platform",
+            "depth": "production",
+            "since": "2022",
+            "note": "Hosting for server-rendered front ends, plus the firewall and bot checks that make a public endpoint affordable to run."
+          },
+          {
+            "id": "stack-vercel-ai-sdk",
+            "name": "AI SDK",
+            "category": "ai",
+            "depth": "working",
+            "since": "2025",
+            "note": "Streaming, typed tool calls and step limits in the harness. The stream is mapped to a typed event union so the interface never reads provider parts directly."
+          }
+        ],
+        "categories": [
+          "framework",
+          "platform",
+          "commerce",
+          "data",
+          "ai",
+          "tooling",
+          "language"
+        ]
+      }
+    },
+    {
+      "type": "synthesis-start",
+      "seq": 4,
+      "atMs": 3184
+    },
+    {
+      "type": "text-delta",
+      "seq": 5,
+      "atMs": 3184,
+      "text": "Giorgi's stack run"
+    },
+    {
+      "type": "text-delta",
+      "seq": 6,
+      "atMs": 3185,
+      "text": "s deep"
+    },
+    {
+      "type": "text-delta",
+      "seq": 7,
+      "atMs": 3185,
+      "text": "est in"
+    },
+    {
+      "type": "text-delta",
+      "seq": 8,
+      "atMs": 3186,
+      "text": " production use"
+    },
+    {
+      "type": "text-delta",
+      "seq": 9,
+      "atMs": 3187,
+      "text": " across C#"
+    },
+    {
+      "type": "text-delta",
+      "seq": 10,
+      "atMs": 3187,
+      "text": "/.NET and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 11,
+      "atMs": 3188,
+      "text": " TypeScript, comm"
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 3189,
+      "text": "erce and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 3190,
+      "text": " stor"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 3190,
+      "text": "efront work"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 3191,
+      "text": ", and the del"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 3192,
+      "text": "ivery t"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 3192,
+      "text": "ooling around"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 3193,
+      "text": " them. Here"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 3193,
+      "text": " is how"
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 3196,
+      "text": " the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 3217,
+      "text": " dep"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 3237,
+      "text": "th bre"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 3258,
+      "text": "aks down."
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 3279,
+      "text": "\n\n**"
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 3299,
+      "text": "Production:"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 3319,
+      "text": "**"
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 3339,
+      "text": " Claude models [stack-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 3360,
+      "text": "anthropic-claude],"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 3380,
+      "text": " ASP.NET Core"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 3401,
+      "text": " [stack-aspnet"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 3421,
+      "text": "-core], comm"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 3441,
+      "text": "ercetools ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 3462,
+      "text": "stack-commercetools],"
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 3482,
+      "text": " C# and .NET [st"
+    },
+    {
+      "type": "text-delta",
+      "seq": 35,
+      "atMs": 3503,
+      "text": "ack-csharp], Git"
+    },
+    {
+      "type": "text-delta",
+      "seq": 36,
+      "atMs": 3523,
+      "text": "Hub Actions [stack"
+    },
+    {
+      "type": "text-delta",
+      "seq": 37,
+      "atMs": 3543,
+      "text": "-github-actions], Next"
+    },
+    {
+      "type": "text-delta",
+      "seq": 38,
+      "atMs": 3565,
+      "text": ".js [stack-next"
+    },
+    {
+      "type": "text-delta",
+      "seq": 39,
+      "atMs": 3584,
+      "text": "js], PostgreS"
+    },
+    {
+      "type": "text-delta",
+      "seq": 40,
+      "atMs": 3608,
+      "text": "QL [stack-postg"
+    },
+    {
+      "type": "text-delta",
+      "seq": 41,
+      "atMs": 3625,
+      "text": "res], React [stack-react"
+    },
+    {
+      "type": "text-delta",
+      "seq": 42,
+      "atMs": 3646,
+      "text": "], TypeScript [st"
+    },
+    {
+      "type": "text-delta",
+      "seq": 43,
+      "atMs": 3666,
+      "text": "ack-typescript], V"
+    },
+    {
+      "type": "text-delta",
+      "seq": 44,
+      "atMs": 3687,
+      "text": "ercel [stack-verc"
+    },
+    {
+      "type": "text-delta",
+      "seq": 45,
+      "atMs": 3707,
+      "text": "el], Playwright [st"
+    },
+    {
+      "type": "text-delta",
+      "seq": 46,
+      "atMs": 3729,
+      "text": "ack-playwright].\n\n**"
+    },
+    {
+      "type": "text-delta",
+      "seq": 47,
+      "atMs": 3763,
+      "text": "Working:** Azure ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 48,
+      "atMs": 3771,
+      "text": "stack-azure],"
+    },
+    {
+      "type": "text-delta",
+      "seq": 49,
+      "atMs": 3789,
+      "text": " Model Context Protocol ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 50,
+      "atMs": 3810,
+      "text": "stack-mcp], O"
+    },
+    {
+      "type": "text-delta",
+      "seq": 51,
+      "atMs": 3830,
+      "text": "penTelemetry ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 52,
+      "atMs": 3850,
+      "text": "stack-opentelemet"
+    },
+    {
+      "type": "text-delta",
+      "seq": 53,
+      "atMs": 3871,
+      "text": "ry], Redis [stack"
+    },
+    {
+      "type": "text-delta",
+      "seq": 54,
+      "atMs": 3891,
+      "text": "-red"
+    },
+    {
+      "type": "text-delta",
+      "seq": 55,
+      "atMs": 3912,
+      "text": "is], Stripe [st"
+    },
+    {
+      "type": "text-delta",
+      "seq": 56,
+      "atMs": 3932,
+      "text": "ack-stripe], AI"
+    },
+    {
+      "type": "text-delta",
+      "seq": 57,
+      "atMs": 3953,
+      "text": " SDK [stack-v"
+    },
+    {
+      "type": "text-delta",
+      "seq": 58,
+      "atMs": 3973,
+      "text": "ercel-ai-sd"
+    },
+    {
+      "type": "text-delta",
+      "seq": 59,
+      "atMs": 3994,
+      "text": "k].\n\n**Familiar"
+    },
+    {
+      "type": "text-delta",
+      "seq": 60,
+      "atMs": 4015,
+      "text": ":** Kafka [st"
+    },
+    {
+      "type": "text-delta",
+      "seq": 61,
+      "atMs": 4035,
+      "text": "ack-kafka], K"
+    },
+    {
+      "type": "text-delta",
+      "seq": 62,
+      "atMs": 4056,
+      "text": "ubernetes [stack-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 63,
+      "atMs": 4078,
+      "text": "kubernetes]. The"
+    },
+    {
+      "type": "text-delta",
+      "seq": 64,
+      "atMs": 4096,
+      "text": " st"
+    },
+    {
+      "type": "text-delta",
+      "seq": 65,
+      "atMs": 4125,
+      "text": "ack notes say his"
+    },
+    {
+      "type": "text-delta",
+      "seq": 66,
+      "atMs": 4157,
+      "text": " Kaf"
+    },
+    {
+      "type": "text-delta",
+      "seq": 67,
+      "atMs": 4178,
+      "text": "ka work was cons"
+    },
+    {
+      "type": "text-delta",
+      "seq": 68,
+      "atMs": 4198,
+      "text": "umer-side, and that"
+    },
+    {
+      "type": "text-delta",
+      "seq": 69,
+      "atMs": 4218,
+      "text": " Kubernetes is"
+    },
+    {
+      "type": "text-delta",
+      "seq": 70,
+      "atMs": 4239,
+      "text": " not"
+    },
+    {
+      "type": "text-delta",
+      "seq": 71,
+      "atMs": 4261,
+      "text": " where he claims depth."
+    },
+    {
+      "type": "eval-result",
+      "seq": 72,
+      "atMs": 4287,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 tool outputs and 1 blocks re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "every cited id was returned: stack-anthropic-claude, stack-aspnet-core, stack-commercetools, stack-csharp, stack-github-actions, stack-nextjs, stack-postgres, stack-react, stack-typescript, stack-vercel, stack-playwright, stack-azure, stack-mcp, stack-opentelemetry, stack-redis, stack-stripe, stack-vercel-ai-sdk, stack-kafka, stack-kubernetes"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool results"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finished on 'stop' with 2 of 4 steps, 785 of 1200 output tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 73,
+      "atMs": 4287,
+      "usage": {
+        "inputTokens": 5453,
+        "outputTokens": 785,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 4287
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "rule": 5,
+  "reports": [
+    { "file": "src/lib/contact/direct.ts", "rule": 5 },
+    { "file": "src/lib/agent/dispatch.ts", "rule": 5 }
+  ]
+}

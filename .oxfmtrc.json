@@ -14,6 +14,7 @@
     "design/reference/**",
     "src/app/tokens.css",
     "src/lib/motion/tokens.ts",
-    "src/app/components.css"
+    "src/app/components.css",
+    "traces/**"
   ]
 }

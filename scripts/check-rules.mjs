@@ -2,14 +2,21 @@
 //
 // The full script parses source with oxc-parser and enforces the whole table. It arrives with the
 // code each rule guards: rules 1, 12 and 13 with C-1 (schemas), rules 3, 7, 8 and 9 with G-1
-// and G-4, rules 4, 5 and 18 with A-1 to A-5. Rule 2 arrived with G-3, rule 19 with R-1 and rule 15
-// with the review of batch m1, each at the text level its own section describes. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
-// with them, so that each check is proven to still report.
+// and G-4. Rule 2 arrived with G-3, rule 19 with R-1, rule 15 with the review of batch m1, and
+// rules 4, 5 and 18 with A-1 to A-5, each at the text level its own section describes. The
+// fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive with them, so
+// that each check is proven to still report.
 //
 // What is here is what can be decided today, from file names and file text alone, with no parser
 // and nothing that must exist yet:
 //   rule  2  nothing but src/lib/graph/store.ts writes the store, and nothing outside
 //            src/lib/graph/ imports the reducer (G-3)
+//   rule  4  the AI SDK is imported by src/lib/agent/ and the agent route alone, and run.source is
+//            read by the graph's state and the mode badge alone (A-1, A-2)
+//   rule  5  resend is imported by src/lib/agent/dispatch.ts alone, dispatchContact is called by
+//            src/app/api/contact/route.ts alone, no absolute-URL fetch outside src/lib/agent/, and
+//            no recipient inside dispatch.ts comes from a parsed request (A-5)
+//   rule 18  no module-level let under src/lib/ outside the two files allowed process state
 //   rule  7  no colour literal, gradient or glow blur in CSS or TSX under src/ (G-1)
 //   rule 19  NEXT_PUBLIC_E2E is read in src/env.ts alone, and tests/fixtures/ is imported
 //            by src/lib/replay/fixture-hook.ts alone (R-1)
@@ -355,6 +362,125 @@ const URI_FILES = new Set(["src/lib/content/registry.ts"]);
   }
 }
 
+// Rule 4 — replay and live emit the same AgentEvent union (A-1, A-2).
+//
+// Two file-text facts carry it. The AI SDK is imported by `src/lib/agent/` and the agent route
+// alone, which is what keeps `ai` out of every client bundle and out of every component; and
+// `run.source` — the one field that says which source is running — is read by the graph's own
+// state and by the mode badge alone, which is what keeps every other component blind to it.
+//
+// The rule's third part, that there is one `AgentEvent` type and it is `z.infer` of one schema, is
+// rule 12's and the type-checker's.
+const SDK_PACKAGES = ["ai", "@ai-sdk/anthropic", "@ai-sdk/react", "@ai-sdk/provider"];
+const SDK_IMPORT = new RegExp(
+  String.raw`(?:from|import)\s*\(?\s*["'](${SDK_PACKAGES.map((name) =>
+    name.replace("/", "\\/"),
+  ).join("|")})(?:\/[\w./-]+)?["']`,
+);
+const SDK_FILES = ["src/lib/agent/", "src/app/api/agent/"];
+const RUN_SOURCE = /\brun\.source\b/;
+const RUN_SOURCE_FILES = ["src/lib/graph/", "src/components/telemetry/ModeBadge.tsx"];
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+
+    if (SDK_IMPORT.test(code) && !SDK_FILES.some((allowed) => relative.startsWith(allowed))) {
+      report(
+        file,
+        4,
+        `imports the AI SDK outside ${SDK_FILES.join(" and ")}; the event union is the seam`,
+      );
+    }
+    if (RUN_SOURCE.test(code) && !RUN_SOURCE_FILES.some((one) => relative.startsWith(one))) {
+      report(
+        file,
+        4,
+        "reads run.source; only the mode badge may know which source is running (rule 4)",
+      );
+    }
+  }
+}
+
+// Rule 5 — write actions go through dispatchContact() only (A-5, D-006, D-018).
+//
+// Four facts, all decidable from file text. `resend` is imported by the one sender; that sender is
+// called by the one route; no absolute-URL `fetch(` lives outside `src/lib/agent/`, so a second
+// path to a provider cannot be opened quietly; and inside the sender a recipient is never taken
+// from a parsed request. The last one is the whole security story in one line: there is no
+// recipient field, and this is what keeps it that way.
+const DISPATCH_FILE = "src/lib/agent/dispatch.ts";
+const CONTACT_ROUTE = "src/app/api/contact/route.ts";
+const RESEND_IMPORT = /(?:from|import)\s*\(?\s*["']resend(?:\/[\w./-]+)?["']/;
+const DISPATCH_CALL = /\bdispatchContact\s*\(/;
+const ABSOLUTE_FETCH = /\bfetch\s*\(\s*(?:["'`]https?:\/\/|new\s+URL\s*\(\s*["'`]https?:\/\/)/;
+// A recipient taken from the request: `to:`, `recipient:` or `email:` whose value names a parsed
+// body. `replyTo` is not matched — the visitor's own address belongs there (D-015) — because `\bto`
+// cannot match the `To` of `replyTo`.
+const RECIPIENT_FROM_INPUT =
+  /\b(?:to|recipient|email)\s*:\s*[^,;)}\n]*\b(?:draft|parsed|input|body|request|req)\b/;
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+
+    if (RESEND_IMPORT.test(code) && relative !== DISPATCH_FILE) {
+      report(file, 5, `imports resend outside ${DISPATCH_FILE}; one function sends`);
+    }
+    if (DISPATCH_CALL.test(code) && relative !== DISPATCH_FILE && relative !== CONTACT_ROUTE) {
+      report(file, 5, `calls dispatchContact outside ${CONTACT_ROUTE}, its one caller`);
+    }
+    if (ABSOLUTE_FETCH.test(code) && !relative.startsWith("src/lib/agent/")) {
+      report(file, 5, "fetches an absolute URL outside src/lib/agent/");
+    }
+    if (relative === DISPATCH_FILE) {
+      code.split("\n").forEach((line, index) => {
+        if (RECIPIENT_FROM_INPUT.test(line)) {
+          report(
+            file,
+            5,
+            `line ${index + 1}: a recipient taken from the request; it is env.CONTACT_TO and nothing else`,
+          );
+        }
+      });
+    }
+  }
+}
+
+// Rule 18 — no per-request data at module scope (A-1 to A-5).
+//
+// Vercel serves concurrent requests from one process, so a module-level `let` is state two
+// visitors share. Two files are allowed to hold process-wide state and are named here:
+// `src/lib/agent/limits.ts`'s in-memory limiter (spec 06 section 5) and
+// `src/lib/agent/github.ts`'s hourly memo (spec 04 section 7).
+//
+// Decided from indentation, which is what a formatter guarantees here: a declaration at column
+// zero is at module scope. A mutable module-level *object* is the failure this cannot see, and the
+// rule's table says so — that part is a review item.
+const MODULE_STATE_FILES = new Set(["src/lib/agent/limits.ts", "src/lib/agent/github.ts"]);
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/lib/") || MODULE_STATE_FILES.has(relative)) continue;
+    withoutComments(readFileSync(file, "utf8"))
+      .split("\n")
+      .forEach((line, index) => {
+        if (/^(?:export\s+)?(?:let|var)\s+[\w{[]/.test(line)) {
+          report(
+            file,
+            18,
+            `line ${index + 1}: a module-level let; one process serves concurrent requests`,
+          );
+        }
+      });
+  }
+}
+
 // Rule 11 — every log entry names how it was verified.
 const METHODS = [
   "unit test",
@@ -414,5 +540,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 7, 9, 10, 11, 15, 16, 19 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 18) and their fixtures arrive with the code they guard — see the header of this file.",
+  "check:rules: rules 2, 4, 5, 7, 9, 10, 11, 15, 16, 18, 19 and 22 pass. The parser-backed rules (1, 3, 8, 12, 13) and their fixtures arrive with the code they guard — see the header of this file.",
 );

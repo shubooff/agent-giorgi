@@ -1,0 +1,736 @@
+{
+  "queryId": "adr-tradeoffs",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "How does Giorgi decide between the obvious option and the one that survives scale? Show the decision records on caching and on order placement.",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "08fcd563-4746-4248-960a-0bc7b2b39004",
+      "mode": "live",
+      "prompt": "How does Giorgi decide between the obvious option and the one that survives scale? Show the decision records on caching and on order placement.",
+      "queryId": null
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 918,
+      "callId": "toolu_01E1nXtkkivx9iKJtysdzeEc",
+      "nodeSlug": "tool_adr_retriever",
+      "tool": "search_adrs",
+      "input": {
+        "query": "caching",
+        "limit": 3
+      }
+    },
+    {
+      "type": "tool-call",
+      "seq": 2,
+      "atMs": 1062,
+      "callId": "toolu_013NMcMdp1ikNJGoax4sgfft",
+      "nodeSlug": "tool_adr_retriever",
+      "tool": "search_adrs",
+      "input": {
+        "query": "order placement",
+        "limit": 3
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 3,
+      "atMs": 1066,
+      "callId": "toolu_01E1nXtkkivx9iKJtysdzeEc",
+      "nodeSlug": "tool_adr_retriever",
+      "summary": "1 decision records",
+      "durationMs": 1,
+      "itemCount": 1,
+      "sourceIds": [
+        "adr-001"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 4,
+      "atMs": 1067,
+      "block": {
+        "block": "adr-card",
+        "id": "b-0",
+        "sourceIds": [
+          "adr-001"
+        ],
+        "sample": true,
+        "adrs": [
+          {
+            "id": "adr-001",
+            "title": "Tag-based invalidation between the storefront and the commerce backend",
+            "date": "2024-03-14",
+            "status": "accepted",
+            "context": "A headless storefront renders catalogue, category and product pages from a commerce backend whose read API is rate-limited and slower than our page budget. Price and availability change through several paths: merchandiser edits, an overnight ERP import, and stock movements from the warehouse. The same pages also show customer-specific values once a visitor signs in — their contract price, their order history, their saved cart. The storefront has to be fast enough to be indexed well and correct enough that a price on a product page is the price at checkout.",
+            "naive": {
+              "label": "Naive",
+              "summary": "Cache whole rendered pages for a short time and let them expire. Pick a TTL low enough that nobody notices stale data, and when something must change now, purge everything.",
+              "bullets": [
+                "One TTL per route, tuned by hand until complaints stop.",
+                "A full purge after each ERP import, because nobody knows which pages the import touched.",
+                "Customer-specific values rendered into the same cached page, keyed by nothing, or by a cookie that multiplies the cache.",
+                "Correctness argued from the TTL: \"it is at most five minutes old\"."
+              ],
+              "cost": "Cheap to build and easy to explain in a design review. Pays for itself with stale prices nobody can account for, a thundering herd after every purge, and a real risk of serving one customer their neighbour's contract price."
+            },
+            "enterprise": {
+              "label": "Enterprise",
+              "summary": "Cache only what is the same for everyone, tag each cached fetch with the entity ids it read, and invalidate by tag from the events that change those entities. Customer-specific data is never cached: it is requested per request, from a component boundary that is explicitly dynamic.",
+              "bullets": [
+                "Every backend read is tagged with its own ids — product, variant, category, price list — so a single product change invalidates a handful of entries, not a region.",
+                "The ERP import and the stock feed publish change events; a webhook route maps each event to tags and revalidates them. Invalidation is driven by the writer, not guessed by the reader.",
+                "Signed-in values (contract price, cart, order history) are read inside a dynamic boundary with caching off, and the shared shell around them stays static.",
+                "A short stale window with background revalidation absorbs the burst after a bulk import, so a thousand invalidated pages do not become a thousand simultaneous backend reads.",
+                "The cache key never contains a session, a cookie or a customer id. If a value depends on who is asking, it is not in the shared cache at all.",
+                "Each cached response carries the tags it was built from, so a stale page can be traced to the event that should have invalidated it."
+              ],
+              "cost": "The writers have to emit change events, which means work in systems that are not the storefront and are often owned by another team. Every new backend read has to declare its tags, and a missed tag is a silently stale page, so the tagging needs a review habit and a test that asserts it."
+            },
+            "consequences": [
+              "Invalidation becomes a contract between the commerce backend and the storefront: the event payloads and the tag naming are versioned and reviewed like an API.",
+              "Catalogue pages can be cached for a long time instead of minutes, because they no longer rely on expiry for correctness.",
+              "Customer-specific rendering costs a request to the backend every time, which sets a floor on signed-in page latency and has to be budgeted rather than cached away.",
+              "A missed tag is the failure mode to watch for. It is invisible until someone reports a wrong price, so the test suite asserts the tag set of each backend read and the import pipeline is checked against a list of entities it touched.",
+              "Bulk imports need a rate limit on invalidation, or the revalidation burst becomes the outage the cache was there to prevent."
+            ]
+          }
+        ],
+        "defaultVariant": "naive"
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 5,
+      "atMs": 1069,
+      "callId": "toolu_013NMcMdp1ikNJGoax4sgfft",
+      "nodeSlug": "tool_adr_retriever",
+      "summary": "1 decision records",
+      "durationMs": 0,
+      "itemCount": 1,
+      "sourceIds": [
+        "adr-002"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 6,
+      "atMs": 1069,
+      "block": {
+        "block": "adr-card",
+        "id": "b-1",
+        "sourceIds": [
+          "adr-002"
+        ],
+        "sample": true,
+        "adrs": [
+          {
+            "id": "adr-002",
+            "title": "Idempotent order placement, and never retrying a payment with an unknown outcome",
+            "date": "2024-09-02",
+            "status": "accepted",
+            "context": "Checkout spans three systems that fail independently: the storefront, the commerce backend that owns the order, and a payment service provider. The call that authorises a payment can time out after the provider has already taken the money, so a timeout is not an answer — it means the outcome is unknown. Visitors double-click, retry on a dead connection, and reload the confirmation page. Mobile networks drop the response, not the request. Whatever we build has to be safe when the same intent arrives several times, and safe when we never learn what happened to a payment.",
+            "naive": {
+              "label": "Naive",
+              "summary": "Place the order in one request. If the payment call fails or times out, retry it a couple of times with a short backoff, and show an error if the retries are exhausted. Disable the submit button in the browser so the visitor cannot send it twice.",
+              "bullets": [
+                "A disabled button as the duplicate-submission control, which a reload or a second tab defeats.",
+                "Blind retries on timeout, as though a timeout meant the request never arrived.",
+                "Order and payment written in one transaction that spans a network call the database cannot roll back.",
+                "Reconciliation left to whoever reads the provider dashboard the next morning."
+              ],
+              "cost": "Fewer moving parts and a single happy path to test. Pays for itself in double charges, orders paid for but never created, and a finance team reconciling by hand — the one failure mode that costs trust rather than latency."
+            },
+            "enterprise": {
+              "label": "Enterprise",
+              "summary": "The client mints an idempotency key for one checkout intent and sends it with every attempt. The server records the intent before it talks to the provider, uses that key as the provider's idempotency key too, and treats a timeout as unknown: it never retries the charge, it asks the provider what happened.",
+              "bullets": [
+                "One idempotency key per checkout intent, generated when the cart is confirmed and reused on every retry; the order endpoint returns the same order for the same key instead of creating a second one.",
+                "The intent is persisted before the authorisation call, so a crash between the two leaves a record to reconcile rather than nothing at all.",
+                "The same key is passed to the payment provider, so a retried HTTP request cannot become a second authorisation on their side either.",
+                "An unknown outcome moves the intent to a pending state and schedules a status query against the provider. The visitor sees \"we are confirming your payment\", which is true, instead of an error that invites them to pay again.",
+                "Order creation and payment capture are separate steps joined by the intent record, and a reconciliation job walks pending intents until each one is resolved or expired.",
+                "Every state change on the intent is appended with its provider reference, so support can answer \"was I charged?\" without opening the provider dashboard."
+              ],
+              "cost": "More states to hold and explain: a pending order that is neither paid nor failed is a real state the interface, the support process and the warehouse integration all have to understand. The reconciliation job is code that only ever runs for edge cases, and it still needs tests, alerts and an owner."
+            },
+            "consequences": [
+              "The checkout API is explicitly idempotent for a given key, which has to be documented and tested, including the case where the same key arrives with a different cart — that is a conflict, not a replay.",
+              "\"Payment pending\" becomes a first-class order state across the storefront, the backoffice and the fulfilment integration, which is work in systems beyond checkout.",
+              "No retry is ever issued against an authorisation whose outcome is unknown. Where a retry would have been, there is a status query instead.",
+              "Orphan intents — money taken, no order — become visible and countable instead of anecdotal, so the number of them is something a team can drive down.",
+              "Idempotency keys have to expire, and the expiry window has to outlive the visitor's patience and the provider's own retry window, or a late retry creates the duplicate the key was there to prevent."
+            ]
+          }
+        ],
+        "defaultVariant": "naive"
+      }
+    },
+    {
+      "type": "synthesis-start",
+      "seq": 7,
+      "atMs": 2242
+    },
+    {
+      "type": "text-delta",
+      "seq": 8,
+      "atMs": 2243,
+      "text": "Giorgi's"
+    },
+    {
+      "type": "text-delta",
+      "seq": 9,
+      "atMs": 2245,
+      "text": " records"
+    },
+    {
+      "type": "text-delta",
+      "seq": 10,
+      "atMs": 2264,
+      "text": " tre"
+    },
+    {
+      "type": "text-delta",
+      "seq": 11,
+      "atMs": 2283,
+      "text": "at the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 2303,
+      "text": " ob"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 2324,
+      "text": "vious option as the one that loo"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 2345,
+      "text": "ks cheap at"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 2365,
+      "text": " first and f"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 2385,
+      "text": "ails under"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 2405,
+      "text": " load or"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 2425,
+      "text": " fail"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 2446,
+      "text": "ure. In"
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 2467,
+      "text": " both cases the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 2487,
+      "text": " cho"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 2507,
+      "text": "ice that survives scale mo"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 2533,
+      "text": "ves corre"
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 2547,
+      "text": "ctness into expl"
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 2568,
+      "text": "icit structure rather than le"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 2589,
+      "text": "aving it to timing or h"
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 2609,
+      "text": "ope."
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 2630,
+      "text": " The records are marked as"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 2651,
+      "text": " sam"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 2671,
+      "text": "ples."
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 2693,
+      "text": "\n\n**Caching:"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 2713,
+      "text": " tag-based invalidation"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 2734,
+      "text": " ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 2753,
+      "text": "adr-001]**\n-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 35,
+      "atMs": 2773,
+      "text": " The na"
+    },
+    {
+      "type": "text-delta",
+      "seq": 36,
+      "atMs": 2795,
+      "text": "ive option"
+    },
+    {
+      "type": "text-delta",
+      "seq": 37,
+      "atMs": 2813,
+      "text": " ca"
+    },
+    {
+      "type": "text-delta",
+      "seq": 38,
+      "atMs": 2834,
+      "text": "ches whole pages with"
+    },
+    {
+      "type": "text-delta",
+      "seq": 39,
+      "atMs": 2854,
+      "text": " a T"
+    },
+    {
+      "type": "text-delta",
+      "seq": 40,
+      "atMs": 2875,
+      "text": "TL and pur"
+    },
+    {
+      "type": "text-delta",
+      "seq": 41,
+      "atMs": 2896,
+      "text": "ges ever"
+    },
+    {
+      "type": "text-delta",
+      "seq": 42,
+      "atMs": 2915,
+      "text": "ything after an"
+    },
+    {
+      "type": "text-delta",
+      "seq": 43,
+      "atMs": 2935,
+      "text": " import. The"
+    },
+    {
+      "type": "text-delta",
+      "seq": 44,
+      "atMs": 2956,
+      "text": " record"
+    },
+    {
+      "type": "text-delta",
+      "seq": 45,
+      "atMs": 2976,
+      "text": " not"
+    },
+    {
+      "type": "text-delta",
+      "seq": 46,
+      "atMs": 2998,
+      "text": "es it can"
+    },
+    {
+      "type": "text-delta",
+      "seq": 47,
+      "atMs": 3017,
+      "text": " ser"
+    },
+    {
+      "type": "text-delta",
+      "seq": 48,
+      "atMs": 3037,
+      "text": "ve one customer another"
+    },
+    {
+      "type": "text-delta",
+      "seq": 49,
+      "atMs": 3058,
+      "text": "'s contract price.\n- The"
+    },
+    {
+      "type": "text-delta",
+      "seq": 50,
+      "atMs": 3078,
+      "text": " option"
+    },
+    {
+      "type": "text-delta",
+      "seq": 51,
+      "atMs": 3098,
+      "text": " that survives t"
+    },
+    {
+      "type": "text-delta",
+      "seq": 52,
+      "atMs": 3119,
+      "text": "ags each c"
+    },
+    {
+      "type": "text-delta",
+      "seq": 53,
+      "atMs": 3139,
+      "text": "ached read"
+    },
+    {
+      "type": "text-delta",
+      "seq": 54,
+      "atMs": 3160,
+      "text": " with the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 55,
+      "atMs": 3182,
+      "text": " entity ids it used"
+    },
+    {
+      "type": "text-delta",
+      "seq": 56,
+      "atMs": 3200,
+      "text": ", and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 57,
+      "atMs": 3226,
+      "text": " invalidates by tag from"
+    },
+    {
+      "type": "text-delta",
+      "seq": 58,
+      "atMs": 3242,
+      "text": " the writer"
+    },
+    {
+      "type": "text-delta",
+      "seq": 59,
+      "atMs": 3261,
+      "text": "'s change"
+    },
+    {
+      "type": "text-delta",
+      "seq": 60,
+      "atMs": 3287,
+      "text": " events. Sign"
+    },
+    {
+      "type": "text-delta",
+      "seq": 61,
+      "atMs": 3302,
+      "text": "ed-in values are never cached"
+    },
+    {
+      "type": "text-delta",
+      "seq": 62,
+      "atMs": 3323,
+      "text": ", and the c"
+    },
+    {
+      "type": "text-delta",
+      "seq": 63,
+      "atMs": 3344,
+      "text": "ache key never contains a custom"
+    },
+    {
+      "type": "text-delta",
+      "seq": 64,
+      "atMs": 3364,
+      "text": "er ident"
+    },
+    {
+      "type": "text-delta",
+      "seq": 65,
+      "atMs": 3384,
+      "text": "ifier.\n\n**Order plac"
+    },
+    {
+      "type": "text-delta",
+      "seq": 66,
+      "atMs": 3405,
+      "text": "ement: idempotent check"
+    },
+    {
+      "type": "text-delta",
+      "seq": 67,
+      "atMs": 3434,
+      "text": "out [adr-002]**"
+    },
+    {
+      "type": "text-delta",
+      "seq": 68,
+      "atMs": 3446,
+      "text": "\n- The naive option ret"
+    },
+    {
+      "type": "text-delta",
+      "seq": 69,
+      "atMs": 3468,
+      "text": "ries a"
+    },
+    {
+      "type": "text-delta",
+      "seq": 70,
+      "atMs": 3487,
+      "text": " timed"
+    },
+    {
+      "type": "text-delta",
+      "seq": 71,
+      "atMs": 3516,
+      "text": "-out payment and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 72,
+      "atMs": 3528,
+      "text": " rel"
+    },
+    {
+      "type": "text-delta",
+      "seq": 73,
+      "atMs": 3548,
+      "text": "ies on a"
+    },
+    {
+      "type": "text-delta",
+      "seq": 74,
+      "atMs": 3569,
+      "text": " disabled subm"
+    },
+    {
+      "type": "text-delta",
+      "seq": 75,
+      "atMs": 3590,
+      "text": "it button. The"
+    },
+    {
+      "type": "text-delta",
+      "seq": 76,
+      "atMs": 3610,
+      "text": " record says a timeout means"
+    },
+    {
+      "type": "text-delta",
+      "seq": 77,
+      "atMs": 3630,
+      "text": " the outcome is unknown"
+    },
+    {
+      "type": "text-delta",
+      "seq": 78,
+      "atMs": 3652,
+      "text": ", not that the request fail"
+    },
+    {
+      "type": "text-delta",
+      "seq": 79,
+      "atMs": 3674,
+      "text": "ed.\n- The option that surv"
+    },
+    {
+      "type": "text-delta",
+      "seq": 80,
+      "atMs": 3695,
+      "text": "ives u"
+    },
+    {
+      "type": "text-delta",
+      "seq": 81,
+      "atMs": 3715,
+      "text": "ses one"
+    },
+    {
+      "type": "text-delta",
+      "seq": 82,
+      "atMs": 3740,
+      "text": " idempotency key per check"
+    },
+    {
+      "type": "text-delta",
+      "seq": 83,
+      "atMs": 3753,
+      "text": "out intent, persists the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 84,
+      "atMs": 3773,
+      "text": " intent before cal"
+    },
+    {
+      "type": "text-delta",
+      "seq": 85,
+      "atMs": 3794,
+      "text": "ling the provider, and never"
+    },
+    {
+      "type": "text-delta",
+      "seq": 86,
+      "atMs": 3815,
+      "text": " retries a charge with"
+    },
+    {
+      "type": "text-delta",
+      "seq": 87,
+      "atMs": 3836,
+      "text": " an unknown outcome."
+    },
+    {
+      "type": "text-delta",
+      "seq": 88,
+      "atMs": 3855,
+      "text": " It queries the provider's"
+    },
+    {
+      "type": "text-delta",
+      "seq": 89,
+      "atMs": 3875,
+      "text": " status and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 90,
+      "atMs": 3898,
+      "text": " sh"
+    },
+    {
+      "type": "text-delta",
+      "seq": 91,
+      "atMs": 3917,
+      "text": "ows a \"conf"
+    },
+    {
+      "type": "text-delta",
+      "seq": 92,
+      "atMs": 3937,
+      "text": "irming payment\" state instead"
+    },
+    {
+      "type": "text-delta",
+      "seq": 93,
+      "atMs": 3957,
+      "text": "."
+    },
+    {
+      "type": "eval-result",
+      "seq": 94,
+      "atMs": 3964,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "2 tool outputs and 2 blocks re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "every cited id was returned: adr-001, adr-002"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "2 tool results"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finished on 'stop' with 2 of 4 steps, 605 of 1200 output tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 95,
+      "atMs": 3964,
+      "usage": {
+        "inputTokens": 6369,
+        "outputTokens": 605,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 3964
+    }
+  ]
+}

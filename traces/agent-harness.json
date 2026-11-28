@@ -1,0 +1,914 @@
+{
+  "queryId": "agent-harness",
+  "recordedAt": "2026-11-28",
+  "model": "claude-haiku-5-5",
+  "prompt": "What has Giorgi built with AI agents, and what makes one of those harnesses accountable rather than impressive?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "1f49f8e3-a35c-4de5-a197-52ba04c8d0e7",
+      "mode": "live",
+      "prompt": "What has Giorgi built with AI agents, and what makes one of those harnesses accountable rather than impressive?",
+      "queryId": null
+    },
+    {
+      "type": "tool-call",
+      "seq": 1,
+      "atMs": 1188,
+      "callId": "toolu_01H2trW5sLM1K2i5DSFcF8z6",
+      "nodeSlug": "memory_ai_harnesses",
+      "tool": "read_memory",
+      "input": {
+        "cluster": "ai-harnesses"
+      }
+    },
+    {
+      "type": "tool-call",
+      "seq": 2,
+      "atMs": 1289,
+      "callId": "toolu_014iouxym451NUbF8pnnXomv",
+      "nodeSlug": "tool_nextjs_stack",
+      "tool": "get_stack",
+      "input": {
+        "category": "ai"
+      }
+    },
+    {
+      "type": "tool-call",
+      "seq": 3,
+      "atMs": 1433,
+      "callId": "toolu_01MFK4MAUrcTmGn8JUw5r77H",
+      "nodeSlug": "tool_adr_retriever",
+      "tool": "search_adrs",
+      "input": {
+        "query": "agent",
+        "limit": 3
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 4,
+      "atMs": 1436,
+      "callId": "toolu_01H2trW5sLM1K2i5DSFcF8z6",
+      "nodeSlug": "memory_ai_harnesses",
+      "summary": "5 items in ai-harnesses",
+      "durationMs": 1,
+      "itemCount": 5,
+      "sourceIds": [
+        "adr-003",
+        "case-agent-harness",
+        "stack-anthropic-claude",
+        "stack-mcp",
+        "stack-vercel-ai-sdk"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 5,
+      "atMs": 1436,
+      "block": {
+        "block": "topology-card",
+        "id": "b-0",
+        "sourceIds": [
+          "adr-003",
+          "case-agent-harness",
+          "stack-anthropic-claude",
+          "stack-mcp",
+          "stack-vercel-ai-sdk"
+        ],
+        "sample": true,
+        "cluster": {
+          "id": "ai-harnesses",
+          "label": "ai-harnesses",
+          "caption": "Typed tools, evaluation, approval gates"
+        },
+        "items": [
+          {
+            "id": "adr-003",
+            "kind": "adr",
+            "title": "Typed tool calls, a deterministic evaluator and an approval gate on every write"
+          },
+          {
+            "id": "case-agent-harness",
+            "kind": "case-study",
+            "title": "An agent harness for engineering workflows, with typed tools and human approval"
+          },
+          {
+            "id": "stack-anthropic-claude",
+            "kind": "stack",
+            "title": "Claude models"
+          },
+          {
+            "id": "stack-mcp",
+            "kind": "stack",
+            "title": "Model Context Protocol"
+          },
+          {
+            "id": "stack-vercel-ai-sdk",
+            "kind": "stack",
+            "title": "AI SDK"
+          }
+        ],
+        "durationMs": 1
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 6,
+      "atMs": 1436,
+      "callId": "toolu_014iouxym451NUbF8pnnXomv",
+      "nodeSlug": "tool_nextjs_stack",
+      "summary": "3 stack rows",
+      "durationMs": 0,
+      "itemCount": 3,
+      "sourceIds": [
+        "stack-anthropic-claude",
+        "stack-mcp",
+        "stack-vercel-ai-sdk"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 1436,
+      "block": {
+        "block": "stack-matrix",
+        "id": "b-1",
+        "sourceIds": [
+          "stack-anthropic-claude",
+          "stack-mcp",
+          "stack-vercel-ai-sdk"
+        ],
+        "sample": true,
+        "rows": [
+          {
+            "id": "stack-anthropic-claude",
+            "name": "Claude models",
+            "category": "ai",
+            "depth": "production",
+            "since": "2024",
+            "note": "The model tier behind agent harnesses and coding workflows. Model choice is a config value, because the right tier for retrieval and summarising is not the right tier for everything."
+          },
+          {
+            "id": "stack-mcp",
+            "name": "Model Context Protocol",
+            "category": "ai",
+            "depth": "working",
+            "since": "2025",
+            "note": "Exposing the same validated content to machine clients as read-only tools, generated from one registry so a human page and an agent cannot disagree."
+          },
+          {
+            "id": "stack-vercel-ai-sdk",
+            "name": "AI SDK",
+            "category": "ai",
+            "depth": "working",
+            "since": "2025",
+            "note": "Streaming, typed tool calls and step limits in the harness. The stream is mapped to a typed event union so the interface never reads provider parts directly."
+          }
+        ],
+        "categories": [
+          "ai"
+        ]
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 8,
+      "atMs": 1436,
+      "callId": "toolu_01MFK4MAUrcTmGn8JUw5r77H",
+      "nodeSlug": "tool_adr_retriever",
+      "summary": "1 decision records",
+      "durationMs": 0,
+      "itemCount": 1,
+      "sourceIds": [
+        "adr-003"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 9,
+      "atMs": 1436,
+      "block": {
+        "block": "adr-card",
+        "id": "b-2",
+        "sourceIds": [
+          "adr-003"
+        ],
+        "sample": true,
+        "adrs": [
+          {
+            "id": "adr-003",
+            "title": "Typed tool calls, a deterministic evaluator and an approval gate on every write",
+            "date": "2025-06-18",
+            "status": "accepted",
+            "context": "An agent harness runs engineering workflows: it reads from internal documentation and code, summarises, and sometimes wants to act — open a pull request, post a comment, send a message. The model is non-deterministic and will occasionally invent an identifier, call a tool with a plausible but wrong argument, or answer confidently from memory instead of from what it just retrieved. The harness is used by engineers who have to be able to say afterwards what it did and on what basis. \"The model said so\" is not an audit trail, and a demo that works is not evidence that a run is correct.",
+            "naive": {
+              "label": "Naive",
+              "summary": "Give the model free-form tools and a second model call to judge the answer. Let tools accept a string and parse it inside; let the judge model read the response and score it out of ten; let the agent write when it decides a write is appropriate.",
+              "bullets": [
+                "Tool arguments as free text, parsed defensively inside the tool.",
+                "A model as the evaluator, which is cheap to write and sounds rigorous.",
+                "Write actions performed by the agent as soon as it is confident.",
+                "Quality measured by reading transcripts and forming an impression."
+              ],
+              "cost": "Fast to demonstrate and genuinely impressive for a week. Pays for itself with failures nobody can reproduce, a judge whose score moves when the judge model is upgraded, and the first write the agent should not have made."
+            },
+            "enterprise": {
+              "label": "Enterprise",
+              "summary": "Every tool has a schema for its input and its output, and both are validated at run time. Evaluation is a deterministic function over what the run actually did, not a second model. Writes never happen inside the loop: the tool returns a draft and a human approves it before anything leaves the system.",
+              "bullets": [
+                "Input and output schemas on every tool, validated on the way in and on the way out, so a malformed call fails at the boundary with a readable error instead of halfway through a side effect.",
+                "A deterministic evaluator over the run record: did every output and block validate, was every identifier cited in the prose actually returned by a tool this run, did any tool run at all, did the run stop normally rather than hit the step or token limit.",
+                "Citing something that exists in the corpus but was not retrieved in this run is a failure, not a near miss. The agent answers from what it fetched, not from what it remembers.",
+                "Write tools return a draft and an approval id; a separate, non-agent endpoint performs the write after a human approves it, so the approval cannot be argued away by the model.",
+                "The run is recorded as a typed event stream — one call, one result, one duration each — which is both the audit trail and the input to the evaluator.",
+                "The same event stream drives the interface, so what an engineer watches is the record, not a narration of it."
+              ],
+              "cost": "Schema work on every tool, and a real cost in flexibility: the model cannot improvise an argument the schema does not allow, so a new capability means a new typed tool rather than a cleverer prompt. The deterministic evaluator checks grounding and completion, not whether the answer is good — it will pass a well-grounded, unhelpful reply, and judging helpfulness stays a human job."
+            },
+            "consequences": [
+              "A failed run names the check that failed and what it compared, so the same failure can be reproduced from the recorded events without the model.",
+              "The evaluator is cheap and stable: no model call, no score that drifts when a provider ships a new version.",
+              "Nothing the agent does can send, post or merge. The approval endpoint is the only writer, which makes rate limits, authentication and logging a single place to defend.",
+              "Grounding is enforceable because retrieval returns stable identifiers; a corpus without them would make the check impossible, so identifiers became a requirement on the content rather than an afterthought.",
+              "Prompt changes stop being the main lever. Most quality work moves into the tools and the evaluator, which are testable.",
+              "The evaluator says nothing about usefulness. That gap has to be stated in the interface, or a verified badge will be read as a correctness guarantee it is not."
+            ]
+          }
+        ],
+        "defaultVariant": "naive"
+      }
+    },
+    {
+      "type": "synthesis-start",
+      "seq": 10,
+      "atMs": 3434
+    },
+    {
+      "type": "text-delta",
+      "seq": 11,
+      "atMs": 3434,
+      "text": "Giorgi's"
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 3451,
+      "text": " ag"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 3471,
+      "text": "ent work"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 3495,
+      "text": " s"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 3511,
+      "text": "its in one"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 3531,
+      "text": " har"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 3552,
+      "text": "ness, an"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 3572,
+      "text": " ag"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 3593,
+      "text": "ent for"
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 3613,
+      "text": " engineering workflows with"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 3642,
+      "text": " typed tools and human"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 3653,
+      "text": " approval ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 3675,
+      "text": "case"
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 3696,
+      "text": "-agent-harness]."
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 3717,
+      "text": " Its design"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 3743,
+      "text": " is"
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 3764,
+      "text": " rec"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 3779,
+      "text": "orded in [adr-003"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 3798,
+      "text": "]"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 3817,
+      "text": ". The"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 3837,
+      "text": " stack beh"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 3858,
+      "text": "ind it is Claude models for"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 3878,
+      "text": " the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 3898,
+      "text": " agent tier [stack-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 35,
+      "atMs": 3919,
+      "text": "anthropic-claude],"
+    },
+    {
+      "type": "text-delta",
+      "seq": 36,
+      "atMs": 3940,
+      "text": " the A"
+    },
+    {
+      "type": "text-delta",
+      "seq": 37,
+      "atMs": 3962,
+      "text": "I SDK for streaming"
+    },
+    {
+      "type": "text-delta",
+      "seq": 38,
+      "atMs": 3981,
+      "text": ","
+    },
+    {
+      "type": "text-delta",
+      "seq": 39,
+      "atMs": 4003,
+      "text": " typed tool calls and step"
+    },
+    {
+      "type": "text-delta",
+      "seq": 40,
+      "atMs": 4022,
+      "text": " limits [stack-verc"
+    },
+    {
+      "type": "text-delta",
+      "seq": 41,
+      "atMs": 4044,
+      "text": "el-ai-sdk"
+    },
+    {
+      "type": "text-delta",
+      "seq": 42,
+      "atMs": 4064,
+      "text": "], and Model Context Prot"
+    },
+    {
+      "type": "text-delta",
+      "seq": 43,
+      "atMs": 4084,
+      "text": "ocol to"
+    },
+    {
+      "type": "text-delta",
+      "seq": 44,
+      "atMs": 4105,
+      "text": " expose the same validated content to"
+    },
+    {
+      "type": "text-delta",
+      "seq": 45,
+      "atMs": 4125,
+      "text": " machine clients [stack-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 46,
+      "atMs": 4146,
+      "text": "mcp].\n\nThe"
+    },
+    {
+      "type": "text-delta",
+      "seq": 47,
+      "atMs": 4166,
+      "text": " acc"
+    },
+    {
+      "type": "text-delta",
+      "seq": 48,
+      "atMs": 4187,
+      "text": "ountability com"
+    },
+    {
+      "type": "text-delta",
+      "seq": 49,
+      "atMs": 4207,
+      "text": "es from a"
+    },
+    {
+      "type": "text-delta",
+      "seq": 50,
+      "atMs": 4227,
+      "text": " few cho"
+    },
+    {
+      "type": "text-delta",
+      "seq": 51,
+      "atMs": 4248,
+      "text": "ices in"
+    },
+    {
+      "type": "text-delta",
+      "seq": 52,
+      "atMs": 4268,
+      "text": " [adr-003]:"
+    },
+    {
+      "type": "text-delta",
+      "seq": 53,
+      "atMs": 4288,
+      "text": "\n\n- **Typ"
+    },
+    {
+      "type": "text-delta",
+      "seq": 54,
+      "atMs": 4309,
+      "text": "ed tools:"
+    },
+    {
+      "type": "text-delta",
+      "seq": 55,
+      "atMs": 4329,
+      "text": "** every"
+    },
+    {
+      "type": "text-delta",
+      "seq": 56,
+      "atMs": 4350,
+      "text": " tool valid"
+    },
+    {
+      "type": "text-delta",
+      "seq": 57,
+      "atMs": 4370,
+      "text": "ates its input and output against"
+    },
+    {
+      "type": "text-delta",
+      "seq": 58,
+      "atMs": 4393,
+      "text": " a"
+    },
+    {
+      "type": "text-delta",
+      "seq": 59,
+      "atMs": 4414,
+      "text": " schema, so a malformed"
+    },
+    {
+      "type": "text-delta",
+      "seq": 60,
+      "atMs": 4435,
+      "text": " call fails at the boundary"
+    },
+    {
+      "type": "text-delta",
+      "seq": 61,
+      "atMs": 4453,
+      "text": "."
+    },
+    {
+      "type": "text-delta",
+      "seq": 62,
+      "atMs": 4472,
+      "text": "\n- **Deterministic"
+    },
+    {
+      "type": "text-delta",
+      "seq": 63,
+      "atMs": 4493,
+      "text": " evaluator"
+    },
+    {
+      "type": "text-delta",
+      "seq": 64,
+      "atMs": 4514,
+      "text": ":** it checks the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 65,
+      "atMs": 4533,
+      "text": " run record r"
+    },
+    {
+      "type": "text-delta",
+      "seq": 66,
+      "atMs": 4554,
+      "text": "ather than as"
+    },
+    {
+      "type": "text-delta",
+      "seq": 67,
+      "atMs": 4574,
+      "text": "king a second model to"
+    },
+    {
+      "type": "text-delta",
+      "seq": 68,
+      "atMs": 4595,
+      "text": " score the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 69,
+      "atMs": 4616,
+      "text": " answer. It conf"
+    },
+    {
+      "type": "text-delta",
+      "seq": 70,
+      "atMs": 4636,
+      "text": "irms that out"
+    },
+    {
+      "type": "text-delta",
+      "seq": 71,
+      "atMs": 4657,
+      "text": "puts validated, that every c"
+    },
+    {
+      "type": "text-delta",
+      "seq": 72,
+      "atMs": 4677,
+      "text": "ited identifier was act"
+    },
+    {
+      "type": "text-delta",
+      "seq": 73,
+      "atMs": 4698,
+      "text": "ually returned by a tool in"
+    },
+    {
+      "type": "text-delta",
+      "seq": 74,
+      "atMs": 4718,
+      "text": " that"
+    },
+    {
+      "type": "text-delta",
+      "seq": 75,
+      "atMs": 4738,
+      "text": " run, that"
+    },
+    {
+      "type": "text-delta",
+      "seq": 76,
+      "atMs": 4758,
+      "text": " at"
+    },
+    {
+      "type": "text-delta",
+      "seq": 77,
+      "atMs": 4779,
+      "text": " least one tool ran, and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 78,
+      "atMs": 4799,
+      "text": " that the run fin"
+    },
+    {
+      "type": "text-delta",
+      "seq": 79,
+      "atMs": 4821,
+      "text": "ished without"
+    },
+    {
+      "type": "text-delta",
+      "seq": 80,
+      "atMs": 4840,
+      "text": " hitting a limit."
+    },
+    {
+      "type": "text-delta",
+      "seq": 81,
+      "atMs": 4861,
+      "text": "\n- **No"
+    },
+    {
+      "type": "text-delta",
+      "seq": 82,
+      "atMs": 4881,
+      "text": " writ"
+    },
+    {
+      "type": "text-delta",
+      "seq": 83,
+      "atMs": 4900,
+      "text": "es in"
+    },
+    {
+      "type": "text-delta",
+      "seq": 84,
+      "atMs": 4921,
+      "text": "side the loop:** write t"
+    },
+    {
+      "type": "text-delta",
+      "seq": 85,
+      "atMs": 4942,
+      "text": "ools return a draft and an"
+    },
+    {
+      "type": "text-delta",
+      "seq": 86,
+      "atMs": 4962,
+      "text": " approval id,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 87,
+      "atMs": 4983,
+      "text": " and a separate end"
+    },
+    {
+      "type": "text-delta",
+      "seq": 88,
+      "atMs": 5003,
+      "text": "point that"
+    },
+    {
+      "type": "text-delta",
+      "seq": 89,
+      "atMs": 5023,
+      "text": " the agent c"
+    },
+    {
+      "type": "text-delta",
+      "seq": 90,
+      "atMs": 5044,
+      "text": "annot call performs the write only"
+    },
+    {
+      "type": "text-delta",
+      "seq": 91,
+      "atMs": 5065,
+      "text": " after a"
+    },
+    {
+      "type": "text-delta",
+      "seq": 92,
+      "atMs": 5087,
+      "text": " human approves it.\n- **"
+    },
+    {
+      "type": "text-delta",
+      "seq": 93,
+      "atMs": 5105,
+      "text": "Rec"
+    },
+    {
+      "type": "text-delta",
+      "seq": 94,
+      "atMs": 5130,
+      "text": "orded event"
+    },
+    {
+      "type": "text-delta",
+      "seq": 95,
+      "atMs": 5146,
+      "text": " stream:** each call and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 96,
+      "atMs": 5166,
+      "text": " result is logged,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 97,
+      "atMs": 5187,
+      "text": " which"
+    },
+    {
+      "type": "text-delta",
+      "seq": 98,
+      "atMs": 5215,
+      "text": " serves as both"
+    },
+    {
+      "type": "text-delta",
+      "seq": 99,
+      "atMs": 5228,
+      "text": " the audit trail and the ev"
+    },
+    {
+      "type": "text-delta",
+      "seq": 100,
+      "atMs": 5249,
+      "text": "aluator's input.\n\nThe"
+    },
+    {
+      "type": "text-delta",
+      "seq": 101,
+      "atMs": 5268,
+      "text": " ADR is"
+    },
+    {
+      "type": "text-delta",
+      "seq": 102,
+      "atMs": 5290,
+      "text": " also expl"
+    },
+    {
+      "type": "text-delta",
+      "seq": 103,
+      "atMs": 5310,
+      "text": "icit about the lim"
+    },
+    {
+      "type": "text-delta",
+      "seq": 104,
+      "atMs": 5330,
+      "text": "it"
+    },
+    {
+      "type": "text-delta",
+      "seq": 105,
+      "atMs": 5351,
+      "text": ". The evaluator chec"
+    },
+    {
+      "type": "text-delta",
+      "seq": 106,
+      "atMs": 5372,
+      "text": "ks grounding and completion,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 107,
+      "atMs": 5395,
+      "text": " not whether an"
+    },
+    {
+      "type": "text-delta",
+      "seq": 108,
+      "atMs": 5412,
+      "text": " answer is useful, so jud"
+    },
+    {
+      "type": "text-delta",
+      "seq": 109,
+      "atMs": 5434,
+      "text": "ging helpfulness rem"
+    },
+    {
+      "type": "text-delta",
+      "seq": 110,
+      "atMs": 5453,
+      "text": "ains a human task"
+    },
+    {
+      "type": "text-delta",
+      "seq": 111,
+      "atMs": 5473,
+      "text": ".\n\nNote that the har"
+    },
+    {
+      "type": "text-delta",
+      "seq": 112,
+      "atMs": 5495,
+      "text": "ness records retur"
+    },
+    {
+      "type": "text-delta",
+      "seq": 113,
+      "atMs": 5514,
+      "text": "ned here"
+    },
+    {
+      "type": "text-delta",
+      "seq": 114,
+      "atMs": 5536,
+      "text": " are marked as samples."
+    },
+    {
+      "type": "eval-result",
+      "seq": 115,
+      "atMs": 5567,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "3 tool outputs and 3 blocks re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "every cited id was returned: case-agent-harness, adr-003, stack-anthropic-claude, stack-vercel-ai-sdk, stack-mcp"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "3 tool results"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "finished on 'stop' with 2 of 4 steps, 965 of 1200 output tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 116,
+      "atMs": 5567,
+      "usage": {
+        "inputTokens": 5905,
+        "outputTokens": 965,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 5567
+    }
+  ]
+}

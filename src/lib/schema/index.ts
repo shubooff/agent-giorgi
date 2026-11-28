@@ -4,3 +4,4 @@ export * from "./content";
 export * from "./block";
 export * from "./event";
 export * from "./tool";
+export * from "./request";

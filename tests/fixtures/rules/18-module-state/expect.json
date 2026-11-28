@@ -1,0 +1,4 @@
+{
+  "rule": 18,
+  "reports": [{ "file": "src/lib/agent/ledger.ts", "rule": 18 }]
+}
