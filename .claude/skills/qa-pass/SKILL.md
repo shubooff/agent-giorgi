@@ -69,7 +69,7 @@ Then the screenshots the owner will look at. The manifest names each board's rou
 ```bash
 pnpm exec agent-browser --session qa-$MS batch \
   "set viewport 1440 900" \
-  "open $LOCAL/?fixture=adr-run&pause=3" \
+  "open $LOCAL/?fixture=adr-run&pause=4" \
   "screenshot $OUT/screenshots/D2-run-in-progress.png" \
   "open $LOCAL/?fixture=contact-run&pause=last" \
   "screenshot $OUT/screenshots/D4-approval-pending.png" \
@@ -90,7 +90,7 @@ axe on every state. The run states are on the **local** build, because their rou
 
 ```bash
 # local: the fixture states
-for u in "/?fixture=adr-run&pause=3" "/?fixture=contact-run&pause=last" \
+for u in "/?fixture=adr-run&pause=4" "/?fixture=contact-run&pause=last" \
          "/?fixture=adr-run&pause=last" "/?fixture=eval-fail-run&pause=last" "/e2e/states"; do
   pnpm exec agent-browser --session qa-$MS open "$LOCAL$u"
   pnpm exec agent-browser --session qa-$MS a11y --json >> "$OUT/reports/a11y-local.jsonl"
