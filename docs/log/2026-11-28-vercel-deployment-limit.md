@@ -39,10 +39,19 @@ preview too.
   no slash and are covered by `*`, and `batch/*` is a plain one-segment match. If the globstar is
   not supported, the one gap left is a branch with a slash that is not under `batch/`, and the
   project has none.
-- **Not verified:** the effect on Vercel itself. `vercel.json` is read by Vercel at deployment
-  time, not by anything in this repository, and the project's deployments are rate-limited today,
-  so there is no deployment that could demonstrate it. The proof is the next push to a task branch
-  after this merges: it should get no `Vercel` check at all.
+- **The deny side is verified on GitHub**, by comparing two pull requests of the same repository on
+  the same day. Pull request #89 (`g-5-node-components`, which does not carry this change) got a
+  `Vercel` check, and it **failed** with "Deployment rate limited — retry in 24 hours". Pull
+  request #91 (this branch, named `chore-vercel-deployment-limit`, so it matches the map's `"*":
+  false`) got **no `Vercel` check at all**. Vercel still posts a check while it is rate-limited, as
+  #89 shows, so the rate limit does not explain the absence on #91: the `git.deploymentEnabled` map
+  does, and it is read from the pushed commit's own `vercel.json`, which is why it already applies
+  to the branch that introduces it. This covers a branch name without a slash — the shape every
+  task branch in this project has.
+- **Not verified:** the allow side. That `main` and `batch/*` still deploy cannot be shown while
+  the project is rate-limited, because a deployment that is allowed to start still cannot finish
+  today. The next push to `batch/m1` after the limit resets is the test. Nothing about the allow
+  side is inferred from the deny result above.
 - `corepack pnpm check` (lint, format:check, typecheck, unit tests) and `corepack pnpm build` were
   run locally and are green. Neither reads `vercel.json`; they are here because the pull-request
   level asks for them, not because they test this change.
