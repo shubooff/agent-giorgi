@@ -238,7 +238,7 @@ Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; 
 
   The width steps make the first paint right with no JavaScript. After hydration a small observer on `.graph-wrap` writes a refined `--graph-scale`; it is the only client code that measures anything. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together — which a unit applied to `left`/`top`/`width`/`height` would not have done, leaving every node's text at design size inside a shrunken box.
 - **The packets are in the scaled layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in design units, written into the stylesheet the server renders. A packet inside a node's `<article>` would be positioned against that node instead of the graph.
-- **The dot grid and crosshairs** are a CSS background on `.graph-scale`, from the grid tokens. They are background, so they are not in the accessibility tree.
+- **The dot grid and the crosshairs belong to the frame, not to the scaled layer** (G-7). `main.shell` carries the `.canvas` dot grid, and the crosshairs are two 1px pseudo-elements on `.shell` in `--color-grid-crosshair`. Two reasons they moved out of `.graph-scale`: a hairline inside the scaled layer would be 0.54px at the smallest step and disappear, and rule 7's gradient carve-out names `--color-grid-dot` alone, so a crosshair drawn as a `linear-gradient` would fail the check. They are decoration either way and are not in the accessibility tree. `GraphView` draws neither.
 - **Accessibility.** The SVG is `aria-hidden`. Each node is an `<article>` with a heading, exposed as a `group` named by its URI (section 6), so a screen reader meets nine labelled groups; the ordered run of a run is the timeline (spec 03, R-6), not the graph.
 - **JavaScript off.** Every node renders with `data-status="idle"`, every edge path is present, the grid is drawn, and the scale comes from the media queries. G-4's "done when" is exactly this, checked with JavaScript disabled.
 
@@ -302,9 +302,10 @@ Server-rendered, one client part for the mode switcher.
 | Centre | the mode switcher: `HUMAN UI`, `AGENT TRACE`, `MCP` | three buttons; the active one sets `data-mode` on the app root to `human`, `trace` or `mcp` |
 | Right | the links from `config.links`, the `/resume` link, and the `Cmd+K` hint | `registry.config.links` (D-011) |
 
-- Each mode's panel is in the HTML and shown by CSS, so switching mode needs no fetch and no hydration wait. `trace` is spec 03 R-5, `mcp` is spec 05 P-4.
-- The runtime label is read from the environment, never a literal (rule 3). Spec 06 section 1 says what it is and why it is a build-time constant.
-- The status dot reads `data-run`, so it has the same four states and no logic of its own.
+- Each mode's panel is in the HTML and shown by CSS, so switching mode needs no fetch and no hydration wait. `trace` is spec 03 R-5, `mcp` is spec 05 P-4. Until those two panels exist the tabs carry no `aria-controls`: pointing it at an id that is not in the page is a defect of its own.
+- The runtime label is read from the environment, never a literal (rule 3). Spec 06 section 1 says what it is, why it is a build-time constant, and why the strip reads it through `runtimeLabel` rather than through `publicEnv`. When the variable is unset the strip prints `ONLINE` with no region, because a region nobody configured is not a measurement.
+- The status dot reads `data-run`, so it has the same four states and no logic of its own: `idle` is `color-text-faint`, `running` `color-signal-agent`, `awaiting-approval` `color-signal-hitl`, `finished` `color-signal-eval`. `data-run` is on the app root, which is the strip's **sibling**, so the stylesheet reaches it with `body:has(.shell[data-run="…"]) .ag-strip .ag-dot` rather than by copying the attribute onto the dot. One attribute, one place (section 2), and the dot still holds no logic.
+- The source tag is the mode badge of spec 03 section 2 and carries `data-part="mode-badge"`. Before a run there is no trace and no recording date, so the idle page's tag says `REPLAY` alone; R-1 gives it the full `REPLAY · recorded <date>` words.
 
 ## 9. G-8 · Command dock
 

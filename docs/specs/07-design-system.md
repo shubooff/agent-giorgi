@@ -307,6 +307,18 @@ Centre: the mode switcher as a `tablist` of three `tab`s inside a 1 px bordered 
 one on `bg-elevated` with `text-primary`, and `data-mode` on the app root. Right: GitHub, LinkedIn
 and `/resume` links, and a `⌘K` hint in `type.mono-badge`.
 
+Two findings from building it (G-7), both reported back to F-7 (#7):
+
+- **The source tag fails contrast as the design system paints it.** `.ag-tag` is `color-text-faint`
+  on `color-bg-elevated`, which axe measures at 2.79:1 against a 4.5:1 requirement. The design
+  system reserves `color-text-faint` for disabled and placeholder text, and the source tag is
+  neither, so the app's stylesheet gives the strip's tag `color-text-muted` (5.6:1). The `SAMPLE`
+  tag on a block has the same gap and is R-3's to carry.
+- **Below 768px the strip is `size.strip-h-mobile` and holds the identity and the mode tabs only.**
+  At 390px those two already fill the row, so the links and the `⌘K` hint collapse away, as the
+  pinned prototype's mobile rule does. The hint belongs hidden on a phone; the links do not, and
+  #61 carries them into the mobile view.
+
 ### 3.9 Command dock — `size.dock-w`, `space.5` above the bottom edge
 
 `bg-surface` at 80 % over a static backdrop blur, 1 px border, `radius.card`. A 44 px prompt input on
