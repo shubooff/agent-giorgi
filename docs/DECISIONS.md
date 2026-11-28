@@ -10,7 +10,7 @@ Each heading is `D-NNN · date · status · who decided`.
 
 ## Index
 
-`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer).
 
 | Entry | Subject | Supersedes | Superseded by |
 |---|---|---|---|
@@ -39,6 +39,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-023 | The repository is public and CI is the gate | D-017 | — |
 | D-024 | A ruleset protects `main`; Copilot reviews alongside Claude | — | — |
 | D-025 | Tasks merge into a batch branch on CI alone; one review per batch | amends D-022 (when the reviewer re-runs boards) | — |
+| D-026 | A larger world with a camera that follows the request | amends D-010, D-012 and D-020 | — |
 
 ---
 
@@ -357,4 +358,30 @@ Known limits: the owner's Copilot plan has not been confirmed to include automat
 Why: reviews cost plan usage and waiting time, and most tasks in a dependency group are easier to judge together than one at a time. `main` is still never changed without a review.
 
 Known limits: a problem is found after later tasks in the batch have built on it. A reviewer reads a large diff less carefully than a small one. An issue stays open until its batch reaches `main`, so "In review" can last days.
+
+## D-026 · 2026-11-28 · Accepted · Owner
+
+**A larger world with a camera that follows the request, an explorable graph, three more blocks, an opening sequence, a command palette and a reading view. The graph becomes a 2600 × 1600 world of twenty-eight nodes in seven zones, and one camera — a translate and a scale on the single layer D-020 already defined — frames whatever the request is touching. This amends D-012 (pan and zoom now exist; it is still our own HTML and SVG view and still no graph library), D-020 (that single scaled layer is now the camera's layer, and the stage's "graph shift" is a camera move rather than a transform of its own) and D-010 (the camera is a second exception, after the stage spring, to "all choreography is CSS or the Web Animations API"). It supersedes spec 02's nine-node radial layout.**
+
+The owner's words, after seeing the first design: **"more complex in general, and canvas style where the view follows the request from the agent to nodes and back"**, and then, after trying the interactive prototype of the result: **"camera jumps right and left, should be smoother"**.
+
+Six things, settled by the owner's choice of four additions and by the orchestrator's rulings on the prototype:
+
+1. **The world.** Twenty-eight nodes: the agent with a three-step rail, three memory clusters and the ten item chips derived from the content registry, four tools with an IN/OUT strip, the evaluator with the four check nodes derived from its own check list, the output node, the content registry and three protocol nodes. Seven labelled zones. Every coordinate is in spec 11 section 2 and in `layout.ts`, and nowhere else.
+2. **The camera.** Default mode **FRAME**: an *expanding* frame over the agent and every node the run has touched so far, which only grows and only zooms out while a run is in progress. **TRACK** rides the packet and is an option in a small view control; **OFF** is the overview. Manual pan or zoom pauses following until the next run or RECENTER. One critically damped spring over x, y and zoom, advanced in one `requestAnimationFrame` loop and retargeted mid-flight with its velocity kept, settling inside `duration-camera`. Reduced motion: no camera moves at all. Phones: no camera, the timeline.
+3. **A pacer** between the event source and the reducer releases each event no sooner than the previous event's choreography has finished, so a featured run reads as one gesture over roughly eight to twelve seconds. It changes when things are shown, never what is shown.
+4. **An explorable graph.** Every node is a control: click or Enter inspects it on the stage, which is the same drawer in inspect mode. A hover shows a one-line peek that is never the only way to learn something.
+5. **Three more blocks** — a sequence diagram and a code comparison from an ADR's own fields, and the run waterfall from the run's own event offsets — **an opening sequence** once per tab, **a command palette** on `⌘K` (which replaces "`⌘K` focuses the dock" and contains the prompt input's action), and **a reading view** for one decision at length.
+6. **`overflow: clip`, never `hidden`,** on the shell and the canvas: a panel parked off-screen by a transform otherwise makes the shell scrollable when focus moves into it.
+
+Spec 11 is the whole design. Specs 02, 03, 07, 08 and 09 are amended in the same pull request, and what version 1 said that is now false was removed rather than left beside it.
+
+Why: the first design was honest and dense and read, in the owner's words, as not complex enough — a nine-node diagram that said what the system is but not what it does. A camera that follows a request turns the same graph into a narration: the visitor watches the agent reach for a cluster, sees exactly which items it found, and ends on the answer. The additions are all of the same kind — they show more of what is already true rather than claiming anything new, which is why none of them weakens rule 3. An expanding frame rather than a shuttle, and one retargeted spring rather than a sequence of moves, is the owner's "smoother": the jumping was the mechanism, not its speed, so the mechanism went.
+
+Known limits:
+
+- **Build time against a two-day target.** This is six new surfaces and four new node kinds in the middle of a build the owner wants finished in two days. The six roadmap tasks it adds (G-11 to G-14, R-7, R-8) are the mitigation and the admission: each is separately shippable, and the site is complete and honest without any of them. The world, the inspector and the three blocks are static and cheap; the camera, the pacer and the opening sequence are the expensive ones and are the first to be cut if the days run out.
+- **Motion sickness, and the guards against it.** A moving viewport is the one thing in this design that can make a visitor feel ill. Four guards: under `prefers-reduced-motion: reduce` the camera does not move at all (not faster — not at all), zoom only decreases during a run so the view never rushes in, the spring is critically damped so nothing overshoots or reverses direction, and any manual pan or zoom stops the camera following until the visitor asks for it again. Below 768 px there is no camera. Whether that is enough is a human judgement and belongs in the milestone pass; the owner's "jumps right and left" is evidence that the first attempt was not.
+- **A bigger DOM.** Twenty-eight nodes and twenty-nine edges instead of nine and eight, all in the first HTML, plus a minimap that mirrors every node. That is roughly three times the server-rendered graph, against a page whose point is that the graph is complete before any JavaScript runs. It is still static markup with no client cost per node, but P-5's byte and LCP budgets are now set against this page and not the old one, and the camera adds one `requestAnimationFrame` loop that runs only while a move is in flight.
+- **Two exceptions to D-010 instead of one.** The stage spring was the exception; the camera is the second. Both are sprung, both are therefore unreadable as a duration and an easing, and both are verified by end state and settle time instead. A third would mean the rule has stopped describing the project.
 

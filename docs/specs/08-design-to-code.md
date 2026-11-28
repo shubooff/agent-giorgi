@@ -139,7 +139,7 @@ what catches an attempt.
 | `name` | the board's name as the canvas gives it (`D2 · desktop run in progress`), for the summary only — never typed at a prompt |
 | `width`, `height` | from `canvas.json`, never typed by hand |
 | `route` | the URL that reaches the board's state (section 4.1) |
-| `viewport` | `{ width, height }` the page is set to. **Pinned so the graph layer's `--graph-scale` is 1** (section 5.1) |
+| `viewport` | `{ width, height }` the page is set to. **Pinned together with the camera state that puts the world layer's `z` at 1** (section 5.1) |
 | `owner` | the roadmap task or issue that makes this board pass |
 | `status` | `pending` (the screen is not built: the board is listed, nothing runs) or `active` (its regions run) |
 | `reason` | why a board is `pending` |
@@ -201,6 +201,19 @@ Region names use the **node slugs of spec 01 §2** (R1): `node-agent`,
 `node-memory_ai_harnesses`, `node-tool_nextjs_stack`, `node-tool_adr_retriever`,
 `node-tool_github_inspector`, `node-tool_contact_dispatch`, `node-eval_engineering_standards`.
 
+**D-026 adds nineteen more node regions and seven surfaces.** The node ones follow the same rule,
+from spec 11 §2.1's slugs: `node-chip_adr_001` and the other nine chips, `node-check_schema`,
+`node-check_grounding`, `node-check_tool_use`, `node-check_completion`, `node-output_answer`,
+`node-registry_content`, `node-proto_mcp`, `node-proto_llms`, `node-proto_markdown`. The surfaces
+are named for what they are, like `dock` and `strip`: `minimap`, `viewcontrol`, `palette`,
+`inspector`, `reading`, and the three new block regions `block-sequence`, `block-code`,
+`block-waterfall`.
+
+**None of them has a board yet.** F-7 draws them; until it does, every one of these regions is
+`expected-fail` with the issue that builds it, and what holds in the meantime is spec 11 §11's named
+tests, which do not need a board. A board the canvas does not contain is not listed in the manifest
+at all — §4's "an unlisted or extra board fails `design:source --check`" is unchanged.
+
 **Expected fail is a state in data, not in issue state.** Every region of an unbuilt screen starts as
 `expected-fail` with the number of the issue that will build it. An `expected-fail` region runs as
 **one** test that performs all of its checks and is marked as expected to fail: the run stays green
@@ -231,6 +244,12 @@ nothing — a waiver that has quietly stopped applying is noise.
 A waiver suppresses one property of one element. It never suppresses a whole region: a region that
 cannot pass is `expected-fail` with an issue. It also cannot absorb a wholesale role mismatch; that
 is what brief section 7.3's anatomy contract is for (section 5.1).
+
+**One role the contract gains (D-026).** An item chip and a check node are plain `<button>`s named
+by their URI, so their matched role is `button`, not `group` (spec 11 §6). Every other node of the
+world is still a `group` named by its URI. The anatomy contract names both, so a chip drawn as a
+group on a board and built as a button on the page is a mismatch the check reports rather than a
+difference a waiver hides.
 
 ---
 
@@ -293,13 +312,23 @@ fixed or waived, not absorbed by the distance. The backdrop blur itself is not a
 The colour of a border side whose width is 0 is not compared: it is invisible, and the two sides
 disagree for no reason.
 
-**The graph's scale (R12).** The graph layer is scaled by one
-`transform: scale(var(--graph-scale))`, so a scaled node's box is the design box times the scale
-while its computed padding, border width and radius stay at design size. Each board entry therefore
-**pins its `viewport` so that `--graph-scale` is 1** for the compared state, and the check asserts
-that it is 1 before comparing any `node-*` region. If a viewport that satisfies both the shell and
-the graph cannot be found, the `node-*` regions are `expected-fail` with the issue that owns the
-scaling, rather than compared at a fraction.
+**The camera's scale (R12, as amended by D-026).** The world layer carries one
+`translate(…) scale(…)` — the camera's — so a node's rendered box is its design box times the
+camera's `z` while its computed padding, border width and radius stay at design size. The
+version-1 `--graph-scale` custom property, its width steps and its resize observer are gone.
+
+A board entry therefore **names the camera state it is compared at**, and the check **reads the
+world layer's `transform` and asserts `z` is exactly 1** before comparing any `node-*` region.
+There are two ways to get there, and a board entry uses one of them:
+
+- `interactions` ends with the camera parked at `z` 1 — inspecting a single node frames it at the
+  ceiling, `value.camera-max-scale`, which is 1; or
+- the board's state sets `data-follow="off"` and the test drives the camera to a known frame first.
+
+If neither can put `z` at 1 for a state, that state's `node-*` regions are `expected-fail` with the
+issue that owns them, rather than compared at a fraction. **A region is never compared while a
+camera move is in flight**: the check waits for the layer's `transform` to stop changing, which is
+the same wait spec 11 section 11 uses for settle time.
 
 This check depends on no platform-specific pixel rendering once text boxes are out of it, so it runs
 locally and in CI, and it is the check a session works from.
@@ -345,10 +374,15 @@ For each interaction named on a board, using the collector of **R21**:
    heartbeat zeroed to `0s` but still looping would otherwise pass. Spec 07 §4.3 implements this as
    `animation: none` rather than a zeroed duration, so no object is created at all. The end state
    must equal the first run's `data-status` and `data-phase` on every node.
-4. **The stage spring** is exempted **by name** — the animation whose target is the stage root — and
-   asserted by spec 07 §4.5's three assertions: present, correct end state, settled within
-   `motion.duration.stage-settle-cap` measured by reading the computed `transform` until it stops
-   changing.
+4. **Two animations are exempted by name**, and only two (D-026). The **stage spring** — the
+   animation whose target is the stage root — is asserted by spec 07 §4.5's three assertions:
+   present, correct end state, settled within `motion.duration.stage-settle-cap` measured by reading
+   the computed `transform` until it stops changing. The **camera** — the `transform` of the world
+   layer — never appears in the collector at all, because it is a retargeted spring in a
+   `requestAnimationFrame` loop and not an `Animation`; it is asserted by spec 07 §4.6's four
+   assertions, sampled frame by frame. For the camera, **absence from the collector is expected**,
+   which is the opposite of the stage spring's rule, so the two are listed separately rather than as
+   one "springs" exemption.
 5. **The behaviour.** Focus, `aria-expanded`, modality, scroll lock and the end state where they
    apply. The end state of an interaction must match the board that draws it: the open stage is
    board D3. A smooth `scrollIntoView` is not an `Animation`, so the mobile scroll behaviour is
@@ -486,6 +520,10 @@ not in it; these are the replacements, and spec 02 switches to the right-hand co
 | `--stage-w` | `size.stage-w` (`--size-stage-w`) | 520 px, settled by R9 |
 | the contact node's expanded height | `size.contact-panel-h` (`--size-contact-panel-h`) | 48 px of reserved space, R13 |
 | node sizes held in `layout.ts` | `size.node-<kind>-w`, `-h` | imported from the generated tokens |
+| the graph's fit-to-container scale | — | **removed by D-026.** There is no `--graph-scale`, no width steps and no observer: the camera decides what is on screen (spec 11 §4) |
+| the graph's shift when the stage opens | — | **removed by D-026.** Opening the stage reframes the camera; `motion.duration.graph-shift` now times the reading view and the opening sequence's title |
+| the camera's move | `motion.duration.camera`, `motion.spring.camera.*` | a cap and a spring, not a duration and an easing (spec 07 §4.6) |
+| the pacer's step per event | the `pace-*` tokens | values from prototype v3 (spec 07 §2.6) |
 
 ---
 
@@ -499,7 +537,8 @@ not in it; these are the replacements, and spec 02 switches to the right-hand co
 | The code's tokens equal the design source, delays included | `pnpm design:tokens --check` | commit |
 | Each `enforced` region of a touched board matches its board | check 5.1, as separate tests, run by the author and re-run by the reviewer when a region flips (R19) | pull request |
 | Each `expected-fail` region is still failing | one test marked as expected to fail; the run fails when it starts passing | pull request |
-| `--graph-scale` is 1 for every compared `node-*` region | check 5.1 asserts it before comparing | pull request |
+| The camera's `z` is 1, and no move is in flight, for every compared `node-*` region | check 5.1 reads the world layer's `transform` and waits for it to stop changing before comparing (section 5.1) | pull request |
+| The camera itself ends where it should, settles and is smooth | spec 07 §4.6's four assertions, outside the collector by name (section 5.3 item 4) | pull request |
 | Every compared region's fonts loaded | `document.fonts.check` in the extractor | pull request |
 | Motion matches the tokens, including delays, and animates no forbidden property | check 5.3 over the collector of R21, scoped to the region | pull request |
 | Reduced motion ends in the same state, with nothing collected above zero and nothing looping | check 5.3's second run | pull request |

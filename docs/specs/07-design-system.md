@@ -3,7 +3,12 @@
 > Roadmap tasks: F-2 (this spec), F-7 (the artifacts), G-1 (tokens and global styles), G-5 (node
 > components), G-6 (run choreography), G-7 (top strip), G-8 (dock), G-9 (mobile timeline),
 > G-10 (idle heartbeat), R-2 (artifact stage), R-3 (blocks), R-4 (contact and approval).
-> Decisions: D-010 (choreography in CSS or WAAPI, no SMIL), D-012 (our own graph view),
+> Roadmap tasks added by D-026: G-11 (camera and minimap), G-12 (explorable graph and inspector),
+> G-13 (opening sequence), G-14 (command palette), R-7 (three more blocks), R-8 (reading view).
+> Decisions: **D-026** (the world, the camera, the pacer and four new surfaces — spec 11 is the
+> design, this spec is its tokens and components), D-010 as amended by D-026 (choreography in CSS or
+> WAAPI, with the stage spring and the camera as the two exceptions), D-012 and D-020 as amended by
+> D-026 (our own graph view, now with pan and zoom on the camera's layer),
 > D-016 (`SAMPLE` tag on sample content), D-018 (contact is draft then approve; R9).
 > Rulings applied: R1 (attributes), R3 (level names), R4 (statuses and phases), R7 (tokens defined
 > here), R9 (the contact flow), R10 (the evaluator's four checks), R12 (one scale transform),
@@ -91,7 +96,9 @@ type family the application does not self-host is a refusal, not a silent fallba
 | `motion.delay` | section 2.4 |
 | `motion.easing` | `standard`, `exit`, `packet` |
 | `motion.spring.stage` | `stiffness` 320, `damping` 28, `mass` 0.8 |
-| `motion.value` | `opacity-dim` 0.22, `opacity-heartbeat` 0.25, `scale-active` 1.03, `packet-radius` 3.5, `heartbeat-interval-min` 6000, `heartbeat-interval-max` 8000 |
+| `motion.spring.camera` | `stiffness`, `damping`, `mass` — critically damped, so `damping = 2 √(stiffness · mass)`. **The three values come from prototype v3** and are added by G-11 (section 2.6) |
+| `motion.value` | `opacity-dim` 0.22, `opacity-heartbeat` 0.25, `scale-active` 1.03, `packet-radius` 3.5, `heartbeat-interval-min` 6000, `heartbeat-interval-max` 8000, and the camera's four: `camera-min-scale` 0.16, `camera-run-min-scale` 0.6, `camera-max-scale` 1, `camera-padding` 160, plus `camera-chip-stagger` 110 |
+| `pace` | one step per event type: `pace-run-start`, `pace-tool-call`, `pace-tool-result`, `pace-synthesis-start`, `pace-text-delta`, `pace-block`, `pace-approval-request`, `pace-eval-result`, `pace-run-finish`. **Values from prototype v3**, added by G-11 (section 2.6, spec 11 section 5.1) |
 
 ### 2.2 Sizes (R7)
 
@@ -109,6 +116,23 @@ holding its own constants (spec 02 section 3).
 | `size.strip-h`, `size.strip-h-mobile` | 48, 44 | the top strip |
 | `size.dock-w` | 672 px | the command dock |
 
+Added by **D-026** (spec 11). Every one of these is a number `layout.ts`, a component and a test would otherwise each hold:
+
+| Token | Value | What it fixes |
+|---|---|---|
+| `size.agent-rail-h` | 36 px | the agent's three-step rail, reserved below its body in every phase |
+| `size.node-chip-w`, `-h` | 168, 40 | one memory item chip |
+| `size.tool-io-h` | 34 px | the IN / OUT strip, reserved below every tool's body |
+| `size.node-check-w`, `-h` | 150, 56 | one evaluator check node |
+| `size.node-output-w`, `-h` | 240, 84 | the output node, `artifact://answer` |
+| `size.node-registry-w`, `-h` | 240, 72 | the content registry node |
+| `size.node-protocol-w`, `-h` | 240, 64 | one protocol node |
+| `size.reading-w` | 880 px | the reading view's panel |
+| `size.minimap-w` | 200 px | the minimap's width; its height is that times the world's aspect ratio |
+| `size.dock-band-h` | 176 px | the band the dock occupies. The camera never aims into it (spec 11, section 4.2) |
+
+The contact node's reserved space is therefore `size.tool-io-h` **plus** `size.contact-panel-h`, and the world's own 2600 × 1600 box is a constant of `layout.ts` rather than a token, because nothing but the layout and the minimap reads it.
+
 ### 2.3 Durations
 
 The names are spec 02's where spec 02 names a distinct moment, so one concept has one name
@@ -122,9 +146,10 @@ everywhere (R7). Spec 08 section 8 carries the mapping from spec 02's draft name
 | `motion.duration.dim` | 300 ms | dimming and undimming: `opacity` on nodes and edges |
 | `motion.duration.packet` | 650 ms | one signal packet travelling one edge |
 | `motion.duration.eval-flash` | 480 ms | the evaluator's verdict flash on `run-finish` |
-| `motion.duration.graph-shift` | 700 ms | the graph's transform when the stage opens or closes |
+| `motion.duration.graph-shift` | 700 ms | a panel's own transform: the reading view in and out, and the opening sequence's title. **Not the graph**: the stage no longer shifts the graph, because opening it reframes the camera (D-026) |
 | `motion.duration.heartbeat` | 1400 ms | one idle pulse travelling one edge |
 | `motion.duration.stage-settle-cap` | 1000 ms | the cap the stage spring must settle inside (R21) |
+| `motion.duration.camera` | 900 ms | **the cap the camera spring must settle inside** (D-026). It is a bound on a move, not an animation duration: the camera is a spring, retargeted mid-flight, and has no duration of its own (spec 11, section 4.6) |
 
 `status` and `dim` share a value and are two names, because one is a colour change and the other an
 opacity change, and the design may split them without a code change. The same is true of
@@ -165,11 +190,32 @@ interaction check computes the expected delay from the table rather than looking
   family has no self-hosted `next/font` variable in the generator's table;
 - a delay token is written by hand instead of derived.
 
-The spring's parameters, not its curve, are the source of truth, so the spring is the one part of
-the `motion` family that is not emitted into `tokens.css`.
+A spring's parameters, not its curve, are the source of truth, so the two springs are the parts of
+the `motion` family that are not emitted into `tokens.css`.
 
 (CSS can approximate a spring with `linear()` — `motion` compiles one that way — but the
 approximation is an output, never the definition.)
+
+**What the generator's required list covers.** `scripts/design-tokens.mjs` holds the names of
+sections 2.1 to 2.3 that it refuses to generate without. That list is version 1's; the names D-026
+adds are emitted from `tokens.json` like any other token but are not yet required. **G-11 adds them
+to the script's list** in the same pull request that first reads them, which is the pull request
+that can also prove they are there. Until then a missing v2 token is a build error at its use site
+rather than a refusal here, which is weaker and is why it is written down.
+
+### 2.6 The values prototype v3 still owes
+
+Two groups are named here, used by spec 11, and have no values yet, because the first interactive
+prototype's camera was the thing the owner rejected ("camera jumps right and left, should be
+smoother") and the reworked prototype is where the numbers come from:
+
+- `motion.spring.camera.*` — the camera's stiffness, damping and mass, critically damped.
+- `pace-*` — one minimum step per event type, each derived from the choreography it waits for
+  (spec 11, section 5.1).
+
+**G-11 adds both to `design/source/design-system/tokens.json`** and runs `pnpm design:tokens`, which
+is why G-11 is the task that both receives the numbers and builds the loop. No session invents one:
+a camera parameter chosen by hand is exactly the kind of number this spec exists to prevent.
 
 ---
 
@@ -211,6 +257,13 @@ The statuses below are spec 01's and spec 02's, as fixed by R4. They are not re-
 Every value in the footer is a field of an event (rule 3); nothing is derived except the step count
 while a run is in flight, which is the count of events seen, not an estimate. There is no timer.
 
+**The three-step rail (D-026).** `ag-rail`, `size.agent-rail-h`, in space `layout.ts` always
+reserves below the body, so it is in every phase and changes no size. Three words — `PLAN`, `ROUTE`,
+`SYNTHESIZE` — each `idle`, `active` or `done`, derived from `data-phase` and nothing else, with a
+hairline separator between them that goes `text-faint` once the step before it is `done`. Only
+`color` and `background-color` animate, over `motion.duration.pill`. It is `aria-hidden`: the pill
+already says the phase in words, and the rail is a second reading of the same fact.
+
 ### 3.2 Memory node — `size.node-memory-w` × `size.node-memory-h`
 
 Statuses (R4): `idle | active | done | error`. A 3 px left accent bar (`data-part="accent"`), a
@@ -239,6 +292,13 @@ Statuses (R4): `idle | active | done | error | awaiting-approval | denied`. The 
 | `error` | `signal-error` | `signal-error` at 40 % | the message, with the error icon beside the words |
 | `awaiting-approval` | `signal-hitl` | `signal-hitl` | `AWAITING APPROVAL`, with the approval icon |
 | `denied` | `border-active` | `border-subtle` | `DENIED`, `text-faint` |
+
+**The IN / OUT strip (D-026).** `ag-io`, `size.tool-io-h`, in reserved space below every tool's
+body — the contact node's approval panel sits below that again. Two `mono` lines with a fixed 24 px
+key column: `IN` from the `tool-call` event's input, `OUT` from the `tool-result`'s summary, item
+count and measured duration. At rest both read `—` in `text-faint`; a filled line is `text-muted`,
+and `signal-tool` while the call is open. It is `aria-hidden` — the same two values are in the
+telemetry line, the run log and the inspector — and it changes no size in any status.
 
 ### 3.4 The approve/deny panel (R13)
 
@@ -340,7 +400,7 @@ Behaviour is spec 03 §3's, as amended by **R14**:
 - While an approval is pending, focus moves to `APPROVE`.
 - On mobile it is a modal `dialog` and **does** trap focus while open, because it covers the page.
 
-### 3.11 Blocks — five of them (R8)
+### 3.11 Blocks — seven of them (R8, plus two from D-026)
 
 Each block is a card on `bg-surface` with `radius.card` and `space.4` padding.
 
@@ -360,6 +420,9 @@ Each block is a card on `bg-surface` with `radius.card` and `space.4` padding.
   `aria-describedby` from the control to that message), and `denied` (the draft still on screen so
   the visitor can edit and submit again, spec 03 §5) — which board N2 does not yet draw, and F-7
   adds its cell.
+- **Sequence diagram** (`block-sequence`) and **code comparison** (`block-code`) — section 3b.12,
+  added by D-026. The **run waterfall** (`block-waterfall`) is drawn like a block and is not one: it
+  is a view of the run's own events, so it has no `sample` field and no `SAMPLE` tag.
 
 **Sample content.** While an item carries `sample: true` (D-016), its card shows a `SAMPLE` tag in
 the top-right: `type.mono-badge`, `radius.badge`, `text-faint` on `bg-elevated`. The tag is part of
@@ -385,6 +448,121 @@ JavaScript. One 720 px column, centred.
 
 ---
 
+## 3b. Components D-026 adds
+
+Each has a pinned preview and README under `design/source/design-system/components/`, named in
+brackets. Spec 11 owns what each one is *for*; this section owns its anatomy and its states.
+
+### 3b.1 Item chip — `size.node-chip-w` × `size.node-chip-h` (`ItemChip`)
+
+One content item beside its cluster. `data-lit`: `idle`, `lit` — **not** a status, because a chip is
+not a call. Anatomy: a 3 px accent inset 6 px top and bottom, the content id in `mono-telemetry`,
+the short title in `label`, clipped with an ellipsis.
+
+| `data-lit` | Accent | Border | Id |
+|---|---|---|---|
+| `idle` | `signal-memory-dim` | `border-subtle` | `text-muted` |
+| `lit` | `signal-memory` | `signal-memory` at 40 % | `signal-memory`, and the chip takes `scale-active` |
+
+`data-dimmed` is the run's dimming at `opacity-dim`, as everywhere. A chip lights **only** from a
+`tool-result`'s `sourceIds` (spec 11, section 3). It is a plain `<button>` named by the item's URI,
+with no `role` override, so its role is `button`.
+
+### 3b.2 Check node — `size.node-check-w` × `size.node-check-h` (`CheckNode`)
+
+One of the evaluator's four checks. `data-status`: `idle`, `pass`, `fail`.
+
+| `data-status` | Border | Name | Mark | Detail |
+|---|---|---|---|---|
+| `idle` | `border-subtle` | `text-muted` | `·` in `text-faint` | empty |
+| `pass` | `signal-eval` at 40 % | `text-primary` | `✓` in `signal-eval` | the check's `detail`, `text-faint` |
+| `fail` | `signal-error` at 40 % | `signal-error` | `✗` in `signal-error` | the `detail`, `signal-error` |
+
+The detail is clamped to two lines; the full text is in the inspector. The mark is never the only
+difference: the name's colour and the border move with it.
+
+### 3b.3 Output, registry and protocol nodes (`WorldNodes`)
+
+- **Output** (`size.node-output-*`), `artifact://answer`: `data-status` `idle`, `active`, `done`,
+  in `signal-agent` — amber, because the answer is the agent's own product. Its telemetry line is
+  the count of `block` events, as words: `2 blocks`.
+- **Registry** (`size.node-registry-*`) and **protocol** (`size.node-protocol-*`): accent
+  `border-subtle`, **no signal colour in any state**, and never dimmed by a run, because nothing
+  about them changes while the agent works. They are structure, and structure is grey.
+
+### 3b.4 Zone bracket and label (`ZoneLabel`)
+
+Four 26-unit corner arms as one `<path>` in `border-subtle` at `0.8` opacity — corners, not a box,
+because a rectangle reads as a container and fights the node borders — and the label in `mono-badge`
+at `text-faint`, 18 units above the top-left corner. No colour, no state, `aria-hidden`.
+
+### 3b.5 Minimap — `size.minimap-w` (`Minimap`)
+
+The world at a scale, one `<div>` per node, placed from the layout's own boxes. `data-kind` gives
+the resting colour (`border-active`, `text-muted` for the agent); `data-lit` gives the live one
+(`memory`, `tool`, `agent`, `eval`, `error`) from the same node status the world reads. The camera's
+rectangle is a 1 px `focus-ring` outline moved by `transform` only, every frame, never animated.
+`aria-hidden`; hidden below 768 px and outside `human` mode.
+
+### 3b.6 View control (`Minimap`'s README covers its placement)
+
+A floating group in the canvas's top-left: `FRAME`, `TRACK`, `OFF` as `aria-pressed` buttons, and
+`RECENTER`. 22 px `mono-badge` buttons, hairline, `radius.badge`; the pressed one takes
+`bg-elevated` and `border-active`. No blur: section 1's one backdrop blur is still the dock's alone.
+Hidden below 768 px.
+
+### 3b.7 Hover peek (`Inspector`)
+
+A one-line `mono` preview beside a hovered node, on `bg-elevated` with a hairline, max 320 px,
+animating `opacity` only over `motion.duration.fast`. `aria-hidden`, and it carries nothing that is
+not also in the node or its inspector: a hover is never the only way to learn something.
+
+### 3b.8 Opening sequence (`Inspector`'s README notes it; spec 11 section 8 owns the timing)
+
+A centred title over the canvas: the name in `display` at 40/44, one line of role in `body`
+`text-muted`, and `Press any key to skip` in `mono-badge` `text-faint`. The overlay animates
+`opacity` only, over `motion.duration.graph-shift`. The nodes and edges fade in behind it. Off under
+reduced motion and below 768 px.
+
+### 3b.9 Command palette (`CommandPalette`)
+
+A scrim of `bg-canvas` at 60 %, a `border-active` box at `radius.card` with `shadow.stage`, a 48 px
+field on `bg-sunken`, and rows of three fixed columns: kind in `mono-badge` at 76 px, label in
+`label`, hint right-aligned in `mono-telemetry`. The selected row is `bg-elevated` and carries
+`aria-selected="true"`. Only `opacity` and `background-color` animate. A modal `dialog` holding a
+`combobox` and a `listbox`; it traps focus while open.
+
+### 3b.10 Inspector (`Inspector`)
+
+The stage in inspect mode: the same width, spring, focus rules and `Esc` as section 3.10, with the
+badge reading `Inspect · <uri>`, an empty verdict line, and a footer that says nothing ran. Adds
+`ag-stage__close` (28 px, hairline, `text-muted`) and `ag-inspect__row` for an item row. Spec 11
+section 6 lists what each node kind shows.
+
+### 3b.11 Reading view — `size.reading-w` (`ReadingView`)
+
+880 px on desktop, an 88 % bottom sheet on mobile, `bg-surface` with `shadow.stage`. A 2 px progress
+rail scaled by the panel's own scroll. Inside, a 720 px column: the id and kind in
+`mono-telemetry`, a close button, the title in `display`, a lede at 18/28 in `text-primary`, a
+hairline figure with a `mono-telemetry` caption, sections as `title` + `body`, and a row of figures
+— value in `display`, unit in `mono-badge`, note in `body` — each carrying the item's `SAMPLE` tag.
+It enters and leaves by `transform` over `motion.duration.graph-shift`, unfilled.
+
+### 3b.12 Three more blocks (`SequenceBlock`, `CodeCompareBlock`, `WaterfallBlock`)
+
+- **Sequence diagram** (`block-sequence`) — lanes 118 px apart, the head in `mono-telemetry`
+  `text-primary` over a 1 px `border-subtle` line; steps 42 px apart, a 1 px `text-muted` arrow with
+  a solid head and the message above it. **No colour.** One `<svg role="img">` in a scrollable
+  wrapper.
+- **Code comparison** (`block-code`) — two `mono-badge` labels over two `ag-code` wells, one column
+  in the stage and two in the reading view, by a rule on the container. No syntax colour.
+- **Run waterfall** (`block-waterfall`) — two rows per call: the node's label and a 16 px
+  `bg-sunken` track with a 10 px bar, then the tool and its three numbers in `mono-telemetry`. The
+  bar is the node's kind at `-dim`, or `signal-error` for a failed call, placed and sized by the
+  events' own offsets. The axis says `0ms` and the run's `totalMs` and nothing between.
+
+---
+
 ## 4. Choreography
 
 One row per `AgentEvent` from `docs/ARCHITECTURE.md` §4, plus the pieces of motion no single event
@@ -394,15 +572,17 @@ delay token that makes the order real (section 2.4): `1` and `1a`/`1b` start tog
 
 Every animation here is a CSS transition, a CSS animation or a Web Animations API call, so the
 collector of spec 09 (R21) records it and the assertions compare `duration`, `delay` and `easing`
-with `src/lib/motion/tokens.ts`. The stage spring is the one exception, by name (section 4.4).
+with `src/lib/motion/tokens.ts`. There are **two** exceptions, both by name: the stage spring
+(section 4.5) and the camera (section 4.6).
 
 ### 4.1 Desktop
 
 | Event | Order | Delay | Element | Property | Duration | Easing | Reduced motion |
 |---|---|---|---|---|---|---|---|
-| `run-start` | 1a | none | agent phase pill → `PLANNING` | `color`, `border-color` | `pill` | `standard` | set at once |
-| | 1b | none | every non-agent node, every edge | `opacity` → `opacity-dim` | `dim` | `exit` | set at once |
+| `run-start` | 1a | none | agent phase pill → `PLANNING`, and the rail's first step → `active` | `color`, `border-color` | `pill` | `standard` | set at once |
+| | 1b | none | every non-agent node, every edge — **except the registry and the protocol nodes, which a run does not touch** | `opacity` → `opacity-dim` | `dim` | `exit` | set at once |
 | | 1c | — | the idle heartbeat | cancelled | — | — | never ran |
+| | 1d | none | the camera frames the agent alone, and the expanding frame resets | `transform` on the world layer | spring `camera`, inside `camera` | — | **no move at all** |
 | `tool-call` | 1 | none | agent phase pill → `ROUTING` | `color`, `border-color` | `pill` | `standard` | set at once |
 | | 2a | after-pill | the called node | `opacity` → 1 | `dim` | `standard` | set at once |
 | | 2b | after-pill | the called node | `transform: scale(scale-active)` | `status` | `standard` | set at once |
@@ -412,7 +592,8 @@ with `src/lib/motion/tokens.ts`. The stage spring is the one exception, by name 
 | `tool-result` | 1 | none | a packet on that edge, node → agent | `offset-distance` 100 → 0 % | `packet` | `packet` | no packet |
 | | 2a | after-packet | the node → `done` | accent and border `background-color`, `border-color` | `status` | `standard` | set at once |
 | | 2b | after-packet | the node | `transform` → `scale(1)` | `status` | `standard` | set at once |
-| | 2c | after-packet | its telemetry line | `opacity` 0 → 1 | `fast` | `standard` | set at once |
+| | 2c | after-packet | its telemetry line and its `OUT` line | `opacity` 0 → 1, `color` | `fast` | `standard` | set at once |
+| | 2d | after-packet | **each chip named in `sourceIds` → `data-lit="lit"`**, one every `value.camera-chip-stagger` in the result's own order | accent and border `background-color`, `border-color`; `transform: scale(scale-active)` | `status` | `standard` | set at once, all together |
 | `tool-error` | 1a | none | the node → `error` | accent and border `background-color`, `border-color` | `status` | `standard` | set at once |
 | | 1b | none | the node | `transform` → `scale(1)` | `status` | `standard` | set at once |
 | | 1c | none | its message line and error icon | `opacity` 0 → 1 | `fast` | `standard` | set at once |
@@ -426,13 +607,15 @@ with `src/lib/motion/tokens.ts`. The stage spring is the one exception, by name 
 | | 2 | after-status | approved: a packet agent → node | `offset-distance` 0 → 100 % | `packet` | `packet` | no packet |
 | `synthesis-start` | 1 | none | agent phase pill → `SYNTHESIZING` | `color`, `border-color` | `pill` | `standard` | set at once |
 | `text-delta` | — | — | **nothing in the graph** | — | — | — | — |
-| `block` | 1 | none | the new block inside the stage | `opacity` 0 → 1, `transform: translateY(4px)` → none | `fast` | `standard` | set at once |
+| `block` | 1a | none | the new block inside the stage | `opacity` 0 → 1, `transform: translateY(4px)` → none | `fast` | `standard` | set at once |
+| | 1b | none | **the output node → `active`**, and a packet agent → output | accent and border `background-color`, `border-color`; `offset-distance` 0 → 100 % | `status`, `packet` | `standard`, `packet` | set at once, no packet |
 | `eval-result` | 1 | none | evaluator node → `verified`, `failed` or `ungrounded` | accent and border `color`, `opacity` → 1 | `status` | `standard` | set at once |
-| | 2 | after-status | its verdict line | `opacity` 0 → 1 | `fast` | `standard` | set at once |
+| | 2a | after-status | its verdict line | `opacity` 0 → 1 | `fast` | `standard` | set at once |
+| | 2b | after-status | **each check node → `pass` or `fail`**, staggered by `value.camera-chip-stagger` in the event's own check order | border `border-color`, name and mark `color` | `status` | `standard` | set at once, all together |
 | `run-finish` | 1 | none | the evaluator's verdict flash | `opacity` 1 → 0.4 → 1, once | `eval-flash` | `standard` | **`animation: none`** |
 | | 2 | after-eval-flash | agent phase pill → `VERIFIED`, `FAILED` or `AWAITING_APPROVAL` | `color`, `border-color` | `pill` | `standard` | set at once |
 | | 3a | after-eval-flash | every dimmed node and edge | `opacity` → 1 | `dim` | `standard` | set at once |
-| | 3b | after-eval-flash | the graph layer shifts and rescales by `size.stage-w` | `transform` | `graph-shift` | `standard` | set at once |
+| | 3b | after-eval-flash | **the camera settles to the overview shifted for the stage** | `transform` on the world layer | spring `camera`, inside `camera` | — | **no move at all** |
 | | 3c | after-eval-flash | the stage drawer enters | `transform: translateX(100%)` → none | spring `stage` | — | set at once, no spring |
 | | 4 | — | focus moves to the stage's heading; the live region announces the verdict | — | — | — | the same |
 | `run-error` | 1 | none | agent phase pill → `ERROR` | `color`, `border-color` | `pill` | `standard` | set at once |
@@ -466,7 +649,12 @@ twice. A `run-start` always begins a new run; there is no resume, so nothing res
 | | 2 | — | repeats after a random `heartbeat-interval-min…max` | — | — | — | — |
 | | — | — | stops on `run-start`, resumes when the store is idle again; **does not run on mobile** | — | — | — | — |
 | Stage close | 1a | none | the drawer leaves | `transform: translateX` → `100%` | spring `stage` | — | set at once |
-| | 1b | none | the graph layer returns | `transform` → its unshifted value | `graph-shift` | `standard` | set at once |
+| | 1b | none | the camera settles to the full-width overview | `transform` on the world layer | spring `camera`, inside `camera` | — | **no move at all** |
+| Reading view | 1 | none | the panel enters or leaves | `transform: translateX(100%)` ↔ none | `graph-shift` | `standard` | set at once, unanimated |
+| | 2 | — | its progress rail follows the panel's own scroll | `transform: scaleX()` | — | — | the same; a scroll is not motion done to the reader |
+| Opening sequence | 1 | none | the title overlay | `opacity` 0 → 1 | `graph-shift` | `standard` | **never runs** |
+| | 2 | — | each node, in order of distance from the agent, 34 ms apart; each edge 20 ms apart | `opacity` 0 → 1 | `dim` | `standard` | **never runs** |
+| | 3 | — | the camera's establishing move to the overview, 1400 ms — the one move longer than `camera`, because it is an establishing shot and not a reaction | `transform` | spring `camera` | — | **never runs** |
 | | 2 | — | focus returns to the trigger | — | — | — | the same |
 | Hover and press | 1 | none | chips, buttons, links, mode tabs | `border-color`, `color`, `background-color`; `transform: scale(0.98)` on press | `fast` | `standard` | colour only, no scale |
 | Focus ring | 1 | none | any focusable element | `outline-color` only. The offset is static **because section 1 rule 2's allow-list does not include it** — `outline-offset` is an animatable length, so the reason is the rule, not the engine | `fast` | `standard` | set at once |
@@ -520,7 +708,37 @@ It is asserted by (R21):
    `transform` until it stops changing — never by waiting for the animation list to become empty,
    which is also true when `motion` falls back to the main thread and the animation was never there.
 
-### 4.6 Replay and live are the same
+### 4.6 The camera, and the pacer (D-026)
+
+**The camera is the second exception to "every animation here is a CSS transition, a CSS animation
+or a Web Animations API call", after the stage spring.** It is one critically damped spring over
+`x`, `y` and `z`, advanced in one `requestAnimationFrame` loop and **retargeted mid-flight with its
+velocity kept**, because a run that touches four nodes has to read as one movement. A retargeted
+spring has no duration and no easing, so it cannot be expressed as a WAAPI animation and will not
+appear in `document.getAnimations()`.
+
+It is therefore asserted by **four** things instead, and spec 09's collector is told to ignore it by
+name — the animation of the world layer's `transform`:
+
+1. **End state.** Each move ends on the frame spec 11 section 4.3's rule computes, within 1 px and
+   0.001 of scale.
+2. **Settle time.** Every move settles inside `motion.duration.camera`, which is a cap and not a
+   duration.
+3. **Smoothness.** Sampling the layer's `transform` every frame: **no direction reversal within one
+   move** on either axis, `z` monotonically non-increasing from `run-start` to the last tool result,
+   and no per-frame step above a bound. This is the check the owner's "camera jumps right and left,
+   should be smoother" turned into a test, and it is why the spring is critically damped: an
+   overshoot is a reversal and fails.
+4. **Reduced motion.** The layer's `transform` is **identical before and after a whole run**. Not a
+   faster move — no move.
+
+**The pacer is not motion and is not in this table.** It sits between the event source and the
+reducer and releases each event no sooner than the previous event's choreography has finished
+(spec 11, section 5), so the rows above never overlap and none is cut off. Its steps are the `pace-*`
+tokens, each derived from the row it waits for. It applies under reduced motion too: a run that
+fired every event into one frame would be unreadable with or without animation.
+
+### 4.7 Replay and live are the same
 
 No row above depends on whether the run is replayed or live. The only element that knows is the mode
 badge (section 3.8), and `data-source` on the app root. A trace replayed at recorded pacing produces
@@ -534,9 +752,16 @@ exactly these animations, which is what makes the interaction checks possible wi
   box or layout. Drawn on `:focus-visible`, never removed, and the same on every focusable element.
 - **Tab order follows the DOM:** top strip links, the mode tabs, the prompt input, the query chips,
   the nodes that carry controls, then the stage when it is open.
-- **`Cmd+K` / `Ctrl+K`** focuses the prompt input and shows the dock's focused state (board D8).
-- **`Esc`** closes the stage, and on mobile the sheet — **except while an approval is pending
-  (R14)**, when it neither closes nor denies. `DENY` is the way out.
+- **`Cmd+K` / `Ctrl+K`** opens the command palette (section 3b.9, spec 11 section 9), which carries
+  the prompt input's action as one of its items. It no longer focuses the input (D-026); board D8's
+  focused-dock state is still drawn and still reached by tabbing to the input.
+- **`Esc`** closes the reading view if it is open, else the stage, and on mobile the sheet —
+  **except while an approval is pending (R14)**, when it neither closes nor denies. `DENY` is the
+  way out. One key is one step back.
+- **Every node of the world is a control** (spec 11, section 6): Tab reaches it in layout order and
+  `Enter` or `Space` inspects it. The palette and the minimap are the two ways to get somewhere
+  without tabbing through the world, and the minimap is `aria-hidden`, so the palette is the
+  keyboard route.
 - **When an approval is pending**, focus moves to `APPROVE`; `Tab` reaches `Deny`. The desktop stage
   does not trap focus at any time (R14); the mobile sheet traps it while open.
 - **The mode switcher** is a `tablist`: left and right arrows move between tabs, `Home` and `End`
@@ -591,6 +816,10 @@ milestone level, and it enters CI only once its duration has been measured (spec
 | No animation uses a forbidden property | every collected animation's `getKeyframes()` is checked against §1 rule 2's list, and no transition declares `all` | pull request |
 | Reduced motion ends in the same state | the same interaction under `prefers-reduced-motion: reduce`: nothing collected has a duration above zero, nothing collected has infinite iterations, and every node's `data-status` and `data-phase` match the first run | pull request |
 | The stage spring is present, ends where the board draws it, and settles | §4.5's three assertions | pull request |
+| The camera ends in the right frame, settles, is smooth, and does not move under reduced motion | §4.6's four assertions, sampled frame by frame rather than through `getAnimations()` (spec 11 §11) | pull request |
+| The pacer's steps hold and a featured run reads in 8 to 12 seconds | spec 11 §5's tests | pull request |
+| An item chip lights only from a result's `sourceIds`, and a check node only from an `eval-result` | spec 02 §4.2's reducer tests; the look of each state from `/e2e/states` | pull request |
+| The tokens of §2.6 were taken from prototype v3, not invented | the pull request that adds them says where each number came from, and `design:tokens --check` proves the generated files match | commit |
 | The contact run's order is R9's | an interaction check over the `contact-run` fixture: the phase is `AWAITING_APPROVAL` at `run-finish`, and only after `tool-result` is it `VERIFIED` | pull request |
 | Approval changes no size | the contact node's box is read on boards D1, D2, D3 and D4 and is equal on all four | pull request |
 | Each component state matches its board | spec 08 §5.1, region by region, for the touched boards | pull request |

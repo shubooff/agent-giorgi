@@ -1,0 +1,42 @@
+<!-- @dsCard group="Stage" height=620 width=940 subtitle="One decision at length: lede, sections, figures" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;600&display=swap"><style>html,body{margin:0;background:var(--color-bg-canvas)}</style></head><body class="ag-root ag-canvas">
+<section class="ag-reading" aria-label="Reading view" style="height:600px">
+  <div class="ag-reading__rail"><div class="ag-reading__fill" style="transform:scaleX(0.35)"></div></div>
+  <div class="ag-reading__inner">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:var(--space-3)">
+      <span class="ag-cite">adr-001 &#183; adr</span>
+      <button class="ag-stage__close" aria-label="Close reading view">&#10005;</button>
+    </div>
+    <h2 class="ag-display" tabindex="-1">Tag-based cache invalidation</h2>
+    <p class="ag-reading__lede">Caching a catalogue is not a performance problem. It is an ownership problem: whoever changes a price has to be able to say which pages stopped being true.</p>
+    <figure style="margin:0">
+      <svg viewBox="0 0 640 150" role="img" aria-label="Architecture sketch" style="width:100%">
+        <rect x="8" y="46" width="130" height="58" rx="8" fill="none" stroke="var(--color-border-subtle)"/>
+        <rect x="178" y="46" width="130" height="58" rx="8" fill="none" stroke="var(--color-border-subtle)"/>
+        <rect x="348" y="46" width="150" height="58" rx="8" fill="none" stroke="var(--color-border-subtle)"/>
+        <rect x="538" y="46" width="94" height="58" rx="8" fill="none" stroke="var(--color-border-subtle)"/>
+        <line x1="138" y1="75" x2="178" y2="75" stroke="var(--color-border-active)"/>
+        <line x1="308" y1="75" x2="348" y2="75" stroke="var(--color-border-active)"/>
+        <line x1="498" y1="75" x2="538" y2="75" stroke="var(--color-border-active)"/>
+        <text x="73" y="79" text-anchor="middle" style="font:400 11px var(--font-mono);fill:var(--color-text-muted)">client</text>
+        <text x="243" y="79" text-anchor="middle" style="font:400 11px var(--font-mono);fill:var(--color-text-muted)">edge</text>
+        <text x="423" y="79" text-anchor="middle" style="font:400 11px var(--font-mono);fill:var(--color-text-muted)">service</text>
+        <text x="585" y="79" text-anchor="middle" style="font:400 11px var(--font-mono);fill:var(--color-text-muted)">store</text>
+      </svg>
+      <figcaption class="ag-mono-telemetry">Sample sketch &#183; the shape the decision applies to.</figcaption>
+    </figure>
+    <div>
+      <h3>What a time-to-live actually buys</h3>
+      <p>A fixed window is a promise that the data is allowed to be wrong for that long. That promise is easy to make and impossible to tune: five minutes is far too long for a price and far too short for a description that changes twice a year.</p>
+    </div>
+    <div>
+      <h3>Tags make the writer responsible</h3>
+      <p>A tagged read records which entities it rendered. The service that owns the entity emits its tags when it writes, and only the pages that read that entity are revalidated.</p>
+    </div>
+    <div class="ag-figrow">
+      <div class="ag-fig"><span class="ag-tag">Sample</span><span class="ag-fig__value">1</span><span class="ag-fig__unit">query per miss</span><span class="ag-fig__note">A per-entity lock collapses a stampede into one origin read.</span></div>
+      <div class="ag-fig"><span class="ag-tag">Sample</span><span class="ag-fig__value">0</span><span class="ag-fig__unit">customer data cached</span><span class="ag-fig__note">Anything that varies by signed-in customer is read outside the cached function.</span></div>
+    </div>
+  </div>
+</section>
+</body></html>

@@ -112,6 +112,21 @@
   --size-strip-h: 48px;
   --size-strip-h-mobile: 44px;
   --size-dock-w: 672px;
+  --size-agent-rail-h: 36px;
+  --size-node-chip-w: 168px;
+  --size-node-chip-h: 40px;
+  --size-tool-io-h: 34px;
+  --size-node-check-w: 150px;
+  --size-node-check-h: 56px;
+  --size-node-output-w: 240px;
+  --size-node-output-h: 84px;
+  --size-node-registry-w: 240px;
+  --size-node-registry-h: 72px;
+  --size-node-protocol-w: 240px;
+  --size-node-protocol-h: 64px;
+  --size-reading-w: 880px;
+  --size-minimap-w: 200px;
+  --size-dock-band-h: 176px;
 
   /* Durations. */
   --duration-fast: 120ms;
@@ -123,6 +138,7 @@
   --duration-graph-shift: 700ms;
   --duration-heartbeat: 1400ms;
   --duration-stage-settle-cap: 1000ms;
+  --duration-camera: 900ms;
 
   /* Delays, derived: one per duration, so no delay value is typed twice (spec 07 section 2.4). */
   --delay-none: 0ms;
@@ -135,6 +151,7 @@
   --delay-after-graph-shift: var(--duration-graph-shift);
   --delay-after-heartbeat: var(--duration-heartbeat);
   --delay-after-stage-settle-cap: var(--duration-stage-settle-cap);
+  --delay-after-camera: var(--duration-camera);
 
   /* Easings. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -149,6 +166,11 @@
   --packet-radius: 3.5px;
   --heartbeat-interval-min: 6000ms;
   --heartbeat-interval-max: 8000ms;
+  --camera-min-scale: 0.16;
+  --camera-max-scale: 1;
+  --camera-padding: 160px;
+  --camera-chip-stagger: 110ms;
+  --camera-run-min-scale: 0.6;
 }
 
 .type-display {
