@@ -21,15 +21,16 @@ world coordinates live here and in `layout.ts` only.
 
 Version 1 was nine nodes on one screen, fitted by one scale. The owner looked at it and asked for
 "more complex in general, and canvas style where the view follows the request from the agent to
-nodes and back" (D-026). Then two prototypes of the camera were rejected — "camera jumps right and
-left", then "the camera moves left and right and also crazy fast and it's kinda hard to follow" —
-and what the camera does is what section 4 says, not what that sentence first suggested. So:
+nodes and back" (D-026). Then three prototypes of a following camera were rejected in turn — "camera jumps right and left",
+then "the camera moves left and right and also crazy fast and it's kinda hard to follow" — and the
+answer was to stop moving the view and lay the world out small enough that it never has to. What
+follows the request is the run (section 4). So:
 
 | Version 1 | Version 2 |
 |---|---|
 | nine nodes, a radial layout inside the viewport | twenty-eight nodes in a world, seven labelled zones (section 2) |
-| one `transform: scale()` fitting the whole graph | a camera on the same single layer: **zoom only, outward only, at most three steps a run**, with the agent fixed on screen (section 4) |
-| no pan, no zoom | manual pan and zoom, which pause following until the next run or RECENTER (section 4.5) |
+| one `transform: scale()` fitting the whole graph | a camera on the same single layer that **does not move during a run at all**: the agent is pinned, and the one automatic move is the stage shift (section 4) |
+| no pan, no zoom | manual pan, zoom, double-click to frame and RECENTER, all the visitor's (section 4.6) |
 | the graph is the whole view | the graph is a view **into** a world, with a minimap (section 4.7) |
 | a node shows a status and a telemetry line | every node is inspectable, and ten item chips and four check nodes are derived rather than configured (sections 3 and 6) |
 | five blocks | eight: a sequence diagram, a code comparison and the run waterfall (section 7) |
@@ -44,37 +45,23 @@ graph library, and the reducer is still the only writer of graph state.
 
 ## 2. The world
 
-`src/lib/graph/layout.ts` (G-2) grows a world. It is still a pure function of the config and the
-content registry, still free of browser APIs, and still the single source of every coordinate; the
-camera reads its output and never computes a position of its own.
+`src/lib/graph/layout.ts` (G-2) is the world: a pure function of the config and the content
+registry, free of browser APIs, and the single source of every coordinate. The camera reads its
+output and never computes a position of its own.
 
-```
-GraphLayout = {
-  world:  { w: number; h: number }          // design units
-  nodes:  readonly WorldNode[]
-  edges:  readonly WorldEdge[]
-  zones:  readonly { key: string; label: string; x0: number; y0: number; x1: number; y1: number }[]
-  bounds: { x0: number; y0: number; x1: number; y1: number }   // the content box, section 2.4
-}
+**G-2 is built, and spec 02 section 3 is its contract** — `GraphLayout`, `LayoutNode`, `LayoutEdge`,
+`LayoutZone`, `Box`, `focusIndex`, `nodeIndex` and every rule about ids, reserved space, edge
+anchoring and derivation. This section does not restate it. What it adds is the part a layout
+function cannot state about itself: **what the world is made of** (section 2.1), **what the
+coordinates must satisfy and why they are not written down** (section 2.2), and **what the camera
+needs from it** (section 4).
 
-WorldNode = {
-  slug: string; kind: NodeKind; zone: string
-  cx: number; cy: number        // the centre of the node's body
-  w: number;  bodyH: number     // the body, from the size tokens
-  below: number                 // space always reserved under the body (rail, IN/OUT, approval)
-  h: number                     // bodyH + below
-  x: number; y: number          // cx - w/2, cy - bodyH/2 — the top-left of the body
-  l: number; r: number; t: number; b: number    // the full box, reserved space included
-}
-
-WorldEdge = { id: string; from: string; to: string; kind: EdgeKind; live: boolean; d: string }
-```
-
-`NodeKind` gains `chip`, `check`, `output`, `registry` and `protocol` to the four of version 1.
-`EdgeKind` is `memory`, `tool`, `eval`, `output` or `static`. **`live`** is the one flag that
-matters at run time: a live edge can carry a signal packet and has an entry in the reducer's
-`edges`; a static edge is drawn and never animates. There are eight live edges — three memory, four
-tool, one output — and twenty-one static ones.
+Nine node kinds — the four of version 1 plus `chip`, `check`, `output`, `registry` and `protocol` —
+and five edge kinds: `memory`, `tool`, `eval`, `output` and `static`. **`live`** is the flag that
+matters at run time: a live edge carries a signal packet and has an `EdgeState` the reducer bumps.
+**Only the agent's own config edges are live** — three memory and four tool, seven in all; every
+derived edge, the agent → output one included, is drawn and carries no state. The output packet
+fires on `output.blocks` increasing instead (spec 02 §3 and §4.1).
 
 ### 2.1 The node list
 
@@ -91,108 +78,100 @@ its size comes from; **the coordinates are not in this spec** (section 2.2).
 | an evaluator check | `check` | one per check the evaluator runs, now 4 | `size.node-check-w` × `-h` | — |
 | the output node | `output` | 1 | `size.node-output-w` × `-h` | — |
 | the content registry | `registry` | 1 | `size.node-registry-w` × `-h` | — |
-| a protocol | `protocol` | 3: the MCP server, `llms.txt`, the Markdown view | `size.node-protocol-w` × `-h` | — |
+| a protocol | `protocol` | one per `config.protocols`, now 3: the MCP server, `llms.txt`, the Markdown view | `size.node-protocol-w` × `-h` | — |
 
-Slugs: the agent, the clusters and the tools keep their config slugs (spec 01 §2). A chip is
-`chip_` plus its content id with every `-` replaced by `_`; a check is `check_` plus its check name
-the same way; the rest are `output_answer`, `registry_content`, `proto_mcp`, `proto_llms`,
-`proto_markdown`.
+Ids and URIs are spec 02 §3's: a configured node keeps its config slug, a derived node's id and
+URI are derived from what it was derived from, and `artifact://answer`, `registry://content` and
+`check://<name>` are the three the layout owns.
 
-Accessible names are URIs, as in version 1: `memory://<cluster>`, `tool://<name>`,
-`eval://engineering-standards`, `<kind>://<id>` for a chip, `check://<name>`, `artifact://answer`,
-`registry://content`, and each protocol's own (`mcp://<origin>/api/mcp`, `/llms.txt`,
-`Accept: text/markdown`).
+**Three groups are derived, and that is what keeps them honest**: the chips from the content
+registry's cluster memberships, the checks from the evaluator's own check names, the protocol nodes
+from `config.protocols`. None can be typed into the config, so none can be decoration (section 3).
 
 ### 2.2 Where the coordinates live, and the constraints they must satisfy
 
-**The coordinate table is `layout.ts`, not this spec.** The world is being laid out more compactly
-than the first prototype's, and freezing numbers here that the final prototype will change is how a
-spec starts lying. `layout.ts` holds them, a committed snapshot test holds them against regression,
-and the final prototype is where they come from.
+**The coordinate table is `layout.ts`, not this spec.** It comes from the final prototype, a
+committed test holds it against regression, and writing it here as well would be two copies of a
+set of numbers that was tuned four times. What this spec fixes is the **constraints** the layout has
+to satisfy, because those are what the camera, the type and the tests depend on:
 
-What this spec fixes is the **constraints** the layout has to satisfy, because those are what the
-camera, the type and the tests depend on:
-
-1. **A whole featured run fits in the agent-anchored view at `value.camera-zoom-idle` (0.8) or
-   above, on a 1440 × 900 viewport.** "A whole featured run" is the agent, every memory cluster,
-   every chip those runs light, every tool they call, the evaluator and its four checks. The output
-   node is not in it (section 4.4). This is the constraint that decides how large the world may be,
-   and it is the one the owner's "kinda hard to follow" came down to.
-2. **No text is ever rendered below about 9 px.** The smallest type in a node is 10 px, so the
-   zoom floor follows from this and not the other way round; the floor is a token the final
-   prototype pins (spec 07 §2.6).
+1. **The whole world fits in the agent-pinned view at the idle zoom, on a 1440 × 900 viewport, with
+   no camera movement during a run.** This is the constraint that replaced a following camera: the
+   world is 1600 × 1050 design units with the agent near its centre, and at that size a run never
+   reaches anything that is not already on screen. The final prototype measures the idle zoom at
+   **0.834** there, and **0.766** with the stage open (section 4.4). Those two numbers are its
+   measurements, quoted; this spec derives neither.
+2. **No text is rendered below about 9 px.** The smallest type in a node is the 11 px telemetry
+   line, and 11 × 0.834 is **9.18 px** — again the prototype's own figure. This is the constraint
+   that stops the world growing: a larger world means a smaller idle zoom means unreadable
+   telemetry, and the answer is a smaller world rather than a camera that zooms in.
 3. **The agent is the world's anchor**, and the kinds are grouped so that a visitor reads one
-   direction per kind: memory to its left with the chips beyond them, tools to its right, the
-   evaluator and its checks below it, the output node beyond the tools, the registry above the
-   memory and the protocols along the top.
+   direction per kind: memory to its left with the item chips beyond them, tools to its right with
+   the output node beyond, the evaluator and its checks below, the registry above the memory and the
+   protocols along the top.
 4. **No two node boxes overlap**, reserved space included.
 5. **Every edge begins and ends exactly on a node's border**, on whichever pair of facing sides the
    two boxes actually present (section 2.3).
-6. **The content box fits inside the world** with a margin. `layout.ts` asserts this and fails the
-   build naming the node that broke it, rather than drawing an overlap.
+6. **The content box fits inside the world** with a margin, so a bracket or a label near an edge is
+   never clipped.
 
 ### 2.3 The edges
 
 The edge from the agent to a node is named by that node's slug, as in version 1, so the reducer
 finds a `tool-call`'s edge by `nodeSlug` and nothing else. Every other edge carries a prefix.
 
-| id | from | to | kind | live |
+| Edge | From | To | Kind | Live |
 |---|---|---|---|---|
-| `<cluster slug>` ×3 | the agent | the cluster | `memory` | yes |
-| `<tool slug>` ×4 | the agent | the tool | `tool` | yes |
-| `output_answer` | the agent | `output_answer` | `output` | yes |
-| `eval_engineering_standards` | the agent | the evaluator | `eval` | no |
-| `chip_<content id>` ×10 | the chip's cluster | the chip | `memory` | no |
-| `e_<check slug>` ×4 | the check | the evaluator | `eval` | no |
-| `reg_<cluster slug>` ×3 | `registry_content` | the cluster | `static` | no |
-| `p_<protocol slug>` ×3 | `registry_content` | the protocol | `static` | no |
+| one per memory cluster, **with the config's own id** | the agent | the cluster | `memory` | **yes** |
+| one per tool, **with the config's own id** | the agent | the tool | `tool` | **yes** |
+| the agent to the evaluator | the agent | the evaluator | `eval` | no |
+| the agent to the output | the agent | the output | `output` | no — its packet fires on `output.blocks` |
+| one per chip | the chip's cluster | the chip | `memory` | no |
+| one per check | the check | the evaluator | `eval` | no |
+| one per cluster | the registry | the cluster | `static` | no |
+| one per protocol | the registry | the protocol | `static` | no |
 
-Twenty-nine edges. Each is one cubic Bézier, rounded to one decimal place so a layout snapshot
-compares exactly, and **anchored on the two boxes' borders**:
+**Seven live edges, and every one of them is a config edge with the config's own id**, because the
+reducer bumps `edges[id]` by that id and the view reads the same one (spec 02 §4.1). Every derived
+edge has an id of its own and no `EdgeState`.
 
-- **Which sides.** The two boxes' centres give a `dx` and a `dy`; the edge is **horizontal** when
-  `|dx| / ((aw + bw) / 2) >= |dy| / ((ah + bh) / 2)` and vertical otherwise. So the choice is made
-  by which way the boxes actually face each other and not by a threshold in pixels, and a node moved
-  by a re-layout cannot leave an edge entering through a corner.
-- **Horizontal:** out of the source's left or right border at
-  `clamp(sourceCentreY + dy * 0.15, top + 16, bottom - 16)`, into the target's facing border at the
-  target's own centre line, with both control points offset `clamp(|ex - sx| * 0.55, 40, 150)` along
-  `x`.
-- **Vertical:** the same with the axes swapped — out of the source's top or bottom border, in at the
-  target's, control points offset along `y`.
-
-An edge therefore leaves the agent horizontally towards a cluster or a tool and vertically towards
-the evaluator, which is what P6 asked for, without either case being special.
+How the paths are anchored — the facing-sides rule, the inset, the control points, the rounding — is
+spec 02 §3's, and `tests/unit/layout.test.ts` asserts the relations rather than the numbers. What
+this spec requires of it is only section 2.2's fifth constraint: **both endpoints exactly on a
+border, on two sides the boxes actually face**, so that a re-layout cannot leave an edge entering
+through a corner.
 
 ### 2.4 Zones and bounds
 
-**A zone is computed from the nodes in it**, never typed: every node carries a `zone` key, and the
-zone's box is the union of its members' full boxes plus a fixed padding. A bracket can then never
-be out of date with the layout. Seven zones, labelled `memory://`, `registry://content`,
-`protocols`, `agent://`, `tool://`, `eval://` and `artifact://`; spec 07 §3b.4 draws them as four
-corner arms and a label above the top-left corner.
+**A zone is computed from the nodes in it**, never typed: every node carries a zone key, and the
+zone's box is the union of its members' full boxes plus a padding. A bracket can then never be out
+of date with the layout. **A zone's label is the URI scheme of one of its own members**, not a
+literal, so a renamed scheme cannot leave a bracket mislabelled; `protocols` is the one plain word,
+because its three nodes are an address, a path and a request header and share no scheme (spec 02
+§3). Seven zones: agent, memory, tools, evaluator, output, registry, protocols. Spec 07 §3b.4 draws
+them as four corner arms and a label above the top-left corner.
 
-`bounds` is the union of the zones, extended upward by the label's own gap so a label is never
+`bounds` is the union of the zone brackets plus room for one line of each label, so a label is never
 clipped. It has exactly two readers: the camera's idle framing (section 4.3) and the minimap
 (section 4.7). The SVG's `viewBox` is the world, not the bounds.
 
 ### 2.5 What to build
 
-`layout.ts` returns the structure above from `registry.config` and the content registry, importing
-every size from `src/lib/motion/tokens.ts`. `GraphView` renders one world layer holding, in order:
-the edge SVG (`viewBox` the world's box), the zone brackets inside that SVG, the zone labels, the
-packet layer, and the nodes as absolutely positioned boxes at `--x` / `--y`. The layer's size is the
+`layout.ts` is built (G-2). `GraphView` (G-4) renders one world layer holding, in order: the edge
+SVG (`viewBox` the world's box), the zone brackets inside that SVG, the zone labels, the packet
+layer, and the nodes as absolutely positioned boxes at `--x` / `--y`. The layer's size is the
 world's, in pixels, with `transform-origin: 0 0`; the camera sets its `transform` (section 4).
 
 **Edge cases.** A cluster with no items contributes no chips and no chip edges. A zone with one
-member is a bracket around that one node. Two nodes with the same `order` keep config order.
+member is a bracket around that one node. A content item in two clusters is two chips, and a focus
+id naming it resolves to both (`focusIndex`).
 
-**Verified by** `tests/unit/layout.test.ts`: a committed snapshot of the whole structure for the
-shipped config; equal output for equal input; **each of section 2.2's six constraints as its own
-assertion**, including that the run box fits a 1440 × 900 viewport at 0.8 or above and that no two
-boxes overlap; every edge's endpoints lie on the boundary of its two boxes; every zone equals the
-union of its members plus the padding; the contact node's `h` equals
-`node-tool-h + tool-io-h + contact-panel-h`.
+**Verified by** `tests/unit/layout.test.ts`, which asserts **relations and never coordinates**
+(spec 02 §3's list). What this spec adds to that suite is **section 2.2's first constraint as its
+own assertion**: the box of a featured run — the agent, the clusters, the chips those runs light,
+the tools they call, the evaluator and its checks, and not the output node — fits a 1440 × 900
+viewport less the dock band, with the 11 px telemetry line at or above 9 px. That one assertion is
+what keeps the camera still, so it belongs in the layout's suite rather than in the camera's.
 
 ## 3. The chips and the checks are derived
 
@@ -220,29 +199,28 @@ that adds an item to a fixture registry and asserts a chip appears with no other
 
 ## 4. The camera
 
-**The camera is the quietest thing on the page.** The owner saw two versions of it and rejected
-both: the first "jumps right and left", the second "moves left and right and also crazy fast and
-it's kinda hard to follow". The answer is not a gentler translation — it is almost no translation at
-all.
+**The camera does not follow the run. The run does.** The owner asked for "canvas style where the
+view follows the request from the agent to nodes and back", three versions of a following camera
+were built, and each one was rejected — "camera jumps right and left", "the camera moves left and
+right and also crazy fast and it's kinda hard to follow". What follows the request is the run
+itself: the packet travelling the edge, the dimming of everything untouched, the chips lighting in
+the order the result named them, the checks taking their verdicts. The camera's job is to make sure
+those things are on screen, and the world is laid out compactly enough that they already are
+(D-026).
 
-Five rules, and everything below follows from them (D-026):
+So, finally:
 
-1. **The agent is the fixed point.** During a run it stays at one screen position, and the camera
-   **never translates on its own**. The only automatic translation in the project is the single
-   shift when the stage opens or closes.
-2. **Zoom only, outward only, slowly.** At most three zoom steps in a run, each taken only when the
-   run reaches something not comfortably in view, on a soft critically damped spring that settles in
-   about 1.4 to 1.8 seconds and never overlaps a packet's arrival or the stage opening.
-3. **The world is laid out so that it barely has to.** A whole featured run fits in the
-   agent-anchored view at `value.camera-zoom-idle` or above (section 2.2), and the idle view is
-   that same framing — not a whole-world fit.
-4. **Two modes**: FOLLOW (this, and the default) and STILL (no automatic camera at all). There is no
-   TRACK mode; riding the packet was the second version's idea and it is what "crazy fast" was
-   about.
-5. **Attention is carried by the run, not by the camera** (section 4.6).
-
-`src/lib/graph/camera.ts` holds the maths (pure, unit-testable) and
-`src/components/graph/Camera.tsx` holds the one `requestAnimationFrame` loop.
+1. **The agent's centre is pinned** to the centre of the free canvas area — the viewport less the
+   top strip and less `size.dock-band-h`, and less `size.stage-w` while the stage is open.
+2. **Every automatic target is derived from one number, the zoom**, with the agent's centre on that
+   pin. Nothing slides, because there is nothing but a zoom to change.
+3. **There is no automatic camera move during a run.** None. The compact world holds every run in
+   view at the idle zoom, which is the layout constraint of section 2.2.
+4. **One automatic move exists**: at the stage opening, a single retarget that combines the new pin
+   (the centre of the remaining area) with a zoom-out — at 1440 × 900 the final prototype measures
+   **0.834 → 0.766**. Closing the stage reverses it.
+5. **No mode toggle.** There is no FOLLOW, TRACK or STILL: one behaviour. What remains for the
+   visitor is manual pan and zoom, double-click to frame a node, RECENTER, and the minimap.
 
 ### 4.1 State
 
@@ -250,132 +228,111 @@ Five rules, and everything below follows from them (D-026):
 Camera = { x: number; y: number; z: number }   // translate, then scale; z is log zoom
 
 CameraState = {
-  mode:     'follow' | 'still'        // 'follow' is the default
-  paused:   boolean                   // true after a manual pan or zoom, until a run or RECENTER
-  steps:    number                    // zoom steps taken in this run, capped at camera-zoom-steps-max
+  paused:   boolean                   // true after a manual pan or zoom, until RECENTER
   target:   Camera
   current:  Camera
   velocity: { x: number; y: number; z: number }
 }
 ```
 
-**`z` is log zoom**, so the spring moves through scale multiplicatively: a step from 0.8 to 0.64 and
-one from 0.64 to 0.51 take the same spring and read as the same movement, which a linear scale
-would not give.
+**`z` is log zoom**, so the spring moves through scale multiplicatively and a zoom-out reads the
+same whatever it starts from. There is no mode and no step counter: with no automatic move during a
+run there is nothing to count.
 
-The shell carries `data-follow` with the mode, so the view control and the CSS agree on one value.
-
-### 4.2 The view the camera may use
+### 4.2 The free area, and the pin
 
 ```
 viewW = shell.clientWidth - (stage open and not mobile ? size.stage-w : 0)
 viewH = max(200, shell.clientHeight - size.dock-band-h)
+pin   = { x: viewW / 2, y: viewH / 2 }
 ```
 
 `size.dock-band-h` is 176 px: **the camera never aims into the band the dock occupies.** Without
 that subtraction the agent sits behind the dock, which is exactly where a visitor is not looking.
 
-### 4.3 The idle framing, and the agent's anchor
-
-The **idle framing** is the one the page loads with, returns to after a run, and uses in STILL: the
-content box (section 2.4) framed in the available view, with `value.camera-padding`, clamped into
-`[the zoom floor, value.camera-zoom-max]`. Section 2.2's first constraint is what makes that
-framing sit at `value.camera-zoom-idle` or above on 1440 × 900.
-
-From that framing the agent has a screen position, and **that position is fixed for the whole run**.
-Every zoom step is computed to keep it: for a new zoom `z'`,
+### 4.3 One number, one target
 
 ```
-x' = agentScreenX - agentWorldCx * exp(z')
-y' = agentScreenY - agentWorldCy * exp(z')
+targetForZoom(s) = { x: pin.x - agent.cx * s,
+                     y: pin.y - agent.cy * s,
+                     z: log(s) }
 ```
 
-so `x` and `y` change only as much as the zoom requires to leave the agent where it is. **There is
-no other reason for `x` or `y` to change**, and a test asserts exactly that (section 11).
+That is the whole of the automatic camera. `agent.cx` and `agent.cy` are the centre of the agent's
+**whole box**, reserved rail included, from the layout.
 
-### 4.4 When a zoom step happens
+**The idle zoom** is the largest `s` that still holds every node around that pin, with
+`value.camera-padding`, clamped into `[value.camera-zoom-min, value.camera-zoom-max]`. It is what
+the page loads at, what RECENTER returns to, and — because nothing moves during a run — what a run
+plays at. At 1440 × 900 the final prototype measures it at **0.834**, which renders the smallest
+type in a node, the 11 px telemetry line, at **9.18 px**. Section 2.2's second constraint is that
+figure: no text below about 9 px.
 
-On each event the camera asks one question: **is everything this run has touched comfortably in
-view?** "Touched" is `state.focus.ids` accumulated over the run — the agent, the nodes called, the
-chips lit, the checks scored — resolved to their boxes. "Comfortably" is that box plus
-`value.camera-padding` inside the current view.
+### 4.4 The one automatic move: the stage
 
-- If it is, **nothing happens**. No step, no movement. This is the usual answer, because the world
-  is laid out to make it the usual answer.
-- If it is not, the camera takes **one step outward**: the largest zoom that brings the box into
-  view, never above the current zoom, never below the floor, re-anchored on the agent by section
-  4.3's formula.
-- **At most `value.camera-zoom-steps-max` (3) steps in a run.** After the third the camera stops
-  asking: a fourth step is a sign the world is too large, not a camera that needs to work harder,
-  and the layout constraint of section 2.2 is what fixes it.
-- **The output node is excluded** from the box. Including it forces the zoom under the floor and
-  cuts the rest of the run off; a `block` arriving is reported by the output node's own light, its
-  packet and the stage opening, which is enough.
-- **A step never overlaps a packet's arrival or the stage opening.** The pacer (section 5) is what
-  makes that true: a step is requested at the start of an event's own window, and the window is at
-  least as long as the choreography it waits for.
-- `run-finish` returns to the idle framing — the one move of a run that may zoom back in, and the
-  only time `steps` resets other than at `run-start`.
+Opening the stage changes `viewW`, so the pin moves and the zoom that holds the world changes with
+it. Both are one retarget of one spring: the camera translates and zooms once, together, and
+settles. Closing the stage is the same move back.
 
-### 4.5 The spring, the stage shift, and manual input
+That is the only automatic translation in the project. Nothing else moves the camera sideways,
+ever — not an event, not a tool call, not a block arriving, not the evaluator finishing.
 
-**One soft critically damped spring over `x`, `y` and `z`, advanced in one `requestAnimationFrame`
-loop.** Critically damped means `damping = 2 √(stiffness · mass)`: it approaches and stops, with no
-overshoot and so no reversal. A new target retargets the same spring and keeps its velocity, so two
-steps in a row are one movement. It settles in about 1.4 to 1.8 seconds, inside
-`motion.duration.camera-settle-cap`, which is a **cap on a move, not an animation duration**.
+- **Under reduced motion the stage shift is instant**: the camera is set to the new target with no
+  spring. There is no other camera movement to switch off, which is the simplest possible honouring
+  of the preference.
+- **On mobile there is no camera at all**, so there is no shift: the stage is a bottom sheet over a
+  timeline (spec 02 §10).
 
-The spring's parameters are `spring-camera-stiffness`, `spring-camera-damping` and
-`spring-camera-mass`, and the zoom floor is `camera-zoom-min`. **All four come from the final
-prototype** and are added to `tokens.json` by G-11 (spec 07 §2.6); until then the camera is
-unimplemented, which is why G-11 is the task that both receives the numbers and builds the loop.
+### 4.5 The spring
 
-**The stage shift is the one automatic translation.** Opening the stage narrows `viewW` by
-`size.stage-w`, so the agent's screen position moves; the camera translates once, over the same
-spring, and the new position is the anchor until the stage closes. Closing it translates back.
-Nothing else moves the camera sideways, ever.
+One critically damped spring over `x`, `y` and `z`, advanced in one `requestAnimationFrame` loop.
+Critically damped means `damping = 2 √(stiffness · mass)`: it approaches and stops, with no
+overshoot and so no reversal. The final prototype's parameters are **stiffness 16, damping 8,
+mass 1** — `ω₀ = 4 rad/s`, which settles in about **1.65 s**, inside
+`motion.duration.camera-settle-cap` (1800 ms). It is far softer than the stage drawer's spring on
+purpose: the one thing the camera must never read as is quick.
 
-**Manual input pauses FOLLOW.** A pointer drag on the canvas pans directly, frame by frame, and
-releases into the spring so letting go does not stop dead; a wheel or pinch zoom retargets the
-spring **anchored at the cursor**, so the world point under the pointer stays under it. Either sets
-`paused: true` and cancels the move in flight. A drag that moves less than 3 px is a click, not a
-pan, and pauses nothing. While `paused`, no event moves the camera; it is cleared by the next
-`run-start` and by RECENTER, which returns to the idle framing.
+A new target retargets the same spring and keeps its velocity, so a stage opened and closed again
+before the first move settles is one movement rather than two.
 
 **This is the second exception to "all choreography is CSS or the Web Animations API" (D-010),**
 after the stage spring. A retargeted spring has no duration and no easing, so it cannot be a WAAPI
 animation and will not appear in `document.getAnimations()`. Section 11 says how it is verified
 instead.
 
-### 4.6 Attention is the run's job, not the camera's
+### 4.6 What the visitor can do
 
-What tells a visitor where to look is the run itself: the packet travelling the edge, the dimming of
-everything the run has not touched, the called node's own colour and scale, the chips lighting in
-the order the result listed them, the checks taking their verdicts, the output node lighting, the
-stage opening. The camera's job is only to make sure those things are **on screen** — not to point
-at them. That is the difference between the two rejected versions and this one.
+- **Pan.** A pointer drag on the canvas pans directly, frame by frame, and releases into the spring
+  so letting go does not stop dead. A drag under 3 px is a click, not a pan.
+- **Zoom.** A wheel or pinch retargets the spring **anchored at the cursor**, so the world point
+  under the pointer stays under it, clamped into the same two bounds.
+- **Double-click a node to frame it.** The one gesture that aims the camera somewhere other than the
+  agent, and it is the visitor's own.
+- **RECENTER**, in the canvas's corner and in the command palette: clears `paused` and returns to
+  the idle zoom on the agent's pin.
+- Any of the first three sets `paused: true`, after which **the stage shift does not move the camera
+  either** — a visitor who has taken the view somewhere keeps it until they ask for it back.
 
-So: the reducer still derives `state.focus` (section 4.8), and the camera still reads it — but it
-reads it to answer "is this in view?" and never "where should I move?".
+### 4.7 The minimap
 
-### 4.7 The view control and the minimap
+The world at `size.minimap-w` with the camera's rectangle on it (spec 07, the `Minimap` component).
+One `<div>` per node from the layout's own boxes, `data-lit` from the same node status the world
+reads, and the rectangle moved by `transform` every frame. `aria-hidden`, hidden below 768 px,
+hidden outside `human` mode.
 
-The **view control** is a small floating group in the canvas's top-left: the two modes as
-`aria-pressed` buttons — FOLLOW and STILL — and RECENTER. FOLLOW is pressed when the page loads.
-STILL takes no automatic camera at all: events change nothing, and the visitor pans and zooms by
-hand.
+With the camera this still, the minimap is a map rather than a position indicator: it says what else
+is out there, and it is how a visitor who has panned away sees where they have gone.
 
-The **minimap** is the world at `size.minimap-w` with the camera's rectangle on it (spec 07, the
-`Minimap` component). It is `aria-hidden`, hidden below 768 px, hidden in `trace` and `mcp` mode,
-and it follows the camera frame by frame rather than animating. With the camera this quiet the
-minimap is mostly a map rather than a position indicator, which is the point: it says what else is
-out there.
+### 4.8 `focus`, and what it is for now
 
-### 4.8 Which nodes an event touches
+The reducer still derives `state.focus` (`{ kind, ids, at }`, spec 02 §4.1) on every event, and the
+ids still name node slugs, content ids and check names. **The camera no longer reads it.** What
+reads it is the choreography — which node to undim, which chips to light and in what order, which
+checks to mark (spec 07 §4) — and the minimap, which lights the same things.
 
-The reducer derives this, in the same pass as everything else, into `state.focus`
-(`{ kind, ids, at }`, spec 02 §4.1). The camera reads `focus` and nothing else, so what the camera
-knows is a function of events.
+That is worth stating plainly, because `focus` was designed for a camera that followed, and the
+camera stopped following. It is still the right shape for the job it has: one list, derived from
+events, of everything this moment touched.
 
 | Event | `focus.ids` |
 |---|---|
@@ -385,31 +342,27 @@ knows is a function of events.
 | `tool-error` | the agent and the node |
 | `approval-request`, `approval-response` | the agent and the contact node |
 | `synthesis-start` | the agent |
-| `block` | the agent and `OUTPUT_ID` — which the camera resolves and then **excludes** from its box (section 4.4) |
+| `block` | the agent and `OUTPUT_ID` |
 | `eval-result` | the four check names, the evaluator and the agent |
-| `run-finish` | empty — the idle framing |
+| `run-finish` | empty |
 | `run-error` | the agent |
 | `text-delta` | unchanged, by reference: it touches nothing (rule 2) |
 
-### 4.9 Reduced motion, mobile, and what to build
+### 4.9 What to build
 
-- **`prefers-reduced-motion: reduce`: the camera does not move.** It is set once to the idle framing
-  and stays there for the whole session — not a faster zoom, no zoom. The visitor can still pan and
-  zoom by hand, and that still pauses FOLLOW, which changes nothing because nothing was following.
-- **Below 768 px there is no camera.** The canvas, the view control and the minimap are not
-  rendered; the vertical timeline is the view (spec 02, §10). The world is still in the HTML,
-  because the server renders one markup for both.
-- `camera.ts` exports pure functions — `idleFraming(bounds, view)`, `boxOf(ids, layout)`,
-  `fits(box, camera, view, padding)`, `stepOutward(box, camera, view, limits)`,
-  `anchor(camera, agentScreenPoint, agentNode)`, `step(state, dtMs, spring)` — and holds no DOM.
-  `Camera.tsx` owns the loop, the pointer and wheel handlers, `data-follow`, and the minimap's
-  rectangle. It writes `transform` on the world layer and nothing else.
+`src/lib/graph/camera.ts`, pure and DOM-free: `freeArea(shell, stageOpen)`, `pinOf(area)`,
+`targetForZoom(zoom, agent, pin)`, `zoomToHold(box, agent, area, padding)`, `idleZoom(layout, area)`
+and `step(state, dtMs, spring)`. `src/components/graph/Camera.tsx` owns the one
+`requestAnimationFrame` loop, the pointer, wheel and double-click handlers, and the minimap's
+rectangle. It writes `transform` on the world layer and nothing else, so one property on one element
+is the whole rendering of the camera.
 
-**Edge cases.** A resize recomputes the idle framing and, while not `paused`, retargets without
-animating. An empty `focus.ids` means the idle framing. An id the layout does not have is ignored,
-not an error. A second `run-start` while a move is in flight keeps the velocity and resets `steps`.
-A run whose box never leaves the view takes **no** camera step at all, which is the intended
-outcome of section 2.2's first constraint and not a failure.
+**Edge cases.** A resize recomputes the pin and the idle zoom and, while not `paused`, retargets
+without animating. A double-click on a node already framed is a no-op rather than a jitter. A stage
+opened while a manual pan is in flight leaves the camera alone (`paused`). `zoomToHold` of a box
+taller than the free area returns the clamped floor rather than a negative zoom. There is no
+automatic move to interrupt during a run, so a restart has no camera state to reset beyond
+`paused`.
 
 ## 5. The pacer
 
@@ -511,7 +464,8 @@ what it is (spec 07, the `Inspector` component).
   and does neither while an approval is pending (spec 03, section 3).
 - **Inspecting does not move the camera.** The node is already on screen — that is what the layout
   constraint of section 2.2 is for — and a visitor who clicked a node does not need the view to
-  confirm it. The next run is unaffected.
+  confirm it. **Double-clicking** one does frame it, because that is the visitor asking (section
+  4.6).
 
 **Edge cases.** Inspecting while a run plays is allowed and does not cancel the run: the run keeps
 driving the graph, the camera stays where the inspection put it, and `run-finish` replaces the
@@ -589,7 +543,7 @@ Contents, in this order, all from the config and the registry:
 | `Decision` | every ADR | opens the reading view on it |
 | `Case study` | every case study | the same |
 | `Mode` | `Human UI`, `Agent trace`, `MCP` | sets `data-mode` |
-| `Camera` | `Follow`, `Still`, `Recenter` | sets the mode, or returns to the idle framing |
+| `Camera` | `Recenter` | returns to the idle zoom on the agent's pin. There is no mode to set (section 4) |
 | `Page` | `Resume` | navigates to `/resume` |
 
 Keys: `⌘K` opens and closes; `Esc` closes; `↑` and `↓` move the selection; `Enter` runs the selected
@@ -641,11 +595,14 @@ focus.
 | A check node changes only on `eval-result` | the same suite: before the event all four are `idle`; after it each carries that check's `pass` and `detail` |
 | The output node reacts to `block` and `text-delta` changes nothing | the same suite: `block` moves `output_answer` to `active` and increments its count; `reduce(s, textDelta) === s` by reference |
 | `focus` is a function of events | the same suite, one case per row of section 4.5 |
-| The camera's maths is right | `tests/unit/camera.test.ts`: `idleFraming` centres `bounds` in the view less the dock band and clamps the zoom into its floor and ceiling; `fits` answers false exactly when a box plus the padding leaves the view; `stepOutward` never returns a zoom above the current one or below the floor; **`anchor` leaves the agent's screen point unchanged for every zoom**, which is the one assertion the whole design rests on |
-| The camera barely moves, and never on its own sideways | `tests/e2e/camera.spec.ts`, **not** through `getAnimations()` (section 4.5): the world layer's `transform` is sampled every frame of a run, and the test asserts (a) **the agent's screen position is the same at every sample**, except across the one stage shift, (b) the zoom is monotonically non-increasing from `run-start` to the last `tool-result`, (c) **at most `value.camera-zoom-steps-max` steps**, counted as runs of samples where the zoom changes, (d) each step settles inside `duration.camera-settle-cap`, (e) no sign change in the per-sample delta on any axis within one step, and (f) no step overlaps a packet's arrival or the stage opening. Together these are what "hard to follow" turned into a check |
-| A featured run needs no camera step at all | the same suite over `adr-run` at 1440 × 900: the zoom never changes, because the world's layout satisfies section 2.2's first constraint. A step there is a layout regression, reported as one |
-| A zoom step happens only when something is out of view | `tests/unit/camera.test.ts`: a focus box inside the view returns no step; one outside it returns exactly one, outward; a fourth request in the same run returns none |
-| Manual input pauses FOLLOW, and RECENTER resumes it | `tests/e2e/camera.spec.ts`: a drag then a `tool-call` leaves the transform unchanged; RECENTER returns to the idle framing and the next event may move the camera again. STILL takes no automatic move at all |
+| The camera's maths is right | `tests/unit/camera.test.ts`: `freeArea` subtracts the strip, the dock band and the stage; `pinOf` is that area's centre; **`targetForZoom` puts the agent's centre on the pin for every zoom**, which is the one assertion the whole design rests on; `zoomToHold` returns the largest zoom that holds a box around the pin and clamps into the two bounds; `idleZoom` holds every node |
+| **The camera does not move during a run** | `tests/e2e/camera.spec.ts`, **not** through `getAnimations()` (section 4.5): the world layer's `transform` is sampled every frame of `adr-run` at 1440 × 900 and every sample is **byte-equal**. One assertion, and it is the whole of what the owner asked for after three attempts |
+| The stage shift is one move, and the only one | the same suite: opening the stage changes the transform once, it settles inside `motion.duration.camera-settle-cap`, there is no sign change in the per-sample delta on any axis, and closing it returns to the first value within 1 px and 0.001 of scale |
+| The agent stays on its pin | the same suite: the agent's screen centre, computed from each sample and the layout's own `cx`/`cy`, equals the free area's centre within 1 px before and after the shift |
+| Manual input pauses the camera, and RECENTER resumes it | the same suite: a drag, then opening the stage, leaves the transform unchanged; RECENTER returns to the idle zoom and the shift works again. Double-click frames the node under the pointer |
+| Under reduced motion the shift is instant | the same suite with `prefers-reduced-motion: reduce`: the transform takes its new value in one sample, and no intermediate value is observed |
+| The world fits at the idle zoom, so no run needs a move | `tests/unit/layout.test.ts`: `idleZoom` over the shipped layout in a 1440 × 900 free area holds every node, and the 11 px telemetry line renders at or above 9 px. A failure here is a layout regression and is reported as one, naming the box that did not fit |
+
 | A wheel zoom is anchored at the cursor | the same suite: the world point under the pointer before and after a wheel zoom is the same within 1 px |
 | Under reduced motion the camera does not move at all | the same suite with `prefers-reduced-motion: reduce`: the layer's `transform` is identical before and after a whole run |
 | There is no camera, view control or minimap on a phone | `tests/e2e/mobile-timeline.spec.ts` at 390 × 844 asserts all three are absent and the timeline is the view |

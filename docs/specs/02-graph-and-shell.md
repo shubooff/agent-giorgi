@@ -14,14 +14,14 @@ Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool
 ```
 <body>
   <header class="strip">                                 G-7, server
-  <main class="shell" data-mode="human" data-source="replay" data-run="idle" data-follow="follow">
+  <main class="shell" data-mode="human" data-source="replay" data-run="idle">
     <div class="canvas">                                 the dot grid; overflow: clip
       <div class="viewport">                             pan and zoom input (spec 11 §4.6)
         <div class="world">                              the one transformed layer — the camera's (D-020, D-026)
           <GraphView />                                  G-4, server: edges, zones, packets, nodes
     <ol class="timeline">                                G-9, server; the accessible run log on desktop
     <div class="minimap">                                spec 11 §4.7, client
-    <div class="viewcontrol">                            spec 11 §4.7: FOLLOW / STILL / RECENTER
+    <div class="viewcontrol">                            spec 11 §4.6: RECENTER
     <aside class="stage" data-stage="closed">            spec 03, and the inspector (spec 11 §6)
     <section class="reading" data-open="false">          spec 11 §10
     <div class="palette">                                spec 11 §9
@@ -30,7 +30,7 @@ Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool
 </body>
 ```
 
-`data-mode`, `data-source`, `data-run` and `data-follow` live on the app root (`main`); `data-stage` lives on the stage root. Small client components write them and the rest is CSS. No viewport check in JavaScript: desktop and mobile are a media query (D-012, rule 9).
+`data-mode`, `data-source` and `data-run` live on the app root (`main`); `data-stage` lives on the stage root. The camera has no mode and so no attribute (spec 11 §4). Small client components write them and the rest is CSS. No viewport check in JavaScript: desktop and mobile are a media query (D-012, rule 9).
 
 **The shell and the canvas use `overflow: clip`, never `hidden` (D-026).** A panel parked off-screen at `translateX(100%)` — the stage, the reading view — adds scrollable overflow, and with `hidden` the shell would scroll sideways the moment focus moved into that panel. `clip` clips without creating a scroll container, which is the whole difference and the reason it is named here rather than left to a stylesheet.
 
@@ -40,11 +40,10 @@ This section is the single definition. Specs 03, 07, 08 and 09 and both skills c
 
 | Attribute | Where | Values |
 |---|---|---|
-| `data-node-id` | each node element | the node's slug, for example `tool_adr_retriever` |
-| `data-kind` | each node element | `agent`, `memory`, `tool`, `evaluator`, and the five of D-026: `chip`, `check`, `output`, `registry`, `protocol` |
-| `data-status` | each node element | that kind's status (spec 01, section 1.1.1). A `check` node's are `idle`, `pass`, `fail`; an `output` node's are `idle`, `active`, `done`; a `registry` or `protocol` node is always `idle` |
-| `data-lit` | each item chip | `idle`, `lit` — a chip has no status, because it is not a call; it is `lit` when `items[id]` is true (section 4.1) |
-| `data-follow` | app root | `follow`, `still` — the camera's mode (spec 11, section 4) |
+| `data-node-id` | each node element | the node's id, for example `tool_adr_retriever`; for a configured node it is the config's own slug |
+| `data-kind` | each node element | `agent`, `memory`, `chip`, `tool`, `evaluator`, `check`, `output`, `registry`, `protocol` — the nine kinds of the version 2 world (section 3) |
+| `data-status` | each node element | that kind's status (spec 01, section 1.1.1); `idle`/`pass`/`fail` on a check node, `idle`/`active`/`done` on the output, and the chips carry `data-lit` instead |
+| `data-lit` | each item chip | `idle`, `lit` — whether a tool result of this run returned that content id |
 | `data-phase` | the agent node only | the agent phase: `IDLE`, `PLANNING`, `ROUTING`, `SYNTHESIZING`, `AWAITING_APPROVAL`, `VERIFIED`, `FAILED`, `ERROR` |
 | `data-telemetry` | the telemetry line inside a node | present as a marker; the line's text is its content |
 | `data-edge-id` | each edge path | the edge's id |
@@ -62,21 +61,61 @@ This section is the single definition. Specs 03, 07, 08 and 09 and both skills c
 
 `src/lib/graph/layout.ts`. A pure function. No browser API, no `Math.random`, no `Date`. It runs on the server and in unit tests.
 
-**The structure it returns, the node list, the zones, the edges and the derivation of the item chips and the check nodes are spec 11, sections 2 and 3; the coordinates are this module's own.** Version 1's nine-node radial layout — two arcs of a fixed angular span around a centred agent, with the evaluator on the centre line — is gone: positions are absolute in a world laid out to satisfy spec 11 section 2.2's six constraints (D-026).
+**The world is larger than the nine nodes this section first described** (D-026). It holds 28 boxes in seven zones: the agent with its `PLAN → ROUTE → SYNTHESIZE` rail, three memory clusters, one item chip per cluster membership of each ADR and case study, four tool nodes each with an `IN / OUT` strip, the evaluator's verdict node with its four check nodes below it, the answer output, the content registry, and one node per machine protocol. Three of those groups are **derived** — the chips from the content registry, the checks from the evaluator's check names, the protocol nodes from `config.protocols` — so nothing is typed twice and adding content or a protocol needs no edit here.
 
-What still holds, and is this spec's:
+```
+layout(config: AgentConfig, items: readonly ContentItem[]): GraphLayout
 
-- **Units.** Output is in design units, which are CSS pixels at the design size. The function knows nothing about the viewport: the camera reads its output and the layout never reads the camera's.
-- **Sizes by kind** come from spec 07's size tokens, imported from the generated token module. `layout.ts` holds no measurement of its own beyond the world's own box and the gutters of spec 11 section 2.1.
-- **Reserved space is part of a node's height.** The agent reserves `size.agent-rail-h`, every tool reserves `size.tool-io-h`, and the contact tool reserves `size.contact-panel-h` on top of that — always, in every status, so no status change and no approval moves anything (D-020).
-- **Adding a node to the config, or an item to the content, needs no layout edit.** The columns and rows recompute from the count, exactly as the arcs did.
-- **Edge paths** are cubic Béziers between the two node boxes' edges, rounded to one decimal place so the string is stable across platforms and a layout test can compare it exactly. An edge whose two centres are within 40 units in `x` leaves the source vertically, which is what makes the evaluator's edge leave the agent downwards.
+GraphLayout = {
+  world:  { w: number; h: number }      // the coordinate space the nodes are placed in
+  nodes:  readonly LayoutNode[]
+  edges:  readonly LayoutEdge[]
+  zones:  readonly LayoutZone[]
+  bounds: Box                           // the content box: every bracket and label
+}
+
+LayoutNode = {
+  id: string                            // what data-node-id carries; a config node's own slug
+  kind: 'agent'|'memory'|'chip'|'tool'|'evaluator'|'check'|'output'|'registry'|'protocol'
+  zone: 'agent'|'memory'|'tools'|'evaluator'|'output'|'registry'|'protocols'
+  uri: string; label: string; caption: string | null
+  x: number; y: number; w: number; h: number    // the whole box, top-left, design units
+  bodyH: number                         // the drawn body; h - bodyH is always-reserved space
+  cx: number; cy: number                // the whole box's centre, which is where an edge aims
+  tool | cluster | itemId | checkName | snippet // set on the kinds that have one, else null
+}
+
+LayoutEdge = {
+  id: string; from: string; to: string
+  kind: 'memory'|'tool'|'eval'|'output'|'static'
+  live: boolean                         // true where a signal packet travels this edge
+  d: string                             // SVG path data, design units
+  start: Point; end: Point              // both exactly on a border
+}
+
+LayoutZone = { key; label; x0; y0; x1; y1; labelX; labelY; d }   // d is the four corner brackets
+Box        = { x0; y0; x1; y1; w; h }
+```
+
+Rules:
+
+- **Units.** Output is in design units, which are CSS pixels at the design size. One transform moves and scales the whole layer (section 5); the function knows nothing about the viewport.
+- **Sizes by kind** come from spec 07's size tokens — `size.node-agent-w`, `size.node-chip-h`, `size.node-check-w` and so on for each kind — imported from the generated token module. `layout.ts` holds no measurement of its own.
+- **One position table.** Every coordinate of the world is one object in the file, or derived from a named offset in it, so re-laying the world out is a one-file change. **No test asserts a coordinate from it** (section 12).
+- **Reserved space is part of `h`.** The agent reserves `size.agent-rail-h`, every tool reserves `size.tool-io-h`, and the node whose `tool` is `contact_dispatch` reserves `size.contact-panel-h` on top of that, always, in every status. Each one fades into space that is already there, so revealing it moves nothing (D-020). A node's `cy` is the centre of the whole box, reserved space included, which is what edges aim at.
+- **Adding a node, a content item or a protocol needs no layout edit.** The memory and tool rings read their placements from the table and repeat the last offset's step beyond it; the chips, checks and protocol nodes are derived.
+- **The item chips are one column**, in cluster order, with each cluster's chips contiguous and the whole column centred on the agent. Centring each cluster's own group on its own cluster node is what the prototype draws, and it only works while every cluster holds three or four items: with the real registry's distribution (3 / 5 / 2 memberships) two groups overlap. One column keeps every cluster's chips beside its node, never overlaps whatever the distribution is, and grows with the content.
+- **Edge paths** are cubic Béziers that leave and arrive on the two sides the boxes actually face — decided by comparing the horizontal and the vertical distance against the boxes' own half-widths and half-heights — so two boxes side by side are joined left to right and two stacked boxes top to bottom, whatever their sizes. Both endpoints sit exactly on a border. The start is held `edgeInset` inside the side it leaves, so a fan of edges out of one box does not collapse onto its corners. `d` is rounded to one decimal place, so the string is stable across platforms.
+- **The agent's own edges are the config's**, with the config's ids, because the reducer bumps `edges[id]` by that id and the view reads the same one (section 4.1). Every other edge — cluster to chip, registry to cluster, check to verdict, registry to protocol, agent to output — is derived, has an id of its own and carries no `EdgeState`. The agent → output packet fires on `output.blocks` increasing instead (section 4.1).
 - **No path length.** The layout returns none, because nothing needs one: the packet's duration is one fixed token (section 6), not a function of distance. A cubic Bézier has no closed-form arc length anyway — only approximations — so computing one would have been an error budget with no consumer.
-- **`bounds`** is the content box, `{ x0, y0, x1, y1 }`, and has exactly two readers: the camera's overview and the minimap (spec 11, section 2.4). The SVG's `viewBox` is the world, not the bounds.
+- **Zones are computed from the nodes they hold**, padded by `zonePad`, so a bracket can never be out of date with the layout. A zone's label is the URI **scheme of one of its own nodes** rather than a literal, which keeps `agent://`, `memory://`, `tool://` and `eval://` out of this file (rule 15) and means a renamed scheme cannot leave a bracket mislabelled. The protocols zone is the one plain word, because its three nodes are an MCP address, a path and a request header and share no scheme.
+- **`bounds`** is the union of every zone bracket plus room for one line of its label, and is what the camera frames. The SVG `viewBox` is `world` instead, so a node near an edge of the world is never clipped.
+- **Two URIs are this file's own**: `artifact://answer` for the output and `registry://content` for the registry, plus `check://<name>` for a check node. None is one of rule 15's four schemes, and none has a config node: the output is a slice of run state (section 4.1) and the registry and the checks are world furniture. A protocol node's URI is its `config.protocols[n].address`.
+- **The output node's id is `OUTPUT_ID`**, the id the reducer frames, so `focus.ids` resolve straight to boxes. `focusIndex(layout)` is the map from a focus id — a node slug, a content id or a check name — to the boxes it names; a content id in two clusters names two chips.
 
-Edge cases: a cluster with no items contributes no chips. Two nodes with the same `order` are placed in config order, which the config check does not forbid. A config whose content box does not fit inside the world fails the build, naming the node that broke it.
+Edge cases: a ring with one node places it at the table's first offset. A ring with none is allowed and contributes nothing. A cluster with no items contributes no chips. Two nodes with the same `order` are placed in config order, which the config check does not forbid.
 
-Unit tests are spec 11 section 2.5's and section 3's: `tests/unit/layout.test.ts` with a committed snapshot of the whole structure, equal output for equal input, no overlapping boxes, every edge's endpoints on the boundary of its two boxes, `bounds` equal to spec 11's table, and the contact node's `h` equal to `size.node-tool-h + size.tool-io-h + size.contact-panel-h`.
+Unit tests (`tests/unit/layout.test.ts`) assert **relations, never coordinates**, because the world's positions are still being tuned and a pinned number would be rewritten with them: the same input twice gives deeply equal output and survives a JSON round trip; every config node and config edge is in the world under its own id; every edge's two endpoints sit on the borders of its two boxes and join two facing sides; the path string begins and ends at its own endpoints; no two boxes overlap; every id is unique; every box takes its size from the tokens; the agent, the tools and the contact node reserve exactly their tokens; a node's centre is its whole box's centre; the chips match the registry's cluster memberships and a new content item adds a chip and its edge; the checks match the evaluator's names and the protocol nodes the config's list; every zone contains its own members and is labelled from one of them; the content box holds every bracket and label; every box is inside the world; a focus id resolves to its boxes; and the module's code names no browser API, clock or randomness.
 
 ## 4. G-3 · Reducer and store
 
@@ -364,12 +403,12 @@ All of it is CSS or WAAPI (D-010). Every token below is a name spec 07 section 2
 | `tool-result` with `sourceIds` | Each named item chip lights, in the result's order | CSS transition of colours and `transform` on `[data-lit]`, staggered | `motion.duration.status`, `motion.duration.stagger` |
 | `eval-result` | Each check node takes its verdict, staggered | the same, on `[data-status]` | `motion.duration.status`, `motion.duration.stagger` |
 | `block` | The output node lights and a packet travels agent → output | as `tool-call`'s packet, on the `output_answer` edge | `motion.duration.packet`, `motion.easing.packet` |
-| any event | The camera takes **one outward zoom step, and only if something the run touched is out of view** — the agent never leaves its screen position (spec 11, section 4) | **the camera's spring**, outside CSS and WAAPI by name | `motion.spring.camera.*`, settling inside `motion.duration.camera-settle-cap` |
+| any event | **The camera does not move.** The world is laid out to hold every run at the idle zoom (spec 11, §2.2) | — | — |
 | every event | The next event waits for this one's choreography | **the pacer** (spec 11, section 5) | the choreography costs of spec 11 section 5.1 |
 | any status change | The node's status style changes | CSS transition of colours on `[data-status]` | `motion.duration.status`, `motion.easing.standard` |
 | `synthesis-start` | The agent's pill changes | CSS transition of `color` and `border-color` only, with the text swapped. **The pill has a fixed width — that of its longest value, `AWAITING_APPROVAL` — so nothing about it animates a size** | `motion.duration.pill` |
 | `eval-result` | The evaluator node flashes its verdict, then takes the verdict style | a CSS animation of `opacity` and colour on the node | `motion.duration.eval-flash` |
-| stage opens | The camera reframes for the narrower viewport. **There is no separate graph shift** | the camera's spring, not a CSS transform | `motion.spring.camera.*` |
+| stage opens | **The one automatic camera move**: the agent's pin moves to the centre of the remaining area and the zoom follows, in one retarget. There is no separate graph shift | the camera's spring, outside CSS and WAAPI by name (spec 11 §4.5) | `motion.spring.camera.*`, settling inside `motion.duration.camera-settle-cap` |
 | stage opens | The drawer itself | the one `motion` spring | `motion.spring.stage.*`, settling inside `motion.duration.stage-settle-cap` |
 | idle | The heartbeat packet | section 11 | `motion.duration.heartbeat`, `motion.easing.packet`, at the heartbeat opacity |
 | reduced motion | No packets, no heartbeat, no spring; statuses change at once; the run ends in the same final state | a `@media (prefers-reduced-motion: reduce)` block sets `animation: none` and `transition: none`, and `EdgePacket` and `IdleHeartbeat` return before animating | — |
@@ -379,7 +418,7 @@ All of it is CSS or WAAPI (D-010). Every token below is a name spec 07 section 2
 - **Sequenced steps use the derived delay tokens.** `motion.delay.after-<name>` is generated from each duration, so "the stage opens after the evaluator has flashed" is a token and not a number typed into a stylesheet.
 - **One packet per counter increment.** `EdgePacket` keeps the last counter it drew in a ref and starts one animation on an increase, without queueing. The reducer makes repeated results idempotent (section 4.2), so a duplicate event cannot fire a second packet.
 - **Opening the stage reframes the camera** rather than translating the layer by half the stage's width: the camera recomputes its target with `viewW` reduced by `size.stage-w` (spec 11, section 4.2). There is no `.graph-wrap`, no `GraphShift.tsx` and no scale observer any more — one layer, one transform, one writer. On mobile the stage is a bottom sheet and there is no camera at all.
-- **Reduced motion extends to the camera: it does not move** (spec 11, section 4.8). Not faster, not instantly — the camera is set once to the overview and left there.
+- **Reduced motion makes the stage shift instant** (spec 11, §4.4). There is no other camera movement to switch off, because nothing else moves it.
 
 G-6's "done when" is a browser test that collects every animation during a run and compares its duration and easing with the tokens, then runs the same interaction under reduced motion and asserts that no animation with a duration above zero started and the end state is the same (rule 8, spec 09's collector).
 
@@ -434,7 +473,7 @@ G-10's "done when" is a browser test that sees a heartbeat animation while idle 
 
 | Claim | How |
 |---|---|
-| `layout.ts` is deterministic and browser-free | `tests/unit/layout.test.ts`: equal output for equal input, a committed snapshot, no overlapping boxes, the contact node's reserved height. The module imports nothing from `react` or the DOM, which rule 9's script checks. |
+| `layout.ts` is deterministic and browser-free | `tests/unit/layout.test.ts`: equal output for equal input, no overlapping boxes, every edge endpoint on a border, every zone containing its members, the reserved heights, and the derived nodes following the registry and the config. **It asserts no coordinate**: the world's positions are still being tuned, so a pinned number would have to be rewritten with every change to the one position table, and the relations are what must hold whatever that table says. The module imports nothing from `react` or the DOM, which rule 9's script checks. |
 | Every event in the contract has a tested transition, and the table is total | `tests/unit/reducer.test.ts`, one case per row of section 4.2, listed by event name and guard. G-3's "done when". |
 | Two calls to one node both land | the same suite, with the first result arriving after the second call; `dropped` stays at zero. |
 | A duplicate result fires no second packet | the same suite asserts `edges[e].inbound` does not increase. |

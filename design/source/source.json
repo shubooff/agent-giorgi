@@ -4,7 +4,7 @@
     "pulledAt": "2026-11-28"
   },
   "files": {
-    "design-system/README.md": "d1c3d45b329541649a9254f118ac68fe3fea4257fe54377d3a5d8ff9eb26f744",
+    "design-system/README.md": "79a8cc862e10f9db299fc344480e6c9693aad7eb01e5c9f5042e074986216408",
     "design-system/components/AgentNode/README.md": "8fe2ec4a3a6d5a219a7e072cff4507a237c236d34168c1ef7137ef2d3fd9839d",
     "design-system/components/AgentNode/preview.html": "9e9b79090e2d3caade5337e8f4314b6638a6bab8c1ff3a7629f436b8b9b0c972",
     "design-system/components/Blocks/README.md": "7703e1fa5edce7dd91660102e104bb6a2842d9c0ba7780cebf82a82de4dccd79",
@@ -15,8 +15,8 @@
     "design-system/components/CodeCompareBlock/preview.html": "e24aead1dbbea7ac1b4970a7332d02a12ad472e8bcc0e6745dd6ef64d187ec2e",
     "design-system/components/CommandDock/README.md": "c044c4c7c5101ba79648f31b9d37fad5e680864a0d4e1074779900a755891401",
     "design-system/components/CommandDock/preview.html": "fafa1210726752b992fbca424029b865303dfdf92317bf60a33727ca77fa8ae3",
-    "design-system/components/CommandPalette/README.md": "fc1b90d862779cc5aea253a7e7a65396b17392a0ef9aefc78847e3a6baa57616",
-    "design-system/components/CommandPalette/preview.html": "4903d5e0bf3d4ec095ffeae9b986b09f627e8d80b59e85aa9045b8e899765e61",
+    "design-system/components/CommandPalette/README.md": "84b297767fc957a94dd6a5b2da917f498b8554f252157674ccd31d1c123804c6",
+    "design-system/components/CommandPalette/preview.html": "1a7f27fbdae1551bd443f8408f1cc61080b18849a6efa48b818fcc66a21039bd",
     "design-system/components/Cover/preview.html": "e4d5c983428111ba1267dec4c4c151d0cd4b9cc1f452ebbb8df434a0e68c7e40",
     "design-system/components/Edge/README.md": "9e49de65a67d6b2208d5f186a5cc1d3d9372b204036cd202bbcb2b7a4cfcc0a0",
     "design-system/components/Edge/preview.html": "a9a74eb0e0497efeb4b0e71f5d2bf5a39c0edad5323156f2ee4c311b338e1a6e",
@@ -28,7 +28,7 @@
     "design-system/components/ItemChip/preview.html": "a3289d820390fea456c77ba83d9b0ac56c8b2319d220368dfde2e478702bbc72",
     "design-system/components/MemoryNode/README.md": "afa68b7e737e28b4471fee4fe5f519e7a1608246cd6ca5238bf8297fef442232",
     "design-system/components/MemoryNode/preview.html": "bf5ac7cd930dcc2ce2b0958130f0b6a587806769ffe7832a44ddf82f39e59385",
-    "design-system/components/Minimap/README.md": "ddfad3ddb76fffcc47ad90e5cfec6da91d2b48662e0eff7f8e97978fc7bca080",
+    "design-system/components/Minimap/README.md": "6fcfbed4287f739e366eb82fb5578f452ba17bd725b3bff7512d076900e9f8ac",
     "design-system/components/Minimap/preview.html": "fbc55116ca861016200866271b321dc569416926398c8f3a2b03ad1f4c628f0a",
     "design-system/components/ReadingView/README.md": "9804396aa4ac49ead562437a9693771b2c964c8e6750a5398d018f1f9b53789c",
     "design-system/components/ReadingView/preview.html": "fc1489379b5d882114c0f3390dbe30009d5045dd64a988510cb713f06253437c",
@@ -48,6 +48,6 @@
     "design-system/components/ZoneLabel/preview.html": "b016301ab92647950065820004478853a3cc1fec714b0f9125f9d9014b56fb9d",
     "design-system/components/bundle.css": "ae0a075238a23d84a850b6e60e472be9eb813f7850d297f9fbd6cb05b7b72292",
     "design-system/motion.md": "0aa96cef35d11767b631b2bbb33b762dc1bf8dd635a785daf6a846dc76be895b",
-    "design-system/tokens.json": "d89586ebdf64492f2cb3cf2ce55f4809c5f41a2573ed86a29b3c95b2328c7f66"
+    "design-system/tokens.json": "e9319113cb62422825ba34058e92f705a81c0b428776c09fc003ff853840591c"
   }
 }

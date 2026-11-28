@@ -2,7 +2,7 @@
    Do not edit: `pnpm design:tokens --check` fails on any difference. Spec 07 section 2, spec 08 section 3. */
 //
 // Durations and delays are milliseconds, sizes are pixels, easings are CSS easing functions, and
-// the stage spring holds the parameters the motion library reads. The interaction checks read
+// the two springs hold the parameters the motion library and the camera read. The checks read
 // their expected values from here and from nowhere else (spec 08 section 3), and src/lib/graph/
 // layout.ts reads `tokens.size` rather than holding constants of its own.
 
@@ -17,10 +17,11 @@ export const tokens = Object.freeze({
     "graph-shift": 700,
     "heartbeat": 1400,
     "stage-settle-cap": 1000,
+    "camera": 1650,
+    "camera-settle-cap": 1800,
     "hold": 420,
     "stagger": 110,
     "peek-delay": 260,
-    "camera-settle-cap": 1800,
   }),
   delay: Object.freeze({
     "none": 0,
@@ -33,10 +34,11 @@ export const tokens = Object.freeze({
     "after-graph-shift": 700,
     "after-heartbeat": 1400,
     "after-stage-settle-cap": 1000,
+    "after-camera": 1650,
+    "after-camera-settle-cap": 1800,
     "after-hold": 420,
     "after-stagger": 110,
     "after-peek-delay": 260,
-    "after-camera-settle-cap": 1800,
   }),
   easing: Object.freeze({
     "standard": "cubic-bezier(0.2, 0, 0, 1)",
@@ -48,6 +50,11 @@ export const tokens = Object.freeze({
       "stiffness": 320,
       "damping": 28,
       "mass": 0.8,
+    }),
+    camera: Object.freeze({
+      "stiffness": 16,
+      "damping": 8,
+      "mass": 1,
     }),
   }),
   size: Object.freeze({
@@ -87,10 +94,9 @@ export const tokens = Object.freeze({
     "packet-radius": 3.5,
     "heartbeat-interval-min": 6000,
     "heartbeat-interval-max": 8000,
-    "camera-zoom-idle": 0.8,
-    "camera-zoom-max": 1,
-    "camera-zoom-steps-max": 3,
-    "camera-padding": 110,
+    "camera-zoom-max": 1.25,
+    "camera-padding": 24,
+    "camera-zoom-min": 0.16,
   }),
 });
 

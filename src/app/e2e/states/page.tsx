@@ -400,7 +400,7 @@ const ZONE_BRACKET =
 const PALETTE_ROWS = [
   { kind: "Decision", label: "Tag-based cache invalidation", hint: "adr-001", selected: true },
   { kind: "Node", label: "Cache invalidation", hint: "adr://adr-001", selected: false },
-  { kind: "Camera", label: "Still", hint: "camera", selected: false },
+  { kind: "Camera", label: "Recenter", hint: "camera", selected: false },
 ] as const;
 
 const WATERFALL_ROWS = [
@@ -656,13 +656,7 @@ export default function StatesPage(): ReactNode {
         </div>
         <div data-region="viewcontrol">
           <div className="ag-viewcontrol">
-            <span className="ag-viewcontrol__label">Follow</span>
-            <button type="button" aria-pressed="true">
-              Follow
-            </button>
-            <button type="button" aria-pressed="false">
-              Still
-            </button>
+            <span className="ag-viewcontrol__label">View</span>
             <button type="button">Recenter</button>
           </div>
         </div>

@@ -71,13 +71,13 @@ names defined here. The values live in
   `--border-*`, `--shadow-*`, `--size-*`, `--duration-*`, `--delay-after-*`, `--ease-*` and the
   numeric motion values (`--opacity-dim`, `--scale-active`, `--packet-radius`, the two heartbeat
   intervals); plus one `.type-<style>` class per type style. The motion values are emitted because
-  the design system's component CSS reads them as custom properties; the stage spring is the one
-  thing in the `motion` family that is not emitted (section 2.5).
+  the design system's component CSS reads them as custom properties; the two springs are the only
+  things in the `motion` family that are not emitted (section 2.5).
 - `src/lib/motion/tokens.ts` — a frozen, typed object exported as `tokens`: durations and delays as
-  numbers of milliseconds, easings as strings, the stage spring's parameters, the sizes as numbers
+  numbers of milliseconds, easings as strings, the two springs' parameters, the sizes as numbers
   of pixels, and the numeric motion values. The interaction checks read their expected values from
   here and from nowhere else. Its groups are `tokens.duration`, `tokens.delay`, `tokens.easing`,
-  `tokens.spring.stage`, `tokens.size` and `tokens.value`; each key is the token's name without its
+  `tokens.spring.stage`, `tokens.spring.camera`, `tokens.size` and `tokens.value`; each key is the token's name without its
   family prefix, so `motion.duration.packet` below is `tokens.duration.packet` and
   `size.node-agent-w` is `tokens.size["node-agent-w"]`.
 
@@ -114,8 +114,8 @@ type family the application does not self-host is a refusal, not a silent fallba
 | `motion.delay` | section 2.4 |
 | `motion.easing` | `standard`, `exit`, `packet` |
 | `motion.spring.stage` | `stiffness` 320, `damping` 28, `mass` 0.8 |
-| `motion.spring.camera` | `stiffness`, `damping`, `mass` — soft and critically damped, so `damping = 2 √(stiffness · mass)`. **The three values come from the final prototype** and are added by G-11 (section 2.6) |
-| `motion.value` | `opacity-dim` 0.22, `opacity-heartbeat` 0.25, `scale-active` 1.03, `packet-radius` 3.5, `heartbeat-interval-min` 6000, `heartbeat-interval-max` 8000, and the camera's four: `camera-zoom-idle` 0.8, `camera-zoom-max` 1, `camera-zoom-steps-max` 3, `camera-padding` 110. `camera-zoom-min`, the floor, comes from the final prototype (section 2.6) |
+| `motion.spring.camera` | `stiffness` 16, `damping` 8, `mass` 1 — critically damped (`damping = 2 √(stiffness · mass)`), `ω₀ = 4 rad/s`, settling in about 1.65 s. Far softer than the stage drawer's on purpose: the one thing the camera must never read as is quick |
+| `motion.value` | `opacity-dim` 0.22, `opacity-heartbeat` 0.25, `scale-active` 1.03, `packet-radius` 3.5, `heartbeat-interval-min` 6000, `heartbeat-interval-max` 8000, and the camera's three: `camera-zoom-min` 0.16 and `camera-zoom-max` 1.25, which bound a **manual** zoom only, and `camera-padding` 24. The automatic zoom is derived from the free area and the world's box (spec 11 §4.3) |
 | the pacer's costs | **not tokens of their own**: each is a sum of the duration tokens of the choreography it waits for, in `MIN_STEPS` (spec 11 §5.1). `hold` and `stagger` exist for them |
 
 ### 2.2 Sizes (R7)
@@ -127,27 +127,31 @@ holding its own constants (spec 02 section 3).
 |---|---|---|
 | `size.stage-w` | 520 px | the artifact stage's width, settled by R9; the graph's shift is derived from it |
 | `size.contact-panel-h` | 48 px | the approve/deny panel's height, always reserved below the contact node (R13) |
-| `size.node-agent-w`, `-h` | 280, 140 | the core agent node |
+| `size.node-agent-w`, `-h` | 280, 140 | the core agent node's body |
 | `size.node-memory-w`, `-h` | 220, 84 | a memory node |
-| `size.node-tool-w`, `-h` | 210, 76 | a tool node's body; the contact node's body is the same, with the panel reserved below it |
-| `size.node-eval-w`, `-h` | 240, 72 | the evaluator node |
+| `size.node-tool-w`, `-h` | 210, 88 | a tool node's body; the contact node's body is the same, with the strip and the panel reserved below it |
+| `size.node-eval-w`, `-h` | 240, 88 | the evaluator's verdict node |
 | `size.strip-h`, `size.strip-h-mobile` | 48, 44 | the top strip |
 | `size.dock-w` | 672 px | the command dock |
 
-Added by **D-026** (spec 11). Every one of these is a number `layout.ts`, a component and a test would otherwise each hold:
+**Version 2 (G-2).** The world grew from nine nodes to twenty-eight in seven zones (spec 02
+section 3), which added four kinds and two more always-reserved strips, and made two bodies taller
+so that neither clips its own telemetry line — `size.node-tool-h` 76 → 88, because a tool node
+carries its URI and its telemetry on separate lines, and `size.node-eval-h` 72 → 88, because the
+verdict line names four checks. Both were measured against the interactive prototype.
 
 | Token | Value | What it fixes |
 |---|---|---|
-| `size.agent-rail-h` | 36 px | the agent's three-step rail, reserved below its body in every phase |
+| `size.agent-rail-h` | 36 px | the agent's `PLAN → ROUTE → SYNTHESIZE` rail, always reserved below its body |
+| `size.tool-io-h` | 34 px | a tool node's `IN / OUT` strip, always reserved below its body |
 | `size.node-chip-w`, `-h` | 168, 40 | one memory item chip |
-| `size.tool-io-h` | 34 px | the IN / OUT strip, reserved below every tool's body |
 | `size.node-check-w`, `-h` | 150, 56 | one evaluator check node |
-| `size.node-output-w`, `-h` | 240, 84 | the output node, `artifact://answer` |
-| `size.node-registry-w`, `-h` | 240, 72 | the content registry node |
-| `size.node-protocol-w`, `-h` | 240, 64 | one protocol node |
-| `size.reading-w` | 880 px | the reading view's panel |
-| `size.minimap-w` | 200 px | the minimap's width; its height is that times the world's aspect ratio |
-| `size.dock-band-h` | 176 px | the band the dock occupies. The camera never aims into it (spec 11, section 4.2) |
+| `size.node-output-w`, `-h` | 240, 84 | the answer output node |
+| `size.node-registry-w`, `-h` | 240, 80 | the content registry node |
+| `size.node-protocol-w`, `-h` | 240, 80 | one machine protocol node |
+| `size.reading-w` | 880 px | the reading view's panel, wider than the stage because it holds prose and two code columns |
+| `size.minimap-w` | 200 px | the minimap's width; its height is that times `--world-aspect`, which the component takes from the layout |
+| `size.dock-band-h` | 176 px | the band the dock occupies. The camera never aims into it (spec 11 §4.2) |
 
 The contact node's reserved space is therefore `size.tool-io-h` **plus** `size.contact-panel-h`. The world's own box is a constant of `layout.ts` rather than a token, because nothing but the layout and the minimap reads it — and the minimap reads it through `--world-aspect`, which the component sets, so a re-laid-out world needs no token change.
 
@@ -167,10 +171,11 @@ everywhere (R7). Spec 08 section 8 carries the mapping from spec 02's draft name
 | `motion.duration.graph-shift` | 700 ms | a panel's own transform: the reading view in and out, and the opening sequence's title. **Not the graph**: the stage no longer shifts the graph, because opening it reframes the camera (D-026) |
 | `motion.duration.heartbeat` | 1400 ms | one idle pulse travelling one edge |
 | `motion.duration.stage-settle-cap` | 1000 ms | the cap the stage spring must settle inside (R21) |
+| `motion.duration.camera` | 1650 ms | the nominal length of the camera's one automatic move, the stage shift. The camera is a spring and has no duration of its own, so this is the figure the cap below is set from (spec 11 §4.5) |
+| `motion.duration.camera-settle-cap` | 1800 ms | **the cap that move must settle inside** (D-026). A bound, not an animation duration |
 | `motion.duration.hold` | 420 ms | the beat a finished step is held before the next begins: the pacer's own unit (spec 11 §5.1) |
 | `motion.duration.stagger` | 110 ms | the step between one item chip or check node lighting and the next |
 | `motion.duration.peek-delay` | 260 ms | how long a pointer rests on a node before its hover peek appears |
-| `motion.duration.camera-settle-cap` | 1800 ms | **the cap one camera zoom must settle inside** (D-026). It is a bound on a move, not an animation duration: the camera is a soft spring with no duration of its own, and the ruling puts its settle at about 1.4 to 1.8 s (spec 11 §4.5) |
 
 `status` and `dim` share a value and are two names, because one is a colour change and the other an
 opacity change, and the design may split them without a code change. The same is true of
@@ -211,8 +216,9 @@ interaction check computes the expected delay from the table rather than looking
   family has no self-hosted `next/font` variable in the generator's table;
 - a delay token is written by hand instead of derived.
 
-A spring's parameters, not its curve, are the source of truth, so the two springs are the parts of
-the `motion` family that are not emitted into `tokens.css`.
+A spring's parameters, not its curve, are the source of truth, so the two springs — the stage's and
+the camera's — are the parts of the `motion` family that are not emitted into `tokens.css`. They
+live in `src/lib/motion/tokens.ts` as `tokens.spring.stage` and `tokens.spring.camera`.
 
 (CSS can approximate a spring with `linear()` — `motion` compiles one that way — but the
 approximation is an output, never the definition.)
@@ -236,8 +242,7 @@ been built yet:
   inside `motion.duration.camera-settle-cap`.
 - `motion.value.camera-zoom-min` — the floor a run's outward zoom may reach. It follows from the
   type: no text may render below about 9 px, and the smallest type in a node is 10 px (spec 11
-  §2.2's second constraint). It is **not** `camera-zoom-idle`, which is the framing the world is
-  laid out to achieve and is already pinned at 0.8.
+  §2.2's second constraint).
 
 **G-11 adds all four to `design/source/design-system/tokens.json`** and runs `pnpm design:tokens`,
 which is why G-11 is the task that both receives the numbers and builds the loop. No session invents
@@ -556,8 +561,8 @@ component sets from the layout. `aria-hidden`; hidden below 768 px and outside `
 
 ### 3b.6 View control (`Minimap`'s README covers its placement)
 
-A floating group in the canvas's top-left: `FOLLOW` and `STILL` as `aria-pressed` buttons, and
-`RECENTER`. 22 px `mono-badge` buttons, hairline, `radius.badge`; the pressed one takes
+A floating group in the canvas's top-left: `RECENTER`, and nothing else. There is no mode to
+choose (spec 11 §4). 22 px `mono-badge` buttons, hairline, `radius.badge`; the pressed one takes
 `bg-elevated` and `border-active`. No blur: section 1's one backdrop blur is still the dock's alone.
 Hidden below 768 px.
 
@@ -637,7 +642,7 @@ with `src/lib/motion/tokens.ts`. There are **two** exceptions, both by name: the
 | `run-start` | 1a | none | agent phase pill → `PLANNING`, and the rail's first step → `active` | `color`, `border-color` | `pill` | `standard` | set at once |
 | | 1b | none | every non-agent node, every edge — **except the registry and the protocol nodes, which a run does not touch** | `opacity` → `opacity-dim` | `dim` | `exit` | set at once |
 | | 1c | — | the idle heartbeat | cancelled | — | — | never ran |
-| | 1d | — | the camera's step count resets. **It does not move**: the agent is already where it will stay (spec 11 §4) | — | — | — | the same |
+| | 1d | — | **the camera does not move**, here or anywhere else in a run (spec 11 §4) | — | — | — | the same |
 | `tool-call` | 1 | none | agent phase pill → `ROUTING` | `color`, `border-color` | `pill` | `standard` | set at once |
 | | 2a | after-pill | the called node | `opacity` → 1 | `dim` | `standard` | set at once |
 | | 2b | after-pill | the called node | `transform: scale(scale-active)` | `status` | `standard` | set at once |
@@ -670,7 +675,7 @@ with `src/lib/motion/tokens.ts`. There are **two** exceptions, both by name: the
 | `run-finish` | 1 | none | the evaluator's verdict flash | `opacity` 1 → 0.4 → 1, once | `eval-flash` | `standard` | **`animation: none`** |
 | | 2 | after-eval-flash | agent phase pill → `VERIFIED`, `FAILED` or `AWAITING_APPROVAL` | `color`, `border-color` | `pill` | `standard` | set at once |
 | | 3a | after-eval-flash | every dimmed node and edge | `opacity` → 1 | `dim` | `standard` | set at once |
-| | 3b | after-eval-flash | **the camera returns to the idle framing, and translates once for the stage's width** — the one automatic translation in the project | `transform` on the world layer | spring `camera`, inside `camera-settle-cap` | — | **no move at all** |
+| | 3b | after-eval-flash | **the camera's one automatic move**: the agent's pin slides to the centre of the remaining area and the zoom follows, in one retarget | `transform` on the world layer | spring `camera`, inside `camera-settle-cap` | — | **set at once, no spring** |
 | | 3c | after-eval-flash | the stage drawer enters | `transform: translateX(100%)` → none | spring `stage` | — | set at once, no spring |
 | | 4 | — | focus moves to the stage's heading; the live region announces the verdict | — | — | — | the same |
 | `run-error` | 1 | none | agent phase pill → `ERROR` | `color`, `border-color` | `pill` | `standard` | set at once |
@@ -704,7 +709,7 @@ twice. A `run-start` always begins a new run; there is no resume, so nothing res
 | | 2 | — | repeats after a random `heartbeat-interval-min…max` | — | — | — | — |
 | | — | — | stops on `run-start`, resumes when the store is idle again; **does not run on mobile** | — | — | — | — |
 | Stage close | 1a | none | the drawer leaves | `transform: translateX` → `100%` | spring `stage` | — | set at once |
-| | 1b | none | the camera settles to the full-width overview | `transform` on the world layer | spring `camera`, inside `camera` | — | **no move at all** |
+| | 1b | none | the camera's move back: the pin returns to the full-width centre and the zoom with it | `transform` on the world layer | spring `camera`, inside `camera-settle-cap` | — | **set at once, no spring** |
 | Reading view | 1 | none | the panel enters or leaves | `transform: translateX(100%)` ↔ none | `graph-shift` | `standard` | set at once, unanimated |
 | | 2 | — | its progress rail follows the panel's own scroll | `transform: scaleX()` | — | — | the same; a scroll is not motion done to the reader |
 | Opening sequence | 1 | none | the title overlay | `opacity` 0 → 1 | `graph-shift` | `standard` | **never runs** |
@@ -767,25 +772,28 @@ It is asserted by (R21):
 
 **The camera is the second exception to "every animation here is a CSS transition, a CSS animation
 or a Web Animations API call", after the stage spring.** It is one critically damped spring over
-`x`, `y` and `z`, advanced in one `requestAnimationFrame` loop and **retargeted mid-flight with its
-velocity kept**, because a run that touches four nodes has to read as one movement. A retargeted
-spring has no duration and no easing, so it cannot be expressed as a WAAPI animation and will not
-appear in `document.getAnimations()`.
+`x`, `y` and log `z`, advanced in one `requestAnimationFrame` loop and retargeted mid-flight with
+its velocity kept. A retargeted spring has no duration and no easing, so it cannot be expressed as
+a WAAPI animation and will not appear in `document.getAnimations()`.
+
+**It moves exactly once per run, and only if the stage opens.** Nothing in the choreography above
+moves it: the agent is pinned to the centre of the free area and the world is laid out to hold a
+whole run at the idle zoom (spec 11 §2.2). That is why the table's camera rows say "does not
+move".
 
 It is therefore asserted by **four** things instead, and spec 09's collector is told to ignore it by
 name — the animation of the world layer's `transform`:
 
-1. **End state.** Each move ends on the frame spec 11 section 4.3's rule computes, within 1 px and
-   0.001 of scale.
-2. **Settle time.** Every zoom settles inside `motion.duration.camera-settle-cap`, which is a cap and not a
-   duration.
-3. **Smoothness.** Sampling the layer's `transform` every frame: **no direction reversal within one
-   move** on either axis, `z` monotonically non-increasing from `run-start` to the last tool result,
-   and no per-frame step above a bound. This is the check the owner's "camera jumps right and left,
-   should be smoother" turned into a test, and it is why the spring is critically damped: an
-   overshoot is a reversal and fails.
-4. **Reduced motion.** The layer's `transform` is **identical before and after a whole run**. Not a
-   faster move — no move.
+1. **No move during a run.** The layer's `transform` is **byte-equal at every sample** of a run in
+   which the stage does not open. One assertion, and it is the whole of what three rejected
+   prototypes were trying to achieve.
+2. **The stage shift is one move.** It changes the transform once, settles inside
+   `motion.duration.camera-settle-cap`, has no sign change in the per-sample delta on any axis, and
+   closing the stage returns to the first value.
+3. **The agent stays on its pin.** Its screen centre equals the free area's centre within 1 px,
+   before and after the shift.
+4. **Reduced motion.** The shift takes its new value in one sample, with no intermediate value
+   observed. There is nothing else to switch off.
 
 **The pacer is not motion and is not in this table.** It sits between the event source and the
 reducer and releases each event no sooner than the previous event's choreography has finished

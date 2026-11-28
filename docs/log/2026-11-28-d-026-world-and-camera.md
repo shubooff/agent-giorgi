@@ -15,11 +15,14 @@ behaviour was built: this is the documents and the tokens the interface sessions
   with its cost table, the explorable graph and inspector, the three new blocks, the opening
   sequence, the command palette and the reading view — each with what to build, its edge cases, and
   a "How this is verified" naming concrete tests.
-- **The camera went through three rulings during this session** and the spec holds the third: the
-  agent is a fixed point on screen, the camera never translates on its own except the single stage
-  shift, and it zooms outward only, at most three times a run and usually not at all, on a soft
-  critically damped spring. The first two attempts — a frame that shuttled out and back, then an
-  expanding frame that rode the packet — are recorded in D-026 as what the owner rejected and why.
+- **The camera went through four rulings during this session** and the spec holds the last. The
+  owner asked for a view that follows the request; three versions were built and each was harder to
+  follow than the one before. The answer was to stop moving the view: the agent's centre is pinned
+  to the centre of the free canvas area, every automatic target is derived from one number (the
+  zoom), **nothing moves the camera during a run**, and the single automatic move is the stage
+  shift — pin and zoom retargeted together on a spring soft enough to take 1.65 s. No mode toggle.
+  The world shrank to 1600 × 1050 to make that possible. D-026 records all of it, including that
+  what follows the request now is the run itself.
 - **`docs/DECISIONS.md`**: D-026, with the owner's two quotations, the index row, and the three
   entries it amends (D-010, D-012, D-020). Known limits: build time against the two-day target,
   motion sickness and the four guards against it, a DOM three times the size, and two exceptions to
@@ -91,26 +94,31 @@ behaviour was built: this is the documents and the tokens the interface sessions
 - **The final prototype's numbers**: read from its own source, not from a report. Every size token
   and every one of the twelve choreography costs was recomputed from `partC.js` and `partF.js` and
   matched the orchestrator's list exactly, and the four designed run lengths were recomputed over
-  the committed event lists — 10.7 s, 10.5 s, 9.0 s and 4.5 s — which also matched. Three things in
-  the source were **not** copied: `role="group"` on the chip and check buttons (the project's own
-  lint rules reject it, and it takes a control's semantics away), a denial setting the phase from
-  the verdict rather than to `VERIFIED` (ruling P3 and spec 02 win), and the whole camera, which the
-  owner rejected after this source was written.
+  the committed event lists — 10.7 s, 10.5 s, 9.0 s and 4.5 s — which also matched. The camera
+  spring (16 / 8 / 1) is the source's, and critically damped: 2 √(16 × 1) = 8 exactly.
+- **Two figures are quoted, not verified.** The idle zooms 0.834 and 0.766, and the 9.18 px text
+  size, are the prototype's own measurements. An independent reconstruction of the viewport
+  arithmetic here gave 0.766 for the all-node box and 0.789 for a run box, and did not reproduce
+  0.834 — the difference is in what the prototype counts as the free area's height, which was not
+  chased. So spec 11 attributes those three numbers to the prototype rather than deriving them, and
+  the relation 11 × 0.834 = 9.17 ≈ 9.18 is what makes them self-consistent.
+- Three things in the source were **not** copied: `role="group"` on the chip and check buttons (the
+  project's own lint rules reject it, and it takes a control's semantics away), a denial setting the
+  phase from the verdict rather than to `VERIFIED` (ruling P3 and spec 02 win), and the
+  `holdFrame` zoom-step mechanism, which the final ruling replaces with "no automatic move during a
+  run".
 - **Read only**: every amended spec was read in full around each edit, and the cross-references
   between them were grepped after.
 
 ## Not verified
 
-- **The camera has not been run and cannot be yet.** Spec 11 section 4 is written from the
-  orchestrator's rulings after the owner's third verdict, not from any prototype, and the numbers it
-  needs — the spring's stiffness, damping and mass, and the zoom floor `camera-zoom-min` — are still
-  owed (spec 07 §2.6). G-11 pins them. `duration-camera-settle-cap` is 1800 ms because the ruling
-  puts the settle at "about 1.4 to 1.8 seconds"; that is the ruling's own upper bound and not a
-  measurement.
-- **The world's coordinates are in no document and have been rendered nowhere.** Spec 11 §2.2
-  states six constraints instead, and the unit test that asserts them does not exist yet: G-2 writes
-  it. Whether a layout satisfying all six exists at the sizes in `tokens.json` is **unverified** —
-  it is the open question this fold leaves behind.
+- **The camera has not been run.** Nothing in spec 11 §4 has been exercised in a browser; there is
+  no camera module yet (G-11). The spring's numbers are the prototype's, and the two zoom figures
+  and the 9.18 px text size are quoted from it rather than derived here, as above.
+- **Spec 11 §2.2's first constraint has no test yet.** That the whole world fits at the idle zoom
+  with the telemetry line at or above 9 px is stated as a constraint and named as an assertion for
+  `tests/unit/layout.test.ts`; G-2's suite does not contain it, and this fold did not add it,
+  because `camera.ts` does not exist to compute the zoom with. That is the one gap this leaves.
 - **The pacer's costs are in the code but their effect is unmeasured.** The arithmetic was checked
   against the prototype's own `runLengthMs`; no run has been played in a browser, because there is
   no graph to play it in.
@@ -129,22 +137,21 @@ behaviour was built: this is the documents and the tokens the interface sessions
 
 ## Deferred at this level
 
-- The camera spring's three parameters and the zoom floor, to G-11, because inventing them is
-  exactly what spec 07 exists to prevent. The pacer's costs are **not** deferred: they are in the
-  code, derived from the duration tokens.
-- The world's coordinates, to G-2 and the final prototype, with six constraints written down in
-  their place (spec 11 §2.2).
+- The assertion for spec 11 §2.2's first constraint, to G-11, because it needs `camera.ts`'s
+  `idleZoom` to compute the zoom the telemetry line is measured at.
+- Nothing else: every number the design needed — the camera spring, the pacer's costs, the world's
+  coordinates and sizes — is pinned.
 - Boards for the seven new surfaces, to F-7.
 - The generator's required-token list, to G-11, with the task that first reads those tokens.
 - `docs/design/BRIEF.md`'s version-1 sentences, to F-7.
 
 ## Open questions
 
-- **Whether a layout satisfying all six of spec 11 §2.2's constraints exists at the node sizes now
-  in `tokens.json`.** A whole featured run inside the agent-anchored view at zoom 0.8 on 1440 × 900,
-  with no text under about 9 px, is a tight pair of constraints, and nothing has drawn it. If it
-  turns out not to, either a size shrinks or the first constraint relaxes — and the camera's
-  three-step budget is the slack. G-2 is where that is found out.
+- **How much room is left in the world.** At 1600 × 1050 the idle zoom is 0.834 and the 11 px
+  telemetry line renders at 9.18 px — about 0.18 px of headroom against the 9 px floor. One more
+  column of nodes, or one taller node, and either the text drops below it or the camera has to start
+  moving again. Spec 11 §2.2 says so; whether that is too tight to live with is the owner's call
+  after the milestone pass.
 - Whether `motion.duration.stagger` (110 ms) should be one token or two: it paces both the item
   chips and the check nodes, and the two rows may want different steps once they are on screen.
 - Whether the camera values added beyond the orchestrator's listed set — `camera-zoom-idle`,

@@ -93,7 +93,7 @@ Every check below names the state it needs as a route, so no test drives the app
 
 Interactive design is checked in five ways. The first four are machine checks; the fifth is not, and says so. (It was four until D-026 added the camera, which the collector of check 2 cannot see.)
 
-The attributes these checks read are defined once, in spec 02's section "Attributes tests may read" (R1), and are cited here, never redefined: `data-node-id`, `data-kind` (agent, memory, tool, evaluator, and D-026's chip, check, output, registry, protocol), `data-status`, `data-phase` (on the **agent node**), `data-lit` (an item chip), `data-telemetry`, `data-edge-id`, `data-mode` (app root: human, trace, mcp), `data-source` (app root: replay, live), `data-run` (app root: idle, running, awaiting-approval, finished), `data-follow` (app root: frame, track, off), `data-stage` (stage root: closed, open), `data-chip-id`, `data-region`, `data-part`.
+The attributes these checks read are defined once, in spec 02's section "Attributes tests may read" (R1), and are cited here, never redefined: `data-node-id`, `data-kind` (agent, memory, tool, evaluator, and D-026's chip, check, output, registry, protocol), `data-status`, `data-phase` (on the **agent node**), `data-lit` (an item chip), `data-telemetry`, `data-edge-id`, `data-mode` (app root: human, trace, mcp), `data-source` (app root: replay, live), `data-run` (app root: idle, running, awaiting-approval, finished), `data-stage` (stage root: closed, open), `data-chip-id`, `data-region`, `data-part`.
 
 **There is a fifth check, and it is a machine check: check 5, the camera** (D-026). It is separate because the camera is not an `Animation` and the collector of check 2 cannot see it.
 
@@ -156,41 +156,36 @@ Same state, no motion. If the reduced-motion run ends anywhere else, the animati
 ### Check 4 — The camera (D-026)
 
 The camera is one soft critically damped spring over `x`, `y` and log `z`, advanced in a
-`requestAnimationFrame` loop and retargeted mid-flight with its velocity kept (spec 11 §4.5). It has
-no declared duration and no easing, so **it never appears in check 2's collector, and its absence
-there is expected** — the opposite of the stage spring's rule, which is why it is its own check and
-not an exemption in check 2.
+`requestAnimationFrame` loop (spec 11 §4.5). It has no declared duration and no easing, so **it
+never appears in check 2's collector, and its absence there is expected** — the opposite of the
+stage spring's rule, which is why it is its own check and not an exemption in check 2.
 
-What this check is really for: the owner rejected three cameras, with "camera jumps right and left",
+What this check is really for: the owner asked for a view that follows the request, three versions
+of that were built, and each was harder to follow than the last — "camera jumps right and left",
 then "the camera moves left and right and also crazy fast and it's kinda hard to follow". The answer
-was to make the camera almost still, and these are the assertions that keep it that way.
+was to stop moving the view. These assertions are what keep it stopped.
 
 Install a sampler before the interaction: one `requestAnimationFrame` loop reading the world layer's
 computed `transform` into a page global, each sample with its timestamp, `x`, `y` and the scale.
 Play the fixture. Then assert, over the samples:
 
-1. **The agent does not move.** Its screen position — computed from each sample's transform and the
-   layout's own `cx`, `cy` — is the same at every sample, within 1 px, **except across the one
-   stage shift**, which is identified by `data-stage` changing and is the only translation the
-   project has. This is the assertion the whole design rests on.
-2. **Zoom is outward only.** The scale is monotonically non-increasing from `run-start` to the last
-   `tool-result`, and returns to the idle framing only at `run-finish`.
-3. **At most `value.camera-zoom-steps-max` steps.** A step is a run of consecutive samples in which
-   the scale changes; four of them is a failure, and the count is printed either way.
-4. **Each step settles, and does not overshoot.** A step stops changing within
-   `motion.duration.camera-settle-cap`, with 120 ms for scheduling, measured the way the stage
-   spring's is; and within one step there is no sign change in the per-sample delta on any axis,
-   because a critically damped spring cannot overshoot.
-5. **No step overlaps a packet's arrival or the stage opening.** A step's sample window does not
-   intersect a packet animation's last 100 ms, nor the stage spring's window. The pacer is what
-   makes this true, and this is where it is checked from the outside.
-6. **A featured run needs no step at all.** Over `adr-run` at 1440 × 900 the scale never changes,
-   because the world's layout satisfies spec 11 §2.2's first constraint. A step here is a layout
-   regression and is reported as one, naming the box that did not fit.
-7. **Reduced motion.** With `prefers-reduced-motion: reduce`, the layer's `transform` is byte-equal
-   before and after the whole run. Not a faster zoom: no zoom.
-8. **Manual input pauses FOLLOW.** A drag, then an event that would otherwise step: the transform
-   does not change. RECENTER, then the next event: it may. In STILL, no event ever changes it.
+1. **Nothing moves during a run.** Over a run in which the stage does not open, every sample's
+   `transform` is **byte-equal**. One assertion, and it is the whole of what three rejected
+   prototypes were trying to achieve. A difference here is a regression in the camera or in the
+   world's size, and the failure says which by also printing the idle zoom.
+2. **The stage shift is one move, and the only one.** Opening the stage changes the transform once:
+   it settles within `motion.duration.camera-settle-cap`, with 120 ms for scheduling, measured the
+   way the stage spring's is; there is no sign change in the per-sample delta on any axis, because a
+   critically damped spring cannot overshoot; and closing the stage returns to the first value
+   within 1 px and 0.001 of scale.
+3. **The agent stays on its pin.** Its screen centre — computed from each sample's transform and the
+   layout's own `cx`, `cy` — equals the centre of the free area (the viewport less the strip, the
+   dock band and, while open, the stage) within 1 px, before and after the shift.
+4. **Reduced motion.** With `prefers-reduced-motion: reduce`, the stage shift takes its new value in
+   **one** sample and no intermediate value is observed. There is nothing else to switch off.
+5. **Manual input pauses it, and RECENTER resumes it.** A drag, then opening the stage: the
+   transform does not change. RECENTER, then opening the stage: it does. A double-click on a node
+   frames that node; a drag under 3 px does not pause anything.
 
 The pacer is checked separately and is not motion: `tests/unit/pacer.test.ts` asserts each cost is
 the sum of its own duration tokens and that the longer of the recorded gap and the cost wins, and

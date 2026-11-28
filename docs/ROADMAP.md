@@ -166,12 +166,12 @@ The faint pulse from the agent to a random node while idle; off under reduced mo
 
 Done when: a test sees it start when idle and stop on run start.
 
-### G-11 · Camera and minimap
+### G-11 · The stage shift, pan and zoom, and the minimap
 Kind: Task · Area: App · Spec: 11 · After: G-4, G-3
 
-The camera of spec 11 section 4, which barely moves: `camera.ts` as pure functions (the idle framing, a box of ids, "does it fit", one outward step, the agent anchor, one spring step) and one `requestAnimationFrame` loop that writes the world layer's `transform` and nothing else. **The agent keeps one screen position for a whole run; the camera never translates on its own** except the single shift when the stage opens or closes. It zooms outward only, at most `camera-zoom-steps-max` times a run, only when something the run touched is not comfortably in view, on a soft critically damped spring settling inside `duration-camera-settle-cap`. FOLLOW and STILL and RECENTER in a small view control, and the minimap beside it. Manual pan that releases into the spring, and cursor-anchored zoom, either of which pauses FOLLOW until the next run or RECENTER. No camera movement at all under reduced motion, and no camera, view control or minimap below 768px. This task also **pins the values the final prototype owes** (spec 07 section 2.6) — the camera spring's three parameters and the zoom floor `camera-zoom-min` — into `design/source/design-system/tokens.json`, runs `pnpm design:tokens`, and adds every v2 token name to the required list in `scripts/design-tokens.mjs`.
+The stage shift, manual pan and zoom, the minimap and RECENTER — which is the whole of the camera (spec 11 section 4). `camera.ts` as pure functions (`freeArea`, `pinOf`, `targetForZoom`, `zoomToHold`, `idleZoom`, one spring step) and one `requestAnimationFrame` loop in `Camera.tsx` that writes the world layer's `transform` and nothing else. **The camera does not move during a run at all**: the agent's centre is pinned to the centre of the free area, every automatic target is derived from the zoom alone, and the only automatic move is the single retarget when the stage opens or closes — pin and zoom together, on the soft critically damped spring of `motion.spring.camera.*`, settling inside `duration-camera-settle-cap`. Manual pan that releases into the spring, cursor-anchored zoom, double-click to frame a node, and RECENTER; any manual input pauses the automatic move until RECENTER. There is no mode toggle. The stage shift is instant under reduced motion, and there is no camera, no view control and no minimap below 768px.
 
-Done when: spec 09's check 4 passes — the agent's screen position is identical at every sample of a run except across the stage shift, the zoom is monotonically non-increasing, there are at most three steps, each settles inside its cap with no reversal, and no step overlaps a packet's arrival or the stage opening — a featured run at 1440×900 takes no step at all, and the transform is byte-equal before and after a whole run under reduced motion.
+Done when: spec 09's check 4 passes — the world layer's transform is byte-equal at every sample of a run in which the stage does not open; the stage shift changes it once, settles inside its cap with no reversal on any axis, and returns on close; the agent's screen centre is the free area's centre within 1 px either side of it; a manual pan pauses it and RECENTER resumes it; and under reduced motion the shift takes its value in one sample.
 
 ### G-12 · Explorable graph and inspector
 Kind: Task · Area: App · Spec: 11 · After: G-5, R-2
@@ -183,7 +183,7 @@ Done when: Tab reaches every `[data-node-id]` in layout order and Enter opens it
 ### G-13 · Opening sequence
 Kind: Task · Area: App · Spec: 11 · After: G-11
 
-The opening sequence of spec 11 section 8: the title overlay, the nodes fading in by distance from the agent with the edges behind them, and the end — **with the camera still throughout**, at the idle framing from the first frame. Once per tab through `sessionStorage`, skippable by any key or pointer down, and not run at all under reduced motion or below 768px.
+The opening sequence of spec 11 section 8: the title overlay, the nodes fading in by distance from the agent with the edges behind them, and the end — **with the camera still throughout**, at the idle zoom from the first frame. Once per tab through `sessionStorage`, skippable by any key or pointer down, and not run at all under reduced motion or below 768px.
 
 Done when: a first load shows the title and moves the camera, a key press ends it leaving no node below full opacity, a reload in the same context shows no title, and with reduced motion there is no title and the world layer's transform never changes.
 

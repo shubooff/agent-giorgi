@@ -138,10 +138,11 @@
   --duration-graph-shift: 700ms;
   --duration-heartbeat: 1400ms;
   --duration-stage-settle-cap: 1000ms;
+  --duration-camera: 1650ms;
+  --duration-camera-settle-cap: 1800ms;
   --duration-hold: 420ms;
   --duration-stagger: 110ms;
   --duration-peek-delay: 260ms;
-  --duration-camera-settle-cap: 1800ms;
 
   /* Delays, derived: one per duration, so no delay value is typed twice (spec 07 section 2.4). */
   --delay-none: 0ms;
@@ -154,28 +155,28 @@
   --delay-after-graph-shift: var(--duration-graph-shift);
   --delay-after-heartbeat: var(--duration-heartbeat);
   --delay-after-stage-settle-cap: var(--duration-stage-settle-cap);
+  --delay-after-camera: var(--duration-camera);
+  --delay-after-camera-settle-cap: var(--duration-camera-settle-cap);
   --delay-after-hold: var(--duration-hold);
   --delay-after-stagger: var(--duration-stagger);
   --delay-after-peek-delay: var(--duration-peek-delay);
-  --delay-after-camera-settle-cap: var(--duration-camera-settle-cap);
 
   /* Easings. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-packet: cubic-bezier(0.35, 0, 0.65, 1);
 
-  /* Motion values. The stage spring's parameters are its source of truth, so the spring is
-     not emitted here; it lives in src/lib/motion/tokens.ts (spec 07 section 2.5). */
+  /* Motion values. A spring's parameters are its source of truth, so neither the stage's nor
+     the camera's is emitted here; both live in src/lib/motion/tokens.ts (spec 07 section 2.5). */
   --opacity-dim: 0.22;
   --opacity-heartbeat: 0.25;
   --scale-active: 1.03;
   --packet-radius: 3.5px;
   --heartbeat-interval-min: 6000ms;
   --heartbeat-interval-max: 8000ms;
-  --camera-zoom-idle: 0.8;
-  --camera-zoom-max: 1;
-  --camera-zoom-steps-max: 3;
-  --camera-padding: 110px;
+  --camera-zoom-max: 1.25;
+  --camera-padding: 24px;
+  --camera-zoom-min: 0.16;
 }
 
 .type-display {
