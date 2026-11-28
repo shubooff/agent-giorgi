@@ -335,6 +335,10 @@ Two findings from building it (G-7), both reported back to F-7 (#7):
 | Chip pressed | `transform: scale(0.98)` |
 | Chip disabled | `text-faint`, border `border-subtle`, no hover change |
 
+The disabled chip is a style the shell does not reach: the chips stay enabled for the whole of a
+run and a click restarts it (ruling P4, 2026-11-28; spec 02 section 9). It stays in the system for
+`/e2e/states` and for any later state that needs it.
+
 ### 3.10 Artifact stage — `size.stage-w` on desktop, a 72 % bottom sheet on mobile
 
 `bg-surface`, `shadow.stage` (static), `data-stage` on the stage root. A header with the question,

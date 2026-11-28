@@ -218,6 +218,22 @@ body:has(.shell[data-run="finished"]) .ag-strip .ag-dot {
   .ag-tab {
     padding: 0 var(--space-2);
   }
+
+  /* The dock's explanation is one nowrap line pinned to the right of a 44px row, which at 390px
+     paints past the dock's edge and is unreadable. On a phone it takes its own line: the row grows
+     instead of clipping, which keeps the field above the 44px touch target (spec 07 section 5)
+     and the reason visible, as spec 02 section 9 asks. */
+  .ag-input {
+    height: auto;
+    min-height: 44px;
+    flex-wrap: wrap;
+    padding-block: var(--space-2);
+  }
+
+  .ag-input__note {
+    margin-left: 0;
+    white-space: normal;
+  }
 }
 
 /* The focus ring: 2px in `--color-focus-ring` at a 2px offset, on every focusable thing. */

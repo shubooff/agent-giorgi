@@ -123,7 +123,10 @@ const FRAGMENT = /\b(?:href|xlinkHref|hash)\b/;
         if (/gradient\(/.test(line) && !line.includes("var(--color-grid-dot)")) {
           report(file, 7, `${at}: a gradient; only the canvas dot grid may use one`);
         }
-        if (/\bblur\(/.test(line) && !/backdrop-filter\s*:[^;]*\bblur\(/.test(line)) {
+        // Not a member call: `element.blur()` is the DOM method that drops focus, not a CSS
+        // filter. Rule 7 is about CSS, and the table says so — "no `blur(` … in a string,
+        // template literal, CSS file or `style` attribute" (spec 00 section 4).
+        if (/(?<![.\w])blur\(/.test(line) && !/backdrop-filter\s*:[^;]*\bblur\(/.test(line)) {
           report(file, 7, `${at}: a blur outside backdrop-filter reads as a glow`);
         }
       });
