@@ -142,9 +142,12 @@ have to guess which findings were taken seriously.
 - **CI is red.** Fix it on the branch. A red check is never merged and never explained away. If
   the failure is in a check this task did not touch, say so in the pull request and open an issue
   for it; do not disable the check.
-- **Actions minutes are exhausted.** CI does not run at all. Run the fast level locally, write in
-  "How it was verified" exactly what ran locally and that CI did not run, and use the review
-  fallback above.
+- **Actions minutes are exhausted.** No job starts: every check fails in about two seconds with
+  "The job was not started because recent account payments have failed or your spending limit needs
+  to be increased". Nothing in the workflow files is at fault and nothing in them can fix it. Run
+  the fast level locally, write in "How it was verified" exactly what ran locally and that CI did
+  not run, and use the review fallback above. Only the owner can clear it, in GitHub's Billing and
+  plans; making the repository public ends the metering for good (P-9).
 - **The secret is missing.** The review workflow does not fail. Its first step looks for the token,
   and when there is none it posts a notice and the job ends green. Use the fallback.
 - **The pull request changes `claude-code-review.yml` itself.** Do not let that workflow review it:
@@ -213,7 +216,9 @@ These cannot be done from a session.
   network and nothing installed. It checks shape, not behaviour: only a real run proves a workflow
   does what it says.
 - **CI skipping cleanly.** The `static` and `test` jobs are green on a pull request in a
-  repository with no `package.json`. First proof: the pull request of F-4 itself.
+  repository with no `package.json`. Not proven yet: on F-4's own pull request no job started,
+  because the account's Actions spending limit was reached (section 6). The first run after the
+  owner clears it is the proof.
 - **CI doing work.** F-5 is done when `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` and
   `pnpm test:e2e` pass locally **and** `static` and `test` pass in CI with real steps.
 - **The review path.** The first pull request opened after the owner sets the secret gets exactly
