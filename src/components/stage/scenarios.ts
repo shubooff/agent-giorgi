@@ -1,6 +1,7 @@
-import { blockFor } from "@/lib/agent/blocks";
-import { readMemory, searchAdrs } from "@/lib/agent/tools";
-import type { AgentEvent } from "@/lib/schema";
+import { blockFor, codeCompareBlockFor, sequenceBlockFor } from "@/lib/agent/blocks";
+import { getStack, readMemory, searchAdrs } from "@/lib/agent/tools";
+import { registry } from "@/lib/content/registry";
+import type { AgentEvent, UiBlock } from "@/lib/schema";
 
 // Run states for `/e2e/states`, built on the server from the real registry, the real read tools and
 // the real block builders, so a state on the sheet is a state the application can actually reach.
@@ -20,6 +21,61 @@ import type { AgentEvent } from "@/lib/schema";
 // chunk.
 
 export type ScenarioName = "adr" | "contact";
+
+/**
+ * Every block the stage can render, with the sample corpus behind it, for the component sheet.
+ * They are built by the real builders from the real tools, so a card on the sheet is a card the
+ * application can produce.
+ */
+export async function sampleBlocks(): Promise<readonly UiBlock[]> {
+  const blocks: UiBlock[] = [];
+
+  const memory = await readMemory({ cluster: "enterprise-ecommerce" });
+  const topology = blockFor.read_memory?.(
+    memory,
+    { cluster: "enterprise-ecommerce" },
+    { id: "sheet-topology", durationMs: 71 },
+  );
+  if (topology !== undefined) blocks.push(topology);
+
+  const adrs = await searchAdrs({ limit: 2 });
+  const adrCard = blockFor.search_adrs?.(adrs, { limit: 2 }, { id: "sheet-adr", durationMs: 97 });
+  if (adrCard !== undefined) blocks.push(adrCard);
+
+  const stack = await getStack({});
+  const stackMatrix = blockFor.get_stack?.(stack, {}, { id: "sheet-stack", durationMs: 44 });
+  if (stackMatrix !== undefined) blocks.push(stackMatrix);
+
+  // `repo-card` has no tool yet (A-7), and a repository is not a content item, so the sheet shows
+  // the one shape the block builder would produce rather than nothing.
+  blocks.push({
+    block: "repo-card",
+    id: "sheet-repo",
+    sourceIds: [],
+    sample: false,
+    repos: [
+      {
+        name: "agent-giorgi",
+        description: "An agent-native engineering portfolio.",
+        language: "TypeScript",
+        stars: 0,
+        pushedAt: "2026-11-28",
+        url: "https://github.com/shubooff/agent-giorgi",
+      },
+    ],
+    fetchedAt: "2026-11-28",
+  });
+
+  const adr = registry.adrs.find((item) => item.sequence !== undefined);
+  if (adr !== undefined) {
+    const sequence = sequenceBlockFor(adr, { id: "sheet-sequence", durationMs: 0 });
+    const code = codeCompareBlockFor(adr, { id: "sheet-code", durationMs: 0 });
+    if (sequence !== undefined) blocks.push(sequence);
+    if (code !== undefined) blocks.push(code);
+  }
+
+  return blocks;
+}
 
 const AGENT_PROMPT =
   "How does Giorgi decide between the obvious option and the one that survives scale?";
@@ -45,7 +101,24 @@ async function adrRun(): Promise<readonly AgentEvent[]> {
     throw new Error("/e2e/states: the sample corpus produced no topology or ADR block");
   }
 
-  return [
+  // The two version 2 blocks come from the same decision the card above them shows, so the three
+  // cannot disagree (spec 11 §7).
+  const illustrated = registry.adrs.find((item) => item.sequence !== undefined);
+  const extras: AgentEvent[] = [];
+  if (illustrated !== undefined) {
+    const sequence = sequenceBlockFor(illustrated, { id: "block-sequence-1", durationMs: 0 });
+    const code = codeCompareBlockFor(illustrated, { id: "block-code-1", durationMs: 0 });
+    if (sequence !== undefined) {
+      extras.push({ type: "block", seq: 0, atMs: 1590, block: sequence });
+    }
+    if (code !== undefined) {
+      extras.push({ type: "block", seq: 0, atMs: 1594, block: code });
+    }
+  }
+
+  // `seq` is the position in the run and must have no gaps, so it is written once at the end
+  // rather than counted by hand through a list two blocks may or may not join.
+  return resequence([
     {
       type: "run-start",
       seq: 0,
@@ -98,6 +171,7 @@ async function adrRun(): Promise<readonly AgentEvent[]> {
     { type: "synthesis-start", seq: 5, atMs: 1574 },
     { type: "block", seq: 6, atMs: 1580, block: topology },
     { type: "block", seq: 7, atMs: 1586, block: adrCard },
+    ...extras,
     { type: "text-delta", seq: 8, atMs: 1802, text: NARRATIVE },
     {
       type: "eval-result",
@@ -118,7 +192,11 @@ async function adrRun(): Promise<readonly AgentEvent[]> {
       totalMs: 2182,
       usage: { inputTokens: 2411, outputTokens: null, steps: 3, finishReason: "stop" },
     },
-  ];
+  ]);
+}
+
+function resequence(events: readonly AgentEvent[]): readonly AgentEvent[] {
+  return events.map((event, index) => ({ ...event, seq: index }));
 }
 
 // The scripted contact sequence of spec 03 §5, with no draft on the `approval-request` and

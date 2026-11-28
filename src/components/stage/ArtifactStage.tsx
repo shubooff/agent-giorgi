@@ -4,13 +4,17 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { APP_ROOT_ID } from "@/components/shell/app-root";
 import {
   useEvalChecks,
+  useEvents,
   useOutput,
   usePendingApproval,
   useRunMeta,
   useVerdict,
 } from "@/lib/graph/store";
 import { tokens } from "@/lib/motion/tokens";
+import type { UiBlock } from "@/lib/schema";
 import { runFinishTelemetry, verdictTelemetry } from "@/lib/telemetry/events";
+import { BlockView } from "./blocks/BlockView";
+import { RunWaterfall } from "./blocks/RunWaterfall";
 import { APPROVE_BUTTON_ID } from "./ids";
 import { springStage } from "./spring";
 import { useNarrative } from "./stage-store";
@@ -48,6 +52,7 @@ export function ArtifactStage(): ReactNode {
   const verdict = useVerdict();
   const pending = usePendingApproval();
   const narrative = useNarrative();
+  const blocks = useBlocks();
   const sheet = useMobileSheet();
   const reducedMotion = useReducedMotion();
 
@@ -162,9 +167,12 @@ export function ArtifactStage(): ReactNode {
         )}
       </div>
 
-      {/* R-3 (#25) renders the run's `block` events here, under the narrative. */}
       <div className="ag-stage__body">
         {narrative === "" ? null : <p className="ag-body ag-stage__prose">{narrative}</p>}
+        {blocks.map((block) => (
+          <BlockView key={block.id} block={block} />
+        ))}
+        <RunWaterfall />
       </div>
 
       <div className="ag-stage__foot" data-part="telemetry">
@@ -180,6 +188,18 @@ function CloseIcon(): ReactNode {
       <path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5" />
     </svg>
   );
+}
+
+// The blocks are the run's own `block` events, in arrival order (spec 03 section 3). A later block
+// with the same id replaces the earlier one, which is how the contact card moves through its states
+// without the stage keeping a copy of it (spec 03 section 5).
+function useBlocks(): readonly UiBlock[] {
+  const events = useEvents();
+  const byId = new Map<string, UiBlock>();
+  for (const event of events) {
+    if (event.type === "block") byId.set(event.block.id, event.block);
+  }
+  return [...byId.values()];
 }
 
 // The phone sheet covers the page, so it is the one state in which the stage is a modal and keeps

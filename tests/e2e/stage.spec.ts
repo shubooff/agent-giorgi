@@ -68,7 +68,8 @@ test.describe("the artifact stage, on the desktop", () => {
 
     // The footer is `run-finish`'s own totals. `outputTokens` is null in this run, so the pair has
     // an empty right side rather than a zero (rule 3).
-    await expect(stage(page).locator('[data-part="telemetry"]')).toHaveText(
+    // Scoped to the foot: a block's own telemetry line carries `data-part="telemetry"` too.
+    await expect(stage(page).locator(".ag-stage__foot")).toHaveText(
       "2182ms · 2411/ TOK · 3 STEPS · stop",
     );
   });
@@ -83,7 +84,12 @@ test.describe("the artifact stage, on the desktop", () => {
     await expect(page.getByRole("complementary", { name: "Artifact stage" })).toBeVisible();
 
     // Tab from the last control in the stage reaches the page again.
-    await stage(page).getByRole("button", { name: "Close artifact stage" }).focus();
+    await stage(page)
+      .locator(
+        'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),[tabindex="0"]',
+      )
+      .last()
+      .focus();
     await page.keyboard.press("Tab");
     const inside = await page.evaluate(
       () => document.querySelector(".ag-stage")?.contains(document.activeElement) ?? false,

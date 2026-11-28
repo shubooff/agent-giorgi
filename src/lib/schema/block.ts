@@ -1,5 +1,11 @@
 import * as z from "zod";
-import { AdrSchema, AdrVariantSchema, ContentKindSchema, StackEntrySchema } from "./content";
+import {
+  AdrSchema,
+  AdrSequenceBaseSchema,
+  AdrVariantSchema,
+  ContentKindSchema,
+  StackEntrySchema,
+} from "./content";
 import { IdSchema } from "./shared";
 
 export const ContactDraftSchema = z.strictObject({
@@ -95,12 +101,37 @@ export const ContactCardBlockSchema = z.strictObject({
   message: z.string().min(1).nullable(),
 });
 
+// The two version 2 blocks (spec 11 §7, which has not landed on this batch yet). Both are the
+// ADR's own fields and nothing else, so the diagram and the comparison cannot disagree with the
+// card above them. R-7 should adopt these shapes rather than inventing a second pair.
+export const SequenceDiagramBlockSchema = z.strictObject({
+  block: z.literal("sequence-diagram"),
+  ...blockBase,
+  ...AdrSequenceBaseSchema.shape,
+});
+
+export const CodeCompareSideSchema = z.strictObject({
+  label: z.string().min(1),
+  code: z.string().min(1).max(2000),
+});
+
+export const CodeCompareBlockSchema = z.strictObject({
+  block: z.literal("code-compare"),
+  ...blockBase,
+  title: z.string().min(1),
+  language: z.string().min(1).max(24),
+  naive: CodeCompareSideSchema,
+  enterprise: CodeCompareSideSchema,
+});
+
 export const UiBlockSchema = z.discriminatedUnion("block", [
   AdrCardBlockSchema,
   StackMatrixBlockSchema,
   TopologyCardBlockSchema,
   RepoCardBlockSchema,
   ContactCardBlockSchema,
+  SequenceDiagramBlockSchema,
+  CodeCompareBlockSchema,
 ]);
 
 export type ContactDraft = z.infer<typeof ContactDraftSchema>;
@@ -114,4 +145,7 @@ export type StackMatrixBlock = z.infer<typeof StackMatrixBlockSchema>;
 export type TopologyCardBlock = z.infer<typeof TopologyCardBlockSchema>;
 export type RepoCardBlock = z.infer<typeof RepoCardBlockSchema>;
 export type ContactCardBlock = z.infer<typeof ContactCardBlockSchema>;
+export type SequenceDiagramBlock = z.infer<typeof SequenceDiagramBlockSchema>;
+export type CodeCompareSide = z.infer<typeof CodeCompareSideSchema>;
+export type CodeCompareBlock = z.infer<typeof CodeCompareBlockSchema>;
 export type UiBlock = z.infer<typeof UiBlockSchema>;

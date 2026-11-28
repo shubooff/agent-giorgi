@@ -18,6 +18,23 @@ export default {
       'Correctness argued from the TTL: "it is at most five minutes old".',
     ],
     cost: "Cheap to build and easy to explain in a design review. Pays for itself with stale prices nobody can account for, a thundering herd after every purge, and a real risk of serving one customer their neighbour's contract price.",
+    code: `export async function productPage(sku: string) {
+  // One TTL for the whole route, tuned by hand until the complaints stop.
+  const page = await cache.get(\`page:\${sku}\`);
+  if (page) return page;
+
+  const product = await commerce.getProduct(sku);
+  const price = await commerce.getPrice(sku, currentCustomer()?.priceListId);
+  const rendered = render(product, price);
+
+  await cache.set(\`page:\${sku}\`, rendered, { ttlSeconds: 300 });
+  return rendered;
+}
+
+// After the overnight import, nobody knows which pages changed.
+export async function onErpImportFinished() {
+  await cache.purgeAll();
+}`,
   },
   enterprise: {
     label: "Enterprise",
@@ -32,6 +49,28 @@ export default {
       "Each cached response carries the tags it was built from, so a stale page can be traced to the event that should have invalidated it.",
     ],
     cost: "The writers have to emit change events, which means work in systems that are not the storefront and are often owned by another team. Every new backend read has to declare its tags, and a missed tag is a silently stale page, so the tagging needs a review habit and a test that asserts it.",
+    code: `// Shared for everyone, so it is cached — and tagged with what it read.
+const getProduct = cached(
+  (sku: string) => commerce.getProduct(sku),
+  (sku) => ({ tags: [\`product:\${sku}\`, \`catalogue\`] }),
+);
+
+export async function ProductPage({ sku }: { sku: string }) {
+  const product = await getProduct(sku);
+  return (
+    <Shell product={product}>
+      {/* Depends on who is asking, so it is never in the shared cache. */}
+      <Dynamic>
+        <ContractPrice sku={sku} />
+      </Dynamic>
+    </Shell>
+  );
+}
+
+// The writer drives invalidation: one event, the tags it names, nothing else.
+export async function onProductChanged(event: ProductChanged) {
+  await revalidateTags([\`product:\${event.sku}\`]);
+}`,
   },
   consequences: [
     "Invalidation becomes a contract between the commerce backend and the storefront: the event payloads and the tag naming are versioned and reviewed like an API.",
@@ -42,5 +81,17 @@ export default {
   ],
   clusterIds: ["enterprise-ecommerce", "solutions-architecture"],
   tags: ["caching", "invalidation", "headless", "performance", "storefront"],
+  sequence: {
+    title: "Cache invalidation, writer-driven",
+    lanes: ["ERP", "Commerce", "Webhook", "Storefront"],
+    steps: [
+      { from: 0, to: 1, label: "price import" },
+      { from: 1, to: 2, label: "ProductChanged, signed" },
+      { from: 2, to: 3, label: "revalidate product:SKU" },
+      { from: 3, to: 1, label: "re-read on next request" },
+      { from: 1, to: 3, label: "fresh product, tagged again" },
+    ],
+  },
+  codeLanguage: "tsx",
   sample: true,
 };

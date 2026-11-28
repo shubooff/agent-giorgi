@@ -226,22 +226,35 @@
    on `--color-bg-elevated` is 2.79:1. The tag is live metadata rather than disabled text, so it
    takes `--color-text-muted` (5.6:1) here too. Reported for F-7 with the strip's. */
 .ag-card > .ag-tag { color: var(--color-text-muted); }
+/* The tag sits over the card's top-right corner, so the title keeps clear of it rather than
+   running underneath. One level of nesting as well, for the ADR card's per-decision titles. */
+.ag-card:has(> .ag-tag) > .ag-title,
+.ag-card:has(> .ag-tag) > * > .ag-title { padding-inline-end: 72px; }
 
 /* ADR card. Both variant panels are drawn and stacked in one grid cell, so the card's height is the
    taller of the two and switching tabs animates no size (spec 07 §3.11). `visibility` rather than
    `display`, so the hidden panel keeps its box. */
 .ag-adr { display: flex; flex-direction: column; gap: var(--space-3); }
 .ag-adr__panels { display: grid; }
-.ag-adr__panel { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--space-2); }
-.ag-adr__panel[hidden] { display: flex; visibility: hidden; }
+.ag-adr__panel { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ag-adr__panel[data-hidden] { visibility: hidden; }
+/* The cell is as tall as the taller variant, so the shorter one's cost line sits at the bottom of
+   it rather than leaving a hole under the bullets. */
+.ag-adr__panel > :last-child { margin-top: auto; }
 .ag-adr__bullets { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
 .ag-adr__rule { height: var(--border-hairline); background: var(--color-border-subtle); }
 
 /* Topology card: one row per returned item, with the cluster's spine down the left. */
-.ag-topo { display: flex; flex-direction: column; gap: var(--space-2); padding-left: var(--space-4); border-left: var(--border-hairline) solid var(--color-border-subtle); }
-.ag-topo__row { display: flex; align-items: baseline; gap: var(--space-3); }
+.ag-topo { display: flex; flex-direction: column; gap: var(--space-2); padding-left: var(--space-4); border-left: var(--border-hairline) solid var(--color-border-subtle); min-width: 0; }
+.ag-topo__row { display: flex; align-items: baseline; gap: var(--space-2) var(--space-3); flex-wrap: wrap; min-width: 0; }
 .ag-topo__kind { width: 76px; flex: none; color: var(--color-text-muted); }
-.ag-topo__id { margin-left: auto; }
+.ag-topo__row .ag-label { min-width: 0; overflow-wrap: anywhere; }
+.ag-topo__id { margin-left: auto; overflow-wrap: anywhere; }
+
+/* Stack matrix: the category's own row, and columns that leave the "why" the room it needs. */
+.ag-stack__group { background: transparent; color: var(--color-text-muted); padding-top: var(--space-3); }
+.ag-stack td:first-child { width: 34%; }
+.ag-stack td:nth-child(2) { width: 1%; white-space: nowrap; }
 
 /* Repo card rows. */
 .ag-repo { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: var(--border-hairline) solid var(--color-border-subtle); }
@@ -268,6 +281,7 @@
 /* Run waterfall: one bar per call, placed and sized from the events' own offsets. */
 .ag-wf { display: flex; flex-direction: column; gap: var(--space-2); }
 .ag-wf__row { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-3); align-items: center; }
+.ag-wf__row > * { min-width: 0; overflow-wrap: anywhere; }
 .ag-wf__track { position: relative; height: 16px; background: var(--color-bg-sunken); border-radius: var(--radius-badge); }
 .ag-wf__bar { position: absolute; top: 3px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--color-signal-tool-dim); }
 .ag-wf__bar[data-kind="memory"] { background: var(--color-signal-memory-dim); }

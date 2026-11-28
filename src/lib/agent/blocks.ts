@@ -1,4 +1,12 @@
-import type { ToolInput, ToolName, ToolOutput, UiBlock } from "@/lib/schema";
+import type {
+  Adr,
+  CodeCompareBlock,
+  SequenceDiagramBlock,
+  ToolInput,
+  ToolName,
+  ToolOutput,
+  UiBlock,
+} from "@/lib/schema";
 
 // What the caller measures rather than the tool: the block's id, unique within a run, and the
 // duration the measured wrapper recorded (spec 01, section 4).
@@ -81,3 +89,46 @@ export const blockFor: { [K in ToolName]?: BlockBuilder<K> } = {
     message: null,
   }),
 };
+
+// The two version 2 blocks (spec 11 §7). They are **not** entries in `blockFor`, because that map
+// is keyed by tool and `search_adrs` already owns `adr-card`: one tool, one block. They are pure
+// functions over one ADR instead, so the same rule holds — a block contains only what was handed
+// in — and R-7 can call them from wherever it decides the two blocks are emitted, once
+// `search_adrs`'s output carries `sequence` and `code`.
+//
+// Both return `undefined` when the decision does not hold the data, which is the same answer an
+// empty tool result already gives: no block, and no `block` event.
+
+export function sequenceBlockFor(
+  adr: Adr,
+  context: BlockContext,
+): SequenceDiagramBlock | undefined {
+  if (adr.sequence === undefined) return undefined;
+  return {
+    block: "sequence-diagram",
+    id: context.id,
+    sourceIds: [adr.id],
+    sample: adr.sample,
+    title: adr.sequence.title,
+    lanes: adr.sequence.lanes,
+    steps: adr.sequence.steps,
+  };
+}
+
+export function codeCompareBlockFor(adr: Adr, context: BlockContext): CodeCompareBlock | undefined {
+  const naive = adr.naive.code;
+  const enterprise = adr.enterprise.code;
+  if (naive === undefined || enterprise === undefined || adr.codeLanguage === undefined) {
+    return undefined;
+  }
+  return {
+    block: "code-compare",
+    id: context.id,
+    sourceIds: [adr.id],
+    sample: adr.sample,
+    title: adr.title,
+    language: adr.codeLanguage,
+    naive: { label: adr.naive.label, code: naive },
+    enterprise: { label: adr.enterprise.label, code: enterprise },
+  };
+}

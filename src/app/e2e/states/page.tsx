@@ -14,7 +14,8 @@
 // to the matching array, or a new <Section> with the preview's markup; nothing else here changes.
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { stageScenarios } from "@/components/stage/scenarios";
+import { BlockView } from "@/components/stage/blocks/BlockView";
+import { sampleBlocks, stageScenarios } from "@/components/stage/scenarios";
 import { StageHarness } from "@/components/stage/StageHarness";
 import { registry } from "@/lib/content/registry";
 import { e2e } from "../../../env";
@@ -249,6 +250,7 @@ export default async function StatesPage(): Promise<ReactNode> {
   if (!e2e) notFound();
 
   const scenarios = await stageScenarios();
+  const blocks = await sampleBlocks();
 
   return (
     <main className="ag-root canvas" data-testid="states">
@@ -462,113 +464,14 @@ export default async function StatesPage(): Promise<ReactNode> {
       </Section>
 
       <Section title="Blocks">
-        <div className="ag-card" data-region="block-adr" style={{ width: "472px" }}>
-          <span className="ag-tag">Sample</span>
-          <span className="ag-cite">adr-001</span>
-          <h3 className="ag-title">Tag-based cache invalidation</h3>
-          <p className="ag-body ag-muted">
-            Cache catalogue reads by entity tag and let the backend invalidate them. Never cache
-            anything that depends on the customer.
-          </p>
-          <div
-            className="ag-tabs"
-            role="tablist"
-            aria-label="Approach"
-            style={{ alignSelf: "flex-start" }}
-          >
-            <button type="button" className="ag-tab" role="tab" aria-selected="false">
-              Naive
-            </button>
-            <button type="button" className="ag-tab" role="tab" aria-selected="true">
-              Enterprise
-            </button>
+        {blocks.map((block) => (
+          <div className="ag-cell" data-region={`cell-${block.block}`} key={block.id}>
+            <span className="ag-caption">{block.block}</span>
+            <div style={{ width: "472px" }}>
+              <BlockView block={block} />
+            </div>
           </div>
-          <p className="ag-body">
-            Every cached read carries the tags of the entities it rendered. A product save emits its
-            tags, and a signed webhook revalidates exactly those pages.
-          </p>
-        </div>
-
-        <div className="ag-card" data-region="block-stack" style={{ width: "472px" }}>
-          <span className="ag-tag">Sample</span>
-          <h3 className="ag-title">Stack</h3>
-          <table className="ag-table">
-            <thead>
-              <tr>
-                <th>Layer</th>
-                <th>Choice</th>
-                <th>Why</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Rendering</td>
-                <td>Next.js App Router</td>
-                <td>Static shells with streamed dynamic parts.</td>
-              </tr>
-              <tr>
-                <td>Agent</td>
-                <td>AI SDK + Claude</td>
-                <td>Typed tools and a stream the interface can read.</td>
-              </tr>
-              <tr>
-                <td>Validation</td>
-                <td>Zod</td>
-                <td>One schema for config, tools and events.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div className="ag-card" data-region="block-contact" style={{ width: "472px" }}>
-          <h3 className="ag-title">Contact Giorgi</h3>
-          <div className="ag-field">
-            <label htmlFor="states-name">Name</label>
-            <input id="states-name" defaultValue="Ada Reviewer" />
-          </div>
-          <div className="ag-field">
-            <label htmlFor="states-email">Email</label>
-            <input id="states-email" defaultValue="ada@example.com" />
-          </div>
-          <div className="ag-field">
-            <label htmlFor="states-message">Message</label>
-            <textarea
-              id="states-message"
-              rows={3}
-              defaultValue="We are hiring a principal architect for our commerce platform."
-            />
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-            <button type="button" className="ag-btn ag-btn--primary">
-              Send
-            </button>
-            <span className="ag-mono-telemetry">
-              Nothing is sent until you approve it on the graph.
-            </span>
-          </div>
-        </div>
-
-        <div className="ag-card" data-region="block-contact" style={{ width: "472px" }}>
-          <h3 className="ag-title">Contact Giorgi</h3>
-          <div className="ag-status-line ag-status-line--error" id="states-error">
-            <Icon path={TRIANGLE} />
-            Could not send. Try again in a minute.
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
-            <button
-              type="button"
-              className="ag-btn ag-btn--primary"
-              aria-describedby="states-error"
-            >
-              Send
-            </button>
-          </div>
-          <div className="ag-status-line ag-status-line--ok">Sent. Giorgi replies by email.</div>
-          <div className="ag-status-line ag-muted">
-            <Icon path={HAND} />
-            Awaiting your approval…
-          </div>
-        </div>
+        ))}
       </Section>
     </main>
   );
