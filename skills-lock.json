@@ -1,0 +1,45 @@
+{
+  "version": 2,
+  "skills": {
+    "botid": {
+      "source": "vercel/vercel-plugin",
+      "commit": "8b2c4a6491fd388f63f5ec84e8a9e78def592e4f",
+      "sourceType": "github",
+      "skillPath": "skills/botid/SKILL.md",
+      "computedHash": "d7b228d3ae9f8d922ca4b266426d6864dd2134a94292b67a6bb8215952984561",
+      "installMode": "copy"
+    },
+    "cdn-caching": {
+      "source": "vercel/vercel-plugin",
+      "commit": "8b2c4a6491fd388f63f5ec84e8a9e78def592e4f",
+      "sourceType": "github",
+      "skillPath": "skills/cdn-caching/SKILL.md",
+      "computedHash": "3a7ec428f834be234df1fe0d75861598c8c1718d8a2f2479bdc11a5fdc8a75db",
+      "installMode": "copy"
+    },
+    "vercel-composition-patterns": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "sourceType": "github",
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "computedHash": "f711ed8b16162eaa712abbcdbbae6c926f86c57e60127735fecc3ad0dd85b3fa",
+      "installMode": "copy"
+    },
+    "vercel-react-best-practices": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "sourceType": "github",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
+      "installMode": "copy"
+    },
+    "web-design-guidelines": {
+      "source": "vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "sourceType": "github",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "installMode": "copy"
+    }
+  }
+}

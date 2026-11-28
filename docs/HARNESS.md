@@ -14,7 +14,7 @@ The harness has one job: a session that opens this repository cold should be abl
 | next-devtools MCP | Build errors, runtime errors, routes and logs from the running dev server | `.mcp.json`, `next-devtools-mcp` pinned to 0.4.0 | Drafted |
 | agent-browser | Drive the app: snapshot, click, screenshot, `diff url`, `diff screenshot`, `set media reduced-motion`, `record`, `react renders`, `vitals`, `a11y` | Dev dependency, called as `pnpm exec agent-browser`. Its skills ship inside the CLI (`skills get core --full`, `skills get dogfood`) | After scaffold |
 | Preview pane | The owner watches the same dev server the session uses | `.claude/launch.json` | Drafted |
-| Vercel skills | React and Next.js performance rules, composition patterns, web interface guidelines | Vendored into `.claude/skills/` (section 3) | Waiting on owner |
+| Vercel skills | React and Next.js performance rules, composition patterns, web interface guidelines, BotID, CDN caching | Vendored into `.claude/skills/`, pinned in `skills-lock.json`, provenance in `.claude/skills/SOURCES.md` (section 3) | Done |
 | Vercel platform | Deployments, logs, environment variables | Vercel CLI as `pnpm dlx vercel` after the owner's `vercel login`; the GitHub integration builds previews | Waiting on owner |
 | Project skills | `design-check`, `qa-pass`, `trace-record` | `.claude/skills/`, written in steps 5 and 6 | Later |
 | Git hooks | Format, lint and type-check staged files in about 15 seconds | `lefthook.yml` | After scaffold |
@@ -28,32 +28,27 @@ The harness has one job: a session that opens this repository cold should be abl
 - "Does it match the design?" The `design-check` skill (step 5).
 - "Is it deployed and healthy?" Vercel CLI.
 
-## 3. Skills to vendor (owner approves the download)
+## 3. Vendored skills
 
-These are third-party instruction files that sessions will follow, so they are pinned by commit and reviewed once before they are committed.
+Third-party instruction files that sessions follow, so each was downloaded at a pinned commit and read before being kept (2026-11-28, owner approved the download). The review found no scripts, nothing that edits agent settings, and no injected instructions in any of them.
 
-```bash
-npx -y skills add vercel-labs/agent-skills --skill react-best-practices --agent claude-code
-```
+| Skill | From | Why it is here |
+|---|---|---|
+| `vercel-react-best-practices` | `vercel-labs/agent-skills` (MIT) | 70 React and Next.js performance rules |
+| `vercel-composition-patterns` | `vercel-labs/agent-skills` (MIT) | Component API and composition rules, React 19 aware |
+| `web-design-guidelines` | `vercel-labs/agent-skills` | Interface review checklist; its rules file is vendored and hash-pinned, not fetched |
+| `botid` | `vercel/vercel-plugin` | The contact endpoint's bot check |
+| `cdn-caching` | `vercel/vercel-plugin` | Cache headers and `Vary` for the Markdown negotiation |
 
-```bash
-npx -y skills add vercel-labs/agent-skills --skill composition-patterns --agent claude-code
-```
+Downloaded, reviewed and removed: `ai-sdk` (documents version 6 and fetches a model list at run time), `vercel-firewall` (changes the production firewall from the CLI) and `vercel-functions` (changes project environment variables). Reasons are in `.claude/skills/SOURCES.md`, with the commits and the licence note for launch. `AGENTS.md` carries the three standing notes on how sessions use the kept skills.
 
-```bash
-npx -y skills add vercel-labs/agent-skills --skill web-design-guidelines --agent claude-code
-```
-
-From `vercel/vercel-plugin` only five of its roughly forty skills are relevant: `ai-sdk`, `botid`, `vercel-firewall`, `cdn-caching`, `vercel-functions`. Installing the whole plugin would add hooks and skills for products this project does not use. Whether the `skills` CLI can take single skills from that repository has not been checked; if it cannot, copy those five folders by hand at a pinned commit.
-
-`react-view-transitions` is not needed: the app is one screen.
+To add or update one: `npx -y skills add <repo> --skill <name> --agent claude-code --copy -y` (repeat `--skill` for several), then read every changed file before committing.
 
 ## 4. Waiting on the owner
 
-1. Approve the skill downloads in section 3.
-2. `vercel login`, then link the project (after the repository exists).
-3. For the review workflow (step 7): `claude setup-token` in iTerm and save it as the `CLAUDE_CODE_OAUTH_TOKEN` repository secret, as in `M2 Next.js`.
-4. Optional permission allowlist. A session may not loosen its own permissions, so this is the owner's edit to `.claude/settings.json`. Suggested entries once the scripts exist: `Bash(pnpm lint)`, `Bash(pnpm typecheck)`, `Bash(pnpm test:*)`, `Bash(pnpm build)`, `Bash(pnpm exec agent-browser:*)`, `Bash(gh issue view:*)`, `Bash(gh pr view:*)`.
+1. `vercel login`, then link the project (after the repository exists).
+2. For the review workflow (step 7): `claude setup-token` in iTerm and save it as the `CLAUDE_CODE_OAUTH_TOKEN` repository secret, as in `M2 Next.js`.
+3. Optional permission allowlist. A session may not loosen its own permissions, so this is the owner's edit to `.claude/settings.json`. Suggested entries once the scripts exist: `Bash(pnpm lint)`, `Bash(pnpm typecheck)`, `Bash(pnpm test:*)`, `Bash(pnpm build)`, `Bash(pnpm exec agent-browser:*)`, `Bash(gh issue view:*)`, `Bash(gh pr view:*)`.
 
 ## 5. Borrowed from `M2 Next.js`, and left behind
 
