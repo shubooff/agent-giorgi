@@ -1,0 +1,3236 @@
+<title>Agent Giorgi Prototype</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;600&display=swap">
+<style>
+/* ===================================================================
+   :root — generated from ds/project/tokens.json. Names are the token
+   names exactly. The stage spring and the heartbeat intervals are NOT
+   emitted here (spec 07 §2.5: the spring's parameters, not its curve,
+   are the source of truth); they live in TOKENS in the script.
+   =================================================================== */
+:root {
+  color-scheme: dark;
+
+  /* color */
+  --color-bg-canvas: #090a0c;
+  --color-bg-surface: #111317;
+  --color-bg-elevated: #181b21;
+  --color-bg-sunken: #0d0e11;
+  --color-border-subtle: #232730;
+  --color-border-active: #3b4252;
+  --color-text-primary: #f3f4f6;
+  --color-text-muted: #8b949e;
+  --color-text-faint: #5a626e;
+  --color-grid-dot: #15181d;
+  --color-grid-crosshair: #1b1f26;
+  --color-focus-ring: #8b949e;
+  --color-signal-agent: #f59e0b;
+  --color-signal-agent-dim: #6b5420;
+  --color-signal-memory: #38bdf8;
+  --color-signal-memory-dim: #1f4f68;
+  --color-signal-tool: #a78bfa;
+  --color-signal-tool-dim: #4a3f73;
+  --color-signal-eval: #10b981;
+  --color-signal-eval-dim: #135943;
+  --color-signal-hitl: #f43f5e;
+  --color-signal-error: #f43f5e;
+
+  /* type.families */
+  --font-sans: Geist, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* radius */
+  --radius-node: 12px;
+  --radius-card: 10px;
+  --radius-chip: 8px;
+  --radius-badge: 4px;
+  --radius-pill: 999px;
+
+  /* shadow */
+  --shadow-inset-top: inset 0 1px 0 rgba(255,255,255,0.05);
+  --shadow-stage: -1px 0 0 #232730, -24px 0 48px rgba(0,0,0,0.45);
+
+  /* border */
+  --border-hairline: 1px;
+  --border-accent: 3px;
+
+  /* size */
+  --size-stage-w: 520px;
+  --size-contact-panel-h: 48px;
+  --size-node-agent-w: 280px;
+  --size-node-agent-h: 140px;
+  --size-node-memory-w: 220px;
+  --size-node-memory-h: 84px;
+  --size-node-tool-w: 210px;
+  --size-node-tool-h: 80px;      /* DS 76 cannot hold title+uri+telemetry (= 80) */
+  --size-node-eval-w: 240px;
+  --size-node-eval-h: 80px;      /* DS 72 cannot hold title+uri+verdict (= 80) */
+  --size-strip-h: 48px;
+  --size-strip-h-mobile: 44px;
+  --size-dock-w: 672px;
+  /* v2 additions, reported back for the design system */
+  --size-agent-rail-h: 36px;
+  --size-node-chip-w: 168px;
+  --size-node-chip-h: 40px;
+  --size-tool-io-h: 34px;
+  --size-node-check-w: 150px;
+  --size-node-check-h: 56px;
+  --size-node-output-w: 240px;
+  --size-node-output-h: 84px;
+  --size-node-registry-w: 240px;
+  --size-node-registry-h: 72px;   /* back to the DS value */
+  --size-node-protocol-w: 240px;
+  --size-node-protocol-h: 72px;   /* DS 64 cannot hold title+uri */
+  --size-reading-w: 880px;
+  --size-minimap-w: 200px;
+
+  /* duration */
+  --duration-fast: 120ms;
+  --duration-pill: 180ms;
+  --duration-status: 300ms;
+  --duration-dim: 300ms;
+  --duration-packet: 650ms;
+  --duration-eval-flash: 480ms;
+  --duration-graph-shift: 700ms;
+  --duration-heartbeat: 1400ms;
+  --duration-stage-settle-cap: 1000ms;
+  --duration-camera: 700ms;             /* v2: one camera move */
+  --duration-camera-settle-cap: 900ms;  /* v3: the camera spring must settle inside this */
+  --duration-hold: 420ms;               /* v3: the pause between a call and its result */
+  --duration-stagger: 110ms;            /* v3: one step of a staggered sequence */
+  --duration-peek-delay: 260ms;         /* v3: before a hover preview appears */
+
+  /* delay — derived, one per duration (spec 07 §2.4) */
+  --delay-none: 0ms;
+  --delay-after-fast: var(--duration-fast);
+  --delay-after-pill: var(--duration-pill);
+  --delay-after-status: var(--duration-status);
+  --delay-after-dim: var(--duration-dim);
+  --delay-after-packet: var(--duration-packet);
+  --delay-after-eval-flash: var(--duration-eval-flash);
+  --delay-after-graph-shift: var(--duration-graph-shift);
+  --delay-after-heartbeat: var(--duration-heartbeat);
+  --delay-after-camera: var(--duration-camera);
+  --delay-after-hold: var(--duration-hold);
+  --delay-after-stagger: var(--duration-stagger);
+
+  /* ease */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-packet: cubic-bezier(0.35, 0, 0.65, 1);
+
+  /* motion */
+  --opacity-dim: 0.22;
+  --opacity-heartbeat: 0.25;
+  --scale-active: 1.03;
+  --packet-radius: 3.5px;
+
+  /* prototype-only: the graph fit (spec 02 §5) and the space the dock occupies */
+  --graph-scale: 1;
+  --dock-reserve: 188px;
+}
+
+/* ===================================================================
+   ds/project/components/bundle.css — inlined verbatim
+   =================================================================== */
+.ag-root { background: var(--color-bg-canvas); color: var(--color-text-primary); font-family: var(--font-sans); font-size: 15px; line-height: 22px; -webkit-font-smoothing: antialiased; }
+.ag-root *, .ag-root *::before, .ag-root *::after { box-sizing: border-box; }
+/* P12 — no user-agent margin inside a component. A UA h3 margin crushed every
+   node's URI and telemetry line to a 2-10px sliver (audit item 1). */
+.ag-root h1, .ag-root h2, .ag-root h3, .ag-root h4, .ag-root h5, .ag-root h6,
+.ag-root p, .ag-root ul, .ag-root ol, .ag-root li, .ag-root figure, .ag-root figcaption,
+.ag-root pre, .ag-root blockquote, .ag-root dl, .ag-root dd, .ag-root table, .ag-root fieldset {
+  margin: 0; }
+.ag-root ul, .ag-root ol { padding-left: 0; }
+.ag-canvas { background-color: var(--color-bg-canvas); background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1px); background-size: 24px 24px; }
+.ag-row { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-start; padding: var(--space-5); }
+.ag-cell { display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-caption { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+
+.ag-mono-uri { font: 400 12px/16px var(--font-mono); color: var(--color-text-muted); }
+.ag-mono-telemetry { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-mono-badge { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.ag-label { font: 500 13px/18px var(--font-sans); color: var(--color-text-primary); }
+.ag-icon { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+:where(.ag-root) :focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+
+/* ---- Nodes ------------------------------------------------------------ */
+.ag-node { position: relative; background: var(--color-bg-surface); border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-node); box-shadow: var(--shadow-inset-top); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1);
+  transition: border-color var(--duration-status) var(--ease-standard), opacity var(--duration-dim) var(--ease-exit), transform var(--duration-status) var(--ease-standard); }
+.ag-node[data-dimmed] { opacity: var(--opacity-dim); }
+.ag-node[data-status="active"] { transform: scale(var(--scale-active)); }
+.ag-node__head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ag-node__title { font: 500 13px/18px var(--font-sans); color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-node__telemetry { display: flex; align-items: center; gap: var(--space-1); font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
+.ag-node__accent { position: absolute; left: 0; top: var(--space-3); bottom: var(--space-3); width: var(--border-accent); border-radius: 0 2px 2px 0; transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-node--memory, .ag-node--tool, .ag-node--eval { padding-left: calc(var(--space-3) + var(--border-accent) + var(--space-1)); }
+
+.ag-node--memory { width: var(--size-node-memory-w); height: var(--size-node-memory-h); }
+.ag-node--memory .ag-node__accent { background: var(--color-signal-memory-dim); }
+.ag-node--memory[data-status="active"] { border-color: rgb(56 189 248 / 0.4); }
+.ag-node--memory[data-status="active"] .ag-node__accent { background: var(--color-signal-memory); }
+.ag-node--memory[data-status="active"] .ag-node__telemetry { color: var(--color-signal-memory); }
+
+.ag-node--tool { width: var(--size-node-tool-w); height: var(--size-node-tool-h); }
+.ag-node--tool .ag-node__accent { background: var(--color-signal-tool-dim); }
+.ag-node--tool[data-status="active"] { border-color: rgb(167 139 250 / 0.4); }
+.ag-node--tool[data-status="active"] .ag-node__accent { background: var(--color-signal-tool); }
+.ag-node--tool[data-status="active"] .ag-node__telemetry { color: var(--color-signal-tool); }
+.ag-node--tool[data-status="awaiting-approval"] { border-color: var(--color-signal-hitl); }
+.ag-node--tool[data-status="awaiting-approval"] .ag-node__accent { background: var(--color-signal-hitl); animation: ag-pulse var(--duration-status) var(--ease-standard) infinite alternate; }
+.ag-node--tool[data-status="awaiting-approval"] .ag-node__telemetry { color: var(--color-signal-hitl); }
+.ag-node--tool[data-status="denied"] .ag-node__accent { background: var(--color-border-active); }
+.ag-node--tool[data-status="denied"] .ag-node__telemetry { color: var(--color-text-faint); }
+
+.ag-node[data-status="error"] { border-color: rgb(244 63 94 / 0.4); }
+.ag-node[data-status="error"] .ag-node__accent { background: var(--color-signal-error); }
+.ag-node[data-status="error"] .ag-node__telemetry { color: var(--color-signal-error); }
+
+.ag-node--eval { width: var(--size-node-eval-w); height: var(--size-node-eval-h); }
+.ag-node--eval .ag-node__accent { background: var(--color-signal-eval-dim); }
+.ag-node--eval[data-status="verified"] .ag-node__accent { background: var(--color-signal-eval); }
+.ag-node--eval[data-status="verified"] .ag-node__telemetry { color: var(--color-signal-eval); }
+.ag-node--eval[data-status="failed"] .ag-node__accent, .ag-node--eval[data-status="ungrounded"] .ag-node__accent { background: var(--color-signal-error); }
+.ag-node--eval[data-status="failed"] .ag-node__telemetry, .ag-node--eval[data-status="ungrounded"] .ag-node__telemetry { color: var(--color-signal-error); }
+
+.ag-node--agent { width: var(--size-node-agent-w); height: var(--size-node-agent-h); padding: var(--space-4); gap: var(--space-2); }
+.ag-node--agent .ag-node__uri { font: 400 12px/16px var(--font-mono); color: var(--color-text-primary); }
+.ag-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-faint); flex: none; transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-node--agent:not([data-phase="IDLE"]) .ag-dot { background: var(--color-signal-agent); }
+.ag-node--agent[data-phase="VERIFIED"] .ag-dot { background: var(--color-signal-eval); }
+.ag-node--agent[data-phase="AWAITING_APPROVAL"] .ag-dot { background: var(--color-signal-hitl); }
+.ag-node--agent[data-phase="FAILED"] .ag-dot, .ag-node--agent[data-phase="ERROR"] .ag-dot { background: var(--color-signal-error); }
+.ag-node__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ag-node__footer { margin-top: auto; padding-top: var(--space-2); border-top: var(--border-hairline) solid var(--color-border-subtle); font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: var(--space-1); }
+
+.ag-pill { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); width: 148px; height: 22px; border: var(--border-hairline) solid currentColor; border-radius: var(--radius-pill); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); transition: color var(--duration-pill) var(--ease-standard), border-color var(--duration-pill) var(--ease-standard); }
+[data-phase="PLANNING"] .ag-pill, [data-phase="ROUTING"] .ag-pill, [data-phase="SYNTHESIZING"] .ag-pill { color: var(--color-signal-agent); }
+[data-phase="VERIFIED"] .ag-pill { color: var(--color-signal-eval); }
+[data-phase="AWAITING_APPROVAL"] .ag-pill { color: var(--color-signal-hitl); }
+[data-phase="FAILED"] .ag-pill, [data-phase="ERROR"] .ag-pill { color: var(--color-signal-error); }
+[data-phase="AWAITING_APPROVAL"] .ag-node__footer { color: var(--color-signal-hitl); }
+[data-phase="FAILED"] .ag-node__footer, [data-phase="ERROR"] .ag-node__footer { color: var(--color-signal-error); }
+
+.ag-badge { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.ag-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-badge); background: var(--color-bg-elevated); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+
+@keyframes ag-pulse { from { opacity: 1; } to { opacity: 0.6; } }
+
+/* ---- Approve / deny panel ---- */
+.ag-contact { width: var(--size-node-tool-w); display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-approval { height: calc(var(--size-contact-panel-h) - var(--space-2)); display: flex; gap: var(--space-2); opacity: 0; pointer-events: none; transition: opacity var(--duration-status) var(--ease-standard); }
+.ag-approval[data-open] { opacity: 1; pointer-events: auto; }
+.ag-btn { flex: 1; height: 32px; border-radius: var(--radius-chip); border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-primary); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: border-color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard); }
+.ag-btn:hover { background: var(--color-bg-elevated); }
+.ag-btn:active { transform: scale(0.98); }
+.ag-btn--approve { color: var(--color-signal-eval); border-color: var(--color-signal-eval); }
+.ag-btn--deny { color: var(--color-signal-error); border-color: var(--color-signal-error); }
+.ag-btn--primary { flex: none; padding: 0 var(--space-4); height: 36px; border-color: var(--color-border-active); }
+.ag-btn[disabled] { color: var(--color-text-faint); border-color: var(--color-border-subtle); cursor: default; }
+
+/* ---- Edges and the signal packet ---- */
+.ag-edge { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; transition: stroke var(--duration-status) var(--ease-standard), opacity var(--duration-dim) var(--ease-exit); }
+.ag-edge[data-kind="memory"][data-active] { stroke: var(--color-signal-memory); stroke-opacity: 0.4; }
+.ag-edge[data-kind="tool"][data-active] { stroke: var(--color-signal-tool); stroke-opacity: 0.4; }
+.ag-edge[data-dimmed] { opacity: var(--opacity-dim); }
+.ag-packet { position: absolute; left: 0; top: 0; width: calc(var(--packet-radius) * 2); height: calc(var(--packet-radius) * 2); margin: calc(var(--packet-radius) * -1) 0 0 calc(var(--packet-radius) * -1); border-radius: 50%; background: var(--color-signal-tool); offset-rotate: 0deg; offset-distance: 0%; opacity: 0; }
+.ag-packet[data-kind="memory"] { background: var(--color-signal-memory); }
+.ag-packet[data-kind="agent"] { background: var(--color-signal-agent); }
+.ag-packet[data-run="out"] { opacity: 1; animation: ag-travel var(--duration-packet) var(--ease-packet) forwards; }
+.ag-packet[data-run="back"] { opacity: 1; animation: ag-travel var(--duration-packet) var(--ease-packet) reverse forwards; }
+.ag-packet[data-run="heartbeat"] { opacity: var(--opacity-heartbeat); animation: ag-travel var(--duration-heartbeat) var(--ease-packet) forwards; }
+@keyframes ag-travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+
+/* ---- Top strip ---- */
+.ag-strip { height: var(--size-strip-h); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--space-4); padding: 0 var(--space-4); background: var(--color-bg-surface); border-bottom: var(--border-hairline) solid var(--color-border-subtle); box-shadow: var(--shadow-inset-top); }
+.ag-strip__left, .ag-strip__right { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.ag-strip__right { justify-content: flex-end; }
+.ag-strip__uri { font: 400 12px/16px var(--font-mono); color: var(--color-text-primary); }
+.ag-strip a { font: 500 13px/18px var(--font-sans); color: var(--color-text-muted); text-decoration: none; transition: color var(--duration-fast) var(--ease-standard); }
+.ag-strip a:hover { color: var(--color-text-primary); }
+.ag-tabs { display: inline-flex; padding: 2px; border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip); gap: 2px; }
+.ag-tab { height: 26px; padding: 0 var(--space-3); border: 0; border-radius: 6px; background: transparent; color: var(--color-text-muted); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
+.ag-tab:hover { color: var(--color-text-primary); }
+.ag-tab[aria-selected="true"] { background: var(--color-bg-elevated); color: var(--color-text-primary); }
+.ag-kbd { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-badge); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; color: var(--color-text-muted); }
+
+/* ---- Command dock ---- */
+.ag-dock { width: var(--size-dock-w); max-width: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-card); background: rgb(17 19 23 / 0.8); backdrop-filter: blur(12px); box-shadow: var(--shadow-inset-top); }
+.ag-input { height: 44px; display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip); background: var(--color-bg-sunken); font: 400 15px/22px var(--font-sans); color: var(--color-text-primary); transition: border-color var(--duration-fast) var(--ease-standard); }
+.ag-input[aria-disabled="true"] { color: var(--color-text-faint); }
+.ag-input:focus-visible, .ag-input[data-focus] { border-color: var(--color-border-active); outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.ag-input__note { margin-left: auto; font: 400 11px/14px var(--font-mono); color: var(--color-text-faint); white-space: nowrap; }
+.ag-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ag-chip { height: 32px; padding: 0 var(--space-3); border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip); background: var(--color-bg-elevated); color: var(--color-text-primary); font: 500 13px/18px var(--font-sans); cursor: pointer; transition: border-color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard); }
+.ag-chip:hover, .ag-chip[data-hover] { border-color: var(--color-border-active); }
+.ag-chip:active, .ag-chip[data-pressed] { transform: scale(0.98); }
+.ag-chip[disabled] { color: var(--color-text-faint); border-color: var(--color-border-subtle); cursor: default; }
+
+/* ---- Artifact stage and blocks ---- */
+.ag-stage { width: var(--size-stage-w); max-width: 100%; background: var(--color-bg-surface); box-shadow: var(--shadow-stage), var(--shadow-inset-top); display: flex; flex-direction: column; }
+.ag-stage__head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border-bottom: var(--border-hairline) solid var(--color-border-subtle); }
+.ag-stage__body { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-5); }
+.ag-stage__foot { padding: var(--space-3) var(--space-5); border-top: var(--border-hairline) solid var(--color-border-subtle); font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-display { font: 600 28px/32px var(--font-sans); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+.ag-title { font: 600 18px/24px var(--font-sans); letter-spacing: -0.02em; margin: 0; }
+.ag-body { font: 400 15px/22px var(--font-sans); color: var(--color-text-primary); margin: 0; }
+.ag-muted { color: var(--color-text-muted); }
+.ag-cite { font: 400 12px/16px var(--font-mono); color: var(--color-text-muted); }
+.ag-card { position: relative; background: var(--color-bg-surface); border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-card); box-shadow: var(--shadow-inset-top); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.ag-card .ag-tag { position: absolute; top: var(--space-3); right: var(--space-3); }
+.ag-table { width: 100%; border-collapse: collapse; font: 400 13px/18px var(--font-sans); }
+.ag-table th { text-align: left; padding: var(--space-2) var(--space-3); background: var(--color-bg-elevated); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.ag-table td { padding: var(--space-2) var(--space-3); border-top: var(--border-hairline) solid var(--color-border-subtle); vertical-align: top; }
+.ag-table td:last-child { color: var(--color-text-muted); }
+.ag-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.ag-field label { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.ag-field input, .ag-field textarea { border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip); background: var(--color-bg-sunken); color: var(--color-text-primary); font: 400 15px/22px var(--font-sans); padding: var(--space-2) var(--space-3); resize: none; }
+.ag-field input:focus-visible, .ag-field textarea:focus-visible { border-color: var(--color-border-active); }
+.ag-status-line { display: flex; align-items: center; gap: var(--space-1); font: 400 11px/14px var(--font-mono); }
+.ag-status-line--error { color: var(--color-signal-error); }
+.ag-status-line--ok { color: var(--color-signal-eval); }
+.ag-code { margin: 0; padding: var(--space-3); border-radius: var(--radius-chip); background: var(--color-bg-sunken); font: 400 12px/18px var(--font-mono); color: var(--color-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- Trace row and mobile timeline ---- */
+.ag-trace { display: grid; grid-template-columns: 64px 148px 1fr; gap: var(--space-3); align-items: start; padding: var(--space-2) 0; border-top: var(--border-hairline) solid var(--color-border-subtle); }
+.ag-trace__event { font: 600 10px/18px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-primary); }
+.ag-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ag-step { position: relative; padding: 0 0 var(--space-4) var(--space-5); }
+.ag-step::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: var(--color-border-subtle); }
+.ag-step__fill { position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; background: var(--color-text-muted); transform: scaleY(0); transform-origin: top; transition: transform var(--duration-packet) var(--ease-packet); }
+.ag-step[data-status="done"] .ag-step__fill, .ag-step[data-status="active"] .ag-step__fill { transform: scaleY(1); }
+.ag-step__dot { position: absolute; left: 2px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--color-border-active); transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-step[data-kind="memory"][data-status="active"] .ag-step__dot { background: var(--color-signal-memory); }
+.ag-step[data-kind="tool"][data-status="active"] .ag-step__dot { background: var(--color-signal-tool); }
+.ag-step[data-kind="agent"][data-status="active"] .ag-step__dot { background: var(--color-signal-agent); }
+.ag-step[data-status="done"] .ag-step__dot { background: var(--color-text-muted); }
+.ag-step[data-status="idle"] { opacity: var(--opacity-dim); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-root *, .ag-root *::before, .ag-root *::after { animation: none !important; transition: none !important; }
+  .ag-packet { opacity: 0 !important; }
+}
+/* The manual toggle mirrors the media query exactly (prototype affordance). */
+.ag-root[data-reduced="true"] *, .ag-root[data-reduced="true"] *::before, .ag-root[data-reduced="true"] *::after { animation: none !important; transition: none !important; }
+.ag-root[data-reduced="true"] .ag-packet { opacity: 0 !important; }
+
+
+/* ===================================================================
+   v2 component styles. Same rules: tokens only, colour for live states,
+   only transform / opacity / colour / offset-distance animate, and a
+   state never changes a size.
+   =================================================================== */
+
+/* -- the agent's three-step rail, in space always reserved ----------- */
+.ag-agent { width: var(--size-node-agent-w); display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-rail { height: calc(var(--size-agent-rail-h) - var(--space-2)); display: flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-chip); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top); }
+.ag-rail__step { flex: 1; display: flex; align-items: center; justify-content: center;
+  font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-text-faint); transition: color var(--duration-pill) var(--ease-standard); }
+.ag-rail__step[data-status="active"] { color: var(--color-signal-agent); }
+.ag-rail__step[data-status="done"] { color: var(--color-text-muted); }
+.ag-rail__sep { width: 10px; height: 1px; background: var(--color-border-subtle); flex: none;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-rail__step[data-status="done"] + .ag-rail__sep { background: var(--color-text-faint); }
+
+/* -- memory item chip ------------------------------------------------ */
+.ag-itemchip { width: var(--size-node-chip-w); height: var(--size-node-chip-h);
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--border-accent));
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-inset-top); cursor: pointer; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-itemchip .ag-node__accent { top: 6px; bottom: 6px; background: var(--color-signal-memory-dim); }
+.ag-itemchip__id { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-itemchip__title { font: 500 11px/14px var(--font-sans); color: var(--color-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-itemchip[data-lit="lit"] { border-color: rgb(56 189 248 / 0.4); transform: scale(var(--scale-active)); }
+.ag-itemchip[data-lit="lit"] .ag-node__accent { background: var(--color-signal-memory); }
+.ag-itemchip[data-lit="lit"] .ag-itemchip__id { color: var(--color-signal-memory); }
+.ag-itemchip[data-dimmed] { opacity: var(--opacity-dim); }
+
+/* -- tool IN / OUT strip, always reserved ---------------------------- */
+.ag-tool { width: var(--size-node-tool-w); display: flex; flex-direction: column; gap: 0; }
+.ag-io { height: var(--size-tool-io-h); display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2); }
+.ag-io__line { display: flex; align-items: center; gap: var(--space-1);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-io__key { flex: none; width: 24px; }
+.ag-io__line[data-filled] { color: var(--color-text-primary); }
+.ag-tool[data-status="active"] .ag-io__line[data-filled] { color: var(--color-signal-tool); }
+
+/* -- check node ------------------------------------------------------ */
+.ag-check { width: var(--size-node-check-w); height: var(--size-node-check-h);
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-inset-top); padding: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; gap: 2px; cursor: pointer; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-check__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ag-check__name { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-check__mark { font: 600 11px/12px var(--font-mono); color: var(--color-text-faint);
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-check__detail { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ag-check[data-status="pass"] { border-color: rgb(16 185 129 / 0.4); }
+.ag-check[data-status="pass"] .ag-check__mark { color: var(--color-signal-eval); }
+.ag-check[data-status="pass"] .ag-check__name { color: var(--color-text-primary); }
+.ag-check[data-status="fail"] { border-color: rgb(244 63 94 / 0.4); }
+.ag-check[data-status="fail"] .ag-check__mark, .ag-check[data-status="fail"] .ag-check__name { color: var(--color-signal-error); }
+.ag-check[data-status="fail"] .ag-check__detail { color: var(--color-signal-error); }
+.ag-check[data-dimmed] { opacity: var(--opacity-dim); }
+
+/* -- output, registry and protocol nodes ----------------------------- */
+.ag-node--output { width: var(--size-node-output-w); height: var(--size-node-output-h); }
+.ag-node--output .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--output[data-status="active"] { border-color: rgb(245 158 11 / 0.4); }
+.ag-node--output[data-status="active"] .ag-node__accent { background: var(--color-signal-agent); }
+.ag-node--output[data-status="active"] .ag-node__telemetry { color: var(--color-signal-agent); }
+.ag-node--output[data-status="done"] .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--registry { width: var(--size-node-registry-w); height: var(--size-node-registry-h); }
+.ag-node--protocol { width: var(--size-node-protocol-w); height: var(--size-node-protocol-h); }
+.ag-node--registry .ag-node__accent, .ag-node--protocol .ag-node__accent { background: var(--color-border-subtle); }
+.ag-node--output, .ag-node--registry, .ag-node--protocol { padding-left: calc(var(--space-3) + var(--border-accent) + var(--space-1)); }
+
+/* every node in the world is inspectable */
+.node-at [role="group"] { cursor: pointer; }
+
+/* -- zone brackets and labels ---------------------------------------- */
+.ag-zone { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; opacity: 0.8; }
+.zone-label { position: absolute; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-muted); white-space: nowrap; }
+
+/* ===================================================================
+   Shell layout and the camera.
+   =================================================================== */
+html, body { margin: 0; padding: 0; background: var(--color-bg-canvas); overflow-x: hidden; }
+.ag-root { min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; }
+
+/* `clip`, not `hidden`: a panel parked off-screen at translateX(100%) adds
+   scrollable overflow, and moving focus into it would scroll the shell. */
+.shell { position: relative; flex: 1; min-height: 0; overflow: clip; }
+.canvas { position: absolute; inset: 0; overflow: clip; touch-action: none; }
+.viewport { position: absolute; inset: 0; cursor: grab; }
+.viewport[data-dragging] { cursor: grabbing; }
+.world { position: absolute; left: 0; top: 0;
+  width: calc(var(--ww) * 1px); height: calc(var(--wh) * 1px);
+  transform-origin: 0 0; will-change: transform; }
+.world-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.world-packets, .world-nodes, .world-zones { position: absolute; inset: 0; }
+.node-at { position: absolute; left: calc(var(--x) * 1px); top: calc(var(--y) * 1px);
+  transition: opacity var(--duration-dim) var(--ease-standard); }
+
+/* -- minimap --------------------------------------------------------- */
+.minimap { position: absolute; right: var(--space-4); bottom: var(--space-4); z-index: 20;
+  transition: opacity var(--duration-status) var(--ease-standard), visibility 0s;
+  width: var(--size-minimap-w); height: calc(var(--size-minimap-w) * 1050 / 1600);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  background: rgb(13 14 17 / 0.85); box-shadow: var(--shadow-inset-top); overflow: hidden; }
+.minimap__node { position: absolute; background: var(--color-border-active); border-radius: 1px;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.minimap__node[data-kind="agent"] { background: var(--color-text-muted); }
+.minimap__node[data-lit="memory"] { background: var(--color-signal-memory); }
+.minimap__node[data-lit="tool"] { background: var(--color-signal-tool); }
+.minimap__node[data-lit="agent"] { background: var(--color-signal-agent); }
+.minimap__node[data-lit="eval"] { background: var(--color-signal-eval); }
+.minimap__node[data-lit="error"] { background: var(--color-signal-error); }
+.minimap__view { position: absolute; left: 0; top: 0; border: var(--border-hairline) solid var(--color-focus-ring);
+  border-radius: 2px; transform-origin: 0 0; pointer-events: none; }
+
+/* -- dock, prototype controls, stage --------------------------------- */
+.dockwrap { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-5);
+  display: flex; justify-content: center; pointer-events: none; z-index: 10; }
+.dockwrap > * { pointer-events: auto; }
+.dock-foot { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.shell[data-stage-open="true"] .dockwrap { right: calc(var(--size-stage-w) + var(--space-4)); }
+/* the stage is the thing being read; the map gives way to it */
+.shell[data-stage-open="true"] .minimap { opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--duration-status) var(--ease-standard), visibility 0s linear var(--duration-status); }
+
+.stage { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; overflow: hidden;
+  overscroll-behavior: contain; transform: translateX(100%); }
+.stage[data-stage="closed"] { visibility: hidden; }
+.stage__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.stage__close { flex: none; width: 28px; height: 28px; border-radius: var(--radius-chip);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-surface);
+  color: var(--color-text-muted); cursor: pointer; font: 400 14px/1 var(--font-mono); }
+.stage__close:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.ag-display:focus { outline: none; }
+
+.panel { position: absolute; inset: 0; z-index: 32; background: var(--color-bg-canvas); overflow-y: auto;
+  padding: 72px var(--space-4) 200px; display: none; }
+.panel__inner { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); }
+.shell[data-mode="trace"] .panel--trace { display: block; }
+.shell[data-mode="mcp"] .panel--mcp { display: block; }
+.shell:not([data-mode="human"]) .stage, .shell:not([data-mode="human"]) .minimap { visibility: hidden; }
+
+.timeline { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+.sr-live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+
+.proto { position: absolute; left: var(--space-4); bottom: var(--space-5); z-index: 20;
+  width: 200px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); flex-wrap: wrap;
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  background: rgb(17 19 23 / 0.8); backdrop-filter: blur(12px); box-shadow: var(--shadow-inset-top); }
+.proto__label { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+.proto button { height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-badge);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: transparent;
+  color: var(--color-text-muted); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.proto button:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.proto button[aria-pressed="true"] { color: var(--color-text-primary); border-color: var(--color-border-active); background: var(--color-bg-elevated); }
+
+/* -- hover preview ---------------------------------------------------- */
+.hoverpeek { position: absolute; z-index: 40; pointer-events: none; opacity: 0;
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-badge);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-elevated);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); max-width: 320px;
+  transition: opacity var(--duration-fast) var(--ease-standard); }
+.hoverpeek[data-open] { opacity: 1; }
+
+/* -- opening sequence -------------------------------------------------- */
+.intro { position: absolute; inset: 0; z-index: 55; display: grid; place-items: center;
+  pointer-events: none; opacity: 0; transition: opacity var(--duration-graph-shift) var(--ease-standard); }
+.intro[data-open] { opacity: 1; pointer-events: auto; }
+.intro__inner { display: flex; flex-direction: column; gap: var(--space-2); align-items: center; text-align: center; padding: 0 var(--space-4); }
+.intro__skip { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+
+/* -- command palette ---------------------------------------------------- */
+.palette { position: absolute; inset: 0; z-index: 60; display: flex; justify-content: center;
+  align-items: flex-start; padding-top: 12vh; background: rgb(9 10 12 / 0.6); visibility: hidden; }
+.palette[data-open] { visibility: visible; }
+.palette__box { width: min(640px, calc(100% - var(--space-7))); max-height: 60vh; display: flex; flex-direction: column;
+  background: var(--color-bg-surface); border: var(--border-hairline) solid var(--color-border-active);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-stage), var(--shadow-inset-top); overflow: hidden; }
+.palette input { height: 48px; padding: 0 var(--space-5) !important; border: 0; border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+  background: var(--color-bg-sunken); color: var(--color-text-primary);
+  font: 400 15px/22px var(--font-sans); padding: 0 var(--space-4); outline: none; }
+.palette__list { list-style: none; margin: 0; padding: var(--space-2); overflow-y: auto; }
+.palette__item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-left: var(--border-accent) solid transparent;
+  border-radius: var(--radius-chip); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard); }
+.palette__item[aria-selected="true"] { background: var(--color-bg-elevated);
+  border-left-color: var(--color-text-muted); }
+.palette__kind { flex: none; width: 76px; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-muted); }
+.palette__label { font: 500 13px/18px var(--font-sans); color: var(--color-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette__hint { margin-left: auto; font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; }
+.palette__empty { padding: var(--space-3) var(--space-4); font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
+
+/* -- reading view ------------------------------------------------------- */
+.reading { position: absolute; top: 0; right: 0; bottom: 0; z-index: 50;
+  width: min(var(--size-reading-w), 100%); background: var(--color-bg-surface);
+  box-shadow: var(--shadow-stage), var(--shadow-inset-top); overflow-y: auto; transform: translateX(100%); }
+.reading[data-open="false"] { visibility: hidden; }
+.reading__rail { position: sticky; top: 0; height: 2px; background: var(--color-border-subtle); z-index: 2; }
+.reading__fill { height: 2px; width: 100%; background: var(--color-text-muted); transform: scaleX(0); transform-origin: left; }
+.reading__inner { padding: var(--space-6) var(--space-7) var(--space-7); display: flex; flex-direction: column; gap: var(--space-5); max-width: 720px; margin-inline: auto; }
+.reading__lede { font: 400 18px/28px var(--font-sans); color: var(--color-text-primary); margin: 0; }
+.reading h3 { font: 600 18px/24px var(--font-sans); letter-spacing: -0.02em; margin: var(--space-5) 0 0; }
+.reading p { font: 400 15px/22px var(--font-sans); color: var(--color-text-muted); margin: var(--space-2) 0 0; }
+.figrow { display: flex; gap: var(--space-5); flex-wrap: wrap; }
+.fig { position: relative; flex: 1 1 200px; padding: var(--space-4); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-card); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top);
+  display: flex; flex-direction: column; gap: var(--space-1); }
+.fig__value { font: 600 28px/32px var(--font-sans); letter-spacing: -0.02em; }
+.fig__unit { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.fig__note { font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
+.fig .ag-tag { align-self: flex-start; }
+
+/* -- new blocks ---------------------------------------------------------- */
+.seq { width: 100%; }
+.seq text { font: 400 10px/12px var(--font-mono); fill: var(--color-text-muted); }
+.seq .lane { stroke: var(--color-border-subtle); stroke-width: 1; }
+.seq .arrow { stroke: var(--color-text-muted); stroke-width: 1; fill: none; }
+.seq .head { fill: var(--color-text-muted); }
+.seq .lanehead { fill: var(--color-text-primary); }
+.codecols { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+.codecol { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.codecol .ag-code { overflow-x: auto; white-space: pre; }
+.wf { display: flex; flex-direction: column; gap: var(--space-2); }
+.wf__row { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-3); align-items: center; }
+.wf__track { position: relative; height: 16px; background: var(--color-bg-sunken); border-radius: var(--radius-badge); }
+.wf__bar { position: absolute; top: 3px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--color-signal-tool-dim); }
+.wf__bar[data-kind="memory"] { background: var(--color-signal-memory-dim); }
+.wf__bar[data-state="error"] { background: var(--color-signal-error); }
+.wf__axis { display: flex; justify-content: space-between; font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+
+/* two columns only where there is room for them: the reading view, not the 520px stage */
+.reading .codecols { grid-template-columns: 1fr 1fr; }
+
+/* ===================================================================
+   v3 polish. Every transition names its properties and its tokens.
+   =================================================================== */
+/* the opening sequence: nodes and edges arrive, nothing jumps on skip */
+.node-at { opacity: 1; transition: opacity var(--duration-dim) var(--ease-standard); }
+.shell[data-assembling="true"] .node-at:not([data-arrived]) { opacity: 0; }
+.shell[data-assembling="true"] .ag-edge:not([data-arrived]) { opacity: 0; }
+
+/* telemetry lines fade rather than appear */
+.ag-node__telemetry, .ag-node__footer { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
+.ag-node--agent .ag-node__footer, .ag-node__telemetry[data-shown] { opacity: 1; }
+
+/* the stage and the inspector cross-fade instead of flashing empty */
+.ag-stage__body { transition: opacity var(--duration-fast) var(--ease-standard); }
+.ag-stage__body[data-swapping] { opacity: 0; }
+
+/* hover only where it cannot fight a live status colour */
+.node-at [role="group"][data-status="idle"]:hover,
+.node-at .ag-node--agent:hover,
+.node-at .ag-itemchip[data-lit="idle"]:hover { border-color: var(--color-border-active); }
+.node-at [role="group"]:active { transform: scale(0.995); }
+.ag-itemchip[data-lit="lit"]:active { transform: scale(1.02); }
+
+/* the strip's status dot and the stage's verdict read their own state */
+#strip-dot[data-state="idle"] { background: var(--color-text-faint); }
+#strip-dot[data-state="running"] { background: var(--color-signal-agent); }
+#strip-dot[data-state="awaiting-approval"] { background: var(--color-signal-hitl); }
+#strip-dot[data-state="verified"] { background: var(--color-signal-eval); }
+#strip-dot[data-state="failed"] { background: var(--color-signal-error); }
+#stage-verdict { transition: color var(--duration-status) var(--ease-standard); }
+/* only the failing check is coral, and it never appears without its icon */
+#stage-verdict { color: var(--color-text-muted); }
+#stage-verdict [data-pass="true"] { color: var(--color-signal-eval); }
+#stage-verdict [data-pass="false"] { color: var(--color-signal-error); }
+#stage-verdict-detail { margin-top: var(--space-1); }
+
+/* a packet cancelled by a restart fades out, it never snaps */
+.ag-packet[data-fading] { opacity: 0 !important; transition: opacity var(--duration-fast) var(--ease-exit); }
+
+/* a dock chip is one line inside its 32px height; the row wraps between chips */
+.ag-chips .ag-chip { white-space: nowrap; }
+/* an inspector chip carries a full title, so it grows instead of clipping */
+.inspect-row .ag-chip { height: auto; min-height: 32px; padding: 6px var(--space-3); text-align: left; }
+
+/* inspector rows */
+.inspect-row { display: flex; align-items: center; gap: var(--space-2); }
+.inspect-row__kind { width: 76px; flex: none; }
+.inspect-row__id { margin-left: auto; }
+
+/* reading view parts */
+.reading__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.reading__fig { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.reading__fig svg { width: 100%; }
+.reading__fig rect { fill: none; stroke: var(--color-border-subtle); }
+.reading__fig line { stroke: var(--color-border-active); }
+.reading__fig text { font: 400 11px var(--font-mono); fill: var(--color-text-muted); }
+.reading__fill { transition: transform var(--duration-fast) var(--ease-standard); }
+
+/* the palette settles in rather than appearing */
+.palette { opacity: 0; pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard); }
+.palette[data-open] { opacity: 1; pointer-events: auto; }
+.palette__box { transform: translateY(-6px); transition: transform var(--duration-status) var(--ease-standard); }
+.palette[data-open] .palette__box { transform: none; }
+
+/* A node's URI is one line: the full value is the node's accessible name,
+   its hover preview and its inspector heading. Two lines overflow the
+   node's height token, and a status must never change a size. */
+.ag-node .ag-mono-uri { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+/* ===================================================================
+   P14 — one defined layout per band. 360-767 | 768-1099 | 1100+
+   =================================================================== */
+.ag-trace__seq { white-space: nowrap; }
+/* the dock and the camera panel belong to the graph only (audit 17) */
+.shell:not([data-mode="human"]) .dockwrap,
+.shell:not([data-mode="human"]) .proto,
+.shell:not([data-mode="human"]) .minimap { visibility: hidden; pointer-events: none; }
+/* the camera panel is for the graph; the stage takes its room (audit 4, 38) */
+.shell[data-stage-open="true"] .proto { opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--duration-status) var(--ease-standard), visibility 0s linear var(--duration-status); }
+.shell[data-stage-open="true"] .minimap { right: calc(var(--size-stage-w) + var(--space-4)); }
+
+/* the strip never wraps: a 48px bar cannot hold two lines (audit 16) */
+.ag-strip__uri, .ag-strip .ag-tag, .ag-strip .ag-badge { white-space: nowrap; }
+.ag-strip__left { overflow: hidden; }
+.ag-strip__note { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; }
+
+/* 1100px and up: camera panel left, minimap right, dock centred between them */
+@media (min-width: 1100px) {
+  .dockwrap { left: calc(var(--space-4) * 2 + 200px); right: calc(var(--space-4) * 2 + var(--size-minimap-w)); }
+  .shell[data-stage-open="true"] .dockwrap { left: var(--space-4);
+    right: calc(var(--size-stage-w) + var(--space-4) * 2 + var(--size-minimap-w)); }
+}
+/* 768-1099: no minimap, the dock still clears the camera panel */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .minimap { display: none; }
+  .dockwrap { left: calc(var(--space-4) * 2 + 200px); right: var(--space-4); }
+  .shell[data-stage-open="true"] .dockwrap { left: var(--space-4); right: calc(var(--size-stage-w) + var(--space-4)); }
+  .ag-strip__left .ag-badge { display: none; }
+}
+/* under 768: the timeline is the view */
+@media (max-width: 767px) {
+  .ag-strip { height: var(--size-strip-h-mobile); grid-template-columns: 1fr auto; gap: var(--space-2); padding: 0 var(--space-4); }
+  .ag-strip__right { display: none; }
+  .ag-strip__left .ag-badge, .ag-strip__left .ag-tag { display: none; }
+  .ag-strip__uri { overflow: hidden; text-overflow: ellipsis; }
+  .ag-tab { padding: 0 var(--space-2); }
+  .viewport, .minimap { display: none; }
+  .proto { left: var(--space-4); right: var(--space-4); width: auto; top: var(--space-4); bottom: auto;
+    justify-content: center; }
+  .proto .camera-only { display: none; }                 /* audit 45 */
+  .shell[data-stage-open="true"] .proto { opacity: 1; visibility: visible; pointer-events: auto; }
+  .timeline { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none;
+    white-space: normal; padding: 88px var(--space-4) 240px; }
+  .canvas { overflow-x: clip; overflow-y: auto; }
+  .stage { top: auto; left: 0; right: 0; bottom: 0; height: 72dvh; width: 100%;
+    border-top-left-radius: var(--radius-card); border-top-right-radius: var(--radius-card);
+    transform: translateY(100%); }
+  .reading { top: auto; left: 0; right: 0; bottom: 0; height: 88dvh; width: 100%; transform: translateY(100%); }
+  .reading__inner { padding: var(--space-5) var(--space-4) var(--space-6); }
+  .dockwrap, .shell[data-stage-open="true"] .dockwrap { left: var(--space-4); right: var(--space-4); bottom: var(--space-4); }
+  /* the prompt grows with its content instead of spilling (audit 2) */
+  .ag-input { height: auto; min-height: 44px; flex-direction: column; align-items: flex-start;
+    justify-content: center; gap: 2px; padding: var(--space-2) var(--space-3); }
+  .ag-input__note { margin-left: 0; white-space: normal; }
+  .ag-chips { flex-wrap: wrap; }
+  .ag-chip { white-space: normal; height: auto; min-height: 44px; padding: var(--space-2) var(--space-3); text-align: left; }
+  .ag-approval .ag-btn { height: 44px; }
+  .codecols { grid-template-columns: 1fr; }
+}
+/* the run's dim applies only while a run is playing, and never to the whole
+   list at rest (audit 3, P14) */
+.ag-step[data-status="idle"] { opacity: 1; }
+.shell[data-run="running"] .ag-step[data-status="idle"],
+.shell[data-run="awaiting-approval"] .ag-step[data-status="idle"] { opacity: var(--opacity-dim); }
+
+/* P11 — text a reader needs is never text-faint. These four override
+   bundle.css and are reported back as design-system corrections. */
+.ag-tag { color: var(--color-text-muted); }
+.ag-input__note { color: var(--color-text-muted); }
+.ag-caption { color: var(--color-text-muted); }
+.ag-btn[disabled] { color: var(--color-text-faint); }      /* disabled stays faint, by design */
+.ag-input[aria-disabled="true"] { color: var(--color-text-muted); }
+
+/* A flex container cannot ellipsise its own text, so the words live in a
+   span that can. Without this the telemetry is clipped flat mid-glyph. */
+.ag-node__telemetry, .ag-node__footer, .ag-io__line { min-width: 0; }
+.ag-node__telemetry > span, .ag-node__footer > span, .ag-io__val {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* MCP tools table: the returns column is data, not an aside (audit 61) */
+.panel--mcp .ag-table td:last-child { color: var(--color-text-primary); }
+
+/* one control rhythm for the prototype's own chrome (audit 49) */
+.proto button, .stage__close { height: 24px; }
+.stage__close { width: 24px; }
+.proto__sep { width: 1px; height: 16px; background: var(--color-border-subtle); }
+
+/* palette footer: the count and the keys (audit 13, 14, 28) */
+.palette__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) var(--space-4); border-top: var(--border-hairline) solid var(--color-border-subtle);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+
+/* the reading view reads as the layer it is (audit 31) */
+.reading__scrim { position: absolute; inset: 0; z-index: 45; background: rgb(9 10 12 / 0.5);
+  opacity: 0; pointer-events: none; transition: opacity var(--duration-status) var(--ease-standard); }
+.shell[data-reading="open"] .reading__scrim { opacity: 1; pointer-events: auto; }
+</style>
+
+<div class="ag-root" id="root" data-reduced="false">
+
+  <header class="ag-strip">
+    <div class="ag-strip__left">
+      <span class="ag-strip__uri">agent://giorgi-shubitidze</span>
+      <span class="ag-dot" id="strip-dot"></span>
+      <span class="ag-badge" id="strip-runtime">Online · FRA1</span>
+      <span class="ag-tag" id="mode-badge">Replay · 2026-11-29 · paced</span>
+    </div>
+    <div class="ag-tabs" role="tablist" aria-label="View" id="mode-tabs">
+      <button class="ag-tab" role="tab" id="tab-human" aria-selected="true" aria-controls="canvas" data-mode="human" tabindex="0">Human UI</button>
+      <button class="ag-tab" role="tab" id="tab-trace" aria-selected="false" aria-controls="panel-trace" data-mode="trace" tabindex="-1">Agent trace</button>
+      <button class="ag-tab" role="tab" id="tab-mcp" aria-selected="false" aria-controls="panel-mcp" data-mode="mcp" tabindex="-1">MCP</button>
+    </div>
+    <div class="ag-strip__right">
+      <span class="ag-strip__note">Links are not wired in this prototype</span>
+      <span class="ag-kbd" id="kbd-hint">⌘K</span>
+    </div>
+  </header>
+
+  <main class="shell" id="shell" data-mode="human" data-source="replay" data-run="idle"
+        data-stage-open="false" data-follow="follow" data-assembling="false">
+
+    <footer class="dockwrap">
+      <div class="ag-dock">
+        <div class="ag-input" id="prompt" aria-disabled="true">
+          <span>Ask about Giorgi's work</span>
+          <span class="ag-input__note">Live prompts are off. Pick a recorded run.</span>
+        </div>
+        <div class="ag-chips" id="chips"></div>
+        <div class="dock-foot">
+          <button class="ag-btn ag-btn--primary" id="btn-cancel" hidden>Cancel run</button>
+          <span class="ag-mono-telemetry" id="dock-note">Four recorded runs. Click any node to inspect it. ⌘K for everything.</span>
+        </div>
+      </div>
+    </footer>
+
+    <div class="canvas ag-canvas" id="canvas" role="tabpanel" aria-labelledby="tab-human">
+      <div class="viewport" id="viewport">
+        <div class="world" id="world">
+          <svg class="world-edges" id="world-edges" aria-hidden="true" focusable="false"></svg>
+          <div class="world-zones" id="world-zones" aria-hidden="true"></div>
+          <div class="world-packets" id="world-packets" aria-hidden="true"></div>
+          <div class="world-nodes" id="world-nodes"></div>
+        </div>
+      </div>
+      <ol class="ag-timeline timeline" id="timeline" aria-label="Run steps"></ol>
+    </div>
+
+    <div class="minimap" id="minimap" aria-hidden="true">
+      <div class="minimap__view" id="minimap-view"></div>
+    </div>
+    <div class="hoverpeek" id="hoverpeek" aria-hidden="true"></div>
+
+    <aside class="ag-stage stage" id="stage" data-stage="closed" aria-label="Artifact stage">
+      <div class="ag-stage__head">
+        <div class="stage__titlerow">
+          <h2 class="ag-display" id="stage-heading" tabindex="-1">Artifact stage</h2>
+          <button class="stage__close" id="stage-close" aria-label="Close artifact stage">✕</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap">
+          <span class="ag-tag" id="stage-badge">Replay · recorded 2026-11-29</span>
+          <span class="ag-mono-telemetry" id="stage-verdict" data-part="verdict"></span>
+          <span class="ag-status-line ag-status-line--error" id="stage-verdict-detail" hidden></span>
+        </div>
+      </div>
+      <div class="ag-stage__body" id="stage-body"></div>
+      <div class="ag-stage__foot" id="stage-foot" data-part="telemetry"></div>
+    </aside>
+
+    <div class="reading__scrim" id="reading-scrim" aria-hidden="true"></div>
+    <section class="reading" id="reading" aria-modal="true" role="dialog" data-open="false" aria-label="Reading view" aria-hidden="true">
+      <div class="reading__rail"><div class="reading__fill" id="reading-fill"></div></div>
+      <div class="reading__inner" id="reading-inner"></div>
+    </section>
+
+    <section class="panel panel--trace" id="panel-trace" role="tabpanel" aria-labelledby="tab-trace">
+      <div class="panel__inner">
+        <div>
+          <h2 class="ag-title">Agent trace</h2>
+          <p class="ag-body ag-muted" style="margin-top:var(--space-2)">Raw events of the current run. Every cell is a field of an event; nothing here is computed in the browser.</p>
+        </div>
+        <div id="trace-rows"></div>
+        <div class="ag-card" id="trace-totals"></div>
+      </div>
+    </section>
+
+    <section class="panel panel--mcp" id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp">
+      <div class="panel__inner">
+        <div>
+          <h2 class="ag-title">MCP</h2>
+          <p class="ag-body ag-muted" style="margin-top:var(--space-2)">The same tools the model uses, over Streamable HTTP. <code class="ag-cite">contact_dispatch</code> is not exposed: nothing that could reach a person is callable without a human.</p>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Endpoint</h3>
+          <pre class="ag-code" id="mcp-endpoint">https://&lt;deployment-origin&gt;/api/mcp</pre>
+          <span class="ag-mono-telemetry">The origin is a build-time NEXT_PUBLIC_* value, never a literal.</span>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Tools</h3>
+          <table class="ag-table">
+            <thead><tr><th>Name</th><th>Input</th><th>Returns</th></tr></thead>
+            <tbody id="mcp-tools"></tbody>
+          </table>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Claude Code</h3>
+          <pre class="ag-code" id="snip-claude">claude mcp add --transport http agent-giorgi https://&lt;deployment-origin&gt;/api/mcp</pre>
+          <div style="display:flex;align-items:center;gap:var(--space-3)">
+            <button class="ag-btn ag-btn--primary" data-copy="snip-claude">Copy</button>
+            <span class="ag-mono-telemetry">Flag spelling not verified against the client.</span>
+          </div>
+        </div>
+        <div class="ag-card">
+          <h3 class="ag-title">Cursor</h3>
+          <pre class="ag-code" id="snip-cursor">{
+  "mcpServers": {
+    "agent-giorgi": { "url": "https://&lt;deployment-origin&gt;/api/mcp" }
+  }
+}</pre>
+          <div style="display:flex;align-items:center;gap:var(--space-3)">
+            <button class="ag-btn ag-btn--primary" data-copy="snip-cursor">Copy</button>
+            <span class="ag-mono-telemetry">Configuration key not verified against the client.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="proto" id="proto" aria-label="Prototype controls">
+      <button class="follow camera-only" data-follow="follow" aria-pressed="true">Follow</button>
+      <button class="follow camera-only" data-follow="still" aria-pressed="false">Still</button>
+      <button id="btn-recenter" class="camera-only">Recenter</button>
+      <span class="proto__sep camera-only" aria-hidden="true"></span>
+      <button id="btn-reduced" aria-pressed="false" aria-label="Reduced motion">Reduced</button>
+      <button class="speed" data-speed="1" aria-pressed="true">1×</button>
+      <button class="speed" data-speed="0.5" aria-pressed="false">0.5×</button>
+    </div>
+
+    <div class="intro" id="intro" aria-hidden="true">
+      <div class="intro__inner">
+        <h1 class="ag-display" style="font-size:40px;line-height:44px">Giorgi Shubitidze</h1>
+        <p class="ag-body ag-muted">Senior solutions architect. This page is the agent; the graph is its run.</p>
+        <span class="intro__skip">Press any key to skip</span>
+      </div>
+    </div>
+
+    <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette__box">
+        <input id="palette-input" type="text" placeholder="Run, node, decision, mode…" aria-label="Search"
+               role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+        <ul class="palette__list" id="palette-list" role="listbox" aria-label="Results"></ul>
+        <div class="palette__foot"><span id="palette-count"></span><span>↑↓ move · ⏎ open · esc close</span></div>
+      </div>
+    </div>
+
+
+  </main>
+
+  <div class="sr-live" id="live" aria-live="polite" role="status"></div>
+</div>
+
+<script>
+"use strict";
+/* ===================================================================
+   agent://giorgi-shubitidze — interactive prototype, v2.
+   Event-driven: events[] -> reduce(state, event) -> data-* attributes.
+   A camera reads state.focus, which the reducer derives from events.
+   =================================================================== */
+
+var TOKENS = {
+  duration: { fast:120, pill:180, status:300, dim:300, packet:650, evalFlash:480, graphShift:700,
+              heartbeat:1400, stageSettleCap:1000, camera:700, cameraSettleCap:1800,
+              hold:420, stagger:110, peekDelay:260 },
+  delay:    { none:0, afterPill:180, afterStatus:300, afterPacket:650, afterEvalFlash:480, afterHold:420 },
+  spring:   { stiffness:320, damping:28, mass:0.8 },
+  /* critically damped (damping = 2*sqrt(stiffness*mass)): no overshoot,
+     settles inside duration-camera-settle-cap */
+  /* The manual camera spring: critically damped, settles inside its own cap.
+     w0 = 12.25 rad/s -> ~540ms (audit item 5). */
+  springCamera: { stiffness:150, damping:24.4949, mass:1 },
+  heartbeat:{ min:6000, max:8000 },
+  size:     { stageW:520, nodeAgentW:280, nodeAgentH:140, agentRailH:36,
+              nodeMemoryW:220, nodeMemoryH:84, nodeChipW:168, nodeChipH:40,
+              nodeToolW:210, nodeToolH:80, toolIoH:34, contactPanelH:48,
+              nodeEvalW:240, nodeEvalH:80, nodeCheckW:150, nodeCheckH:56,
+              nodeOutputW:240, nodeOutputH:84, nodeRegistryW:240, nodeRegistryH:72,
+              nodeProtocolW:240, nodeProtocolH:72 },
+  camera:   { minScale:0.45, maxScale:1.25, padding:16,
+              anchorYFraction:0.5,       /* the agent's body centre, in the free area above the dock */
+              zoomStepMin:0.12,          /* a change under 12% is not worth making */
+              maxZoomStepsPerRun:3 },
+  gapCapMs: 1200,
+  recordedAt: '2026-11-29'
+};
+var CSS_DURATION_KEYS = ['fast','pill','status','dim','packet','eval-flash','graph-shift','heartbeat','camera','hold','stagger'];
+var BASE_DURATIONS = { 'fast':120,'pill':180,'status':300,'dim':300,'packet':650,'eval-flash':480,
+                       'graph-shift':700,'heartbeat':1400,'camera':700,'hold':420,'stagger':110 };
+
+var ICON_HAND = '<svg class="ag-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 6.5V3a.9.9 0 0 1 1.8 0v2.5V2a.9.9 0 0 1 1.8 0v3.5V2.8a.9.9 0 0 1 1.8 0V8a3 3 0 0 1-3 3H5.6a2.5 2.5 0 0 1-2-1L1.8 7.5a.9.9 0 0 1 1.4-1.1z"/></svg>';
+var ICON_TRI  = '<svg class="ag-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5 11 10.5H1zM6 5v2.5M6 9v.1"/></svg>';
+
+var WORLD = { w:1600, h:1050 };
+var AGENT = 'agent_giorgi';
+var AGENT_AT = { x:700, y:520 };
+var TOOL_NODE_COUNT = 4;
+
+/* -- content items (every one sample: true, D-016) ------------------- */
+var ITEMS = {
+  'adr-001': { id:'adr-001', kind:'adr', short:'Cache invalidation', title:'Tag-based cache invalidation' },
+  'adr-002': { id:'adr-002', kind:'adr', short:'Idempotent orders', title:'Idempotent order placement' },
+  'case-checkout': { id:'case-checkout', kind:'case-study', short:'Checkout at peak', title:'Checkout at peak' },
+  'adr-005': { id:'adr-005', kind:'adr', short:'Contracts at the seam', title:'Contracts at the seam' },
+  'case-platform': { id:'case-platform', kind:'case-study', short:'Platform migration', title:'Platform migration' },
+  'stack-pg': { id:'stack-pg', kind:'stack', short:'PostgreSQL', title:'PostgreSQL' },
+  'adr-003': { id:'adr-003', kind:'adr', short:'Pure tool functions', title:'Tools are pure functions over a validated registry' },
+  'adr-004': { id:'adr-004', kind:'adr', short:'Human in the loop', title:'Nothing sends without a human in the loop' },
+  'case-harness': { id:'case-harness', kind:'case-study', short:'Scored agent harness', title:'An agent harness with four scored checks' },
+  'stack-aisdk': { id:'stack-aisdk', kind:'stack', short:'AI SDK + Claude', title:'AI SDK + Claude' }
+};
+
+var CLUSTERS = [
+  { slug:'memory_enterprise_ecommerce',   uri:'memory://enterprise-ecommerce',   label:'Enterprise e-commerce',
+    caption:'Caching, checkout and the decisions behind them.',
+    dx:-300, dy:-190, items:['adr-001','adr-002','case-checkout'] },
+  { slug:'memory_solutions_architecture', uri:'memory://solutions-architecture', label:'Solutions architecture',
+    caption:'Seams, contracts and the migrations that proved them.',
+    dx:-300, dy:0, items:['adr-005','case-platform','stack-pg'] },
+  { slug:'memory_ai_harnesses',           uri:'memory://ai-harnesses',           label:'AI harnesses',
+    caption:'Tool contracts, approval and scoring.',
+    dx:-300, dy:190, items:['adr-003','adr-004','case-harness','stack-aisdk'] }
+];
+
+var TOOLS = [
+  { slug:'tool_nextjs_stack',     uri:'tool://nextjs-stack',     label:'Next.js stack',    tool:'get_stack',
+    dx:360, dy:-220, input:'{ category?, depth? }', output:'{ rows[], categories[], itemCount }',
+    about:'Reads the stack matrix out of the content registry. No model, no network.' },
+  { slug:'tool_adr_retriever',    uri:'tool://adr-retriever',    label:'ADR retriever',    tool:'search_adrs',
+    dx:360, dy:-78, input:'{ query?, tag?, limit=3 }', output:'{ adrs[], itemCount }',
+    about:'Case-insensitive substring over title, context and tags. There is no ranking model.' },
+  { slug:'tool_github_inspector', uri:'tool://github-inspector', label:'GitHub inspector', tool:'inspect_github',
+    dx:360, dy:64, input:'{ repo? }', output:'{ repos[], fetchedAt, itemCount }',
+    about:'The one tool with a network call, a token and a cache.' },
+  { slug:'tool_contact_dispatch', uri:'tool://contact-dispatch', label:'Contact dispatch', tool:'contact_dispatch',
+    dx:360, dy:210, input:'ContactDraft', output:'{ draft, approvalId }',
+    about:'Never sends. It validates a draft and stops; a human presses APPROVE and the browser posts it. Not exposed over MCP.' }
+];
+
+var CHECKS = [
+  { slug:'check_schema',     name:'schema',     label:'Schema',     about:'Each block is parsed against its own schema before the stage may draw it.' },
+  { slug:'check_grounding',  name:'grounding',  label:'Grounding',  about:'Every content id the answer cites must appear in a tool result of this run.' },
+  { slug:'check_tool_use',   name:'tool-use',   label:'Tool use',   about:'The answer must follow at least one tool result, not the model alone.' },
+  { slug:'check_completion', name:'completion', label:'Completion', about:'The run must have finished for its own reason, with its token counts present.' }
+];
+
+var PROTOCOLS = [
+  { slug:'proto_mcp',      uri:'mcp://<deployment-origin>/api/mcp', label:'MCP server',
+    snippet:'claude mcp add --transport http agent-giorgi https://<deployment-origin>/api/mcp',
+    about:'The four read tools over Streamable HTTP. contact_dispatch is not exposed.' },
+  { slug:'proto_llms',     uri:'/llms.txt', label:'llms.txt',
+    snippet:'curl https://<deployment-origin>/llms.txt',
+    about:'Identity, links, every cluster and item by id, the stack. Sample lines end in (SAMPLE).' },
+  { slug:'proto_markdown', uri:'Accept: text/markdown', label:'Markdown view',
+    snippet:'curl -H "Accept: text/markdown" https://<deployment-origin>/',
+    about:'The same page as Markdown, chosen by the request header. The response carries Vary: Accept.' }
+];
+
+
+/* -- the world (layout.ts in the real app: pure, design units) -------
+   Every node is a box. An edge leaves and arrives on a box border,
+   on whichever pair of sides the two boxes actually face.
+   -------------------------------------------------------------------- */
+var PLACE = {
+  protocolsY: -340, protocolDX: [40, 300, 560],
+  registry: { dx:-300, dy:-336 },
+  chipDX: -560, chipSpan: 52,
+  verdictDX: 45, verdictDY: 190,
+  checkRowDY: [286, 366], checkColDX: [-40, 130],
+  outputDX: 640,
+  zonePad: 34, zoneLabelGap: 20, zoneCorner: 26
+};
+
+function layout() {
+  var nodes = [], edges = [], S = TOKENS.size, byslug = {};
+  function box(slug, kind, cx, cy, w, bodyH, belowH, extra) {
+    var h = bodyH + (belowH || 0);
+    var n = { slug:slug, kind:kind, cx:cx, cy:cy, w:w, bodyH:bodyH, below:belowH || 0, h:h,
+              x:cx - w / 2, y:cy - bodyH / 2 };
+    n.l = n.x; n.r = n.x + w; n.t = n.y; n.b = n.y + h;
+    n.mx = cx; n.my = n.t + h / 2;                 // the box's own centre
+    if (extra) for (var k in extra) n[k] = extra[k];
+    nodes.push(n);
+    return n;
+  }
+  function edge(id, from, to, kind, live) {
+    var a = byslug[from], b = byslug[to];
+    var dx = b.mx - a.mx, dy = b.my - a.my;
+    var sx, sy, ex, ey, c1x, c1y, c2x, c2y;
+    var horizontal = Math.abs(dx) / ((a.w + b.w) / 2) >= Math.abs(dy) / ((a.h + b.h) / 2);
+    if (horizontal) {
+      var hdir = dx >= 0 ? 1 : -1;
+      sx = hdir > 0 ? a.r : a.l;
+      sy = Math.max(a.t + 16, Math.min(a.b - 16, a.my + dy * 0.15));
+      ex = hdir > 0 ? b.l : b.r; ey = b.my;
+      var ch = Math.min(150, Math.max(40, Math.abs(ex - sx) * 0.55));
+      c1x = sx + hdir * ch; c1y = sy; c2x = ex - hdir * ch; c2y = ey;
+    } else {
+      var vdir = dy >= 0 ? 1 : -1;
+      sy = vdir > 0 ? a.b : a.t;
+      sx = Math.max(a.l + 16, Math.min(a.r - 16, a.mx + dx * 0.15));
+      ey = vdir > 0 ? b.t : b.b; ex = b.mx;
+      var cv = Math.min(150, Math.max(40, Math.abs(ey - sy) * 0.55));
+      c1x = sx; c1y = sy + vdir * cv; c2x = ex; c2y = ey - vdir * cv;
+    }
+    edges.push({ id:id, from:from, to:to, kind:kind, live:!!live,
+      d:'M ' + r1(sx) + ' ' + r1(sy) + ' C ' + r1(c1x) + ' ' + r1(c1y) + ', ' +
+        r1(c2x) + ' ' + r1(c2y) + ', ' + r1(ex) + ' ' + r1(ey),
+      from_pt:{ x:r1(sx), y:r1(sy) }, to_pt:{ x:r1(ex), y:r1(ey) } });
+  }
+
+  box(AGENT, 'agent', AGENT_AT.x, AGENT_AT.y, S.nodeAgentW, S.nodeAgentH, S.agentRailH,
+      { uri:'agent://giorgi-shubitidze', label:'Giorgi Shubitidze', zone:'agent' });
+  CLUSTERS.forEach(function (c) {
+    box(c.slug, 'memory', AGENT_AT.x + c.dx, AGENT_AT.y + c.dy, S.nodeMemoryW, S.nodeMemoryH, 0,
+        { uri:c.uri, label:c.label, items:c.items, caption:c.caption, zone:'memory' });
+  });
+  CLUSTERS.forEach(function (c) {
+    var cy = AGENT_AT.y + c.dy, n = c.items.length;
+    c.items.forEach(function (id, i) {
+      box('chip_' + id.replace(/-/g, '_'), 'chip', AGENT_AT.x + PLACE.chipDX, cy + (i - (n - 1) / 2) * PLACE.chipSpan,
+          S.nodeChipW, S.nodeChipH, 0,
+          { itemId:id, label:ITEMS[id].short, uri:ITEMS[id].kind + '://' + id, cluster:c.slug, zone:'memory' });
+    });
+  });
+  TOOLS.forEach(function (t) {
+    box(t.slug, 'tool', AGENT_AT.x + t.dx, AGENT_AT.y + t.dy, S.nodeToolW, S.nodeToolH,
+        S.toolIoH + (t.tool === 'contact_dispatch' ? S.contactPanelH : 0),
+        { uri:t.uri, label:t.label, tool:t.tool, inputSig:t.input, outputSig:t.output, about:t.about, zone:'tools' });
+  });
+  box('eval_engineering_standards', 'evaluator', AGENT_AT.x + PLACE.verdictDX, AGENT_AT.y + PLACE.verdictDY, S.nodeEvalW, S.nodeEvalH, 0,
+      { uri:'eval://engineering-standards', label:'Engineering standards', zone:'evaluator' });
+  /* two columns of two: a four-wide row cannot clear the memory and tool
+     columns once the world is compact enough for the camera to hold still. */
+  CHECKS.forEach(function (c, i) {
+    box(c.slug, 'check', AGENT_AT.x + PLACE.checkColDX[i % 2], AGENT_AT.y + PLACE.checkRowDY[i < 2 ? 0 : 1],
+        S.nodeCheckW, S.nodeCheckH, 0,
+        { label:c.label, checkName:c.name, about:c.about, uri:'check://' + c.name, zone:'evaluator' });
+  });
+  box('output_answer', 'output', AGENT_AT.x + PLACE.outputDX, AGENT_AT.y, S.nodeOutputW, S.nodeOutputH, 0,
+      { uri:'artifact://answer', label:'Answer', zone:'output' });
+  box('registry_content', 'registry', AGENT_AT.x + PLACE.registry.dx, AGENT_AT.y + PLACE.registry.dy, S.nodeRegistryW, S.nodeRegistryH, 0,
+      { uri:'registry://content', label:'Content registry', zone:'registry' });
+  PROTOCOLS.forEach(function (p, i) {
+    box(p.slug, 'protocol', AGENT_AT.x + PLACE.protocolDX[i], AGENT_AT.y + PLACE.protocolsY,
+        S.nodeProtocolW, S.nodeProtocolH, 0,
+        { uri:p.uri, label:p.label, snippet:p.snippet, about:p.about, zone:'protocols' });
+  });
+
+  nodes.forEach(function (n) { byslug[n.slug] = n; });
+
+  CLUSTERS.forEach(function (c) {
+    edge(c.slug, AGENT, c.slug, 'memory', true);
+    c.items.forEach(function (id) { edge('chip_' + id, c.slug, 'chip_' + id.replace(/-/g, '_'), 'memory', false); });
+    edge('reg_' + c.slug, 'registry_content', c.slug, 'static', false);
+  });
+  TOOLS.forEach(function (t) { edge(t.slug, AGENT, t.slug, 'tool', true); });
+  edge('eval_engineering_standards', AGENT, 'eval_engineering_standards', 'eval', false);
+  CHECKS.forEach(function (c) { edge('e_' + c.slug, c.slug, 'eval_engineering_standards', 'eval', false); });
+  edge('output_answer', AGENT, 'output_answer', 'output', true);
+  PROTOCOLS.forEach(function (p) { edge('p_' + p.slug, 'registry_content', p.slug, 'static', false); });
+
+  return { nodes:nodes, edges:edges, byslug:byslug, world:WORLD };
+}
+function r1(n) { return Math.round(n * 10) / 10; }
+var LAYOUT = layout();
+var NODE = LAYOUT.byslug;
+
+/* Zones are computed from the nodes they hold, so a bracket can never be
+   out of date with the layout. */
+var ZONE_LABELS = { memory:'memory://', registry:'registry://content', protocols:'protocols',
+                    agent:'agent://', tools:'tool://', evaluator:'eval://', output:'artifact://' };
+var ZONES = (function () {
+  var byZone = {};
+  LAYOUT.nodes.forEach(function (n) {
+    var z = byZone[n.zone] || (byZone[n.zone] = { key:n.zone, label:ZONE_LABELS[n.zone],
+      x0:1e9, y0:1e9, x1:-1e9, y1:-1e9 });
+    z.x0 = Math.min(z.x0, n.l); z.y0 = Math.min(z.y0, n.t);
+    z.x1 = Math.max(z.x1, n.r); z.y1 = Math.max(z.y1, n.b);
+  });
+  var zs = Object.keys(byZone).map(function (k) {
+    var z = byZone[k], p = PLACE.zonePad;
+    return { key:k, label:z.label, x0:z.x0 - p, y0:z.y0 - p, x1:z.x1 + p, y1:z.y1 + p };
+  });
+  /* A zone label sits inside the top-left corner, in the bracket's own
+     padding band, so it can never land on a node. */
+  zs.forEach(function (z) { z.labelY = z.y0 + 4; z.labelX = z.x0 + 8; });
+  return zs;
+})();
+
+/* The bounding box of all content: what the overview camera frames. */
+var CONTENT_BOX = (function () {
+  var b = { x0:1e9, y0:1e9, x1:-1e9, y1:-1e9 };
+  ZONES.forEach(function (z) {
+    b.x0 = Math.min(b.x0, z.x0); b.y0 = Math.min(b.y0, z.y0 - PLACE.zoneLabelGap - 12);
+    b.x1 = Math.max(b.x1, z.x1); b.y1 = Math.max(b.y1, z.y1);
+  });
+  return b;
+})();
+
+/* -- sample content -------------------------------------------------- */
+var ADR_001 = {
+  id:'adr-001', title:'Tag-based cache invalidation', date:'2026-04-12', status:'accepted', sample:true,
+  context:'A catalogue of roughly 60,000 items, read far more often than it is written, behind a storefront that must stay fast while prices and stock move all day.',
+  naive: { summary:'Cache every catalogue page for a fixed five minutes.',
+    bullets:['One time-to-live for the whole catalogue.','A price change is visible when the window expires.','No coupling between the writer and the cache.'],
+    cost:'Stale prices for up to five minutes, and a thundering herd every time a popular window expires.',
+    code:'export const revalidate = 300\n\nexport default async function Page() {\n  const products = await db.product.findMany()\n  return <Grid products={products} />\n}' },
+  enterprise: { summary:'Cache reads by entity tag and let the owning service invalidate exactly those tags.',
+    bullets:['Every cached read carries the tags of the entities it rendered.','A product save emits its tags; a signed webhook revalidates only those pages.','Nothing that depends on a signed-in customer enters a cached function.','A cache miss falls through to the origin with a per-entity lock, so one miss is one query.'],
+    cost:'The writer must know its tags, and a missed tag is a stale page until the next write.',
+    code:'export default async function Page() {\n  const products = await cached(\n    () => db.product.findMany(),\n    { tags: [\'catalogue\'] },\n  )\n  return <Grid products={products} />\n}\n\n// in the service that owns the entity\nawait revalidateTag(`product:${id}`)\nawait revalidateTag(\'catalogue\')' },
+  consequences:['Invalidation becomes a contract between services, so it is reviewable.','Customer-specific data is structurally excluded from the shared cache.','A new surface has to declare its tags before it can be cached at all.'],
+  reading:{
+    lede:'Caching a catalogue is not a performance problem. It is an ownership problem: whoever changes a price has to be able to say which pages stopped being true.',
+    sections:[
+      { h:'What a time-to-live actually buys', p:'A fixed window is a promise that the data is allowed to be wrong for that long. That promise is easy to make and impossible to tune: five minutes is far too long for a price and far too short for a description that changes twice a year. Worse, every page expires on its own clock, so the misses arrive in waves rather than spread out.' },
+      { h:'Tags make the writer responsible', p:'A tagged read records which entities it rendered. The service that owns the entity emits its tags when it writes, and only the pages that read that entity are revalidated. The cache stops guessing, and the blast radius of a change is exactly the set of pages that showed it.' },
+      { h:'The line customer data must not cross', p:'A shared cache is shared. Anything that varies by signed-in customer — a price band, a saved basket, an entitlement — is read outside the cached function, never inside it. That rule is worth more than any invalidation strategy, because a stale price is an inconvenience and a leaked one is an incident.' }
+    ],
+    figures:[ { value:'1', unit:'query per miss', note:'A per-entity lock collapses a stampede into one origin read.' },
+              { value:'0', unit:'customer-specific values cached', note:'Enforced by where the read sits, not by review.' } ]
+  }
+};
+var ADR_002 = {
+  id:'adr-002', title:'Idempotent order placement', date:'2026-06-02', status:'accepted', sample:true,
+  context:'Checkout retries. Mobile networks drop a response after the write has landed, and a payment provider may deliver the same webhook twice.',
+  naive: { summary:'Create the order on POST and trust the client not to send it twice.',
+    bullets:['One endpoint, no extra state.','A duplicate submit creates a duplicate order.'],
+    cost:'Double charges found by support rather than by the system.',
+    code:'export async function POST(req: Request) {\n  const body = await req.json()\n  const order = await db.order.create({ data: body })\n  return Response.json(order)\n}' },
+  enterprise: { summary:'The client mints an idempotency key; the handler is a no-op the second time it sees one.',
+    bullets:['The key is stored with the order in the same transaction as the write.','A repeat with the same key returns the first result, not a conflict.','A repeat with the same key and a different body is an error, not a silent overwrite.','Provider webhooks are deduplicated by their own event id on the same table.'],
+    cost:'A key table to keep and to expire, and a decision about how long a key stays valid.',
+    code:'export async function POST(req: Request) {\n  const key = req.headers.get(\'idempotency-key\')\n  if (!key) return bad(\'idempotency-key required\')\n\n  return db.$transaction(async (tx) => {\n    const seen = await tx.idempotency.find(key)\n    if (seen) return sameBody(seen, body)\n      ? Response.json(seen.result)\n      : conflict()\n\n    const order = await tx.order.create({ data: body })\n    await tx.idempotency.put(key, order)\n    return Response.json(order)\n  })\n}' },
+  consequences:['Retries are safe everywhere, so the client can retry freely.','Reconciliation compares keys instead of guessing from timestamps.','Expiry of keys becomes an operational policy with a stated window.'],
+  reading:{
+    lede:'An order endpoint that cannot be called twice safely is an order endpoint that will be called twice.',
+    sections:[
+      { h:'The retry is not a bug', p:'A phone loses signal between the write and the response. The client has no way to tell a lost response from a lost request, so it retries, and it is right to. The server is the only place that can tell the difference, so the server has to carry the memory.' },
+      { h:'One transaction, two rows', p:'The key is written in the same transaction as the order. If the transaction commits, the key exists; if it rolls back, neither exists. Anything looser leaves a window in which the order is real and the key is not, which is the exact failure the key was meant to prevent.' },
+      { h:'Same key, different body', p:'The interesting case is not the duplicate, it is the near-duplicate. A repeat with the same key and a changed basket is a client bug, and answering it with the first result would hide that bug behind a correct-looking response. It is a conflict, and it says so.' }
+    ],
+    figures:[ { value:'24h', unit:'key window', note:'Long enough for every client retry policy seen in production.' },
+              { value:'2', unit:'dedupe sources', note:'Client keys and provider event ids share one table.' } ]
+  }
+};
+var ADRS = { 'adr-001':ADR_001, 'adr-002':ADR_002 };
+
+var CASES = {
+  'case-checkout': { id:'case-checkout', title:'Checkout at peak', sample:true, client:null,
+    problem:'A seasonal peak turned a working checkout into a queue of duplicate orders and support tickets.',
+    outcome:'Duplicate orders stopped being a support category.',
+    reading:{ lede:'The peak did not break checkout. It revealed that checkout had never been safe to retry.',
+      sections:[{ h:'What the peak showed', p:'Latency rose, clients retried, and the retries created orders. The system was behaving exactly as written; what was missing was any notion that two requests could mean one intent.' },
+                { h:'What changed', p:'Idempotency keys on the write path, deduplication of provider webhooks on the same table, and a reconciliation job that compares keys rather than timestamps.' }],
+      figures:[{ value:'0', unit:'duplicate orders after the change', note:'Measured over the following peak.' }] } },
+  'case-platform': { id:'case-platform', title:'Platform migration', sample:true, client:null,
+    problem:'A monolith with one database and five teams that could not deploy without each other.',
+    outcome:'Teams deploy independently behind stated contracts.',
+    reading:{ lede:'A migration is a sequence of seams, each one defensible on its own.',
+      sections:[{ h:'Seams before services', p:'Every extraction began as an interface inside the monolith, exercised in production for weeks before anything moved across a network.' },
+                { h:'The contract is the deliverable', p:'A schema, an owner and a deprecation policy. The code behind it is replaceable; the contract is not.' }],
+      figures:[{ value:'5', unit:'teams, independent deploys', note:'The outcome the seams were for.' }] } },
+  'case-harness': { id:'case-harness', title:'An agent harness with four scored checks', sample:true, client:null,
+    problem:'An agent that read well and cited things that did not exist.',
+    outcome:'A run that cites what no tool returned now fails in public.',
+    reading:{ lede:'The fix for a confident wrong answer is not a better prompt. It is a check that can fail.',
+      sections:[{ h:'Four checks, no judgement of prose', p:'Schema, grounding, tool use and completion. None of them reads the writing; all of them compare the answer with the run that produced it.' },
+                { h:'Failing in public', p:'The verdict is on the graph, beside the answer. A failed run is still shown, with the reason, because hiding it would make the passing ones meaningless.' }],
+      figures:[{ value:'4', unit:'checks per run', note:'Every one a field of the eval-result event.' }] } }
+};
+
+var STACK_ROWS = [
+  { id:'stack-next',   name:'Next.js App Router', category:'Rendering',  depth:'Deep',    since:'2021', note:'Static shells with streamed dynamic parts.' },
+  { id:'stack-react',  name:'React 19',           category:'Rendering',  depth:'Deep',    since:'2019', note:'Server components by default; client parts named.' },
+  { id:'stack-aisdk',  name:'AI SDK + Claude',    category:'Agent',      depth:'Working', since:'2025', note:'Typed tools and a stream the interface can read.' },
+  { id:'stack-zod',    name:'Zod',                category:'Validation', depth:'Deep',    since:'2022', note:'One schema for config, tools and events.' },
+  { id:'stack-pg',     name:'PostgreSQL',         category:'Data',       depth:'Deep',    since:'2016', note:'Outbox and idempotency keys live beside the write.' },
+  { id:'stack-otel',   name:'OpenTelemetry',      category:'Operations', depth:'Working', since:'2023', note:'One trace id from the edge to the query.' }
+];
+var STACK_CATEGORIES = ['Rendering','Agent','Validation','Data','Operations'];
+var REPOS = [
+  { name:'commerce-cache-lab', description:'Tag invalidation against a seeded catalogue.', language:'TypeScript', stars:34, pushedAt:'2026-11-21', url:'#' },
+  { name:'idempotent-checkout', description:'Order placement with keys and provider webhooks.', language:'TypeScript', stars:19, pushedAt:'2026-10-09', url:'#' },
+  { name:'harness-guardrails', description:null, language:null, stars:7, pushedAt:'2026-11-26', url:'#' }
+];
+var CONTACT_DRAFT = { name:'', email:'', message:'', context:'Contact Giorgi' };
+
+var SEQUENCE = {
+  block:'sequence-diagram', id:'b_seq', sourceIds:['adr-001'], sample:true,
+  title:'Tag invalidation, end to end',
+  lanes:['Storefront','Cache','Commerce backend','Webhook'],
+  steps:[
+    { from:0, to:1, label:'GET /p/:id' },
+    { from:1, to:2, label:'miss · fetch with tags' },
+    { from:2, to:1, label:'payload + product:id, catalogue' },
+    { from:1, to:0, label:'hit on every later read' },
+    { from:2, to:3, label:'price changed' },
+    { from:3, to:1, label:'revalidateTag(product:id)' }
+  ]
+};
+
+/* -- the four runs --------------------------------------------------- */
+function ev(seq, atMs, type, extra) {
+  var e = { seq:seq, atMs:atMs, type:type };
+  if (extra) for (var k in extra) e[k] = extra[k];
+  return e;
+}
+var RUNS = {};
+
+RUNS['adr-run'] = {
+  id:'adr-run', chip:'How does he architect enterprise e-commerce?',
+  prompt:'How does he architect enterprise e-commerce?', recordedAt:TOKENS.recordedAt,
+  events:[
+    ev(0,0,'run-start',{ runId:'r_adr_01', mode:'replay', queryId:'adr-run', prompt:'How does he architect enterprise e-commerce?' }),
+    ev(1,180,'tool-call',{ callId:'c_1', nodeSlug:'memory_enterprise_ecommerce', tool:'read_memory', input:{ cluster:'enterprise-ecommerce' } }),
+    ev(2,320,'tool-result',{ callId:'c_1', nodeSlug:'memory_enterprise_ecommerce', summary:'enterprise-ecommerce', itemCount:3, durationMs:14, sourceIds:['adr-001','adr-002','case-checkout'] }),
+    ev(3,620,'tool-call',{ callId:'c_2', nodeSlug:'tool_adr_retriever', tool:'search_adrs', input:{ query:'caching', limit:3 } }),
+    ev(4,742,'tool-result',{ callId:'c_2', nodeSlug:'tool_adr_retriever', summary:'2 ADRs', itemCount:2, durationMs:22, sourceIds:['adr-001','adr-002'] }),
+    ev(5,1180,'synthesis-start',{}),
+    ev(6,1240,'text-delta',{ text:'Giorgi treats the catalogue and the cart as two different problems. Catalogue reads are cached by entity tag and revalidated by the service that owns the entity, so a price change invalidates exactly the pages that rendered it [adr-001]. Nothing that depends on a signed-in customer enters a cached function. ' }),
+    ev(7,1420,'text-delta',{ text:'Order placement is the opposite case: the client mints an idempotency key, the handler is a no-op the second time it sees one, and provider webhooks are deduplicated on the same table [adr-002].' }),
+    ev(8,1700,'block',{ block:{ block:'adr-card', id:'b_adr', sourceIds:['adr-001','adr-002'], sample:true, adrs:[ADR_001,ADR_002], defaultVariant:'naive' } }),
+    ev(9,1840,'block',{ block:SEQUENCE }),
+    ev(10,1960,'block',{ block:{ block:'code-compare', id:'b_code', sourceIds:['adr-001'], sample:true,
+      title:'Catalogue read', naiveLabel:'Naive', enterpriseLabel:'Enterprise',
+      naive:ADR_001.naive.code, enterprise:ADR_001.enterprise.code } }),
+    ev(11,2180,'eval-result',{ verdict:'verified', checks:[
+      { name:'schema', pass:true, detail:'three blocks parsed against their schemas' },
+      { name:'grounding', pass:true, detail:'cited adr-001 and adr-002; both were returned by search_adrs' },
+      { name:'tool-use', pass:true, detail:'2 tools called, 2 results used' },
+      { name:'completion', pass:true, detail:'finishReason stop, 412 output tokens' } ] }),
+    ev(12,2360,'run-finish',{ totalMs:2360, usage:{ inputTokens:3120, outputTokens:412, steps:2, finishReason:'stop' } })
+  ]
+};
+
+RUNS['harness-run'] = {
+  id:'harness-run', chip:'Agent harness and guardrails',
+  prompt:'Agent harness and guardrails', recordedAt:TOKENS.recordedAt,
+  events:[
+    ev(0,0,'run-start',{ runId:'r_harness_01', mode:'replay', queryId:'harness-run', prompt:'Agent harness and guardrails' }),
+    ev(1,160,'tool-call',{ callId:'c_1', nodeSlug:'memory_ai_harnesses', tool:'read_memory', input:{ cluster:'ai-harnesses' } }),
+    ev(2,298,'tool-result',{ callId:'c_1', nodeSlug:'memory_ai_harnesses', summary:'ai-harnesses', itemCount:4, durationMs:11, sourceIds:['adr-003','adr-004','case-harness','stack-aisdk'] }),
+    ev(3,620,'tool-call',{ callId:'c_2', nodeSlug:'tool_nextjs_stack', tool:'get_stack', input:{} }),
+    ev(4,739,'tool-result',{ callId:'c_2', nodeSlug:'tool_nextjs_stack', summary:'6 rows', itemCount:6, durationMs:18, sourceIds:['stack-next','stack-react','stack-aisdk','stack-zod','stack-pg','stack-otel'] }),
+    ev(5,1120,'synthesis-start',{}),
+    ev(6,1180,'text-delta',{ text:'The harness is small on purpose. Every tool is a pure function over a validated registry with an input and an output schema, so a tool cannot return a shape the interface has not agreed to. ' }),
+    ev(7,1380,'text-delta',{ text:'The model never sends anything: the one tool that could reach a person returns a draft and stops, and a human presses APPROVE. Four checks score every run before its answer is shown, and a run that cites what no tool returned fails rather than reads well.' }),
+    ev(8,1680,'block',{ block:{ block:'topology-card', id:'b_topo', sourceIds:['adr-003','adr-004','case-harness','stack-aisdk'], sample:true,
+      cluster:{ id:'ai-harnesses', label:'AI harnesses', caption:'Four items about tool contracts, approval and scoring.' },
+      items:[ { id:'adr-003', kind:'adr', title:'Tools are pure functions over a validated registry' },
+              { id:'adr-004', kind:'adr', title:'Nothing sends without a human in the loop' },
+              { id:'case-harness', kind:'case-study', title:'An agent harness with four scored checks' },
+              { id:'stack-aisdk', kind:'stack', title:'AI SDK + Claude' } ], durationMs:11 } }),
+    ev(9,1790,'block',{ block:{ block:'stack-matrix', id:'b_stack', sourceIds:STACK_ROWS.map(function(r){return r.id;}), sample:true,
+      rows:STACK_ROWS, categories:STACK_CATEGORIES } }),
+    ev(10,2020,'eval-result',{ verdict:'verified', checks:[
+      { name:'schema', pass:true, detail:'both blocks parsed against their schemas' },
+      { name:'grounding', pass:true, detail:'no content id cited; none was required' },
+      { name:'tool-use', pass:true, detail:'2 tools called, 2 results used' },
+      { name:'completion', pass:true, detail:'finishReason stop, 508 output tokens' } ] }),
+    ev(11,2200,'run-finish',{ totalMs:2200, usage:{ inputTokens:2890, outputTokens:508, steps:2, finishReason:'stop' } })
+  ]
+};
+
+RUNS['stack-run'] = {
+  id:'stack-run', chip:'Inspect the stack', prompt:'Inspect the stack', recordedAt:TOKENS.recordedAt,
+  events:[
+    ev(0,0,'run-start',{ runId:'r_stack_01', mode:'replay', queryId:'stack-run', prompt:'Inspect the stack' }),
+    ev(1,170,'tool-call',{ callId:'c_0', nodeSlug:'memory_solutions_architecture', tool:'read_memory', input:{ cluster:'solutions-architecture' } }),
+    ev(2,289,'tool-result',{ callId:'c_0', nodeSlug:'memory_solutions_architecture', summary:'solutions-architecture', itemCount:3, durationMs:9, sourceIds:['adr-005','case-platform','stack-pg'] }),
+    ev(3,520,'tool-call',{ callId:'c_1', nodeSlug:'tool_github_inspector', tool:'inspect_github', input:{} }),
+    ev(4,658,'tool-result',{ callId:'c_1', nodeSlug:'tool_github_inspector', summary:'3 repos', itemCount:3, durationMs:41, sourceIds:[] }),
+    ev(5,1060,'synthesis-start',{}),
+    ev(6,1120,'text-delta',{ text:'The repositories show the same split: a typed agent runtime, a content registry, and a thin interface over them. ' }),
+    ev(7,1320,'text-delta',{ text:'The caching posture follows the retry-budget decision recorded as [adr-009].' }),
+    ev(8,1580,'block',{ block:{ block:'repo-card', id:'b_repo', sourceIds:[], sample:true, repos:REPOS, fetchedAt:'2026-11-29' } }),
+    ev(9,1920,'eval-result',{ verdict:'failed', checks:[
+      { name:'schema', pass:true, detail:'the block parsed against repo-card' },
+      { name:'grounding', pass:false, detail:'cited [adr-009], which no tool returned' },
+      { name:'tool-use', pass:true, detail:'2 tools called, 2 results used' },
+      { name:'completion', pass:true, detail:'finishReason stop, 386 output tokens' } ] }),
+    ev(10,2180,'run-finish',{ totalMs:2180, usage:{ inputTokens:2410, outputTokens:386, steps:2, finishReason:'stop' } })
+  ]
+};
+
+RUNS['contact-run'] = {
+  id:'contact-run', chip:'Contact Giorgi', prompt:'Contact Giorgi', recordedAt:TOKENS.recordedAt,
+  events:[
+    ev(0,0,'run-start',{ runId:'r_contact_01', mode:'replay', queryId:'contact-run', prompt:'Contact Giorgi' }),
+    ev(1,180,'tool-call',{ callId:'c_1', nodeSlug:'tool_contact_dispatch', tool:'contact_dispatch', input:{ channel:'email' } }),
+    ev(2,520,'approval-request',{ callId:'c_1', nodeSlug:'tool_contact_dispatch', approvalId:'ap_01', draft:null }),
+    ev(3,640,'block',{ block:{ block:'contact-card', id:'b_contact', sourceIds:[], sample:false, state:'form', draft:null, message:null } }),
+    ev(4,860,'eval-result',{ verdict:'verified', checks:[
+      { name:'schema', pass:true, detail:'the contact-card block parsed' },
+      { name:'grounding', pass:true, detail:'no content id cited; none was required' },
+      { name:'tool-use', pass:true, detail:'contact_dispatch returned an approval and sent nothing' },
+      { name:'completion', pass:true, detail:'finishReason stop, no model ran' } ] }),
+    ev(5,1020,'run-finish',{ totalMs:1020, usage:{ inputTokens:0, outputTokens:0, steps:1, finishReason:'stop' } })
+  ]
+};
+var CHIP_ORDER = ['adr-run','harness-run','stack-run','contact-run'];
+
+/* ===================================================================
+   The reducer — spec 02 §4.2 plus the v2 world. Pure. No DOM, no clock.
+   Everything the camera, the chips and the check row show is derived
+   here from event fields.
+   =================================================================== */
+var RUNNING_PHASES = { PLANNING:1, ROUTING:1, SYNTHESIZING:1 };
+var EVAL_SLUG = 'eval_engineering_standards';
+var OUTPUT_SLUG = 'output_answer';
+
+function initialState() {
+  var nodes = {}, edges = {}, chips = {}, checks = {}, io = {};
+  LAYOUT.nodes.forEach(function (n) {
+    nodes[n.slug] = { status:'idle', telemetry:null };
+    if (n.kind === 'chip') chips[n.slug] = 'idle';
+    if (n.kind === 'check') checks[n.slug] = { status:'idle', detail:null };
+    if (n.kind === 'tool') io[n.slug] = { in:null, out:null };
+  });
+  LAYOUT.edges.forEach(function (e) { if (e.live) edges[e.id] = { outbound:0, inbound:0 }; });
+  return { phase:'IDLE', source:null, runId:null, queryId:null, prompt:null,
+           calls:{}, nodes:nodes, edges:edges, chips:chips, checks:checks, io:io,
+           output:{ status:'idle', count:0 }, events:[], evalChecks:null, verdict:null,
+           usage:null, totalMs:null, errorMessage:null, dropped:0, finished:false,
+           focus:{ slugs:[], kind:'idle' } };
+}
+
+function deriveStatus(calls, slug) {
+  var any = false, hasError = false, hasAwait = false, hasDenied = false, hasOpen = false;
+  for (var id in calls) {
+    var c = calls[id];
+    if (c.nodeSlug !== slug) continue;
+    any = true;
+    if (c.state === 'error') hasError = true;
+    else if (c.state === 'awaiting-approval') hasAwait = true;
+    else if (c.state === 'denied') hasDenied = true;
+    else if (c.state === 'open') hasOpen = true;
+  }
+  if (hasError) return 'error';
+  if (hasAwait) return 'awaiting-approval';
+  if (hasDenied && !hasOpen) return 'denied';
+  if (hasOpen) return 'active';
+  if (any) return 'done';
+  return 'idle';
+}
+
+function clone(s) {
+  return { phase:s.phase, source:s.source, runId:s.runId, queryId:s.queryId, prompt:s.prompt,
+           calls:Object.assign({}, s.calls), nodes:Object.assign({}, s.nodes),
+           edges:Object.assign({}, s.edges), chips:Object.assign({}, s.chips),
+           checks:Object.assign({}, s.checks), io:Object.assign({}, s.io),
+           output:s.output, events:s.events.slice(),
+           evalChecks:s.evalChecks, verdict:s.verdict, usage:s.usage, totalMs:s.totalMs,
+           errorMessage:s.errorMessage, dropped:s.dropped, finished:s.finished, focus:s.focus };
+}
+function setCall(ns, callId, patch) { ns.calls[callId] = Object.assign({}, ns.calls[callId], patch); }
+function reStatus(ns, slug) { ns.nodes[slug] = Object.assign({}, ns.nodes[slug], { status: deriveStatus(ns.calls, slug) }); }
+function setTelemetry(ns, slug, text) { ns.nodes[slug] = Object.assign({}, ns.nodes[slug], { telemetry: text }); }
+function bumpEdge(ns, id, key) {
+  if (!ns.edges[id]) return false;
+  var e = Object.assign({}, ns.edges[id]); e[key] += 1; ns.edges[id] = e; return true;
+}
+function anyAwaiting(calls) { for (var id in calls) if (calls[id].state === 'awaiting-approval') return true; return false; }
+function drop(state) { var ns = clone(state); ns.dropped += 1; return ns; }
+function focusOn(ns, kind, slugs) { ns.focus = { slugs:slugs, kind:kind, at:ns.events.length }; }
+function summarise(input) {
+  if (input === null || input === undefined) return '—';
+  if (typeof input !== 'object') return String(input);
+  var parts = [];
+  for (var k in input) parts.push(k + ': ' + (typeof input[k] === 'object' ? JSON.stringify(input[k]) : input[k]));
+  return parts.length ? parts.join(' · ') : '{}';
+}
+
+function reduce(state, event) {
+  var ns, slug, call, t = event.type;
+
+  if (state.finished && t !== 'run-start') {
+    var ok = false;
+    if (t === 'approval-response' && state.calls[event.callId] && state.calls[event.callId].state === 'awaiting-approval') ok = true;
+    if ((t === 'tool-result' || t === 'tool-error') && state.calls[event.callId] && state.calls[event.callId].approvalId) ok = true;
+    if (t === 'block') ok = true;               // the contact card's later states
+    if (!ok) return state;
+  }
+
+  switch (t) {
+    case 'run-start':
+      if (state.runId === event.runId) return state;
+      ns = initialState();
+      ns.phase = 'PLANNING'; ns.source = event.mode; ns.runId = event.runId;
+      ns.queryId = event.queryId; ns.prompt = event.prompt; ns.events = [event];
+      focusOn(ns, 'run-start', [AGENT]);
+      return ns;
+
+    case 'tool-call':
+      slug = event.nodeSlug;
+      if (!state.nodes[slug] || !RUNNING_PHASES[state.phase] || state.calls[event.callId]) return drop(state);
+      ns = clone(state);
+      ns.calls[event.callId] = { nodeSlug:slug, tool:event.tool, state:'open', approvalId:null };
+      reStatus(ns, slug);
+      setTelemetry(ns, slug, NODE[slug].kind === 'memory' ? 'READING…' : 'CALLING…');
+      if (ns.io[slug]) ns.io[slug] = { in: summarise(event.input), out: null };
+      if (!bumpEdge(ns, slug, 'outbound')) return drop(state);
+      ns.phase = 'ROUTING';
+      ns.events.push(event);
+      focusOn(ns, 'tool-call', [AGENT, slug]);
+      return ns;
+
+    case 'tool-result':
+      call = state.calls[event.callId];
+      if (!call) return drop(state);
+      if (call.state === 'done' || call.state === 'error') return state;
+      ns = clone(state);
+      var wasApproval = !!call.approvalId;
+      setCall(ns, event.callId, { state:'done' });
+      reStatus(ns, call.nodeSlug);
+      setTelemetry(ns, call.nodeSlug, NODE[call.nodeSlug].kind === 'memory'
+        ? event.itemCount + ' items · ' + event.durationMs + 'ms'
+        : event.summary + ' · ' + event.durationMs + 'ms');
+      if (ns.io[call.nodeSlug]) ns.io[call.nodeSlug] = Object.assign({}, ns.io[call.nodeSlug],
+        { out: event.summary + ' · ' + event.itemCount + ' · ' + event.durationMs + 'ms' });
+      bumpEdge(ns, call.nodeSlug, 'inbound');
+      /* chips whose id is in sourceIds light, in the order the result lists them */
+      var litFocus = [AGENT, call.nodeSlug];
+      (event.sourceIds || []).forEach(function (id) {
+        var cs = 'chip_' + id.replace(/-/g, '_');
+        if (ns.chips[cs] !== undefined) { ns.chips[cs] = 'lit'; litFocus.push(cs); }
+      });
+      if (ns.finished && wasApproval && !anyAwaiting(ns.calls)) ns.phase = 'VERIFIED';   // P3
+      ns.events.push(event);
+      focusOn(ns, 'tool-result', litFocus);
+      return ns;
+
+    case 'tool-error':
+      call = state.calls[event.callId];
+      if (!call) return drop(state);
+      if (call.state === 'error') return state;
+      ns = clone(state);
+      var wasApproval2 = !!call.approvalId;
+      setCall(ns, event.callId, { state:'error' });
+      reStatus(ns, call.nodeSlug);
+      setTelemetry(ns, call.nodeSlug, event.message);
+      if (ns.finished && wasApproval2 && !anyAwaiting(ns.calls)) ns.phase = 'FAILED';     // P3
+      ns.events.push(event);
+      focusOn(ns, 'tool-error', [AGENT, call.nodeSlug]);
+      return ns;
+
+    case 'approval-request':
+      call = state.calls[event.callId];
+      if (!call || call.state !== 'open') return drop(state);
+      ns = clone(state);
+      setCall(ns, event.callId, { state:'awaiting-approval', approvalId:event.approvalId });
+      reStatus(ns, call.nodeSlug);
+      setTelemetry(ns, call.nodeSlug, 'AWAITING APPROVAL');
+      ns.events.push(event);
+      focusOn(ns, 'approval-request', [AGENT, call.nodeSlug]);
+      return ns;
+
+    case 'approval-response':
+      call = state.calls[event.callId];
+      if (!call || call.state !== 'awaiting-approval') return drop(state);
+      ns = clone(state);
+      if (event.approved) {
+        setCall(ns, event.callId, { state:'open' });
+        reStatus(ns, call.nodeSlug);
+        setTelemetry(ns, call.nodeSlug, 'SENDING…');
+      } else {
+        /* P3: a denial is the human's decision, not a failed run. */
+        /* P3 (revised): a denial is the human's decision, not a verdict on
+           the run. The phase goes neutral; the evaluator's result stands. */
+        setCall(ns, event.callId, { state:'denied' });
+        reStatus(ns, call.nodeSlug);
+        setTelemetry(ns, call.nodeSlug, 'DENIED');
+        if (ns.finished) ns.phase = 'IDLE';
+      }
+      ns.events.push(event);
+      focusOn(ns, 'approval-response', [AGENT, call.nodeSlug]);
+      return ns;
+
+    case 'synthesis-start':
+      if (state.phase === 'SYNTHESIZING') return state;
+      if (state.phase !== 'PLANNING' && state.phase !== 'ROUTING') return drop(state);
+      ns = clone(state); ns.phase = 'SYNTHESIZING'; ns.events.push(event);
+      focusOn(ns, 'synthesis-start', [AGENT]);
+      return ns;
+
+    case 'text-delta':
+      return state;                                    // stage channel only, by reference
+
+    case 'block':
+      /* v2: the world has an output node, so a block is visible in the graph. */
+      ns = clone(state);
+      ns.output = { status: ns.finished ? 'done' : 'active', count: ns.output.count + 1 };
+      ns.nodes[OUTPUT_SLUG] = Object.assign({}, ns.nodes[OUTPUT_SLUG],
+        { status: ns.output.status, telemetry: ns.output.count + (ns.output.count === 1 ? ' block' : ' blocks') });
+      bumpEdge(ns, OUTPUT_SLUG, 'outbound');
+      ns.events.push(event);
+      focusOn(ns, 'block', [AGENT, OUTPUT_SLUG]);
+      return ns;
+
+    case 'eval-result':
+      if (state.phase === 'IDLE') return drop(state);
+      ns = clone(state);
+      ns.nodes[EVAL_SLUG] = Object.assign({}, ns.nodes[EVAL_SLUG], { status:event.verdict });
+      ns.evalChecks = event.checks; ns.verdict = event.verdict;
+      setTelemetry(ns, EVAL_SLUG, verdictLine(event.checks, event.verdict));
+      var focusSlugs = [EVAL_SLUG];
+      event.checks.forEach(function (c) {
+        var cs = CHECKS.filter(function (x) { return x.name === c.name; })[0];
+        if (!cs) return;
+        ns.checks[cs.slug] = { status: c.pass ? 'pass' : 'fail', detail: c.detail };
+        ns.nodes[cs.slug] = Object.assign({}, ns.nodes[cs.slug],
+          { status: c.pass ? 'pass' : 'fail', telemetry: c.detail });
+        focusSlugs.push(cs.slug);
+      });
+      ns.events.push(event);
+      focusOn(ns, 'eval-result', focusSlugs.concat([AGENT]));
+      return ns;
+
+    case 'run-finish':
+      if (state.phase === 'IDLE') return drop(state);
+      ns = clone(state);
+      var awaiting = anyAwaiting(ns.calls);
+      for (var id in ns.calls) if (ns.calls[id].state === 'open') setCall(ns, id, { state:'done' });
+      LAYOUT.nodes.forEach(function (n) {
+        if (n.kind === 'memory' || n.kind === 'tool') reStatus(ns, n.slug);
+      });
+      ns.phase = awaiting ? 'AWAITING_APPROVAL' : (ns.verdict === 'verified' ? 'VERIFIED' : 'FAILED');
+      ns.usage = event.usage; ns.totalMs = event.totalMs; ns.finished = true;
+      ns.output = { status:'done', count:ns.output.count };
+      ns.nodes[OUTPUT_SLUG] = Object.assign({}, ns.nodes[OUTPUT_SLUG], { status:'done' });
+      ns.events.push(event);
+      focusOn(ns, 'run-finish', []);
+      return ns;
+
+    case 'run-error':
+      ns = clone(state);
+      for (var id2 in ns.calls) {
+        var st = ns.calls[id2].state;
+        if (st === 'open' || st === 'awaiting-approval') setCall(ns, id2, { state:'error' });
+      }
+      LAYOUT.nodes.forEach(function (n) { if (n.kind === 'memory' || n.kind === 'tool') reStatus(ns, n.slug); });
+      ns.phase = 'ERROR'; ns.errorMessage = event.message; ns.finished = true;
+      ns.events.push(event);
+      focusOn(ns, 'run-error', [AGENT]);
+      return ns;
+  }
+  return state;
+}
+
+function runAttr(phase) {
+  if (phase === 'IDLE') return 'idle';
+  if (RUNNING_PHASES[phase]) return 'running';
+  if (phase === 'AWAITING_APPROVAL') return 'awaiting-approval';
+  return 'finished';
+}
+/* The agent's three-step rail, lit by phase. */
+var RAIL = [
+  { key:'PLAN',       phases:['PLANNING'] },
+  { key:'ROUTE',      phases:['ROUTING'] },
+  { key:'SYNTHESIZE', phases:['SYNTHESIZING'] }
+];
+var PHASE_ORDER = { IDLE:-1, PLANNING:0, ROUTING:1, SYNTHESIZING:2, AWAITING_APPROVAL:2, VERIFIED:3, FAILED:3, ERROR:3 };
+function railStatus(phase, i) {
+  var p = PHASE_ORDER[phase];
+  if (p < 0) return 'idle';
+  if (p === i) return 'active';
+  if (p > i) return 'done';
+  return 'idle';
+}
+
+var CHECK_WORD = { 'schema':'SCHEMA', 'grounding':'GROUNDING', 'tool-use':'TOOL USE', 'completion':'COMPLETION' };
+function verdictDetail(checks) {
+  for (var i = 0; i < checks.length; i++) if (!checks[i].pass) return checks[i].detail;
+  return null;
+}
+function verdictLine(checks, verdict) {
+  if (verdict === 'ungrounded') return 'TOOL USE ✗ · UNGROUNDED';
+  var parts = checks.map(function (c) { return CHECK_WORD[c.name] + ' ' + (c.pass ? '✓' : '✗'); });
+  var first = null;
+  for (var i = 0; i < checks.length; i++) if (!checks[i].pass) { first = checks[i]; break; }
+  return parts.join(' · ');                      // the failing check's detail belongs to the stage
+}
+function agentFooter(state) {
+  var p = state.phase, u = state.usage;
+  if (p === 'IDLE' || p === 'PLANNING') return TOOL_NODE_COUNT + ' TOOLS READY';
+  if (p === 'ROUTING' || p === 'SYNTHESIZING') {
+    var steps = state.events.filter(function (e) { return e.type === 'tool-call'; }).length;
+    return steps + (steps === 1 ? ' STEP' : ' STEPS');
+  }
+  if (p === 'AWAITING_APPROVAL') return 'AWAITING APPROVAL';
+  if (p === 'ERROR') return state.errorMessage || '';
+  if (p === 'FAILED') {
+    var f = (state.evalChecks || []).filter(function (c) { return !c.pass; })[0];
+    return (state.totalMs !== null ? state.totalMs + 'ms' : '') + ' · ' + (f ? CHECK_WORD[f.name] : 'FAILED');
+  }
+  var parts = [];
+  if (state.totalMs !== null) parts.push(state.totalMs + 'ms');
+  if (u && u.inputTokens !== null && u.outputTokens !== null && (u.inputTokens || u.outputTokens))
+    parts.push(u.inputTokens + '/' + u.outputTokens + ' TOK');
+  if (u) parts.push(u.steps + (u.steps === 1 ? ' STEP' : ' STEPS'));
+  return parts.join(' · ');
+}
+function phaseWords(phase) { return phase.replace(/_/g, ' '); }
+
+/* The waterfall is a view of the run's own events, not a block. */
+function waterfall(events) {
+  var calls = {}, rows = [];
+  events.forEach(function (e) {
+    if (e.type === 'tool-call') calls[e.callId] = { callId:e.callId, nodeSlug:e.nodeSlug, tool:e.tool, startMs:e.atMs, durationMs:null, endMs:null, state:'open' };
+    else if ((e.type === 'tool-result' || e.type === 'tool-error') && calls[e.callId]) {
+      var c = calls[e.callId];
+      c.endMs = e.atMs; c.durationMs = e.type === 'tool-result' ? e.durationMs : null;
+      c.state = e.type === 'tool-result' ? 'done' : 'error';
+      c.summary = e.summary || e.message;
+    }
+  });
+  for (var k in calls) rows.push(calls[k]);
+  rows.sort(function (a, b) { return a.startMs - b.startMs; });
+  return rows;
+}
+
+/* ===================================================================
+   View. Builds the world, the timeline, the dock and the stage.
+   =================================================================== */
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+var root = $('root'), shell = $('shell'), stage = $('stage'), worldEl = $('world');
+
+worldEl.style.setProperty('--ww', WORLD.w);
+worldEl.style.setProperty('--wh', WORLD.h);
+
+var svg = $('world-edges');
+svg.setAttribute('viewBox', '0 0 ' + WORLD.w + ' ' + WORLD.h);
+var packetsEl = $('world-packets'), nodesEl = $('world-nodes'), zonesEl = $('world-zones');
+var edgeEl = {}, packetEl = {}, pathEl = {};
+
+/* -- zones: four corner brackets and a mono label -------------------- */
+ZONES.forEach(function (z) {
+  var k = 26, g = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  var d = [
+    'M', z.x0, z.y0 + k, 'L', z.x0, z.y0, 'L', z.x0 + k, z.y0,
+    'M', z.x1 - k, z.y0, 'L', z.x1, z.y0, 'L', z.x1, z.y0 + k,
+    'M', z.x1, z.y1 - k, 'L', z.x1, z.y1, 'L', z.x1 - k, z.y1,
+    'M', z.x0 + k, z.y1, 'L', z.x0, z.y1, 'L', z.x0, z.y1 - k
+  ].join(' ');
+  g.setAttribute('class', 'ag-zone'); g.setAttribute('d', d);
+  svg.appendChild(g);
+  var lab = document.createElement('span');
+  lab.className = 'zone-label';
+  lab.style.left = z.labelX + 'px'; lab.style.top = z.labelY + 'px';
+  lab.textContent = z.label;
+  zonesEl.appendChild(lab);
+});
+
+LAYOUT.edges.forEach(function (e) {
+  var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('class', 'ag-edge');
+  p.setAttribute('d', e.d);
+  p.setAttribute('data-edge-id', e.id);
+  p.setAttribute('data-kind', e.kind === 'memory' ? 'memory' : (e.kind === 'tool' ? 'tool' : 'static'));
+  svg.appendChild(p);
+  edgeEl[e.id] = p;
+  pathEl[e.id] = p;
+  if (!e.live) return;
+  var dot = document.createElement('span');
+  dot.className = 'ag-packet';
+  dot.setAttribute('data-kind', e.kind === 'memory' ? 'memory' : (e.kind === 'output' ? 'agent' : 'tool'));
+  dot.style.offsetPath = "path('" + e.d + "')";
+  packetsEl.appendChild(dot);
+  packetEl[e.id] = dot;
+});
+
+/* -- node markup ------------------------------------------------------ */
+function headRow(n) {
+  return '<div class="ag-node__head"><h3 class="ag-node__title">' + esc(n.label) + '</h3></div>' +
+         '<span class="ag-mono-uri" data-part="uri">' + esc(n.uri) + '</span>';
+}
+var nodeEl = {}, telemetryEl = {}, pillEl = null, agentEl = null, approvalEl = null;
+var railStepEl = [], ioEl = {}, chipEl = {}, checkEl = {};
+
+LAYOUT.nodes.forEach(function (n) {
+  var wrap = document.createElement('div');
+  wrap.className = 'node-at';
+  wrap.style.setProperty('--x', n.x); wrap.style.setProperty('--y', n.y);
+  var art = document.createElement(n.kind === 'chip' || n.kind === 'check' ? 'button' : 'article');
+  art.setAttribute('role', 'group');
+  art.setAttribute('aria-label', n.uri);
+  art.setAttribute('data-node-id', n.slug);
+  art.setAttribute('data-kind', n.kind);
+  art.tabIndex = 0;
+
+  if (n.kind === 'agent') {
+    var box = document.createElement('div'); box.className = 'ag-agent';
+    art.className = 'ag-node ag-node--agent';
+    art.setAttribute('data-phase', 'IDLE');
+    art.innerHTML = '<div class="ag-node__head"><span class="ag-dot" data-part="status-dot"></span>' +
+      '<span class="ag-node__uri" data-part="uri">' + esc(n.uri) + '</span></div>' +
+      '<div class="ag-node__row"><span class="ag-badge" data-part="role-badge">Sr. Solutions Architect</span></div>' +
+      '<span class="ag-pill" data-part="phase-pill">IDLE</span>' +
+      '<div class="ag-node__footer" data-part="telemetry" data-telemetry></div>';
+    box.appendChild(art);
+    var rail = document.createElement('div');
+    rail.className = 'ag-rail'; rail.setAttribute('data-part', 'rail'); rail.setAttribute('aria-hidden', 'true');
+    rail.innerHTML = RAIL.map(function (r, i) {
+      return '<span class="ag-rail__step" data-status="idle">' + r.key + '</span>' +
+             (i < RAIL.length - 1 ? '<span class="ag-rail__sep"></span>' : '');
+    }).join('');
+    box.appendChild(rail);
+    wrap.appendChild(box);
+    railStepEl = Array.prototype.slice.call(rail.querySelectorAll('.ag-rail__step'));
+    agentEl = art; pillEl = art.querySelector('[data-part="phase-pill"]');
+  } else if (n.kind === 'memory') {
+    art.className = 'ag-node ag-node--memory';
+    art.setAttribute('data-status', 'idle');
+    art.innerHTML = '<span class="ag-node__accent" data-part="accent"></span>' + headRow(n) +
+      '<div class="ag-node__telemetry" data-part="telemetry" data-telemetry></div>';
+    wrap.appendChild(art);
+  } else if (n.kind === 'chip') {
+    art.className = 'ag-itemchip';
+    art.setAttribute('data-lit', 'idle');
+    art.innerHTML = '<span class="ag-node__accent" data-part="accent"></span>' +
+      '<span class="ag-itemchip__id">' + esc(n.itemId) + '</span>' +
+      '<span class="ag-itemchip__title">' + esc(n.label) + '</span>';
+    wrap.appendChild(art);
+    chipEl[n.slug] = art;
+  } else if (n.kind === 'tool') {
+    var tbox = document.createElement('div'); tbox.className = 'ag-tool';
+    tbox.setAttribute('data-status', 'idle');
+    art.className = 'ag-node ag-node--tool';
+    art.setAttribute('data-status', 'idle');
+    art.innerHTML = '<span class="ag-node__accent" data-part="accent"></span>' + headRow(n) +
+      '<div class="ag-node__telemetry" data-part="telemetry" data-telemetry></div>';
+    tbox.appendChild(art);
+    var io = document.createElement('div');
+    io.className = 'ag-io'; io.setAttribute('data-part', 'io'); io.setAttribute('aria-hidden', 'true');
+    io.innerHTML = '<span class="ag-io__line" data-io="in"><span class="ag-io__key">IN</span><span class="ag-io__val">—</span></span>' +
+                   '<span class="ag-io__line" data-io="out"><span class="ag-io__key">OUT</span><span class="ag-io__val">—</span></span>';
+    tbox.appendChild(io);
+    ioEl[n.slug] = { box:tbox, in:io.querySelector('[data-io="in"]'), out:io.querySelector('[data-io="out"]') };
+    if (n.tool === 'contact_dispatch') {
+      var panel = document.createElement('div');
+      panel.className = 'ag-approval';
+      panel.setAttribute('data-part', 'approval-panel');
+      panel.setAttribute('aria-hidden', 'true');
+      panel.innerHTML = '<button class="ag-btn ag-btn--approve" id="btn-approve" tabindex="-1" disabled>Approve and send</button>' +
+                        '<button class="ag-btn ag-btn--deny" id="btn-deny" tabindex="-1">Deny</button>';
+      tbox.appendChild(panel);
+      approvalEl = panel;
+    }
+    wrap.appendChild(tbox);
+  } else if (n.kind === 'evaluator') {
+    art.className = 'ag-node ag-node--eval';
+    art.setAttribute('data-status', 'idle');
+    art.innerHTML = '<span class="ag-node__accent" data-part="accent"></span>' + headRow(n) +
+      '<div class="ag-node__telemetry" data-part="telemetry" data-telemetry></div>';
+    wrap.appendChild(art);
+  } else if (n.kind === 'check') {
+    art.className = 'ag-check';
+    art.setAttribute('data-status', 'idle');
+    art.innerHTML = '<div class="ag-check__head"><span class="ag-check__name">' + esc(n.label) + '</span>' +
+      '<span class="ag-check__mark" data-part="mark">·</span></div>' +
+      '<span class="ag-check__detail" data-part="telemetry" data-telemetry></span>';
+    wrap.appendChild(art);
+    checkEl[n.slug] = art;
+  } else {
+    var cls = n.kind === 'output' ? 'output' : (n.kind === 'registry' ? 'registry' : 'protocol');
+    art.className = 'ag-node ag-node--' + cls;
+    art.setAttribute('data-status', 'idle');
+    art.innerHTML = '<span class="ag-node__accent" data-part="accent"></span>' + headRow(n) +
+      '<div class="ag-node__telemetry" data-part="telemetry" data-telemetry></div>';
+    wrap.appendChild(art);
+  }
+  nodesEl.appendChild(wrap);
+  nodeEl[n.slug] = art;
+  telemetryEl[n.slug] = art.querySelector('[data-part="telemetry"]');
+});
+
+/* -- minimap ---------------------------------------------------------- */
+var miniEl = {};
+(function buildMinimap() {
+  var mm = $('minimap'), sx = parseFloat(getComputedStyle(mm).width) / WORLD.w;
+  LAYOUT.nodes.forEach(function (n) {
+    var d = document.createElement('div');
+    d.className = 'minimap__node';
+    d.setAttribute('data-kind', n.kind);
+    d.style.left = (n.x * sx) + 'px'; d.style.top = (n.y * sx * 1) + 'px';
+    d.style.width = Math.max(2, n.w * sx) + 'px'; d.style.height = Math.max(2, n.h * sx) + 'px';
+    mm.appendChild(d);
+    miniEl[n.slug] = d;
+  });
+  mm.dataset.scale = sx;
+})();
+
+/* -- the timeline / accessible run log -------------------------------- */
+var timelineEl = $('timeline'), stepEl = {};
+(function buildTimeline() {
+  var order = [AGENT].concat(LAYOUT.nodes.filter(function (n) {
+    return n.kind === 'memory' || n.kind === 'tool';
+  }).map(function (n) { return n.slug; })).concat(['eval_engineering_standards', 'output_answer']);
+  order.forEach(function (slug) {
+    var n = NODE[slug];
+    var li = document.createElement('li');
+    li.className = 'ag-step';
+    li.setAttribute('data-kind', n.kind === 'evaluator' ? 'evaluator' : n.kind);
+    li.setAttribute('data-status', 'idle');
+    li.setAttribute('data-node-id', slug);
+    li.innerHTML = '<span class="ag-step__fill"></span><span class="ag-step__dot"></span>' +
+      '<div class="ag-label">' + esc(n.label) + '</div>' +
+      '<div class="ag-mono-uri">' + esc(n.uri) + '</div>' +
+      '<div class="ag-mono-telemetry" data-part="telemetry"></div>';
+    timelineEl.appendChild(li);
+    stepEl[slug] = li;
+  });
+})();
+
+/* -- the dock's chips and the MCP tool rows --------------------------- */
+var chipsEl = $('chips');
+CHIP_ORDER.forEach(function (key) {
+  var b = document.createElement('button');
+  b.className = 'ag-chip';
+  b.setAttribute('data-chip-id', key);
+  b.textContent = RUNS[key].chip;
+  chipsEl.appendChild(b);
+});
+$('mcp-tools').innerHTML = TOOLS.filter(function (t) { return t.tool !== 'contact_dispatch'; })
+  .map(function (t) { return '<tr><td>' + esc(t.tool) + '</td><td>' + esc(t.input) + '</td><td>' + esc(t.output) + '</td></tr>'; }).join('');
+
+/* -- block renderers --------------------------------------------------- */
+function tag(sample) { return sample ? '<span class="ag-tag">Sample</span>' : ''; }
+function readBtn(kind, id) { return '<button class="ag-btn ag-btn--primary" data-read="' + kind + ':' + id + '">Read</button>'; }
+
+function renderAdrCard(b) {
+  var html = '<div class="ag-card" data-region="block-adr">' + tag(b.sample);
+  b.adrs.forEach(function (a, i) {
+    var gid = b.id + '-' + a.id;
+    html += '<div style="display:flex;flex-direction:column;gap:var(--space-3)">' +
+      '<span class="ag-cite">' + esc(a.id) + ' · ' + esc(a.date) + ' · ' + esc(a.status) + '</span>' +
+      '<h3 class="ag-title">' + esc(a.title) + '</h3>' +
+      '<p class="ag-body ag-muted">' + esc(a.context) + '</p>' +
+      '<div class="ag-tabs" role="tablist" aria-label="' + esc(a.title) + ' variants" style="align-self:flex-start" data-adr="' + esc(gid) + '">' +
+        '<button class="ag-tab" role="tab" id="' + gid + '-t-naive" aria-controls="' + gid + '-p-naive" aria-selected="' + (b.defaultVariant === 'naive') + '" data-variant="naive" tabindex="' + (b.defaultVariant === 'naive' ? '0' : '-1') + '">Naive</button>' +
+        '<button class="ag-tab" role="tab" id="' + gid + '-t-enterprise" aria-controls="' + gid + '-p-enterprise" aria-selected="' + (b.defaultVariant === 'enterprise') + '" data-variant="enterprise" tabindex="' + (b.defaultVariant === 'enterprise' ? '0' : '-1') + '">Enterprise</button>' +
+      '</div>';
+    ['naive', 'enterprise'].forEach(function (v) {
+      var d = a[v];
+      html += '<div class="adr-tabpanel" role="tabpanel" id="' + gid + '-p-' + v + '" aria-labelledby="' + gid + '-t-' + v + '"' +
+        (b.defaultVariant === v ? '' : ' hidden') + '>' +
+        '<p class="ag-body">' + esc(d.summary) + '</p>' +
+        '<ul class="ag-body ag-muted" style="margin:0;padding-left:var(--space-5);display:flex;flex-direction:column;gap:var(--space-1)">' +
+          d.bullets.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+        '<span class="ag-mono-telemetry">COST · ' + esc(d.cost) + '</span></div>';
+    });
+    html += '<div><span class="ag-mono-badge ag-muted">Consequences</span>' +
+      '<ul class="ag-body ag-muted" style="margin:var(--space-2) 0 0;padding-left:var(--space-5);display:flex;flex-direction:column;gap:var(--space-1)">' +
+      a.consequences.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>' +
+      '<div>' + readBtn('adr', a.id) + '</div></div>';
+    if (i < b.adrs.length - 1) html += '<div style="height:1px;background:var(--color-border-subtle)"></div>';
+  });
+  return html + '</div>';
+}
+
+function renderStackMatrix(b) {
+  var html = '<div class="ag-card" data-region="block-stack">' + tag(b.sample) +
+    '<h3 class="ag-title">Stack</h3><table class="ag-table">' +
+    '<thead><tr><th>Layer</th><th>Choice</th><th>Depth</th><th>Why</th></tr></thead>';
+  b.categories.forEach(function (cat) {
+    var rows = b.rows.filter(function (r) { return r.category === cat; });
+    if (!rows.length) return;
+    html += '<tbody>';
+    rows.forEach(function (r, i) {
+      html += '<tr><td>' + (i === 0 ? '<span class="ag-mono-badge ag-muted">' + esc(cat) + '</span>' : '') + '</td>' +
+        '<td>' + esc(r.name) + '<br><span class="ag-mono-telemetry">since ' + esc(r.since) + '</span></td>' +
+        '<td><span class="ag-mono-badge">' + esc(r.depth) + '</span></td><td>' + esc(r.note) + '</td></tr>';
+    });
+    html += '</tbody>';
+  });
+  return html + '</table></div>';
+}
+
+function renderTopologyCard(b) {
+  var html = '<div class="ag-card" data-region="block-topology">' + tag(b.sample) +
+    '<h3 class="ag-title">' + esc(b.cluster.label) + '</h3>' +
+    '<span class="ag-mono-uri">memory://' + esc(b.cluster.id) + '</span>' +
+    '<p class="ag-body ag-muted">' + esc(b.cluster.caption) + '</p><div class="topo topo__spine">';
+  b.items.forEach(function (it) {
+    html += '<div class="topo__row"><span class="ag-mono-badge ag-muted" style="width:76px;flex:none">' + esc(it.kind) + '</span>' +
+            '<span class="ag-label">' + esc(it.title) + '</span>' +
+            '<span class="ag-cite" style="margin-left:auto">' + esc(it.id) + '</span></div>';
+  });
+  return html + '</div><span class="ag-mono-telemetry">' + b.items.length + ' items · ' + b.durationMs + 'ms</span></div>';
+}
+
+function renderRepoCard(b) {
+  var html = '<div class="ag-card" data-region="block-repo">' + tag(b.sample) + '<h3 class="ag-title">Repositories</h3>';
+  b.repos.forEach(function (r) {
+    html += '<div style="display:flex;flex-direction:column;gap:var(--space-1);padding-top:var(--space-2);border-top:1px solid var(--color-border-subtle)">' +
+      '<span class="ag-label">' + esc(r.name) + '</span>' +
+      (r.description ? '<span class="ag-body ag-muted">' + esc(r.description) + '</span>' : '') +
+      '<span class="ag-mono-telemetry">' + (r.language ? esc(r.language) + ' · ' : '') + r.stars + ' stars · pushed ' + esc(r.pushedAt) + '</span></div>';
+  });
+  return html + '<span class="ag-mono-telemetry">cached ' + esc(b.fetchedAt) + '</span></div>';
+}
+
+/* new: a hairline sequence diagram */
+function renderSequence(b) {
+  var laneW = 118, top = 34, gap = 42, h = top + b.steps.length * gap + 20;
+  var w = b.lanes.length * laneW;
+  var s = '<svg class="seq" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="' + esc(b.title) + '">';
+  b.lanes.forEach(function (l, i) {
+    var x = i * laneW + laneW / 2;
+    s += '<text class="lanehead" x="' + x + '" y="12" text-anchor="middle">' + esc(l) + '</text>' +
+         '<line class="lane" x1="' + x + '" y1="20" x2="' + x + '" y2="' + (h - 8) + '"/>';
+  });
+  b.steps.forEach(function (st, i) {
+    var y = top + i * gap + 16;
+    var x1 = st.from * laneW + laneW / 2, x2 = st.to * laneW + laneW / 2;
+    var dir = x2 > x1 ? 1 : -1;
+    s += '<line class="arrow" x1="' + x1 + '" y1="' + y + '" x2="' + (x2 - dir * 5) + '" y2="' + y + '"/>' +
+         '<path class="head" d="M ' + x2 + ' ' + y + ' l ' + (-dir * 6) + ' -3.5 l 0 7 z"/>' +
+         '<text x="' + ((x1 + x2) / 2) + '" y="' + (y - 7) + '" text-anchor="middle">' + esc(st.label) + '</text>';
+  });
+  return '<div class="ag-card" data-region="block-sequence">' + tag(b.sample) +
+    '<h3 class="ag-title">' + esc(b.title) + '</h3><div style="overflow-x:auto">' + s + '</svg></div></div>';
+}
+
+/* new: side-by-side code */
+function renderCodeCompare(b) {
+  return '<div class="ag-card" data-region="block-code">' + tag(b.sample) +
+    '<h3 class="ag-title">' + esc(b.title) + '</h3><div class="codecols">' +
+    '<div class="codecol"><span class="ag-mono-badge ag-muted">' + esc(b.naiveLabel) + '</span>' +
+      '<pre class="ag-code">' + esc(b.naive) + '</pre></div>' +
+    '<div class="codecol"><span class="ag-mono-badge ag-muted">' + esc(b.enterpriseLabel) + '</span>' +
+      '<pre class="ag-code">' + esc(b.enterprise) + '</pre></div></div></div>';
+}
+
+/* new: the run waterfall, every bar from an event's own fields */
+function renderWaterfall(events, totalMs) {
+  var rows = waterfall(events);
+  if (!rows.length || !totalMs) return '';
+  var html = '<div class="ag-card" data-region="block-waterfall"><h3 class="ag-title">Run waterfall</h3>' +
+    '<span class="ag-mono-telemetry">One bar per tool call, placed and sized by the events’ own offsets.</span><div class="wf">';
+  rows.forEach(function (r) {
+    var end = r.endMs === null ? r.startMs : r.endMs;
+    var left = (r.startMs / totalMs) * 100, width = Math.max(0.6, ((end - r.startMs) / totalMs) * 100);
+    html += '<div class="wf__row"><span class="ag-mono-telemetry">' + esc(NODE[r.nodeSlug] ? NODE[r.nodeSlug].label : r.nodeSlug) + '</span>' +
+      '<div class="wf__track"><div class="wf__bar" data-kind="' + (NODE[r.nodeSlug] && NODE[r.nodeSlug].kind === 'memory' ? 'memory' : 'tool') + '" data-state="' + r.state + '"' +
+      ' style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%"></div></div></div>' +
+      '<div class="wf__row"><span></span><span class="ag-mono-telemetry">' + esc(r.tool) + ' · call +' + r.startMs + 'ms · result +' + end + 'ms' +
+      (r.durationMs !== null ? ' · ' + r.durationMs + 'ms measured' : '') + '</span></div>';
+  });
+  return html + '</div><div class="wf__axis"><span>0ms</span><span>' + totalMs + 'ms</span></div></div>';
+}
+
+function renderContactCard(b) {
+  var d = b.draft || { name:'', email:'', message:'' };
+  var html = '<div class="ag-card" data-region="block-contact"><h3 class="ag-title">Contact Giorgi</h3>';
+  if (b.state === 'sent') return html + '<div class="ag-status-line ag-status-line--ok">' + esc(b.message || 'Sent.') + '</div></div>';
+  if (b.state === 'failed') html += '<div class="ag-status-line ag-status-line--error" id="contact-err">' + ICON_TRI + esc(b.message || 'Could not send. Try again in a minute.') + '</div>';
+  if (b.state === 'denied') html += '<div class="ag-status-line ag-muted">Denied. Nothing was sent; the draft is still here.</div>';
+  var ro = b.state === 'awaiting-approval' ? ' readonly' : '';
+  html += '<div class="ag-field"><label for="cf-name">Name</label><input id="cf-name" value="' + esc(d.name) + '"' + ro + '></div>' +
+    '<div class="ag-field"><label for="cf-email">Email</label><input id="cf-email" type="email" value="' + esc(d.email) + '"' + ro + '></div>' +
+    '<div class="ag-field"><label for="cf-msg">Message</label><textarea id="cf-msg" rows="4"' + ro + '>' + esc(d.message) + '</textarea></div>' +
+    '<div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap">' +
+    '<button class="ag-btn ag-btn--approve" id="stage-approve" style="flex:none;padding:0 var(--space-4)"' +
+      (b.state === 'failed' ? ' aria-describedby="contact-err"' : '') + ' disabled>Approve and send</button>' +
+    '<button class="ag-btn ag-btn--deny" id="stage-deny" style="flex:none;padding:0 var(--space-4)">Deny</button>' +
+    '<span class="ag-mono-telemetry" id="contact-hint">Nothing is sent until you approve it.</span></div></div>';
+  return html;
+}
+
+function renderBlock(b) {
+  if (b.block === 'adr-card') return renderAdrCard(b);
+  if (b.block === 'stack-matrix') return renderStackMatrix(b);
+  if (b.block === 'topology-card') return renderTopologyCard(b);
+  if (b.block === 'repo-card') return renderRepoCard(b);
+  if (b.block === 'contact-card') return renderContactCard(b);
+  if (b.block === 'sequence-diagram') return renderSequence(b);
+  if (b.block === 'code-compare') return renderCodeCompare(b);
+  return '';
+}
+
+/* ===================================================================
+   Store, camera, pacer, player and choreography.
+   =================================================================== */
+var state = initialState();
+var narrative = '', blocks = [], currentRun = null, pendingApproval = null, lastTrigger = null;
+var timers = [], playToken = 0, speed = 1, manualReduced = false, touched = {};
+var followMode = 'follow', followPaused = false, stageOpen = false, introPlaying = false;
+/* P9 — `state` is the truth, `shown` is what the graph displays. A node's
+   status reaches the screen when its packet lands, not when the event lands. */
+var shown = { status:{}, tel:{}, chips:{}, checks:{} };
+function showNode(slug) {
+  if (!state.nodes[slug]) return;
+  shown.status[slug] = state.nodes[slug].status;
+  shown.tel[slug] = state.nodes[slug].telemetry;
+}
+function showChip(slug) { shown.chips[slug] = state.chips[slug]; }
+function showCheck(slug) { shown.checks[slug] = state.checks[slug]; showNode(slug); }
+function showAll() {
+  LAYOUT.nodes.forEach(function (n) { showNode(n.slug); });
+  Object.keys(state.chips).forEach(showChip);
+  Object.keys(state.checks).forEach(function (k) { shown.checks[k] = state.checks[k]; });
+}
+function statusOf(slug) { return shown.status[slug] !== undefined ? shown.status[slug] : state.nodes[slug].status; }
+function telOf(slug) { return shown.tel[slug] !== undefined ? shown.tel[slug] : state.nodes[slug].telemetry; }
+
+var isMobile = function () { return window.matchMedia('(max-width: 767px)').matches; };
+var isReduced = function () { return manualReduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches; };
+function later(fn, ms) { var id = setTimeout(fn, ms * (1 / speed)); timers.push(id); return id; }
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+function say(text) { $('live').textContent = text; }
+
+function setSpeed(next) {
+  speed = next;
+  CSS_DURATION_KEYS.forEach(function (k) {
+    document.documentElement.style.setProperty('--duration-' + k, Math.round(BASE_DURATIONS[k] / speed) + 'ms');
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.proto .speed'), function (b) {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === speed));
+  });
+}
+
+/* ===================================================================
+   C2 — the camera. ONE critically damped spring over x, y and log-zoom,
+   advanced in a single requestAnimationFrame loop. A new target
+   retargets the same spring and keeps its velocity; nothing is ever cut.
+   =================================================================== */
+var DOCK_BAND = 176;
+var cam = { x:0, y:0, z:0 }, camTarget = { x:0, y:0, z:0 }, camVel = { x:0, y:0, z:0 };
+var camRaf = null, camLast = 0, camSpring = null;
+var CAMERA_TRACE = null;                 /* the QA harness sets this to an array */
+
+function viewSize() {
+  return { w: shell.clientWidth - (stageOpen && !isMobile() ? TOKENS.size.stageW : 0), h: shell.clientHeight };
+}
+function camView() { var v = viewSize(); return { w: v.w, h: Math.max(200, v.h - DOCK_BAND) }; }
+/* K1: the screen point the agent is pinned to — the centre of the free
+   canvas, a little above the middle. */
+var camAnchorX = null;      /* set only when the stage opens or closes */
+function anchorPoint() {
+  var v = camView();
+  return { x: camAnchorX === null ? v.w / 2 : camAnchorX, y: v.h * TOKENS.camera.anchorYFraction };
+}
+function scaleOf(c) { return Math.exp(c.z); }
+function writeCam() {
+  var s = scaleOf(cam);
+  worldEl.style.transform = 'translate(' + cam.x.toFixed(2) + 'px, ' + cam.y.toFixed(2) + 'px) scale(' + s.toFixed(5) + ')';
+  updateMinimap();
+  if (CAMERA_TRACE) CAMERA_TRACE.push({ t: performance.now(), x: cam.x, y: cam.y, s: s });
+}
+function camStep(now) {
+  var dt = Math.min((now - camLast) / 1000, 1 / 30) * speed;
+  camLast = now;
+  var sp = camSpring || TOKENS.springCamera;
+  var k = sp.stiffness, c = sp.damping, m = sp.mass;
+  var sub = Math.max(1, Math.ceil(dt / 0.004)), h = dt / sub, axes = ['x', 'y', 'z'], i, a, axis;
+  for (i = 0; i < sub; i++) for (a = 0; a < 3; a++) {
+    axis = axes[a];
+    camVel[axis] += ((-k * (cam[axis] - camTarget[axis]) - c * camVel[axis]) / m) * h;
+    cam[axis] += camVel[axis] * h;
+  }
+  writeCam();
+  if (Math.abs(cam.x - camTarget.x) < 0.15 && Math.abs(cam.y - camTarget.y) < 0.15 &&
+      Math.abs(cam.z - camTarget.z) < 0.0004 && Math.abs(camVel.x) < 1.5 &&
+      Math.abs(camVel.y) < 1.5 && Math.abs(camVel.z) < 0.004) {
+    cam.x = camTarget.x; cam.y = camTarget.y; cam.z = camTarget.z;
+    camVel.x = camVel.y = camVel.z = 0;
+    writeCam(); camRaf = null; return;
+  }
+  camRaf = requestAnimationFrame(camStep);
+}
+function camRun() {
+  if (camRaf) { cancelAnimationFrame(camRaf); camRaf = null; }
+  camLast = performance.now(); camRaf = requestAnimationFrame(camStep);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState !== 'visible') return;
+  cam.x = camTarget.x; cam.y = camTarget.y; cam.z = camTarget.z;       // never replay a stale move
+  camVel.x = camVel.y = camVel.z = 0;
+  if (camRaf) { cancelAnimationFrame(camRaf); camRaf = null; }
+  writeCam();
+});
+function camSetTarget(t, instant, spring) {
+  camSpring = spring || null;
+  camTarget.x = t.x; camTarget.y = t.y; camTarget.z = t.z;
+  if (instant || isReduced()) {
+    cam.x = t.x; cam.y = t.y; cam.z = t.z;
+    camVel.x = camVel.y = camVel.z = 0;
+    if (camRaf) { cancelAnimationFrame(camRaf); camRaf = null; }
+    writeCam(); return;
+  }
+  camRun();
+}
+function clampScale(s) { return Math.max(TOKENS.camera.minScale, Math.min(TOKENS.camera.maxScale, s)); }
+
+/* Every automatic target is derived from ONE number: the zoom. The agent's
+   box centre is pinned to the anchor, so a zoom change never slides the view. */
+function targetForZoom(s) {
+  var a = NODE[AGENT], p = anchorPoint();
+  return { x: p.x - a.cx * s, y: p.y - a.cy * s, z: Math.log(s) };   // the body's centre is the pin
+}
+function boxOf(slugs) {
+  var b = { x0:1e9, y0:1e9, x1:-1e9, y1:-1e9 };
+  slugs.forEach(function (sl) {
+    var n = NODE[sl]; if (!n) return;
+    b.x0 = Math.min(b.x0, n.l); b.y0 = Math.min(b.y0, n.t);
+    b.x1 = Math.max(b.x1, n.r); b.y1 = Math.max(b.y1, n.b);
+  });
+  return b.x1 < b.x0 ? null : b;
+}
+function unionBox(a, b) {
+  if (!a) return b; if (!b) return a;
+  return { x0:Math.min(a.x0,b.x0), y0:Math.min(a.y0,b.y0), x1:Math.max(a.x1,b.x1), y1:Math.max(a.y1,b.y1) };
+}
+/* The largest zoom that still holds `box` around the pinned agent. */
+function zoomToHold(box) {
+  var v = camView(), a = NODE[AGENT], p = TOKENS.camera.padding, f = TOKENS.camera.anchorYFraction;
+  var hx = Math.max(Math.abs(box.x0 - a.cx), Math.abs(box.x1 - a.cx));
+  var up = Math.max(1, a.cy - box.y0), down = Math.max(1, box.y1 - a.cy);
+  return clampScale(Math.min((v.w / 2 - p) / Math.max(1, hx),
+                             (v.h * f - p) / up,
+                             (v.h * (1 - f) - p) / down));
+}
+var ALL_BOX = null;
+function idleZoom() {
+  if (!ALL_BOX) ALL_BOX = boxOf(LAYOUT.nodes.map(function (n) { return n.slug; }));
+  return zoomToHold(ALL_BOX);
+}
+function idleTarget() { return targetForZoom(idleZoom()); }
+
+/* K2: during a run the camera may only zoom out, at most three times,
+   and never for a change under zoomStepMin. */
+var runBox = null, runZoom = 1, runSteps = 0;
+function resetRunFrame() { runBox = null; runSteps = 0; camAnchorX = null; runZoom = scaleOf(camTarget); }
+function holdFrame(slugs) {
+  if (followMode !== 'follow' || followPaused || isMobile()) return;
+  runBox = unionBox(runBox, boxOf([AGENT].concat(slugs || [])));
+  if (!runBox) return;
+  var need = zoomToHold(runBox);
+  if (need >= runZoom) return;                                   // outward only
+  if (need > runZoom * (1 - TOKENS.camera.zoomStepMin)) return;  // not worth a move
+  if (runSteps >= TOKENS.camera.maxZoomStepsPerRun) return;
+  runZoom = need; runSteps += 1;
+  camSetTarget(targetForZoom(runZoom));
+}
+/* The one coordinated translation: the free area changed, so the anchor did. */
+/* The single coordinated shift. The free area changed, so the agent's
+   screen point does. Prefer sliding the anchor over zooming out, so the
+   11px telemetry keeps its size; zoom only if even that cannot hold the run. */
+function reanchor() {
+  if (followMode !== 'follow' || followPaused || isMobile()) return;
+  var v = camView(), a = NODE[AGENT], z = scaleOf(camTarget), pad = 8;
+  camAnchorX = null;
+  if (runBox) {
+    var left = (a.cx - runBox.x0) * z, right = (runBox.x1 - a.cx) * z;
+    if (left + right + pad * 2 > v.w) {                 // cannot hold it: zoom out once
+      z = Math.max(TOKENS.camera.minScale, (v.w - pad * 2) / ((runBox.x1 - runBox.x0) || 1));
+      runZoom = Math.min(runZoom, z);
+      left = (a.cx - runBox.x0) * z; right = (runBox.x1 - a.cx) * z;
+    }
+    camAnchorX = Math.min(Math.max(v.w / 2, left + pad), v.w - right - pad);
+  }
+  /* P10: the drawer's own spring, so the two arrive together */
+  camSetTarget(targetForZoom(z), false, TOKENS.spring);
+}
+function recenter() {
+  followPaused = false; camAnchorX = null;
+  runZoom = idleZoom(); runSteps = 0;
+  camSetTarget(idleTarget());
+  say('Camera reset to the whole graph.');
+}
+
+/* -- minimap: redrawn from the same frame as the camera --------------- */
+function updateMinimap() {
+  var mm = $('minimap'), sx = parseFloat(mm.dataset.scale || 0);
+  if (!sx) return;
+  var v = viewSize(), s = scaleOf(cam);
+  var el = $('minimap-view');
+  el.style.width = Math.max(4, (v.w / s) * sx) + 'px';
+  el.style.height = Math.max(4, (v.h / s) * sx) + 'px';
+  el.style.transform = 'translate(' + ((-cam.x / s) * sx).toFixed(1) + 'px,' + ((-cam.y / s) * sx).toFixed(1) + 'px)';
+}
+function paintMinimap() {
+  LAYOUT.nodes.forEach(function (n) {
+    var d = miniEl[n.slug], lit = '';
+    var st = state.nodes[n.slug] ? state.nodes[n.slug].status : 'idle';
+    if (n.kind === 'chip') lit = state.chips[n.slug] === 'lit' ? 'memory' : '';
+    else if (n.kind === 'check') lit = st === 'pass' ? 'eval' : (st === 'fail' ? 'error' : '');
+    else if (st === 'active') lit = n.kind === 'memory' ? 'memory' : (n.kind === 'output' ? 'agent' : 'tool');
+    else if (st === 'awaiting-approval' || st === 'error' || st === 'failed') lit = 'error';
+    else if (st === 'verified') lit = 'eval';
+    if (n.kind === 'agent' && runAttr(state.phase) === 'running') lit = 'agent';
+    if (lit) d.setAttribute('data-lit', lit); else d.removeAttribute('data-lit');
+  });
+}
+
+/* ===================================================================
+   Rendering: attributes and text only.
+   =================================================================== */
+function setAttr(el, k, v) { if (el && el.getAttribute(k) !== String(v)) el.setAttribute(k, v); }
+function setText(el, t) { if (el && el.textContent !== t) el.textContent = t; }
+function setHtml(el, h) { if (el && el.innerHTML !== h) el.innerHTML = h; }
+function render() {
+  setAttr(agentEl, 'data-phase', state.phase);
+  setHtml(pillEl, (state.phase === 'AWAITING_APPROVAL' ? ICON_HAND : '') +
+          (state.phase === 'FAILED' || state.phase === 'ERROR' ? ICON_TRI : '') + esc(phaseWords(state.phase)));
+  setHtml(telemetryEl[AGENT], (state.phase === 'AWAITING_APPROVAL' ? ICON_HAND : '') +
+          (state.phase === 'FAILED' || state.phase === 'ERROR' ? ICON_TRI : '') +
+          '<span>' + esc(agentFooter(state)) + '</span>');
+  railStepEl.forEach(function (el, i) { el.setAttribute('data-status', railStatus(state.phase, i)); });
+  setAttr(shell, 'data-run', runAttr(state.phase));
+  setAttr($('strip-dot'), 'data-state', runAttr(state.phase) === 'finished'
+    ? (state.phase === 'VERIFIED' ? 'verified' : 'failed') : runAttr(state.phase));
+
+  LAYOUT.nodes.forEach(function (n) {
+    if (n.slug === AGENT) return;
+    var ns = { status: statusOf(n.slug), telemetry: telOf(n.slug) }, el = nodeEl[n.slug], tel = telemetryEl[n.slug];
+    if (n.kind === 'chip') {
+      var lv = shown.chips[n.slug] !== undefined ? shown.chips[n.slug] : state.chips[n.slug];
+      setAttr(chipEl[n.slug], 'data-lit', lv); return;
+    }
+    if (n.kind === 'check') {
+      setAttr(el, 'data-status', ns.status);
+      setText(el.querySelector('[data-part="mark"]'), ns.status === 'pass' ? '✓' : (ns.status === 'fail' ? '✗' : '·'));
+      setText(tel, ns.telemetry || '');
+      return;
+    }
+    setAttr(el, 'data-status', ns.status);
+    if (ioEl[n.slug]) {
+      setAttr(ioEl[n.slug].box, 'data-status', ns.status);
+      var io = state.io[n.slug];
+      ['in', 'out'].forEach(function (k) {
+        var line = ioEl[n.slug][k], val = io[k];
+        line.querySelector('.ag-io__val').textContent = val || '—';
+        if (val) line.setAttribute('data-filled', ''); else line.removeAttribute('data-filled');
+      });
+    }
+    if (tel) {
+      if (ns.telemetry) {
+        tel.removeAttribute('hidden');
+        setHtml(tel, (ns.status === 'error' ? ICON_TRI : (ns.status === 'awaiting-approval' ? ICON_HAND : '')) +
+                '<span>' + esc(ns.telemetry) + '</span>');
+        tel.setAttribute('data-shown', '');
+      } else { tel.removeAttribute('data-shown'); tel.innerHTML = ''; }
+    }
+    if (edgeEl[n.slug]) {
+      if (ns.status === 'active' || ns.status === 'awaiting-approval') edgeEl[n.slug].setAttribute('data-active', '');
+      else edgeEl[n.slug].removeAttribute('data-active');
+    }
+    var li = stepEl[n.slug];
+    if (li) {
+      li.setAttribute('data-status', ns.status === 'idle' ? 'idle' : (ns.status === 'active' ? 'active' : 'done'));
+      li.querySelector('[data-part="telemetry"]').textContent = ns.telemetry || '';
+    }
+  });
+  var al = stepEl[AGENT];
+  al.setAttribute('data-status', state.phase === 'IDLE' ? 'idle' : (runAttr(state.phase) === 'running' ? 'active' : 'done'));
+  al.querySelector('[data-part="telemetry"]').textContent = phaseWords(state.phase);
+
+  if (pendingApproval) { approvalEl.setAttribute('data-open', ''); approvalEl.setAttribute('aria-hidden', 'false'); }
+  else { approvalEl.removeAttribute('data-open'); approvalEl.setAttribute('aria-hidden', 'true'); }
+  $('btn-approve').tabIndex = pendingApproval ? 0 : -1;
+  $('btn-deny').tabIndex = pendingApproval ? 0 : -1;
+  $('btn-cancel').hidden = runAttr(state.phase) !== 'running';
+  paintMinimap();
+  renderTrace();
+}
+
+function setDimmed(on) {
+  LAYOUT.nodes.forEach(function (n) {
+    if (n.slug === AGENT || n.kind === 'registry' || n.kind === 'protocol') return;
+    var el = nodeEl[n.slug], ed = edgeEl[n.slug];
+    if (on && !touched[n.slug]) { el.setAttribute('data-dimmed', ''); if (ed) ed.setAttribute('data-dimmed', ''); }
+    else { el.removeAttribute('data-dimmed'); if (ed) ed.removeAttribute('data-dimmed'); }
+  });
+}
+function undim(slug) {
+  touched[slug] = true;
+  if (nodeEl[slug]) nodeEl[slug].removeAttribute('data-dimmed');
+  if (edgeEl[slug]) edgeEl[slug].removeAttribute('data-dimmed');
+}
+function firePacket(edgeId, dir) {
+  if (isReduced()) return;
+  var el = packetEl[edgeId]; if (!el) return;
+  el.removeAttribute('data-run'); void el.offsetWidth; el.setAttribute('data-run', dir);
+  later(function () { el.removeAttribute('data-run'); },
+        dir === 'heartbeat' ? TOKENS.duration.heartbeat : TOKENS.duration.packet);
+}
+function fadeOutPackets() {                       /* restart mid-run: nothing snaps */
+  Object.keys(packetEl).forEach(function (id) {
+    var el = packetEl[id];
+    if (!el.hasAttribute('data-run')) return;
+    el.setAttribute('data-fading', '');
+    setTimeout(function () { el.removeAttribute('data-run'); el.removeAttribute('data-fading'); }, TOKENS.duration.fast);
+  });
+}
+
+/* -- the stage spring --------------------------------------------------- */
+var springRaf = null, stagePos = 1;
+function applyStageTransform(x) {
+  stagePos = x;
+  stage.style.transform = isMobile() ? 'translateY(' + (x * 100) + '%)' : 'translateX(' + (x * 100) + '%)';
+}
+function springTo(to, done) {
+  if (springRaf) cancelAnimationFrame(springRaf);
+  var k = TOKENS.spring.stiffness, c = TOKENS.spring.damping, m = TOKENS.spring.mass;
+  var x = stagePos, v = 0, last = performance.now(), t0 = last;
+  function frame(now) {
+    var dt = Math.min((now - last) / 1000, 1 / 30) * speed; last = now;
+    var steps = Math.max(1, Math.ceil(dt / 0.002)), h = dt / steps, i;
+    for (i = 0; i < steps; i++) { v += ((-k * (x - to) - c * v) / m) * h; x += v * h; }
+    applyStageTransform(x);
+    if ((Math.abs(x - to) < 0.0008 && Math.abs(v) < 0.02) || now - t0 > TOKENS.duration.stageSettleCap / speed * 1.5) {
+      applyStageTransform(to); springRaf = null; done && done(); return;
+    }
+    springRaf = requestAnimationFrame(frame);
+  }
+  springRaf = requestAnimationFrame(frame);
+}
+function openStage(trigger) {
+  if (trigger) lastTrigger = trigger;
+  if (stageOpen) return;
+  stageOpen = true;                                  // before the camera reads viewSize()
+  stage.setAttribute('data-stage', 'open');
+  shell.setAttribute('data-stage-open', 'true');
+  if (isReduced()) applyStageTransform(0); else springTo(0);
+  if (isMobile()) { stage.setAttribute('role', 'dialog'); stage.setAttribute('aria-modal', 'true'); }
+  /* one coordinated move: the drawer's spring and the camera's run together */
+  reanchor();                                        // the single coordinated shift
+  later(function () { $('stage-heading').focus({ preventScroll:true }); }, 40);
+}
+function closeStage() {
+  if (!stageOpen || pendingApproval) return;
+  stageOpen = false;
+  shell.setAttribute('data-stage-open', 'false');
+  var finish = function () { stage.setAttribute('data-stage', 'closed'); if (lastTrigger) lastTrigger.focus({ preventScroll:true }); };
+  if (isReduced()) { applyStageTransform(1); finish(); } else springTo(1, finish);
+  stage.removeAttribute('aria-modal'); stage.removeAttribute('role');
+  reanchor();
+}
+
+/* -- stage content ------------------------------------------------------ */
+function swapStageBody(html) {                     /* cross-fade, never a flash of empty */
+  var body = $('stage-body');
+  if (isReduced()) { body.innerHTML = html; wireStage(); return; }
+  body.setAttribute('data-swapping', '');
+  setTimeout(function () {
+    body.innerHTML = html;
+    wireStage();
+    requestAnimationFrame(function () { body.removeAttribute('data-swapping'); });
+  }, TOKENS.duration.fast);
+}
+function renderStage(opts) {
+  $('stage-heading').textContent = state.prompt || 'Artifact stage';
+  $('stage-badge').textContent = 'Replay · recorded ' + (currentRun ? currentRun.recordedAt : TOKENS.recordedAt);
+  var v = $('stage-verdict'), vd = $('stage-verdict-detail');
+  if (state.evalChecks) {
+    v.innerHTML = state.evalChecks.map(function (c) {
+      return '<span data-pass="' + c.pass + '">' + CHECK_WORD[c.name] + ' ' + (c.pass ? '✓' : '✗') + '</span>';
+    }).join(' · ');
+    v.setAttribute('data-verdict', state.verdict);
+    var det = verdictDetail(state.evalChecks);
+    vd.innerHTML = det ? ICON_TRI + esc(det) : '';
+    vd.hidden = !det;
+  } else { v.textContent = ''; v.removeAttribute('data-verdict'); vd.textContent = ''; vd.hidden = true; }
+  var html = '';
+  if (narrative) html += '<p class="ag-body">' + esc(narrative) + '</p>';
+  blocks.forEach(function (b) { html += renderBlock(b); });
+  if (state.finished) html += renderWaterfall(state.events, state.totalMs);
+  if (opts && opts.fade) swapStageBody(html);
+  else { $('stage-body').innerHTML = html; wireStage(); }
+  var u = state.usage, foot = [];
+  if (u) {
+    if (state.totalMs !== null) foot.push(state.totalMs + 'ms');
+    if (u.inputTokens !== null && u.outputTokens !== null && (u.inputTokens || u.outputTokens))
+      foot.push(u.inputTokens + '/' + u.outputTokens + ' TOK');
+    else foot.push('no model ran');
+    foot.push(u.steps + (u.steps === 1 ? ' STEP' : ' STEPS'));
+  }
+  $('stage-foot').textContent = foot.join(' · ');
+}
+function setBlock(id, b) {
+  for (var i = 0; i < blocks.length; i++) if (blocks[i].id === id) { blocks[i] = b; return; }
+  blocks.push(b);
+}
+
+/* -- trace view ---------------------------------------------------------- */
+function renderTrace() {
+  var rows = '';
+  state.events.forEach(function (e, i) {
+    var detail = null;
+    if (e.type === 'run-start') detail = { runId:e.runId, mode:e.mode, queryId:e.queryId, prompt:e.prompt };
+    else if (e.type === 'tool-call') detail = { callId:e.callId, nodeSlug:e.nodeSlug, tool:e.tool, input:e.input };
+    else if (e.type === 'tool-result') detail = { callId:e.callId, summary:e.summary, itemCount:e.itemCount, durationMs:e.durationMs, sourceIds:e.sourceIds };
+    else if (e.type === 'tool-error') detail = { callId:e.callId, message:e.message };
+    else if (e.type === 'approval-request') detail = { callId:e.callId, approvalId:e.approvalId, draft:e.draft };
+    else if (e.type === 'approval-response') detail = { callId:e.callId, approvalId:e.approvalId, approved:e.approved };
+    else if (e.type === 'block') detail = { block:e.block.block, id:e.block.id, sourceIds:e.block.sourceIds, sample:e.block.sample };
+    else if (e.type === 'eval-result') detail = { verdict:e.verdict, checks:e.checks.map(function (c) { return c.name + (c.pass ? ' ✓' : ' ✗'); }) };
+    else if (e.type === 'run-finish') detail = { totalMs:e.totalMs, usage:e.usage };
+    else if (e.type === 'run-error') detail = { message:e.message };
+    rows += '<div class="ag-trace"><span class="ag-mono-telemetry">#' + i + ' +' + e.atMs + 'ms</span>' +
+      '<span class="ag-trace__event">' + esc(e.type) + '</span>' +
+      '<pre class="ag-code">' + esc(detail ? JSON.stringify(detail) : '') + '</pre></div>';
+  });
+  $('trace-rows').innerHTML = rows || '<p class="ag-body ag-muted">No run has been played.</p>';
+  var u = state.usage, html = '<h3 class="ag-title">Totals</h3>';
+  if (u) {
+    html += '<table class="ag-table"><tbody>' +
+      '<tr><td>inputTokens</td><td>' + (u.inputTokens !== null ? u.inputTokens : '') + '</td></tr>' +
+      '<tr><td>outputTokens</td><td>' + (u.outputTokens !== null ? u.outputTokens : '') + '</td></tr>' +
+      '<tr><td>steps</td><td>' + u.steps + '</td></tr>' +
+      '<tr><td>finishReason</td><td>' + esc(u.finishReason) + '</td></tr>' +
+      '<tr><td>totalMs</td><td>' + state.totalMs + '</td></tr>' +
+      (state.dropped > 0 ? '<tr><td>dropped</td><td>' + state.dropped + '</td></tr>' : '') + '</tbody></table>';
+    if (state.evalChecks) html += '<table class="ag-table" style="margin-top:var(--space-3)"><thead><tr><th>Check</th><th>Pass</th><th>Detail</th></tr></thead><tbody>' +
+      state.evalChecks.map(function (c) { return '<tr><td>' + esc(c.name) + '</td><td>' + (c.pass ? '✓' : '✗') + '</td><td>' + esc(c.detail) + '</td></tr>'; }).join('') + '</tbody></table>';
+  } else html += '<p class="ag-body ag-muted">The run has not finished.</p>';
+  $('trace-totals').innerHTML = html;
+}
+
+/* ===================================================================
+   C3 — the pacer. An event is released only when the previous event's
+   choreography has had its own tokens' worth of time.
+   =================================================================== */
+var D = TOKENS.duration;
+function choreographyCost(e) {
+  switch (e.type) {
+    case 'run-start':         return D.dim;
+    case 'tool-call':         return TOKENS.delay.afterPill + D.packet + D.status + D.hold;
+    case 'tool-result':       return D.packet + D.status + ((e.sourceIds || []).length * D.stagger);
+    case 'tool-error':        return D.status + D.fast;
+    case 'approval-request':  return D.status + D.fast;
+    case 'approval-response': return D.status;
+    case 'synthesis-start':   return D.pill;
+    case 'text-delta':        return D.fast;
+    case 'block':             return D.packet + D.fast;
+    case 'eval-result':       return CHECKS.length * D.stagger + D.status;
+    case 'run-finish':        return D.evalFlash + D.graphShift;
+    case 'run-error':         return D.pill + D.dim;
+  }
+  return D.fast;
+}
+function runLengthMs(run) {
+  var total = 0;
+  for (var i = 0; i < run.events.length - 1; i++) {
+    total += Math.max(choreographyCost(run.events[i]),
+                      Math.min(run.events[i + 1].atMs - run.events[i].atMs, TOKENS.gapCapMs));
+  }
+  return total + choreographyCost(run.events[run.events.length - 1]);
+}
+
+/* ===================================================================
+   apply + choreography
+   =================================================================== */
+function apply(event) {
+  var before = state;
+  state = reduce(state, event);
+  choreograph(event, before);
+  render();
+}
+
+function choreograph(e, before) {
+  var t = e.type, slug = e.nodeSlug;
+  if (t === 'run-start') {
+    touched = {}; stopHeartbeat(); showAll(); setDimmed(true); resetRunFrame();
+    holdFrame([]);                                     // pinned on the agent
+    say('Planning.');
+    return;
+  }
+  if (t === 'tool-call') {
+    if (state === before) return;
+    /* K2: decide the zoom before the packet leaves. P9: the packet goes
+       first and the node lights when it lands. */
+    holdFrame([slug]);
+    later(function () { undim(slug); firePacket(slug, 'out'); }, TOKENS.delay.afterPill);
+    later(function () { showNode(slug); render(); },
+          isReduced() ? 0 : TOKENS.delay.afterPill + D.packet);
+    return;
+  }
+  if (t === 'tool-result') {
+    if (state === before) return;
+    var lit = state.focus.slugs.slice(2);
+    holdFrame(lit);
+    showNode(slug);                                    // the result shows as the packet leaves
+    firePacket(slug, 'back');
+    lit.forEach(function (cs, i) {                     // chips light as that packet lands
+      later(function () { showChip(cs); undim(cs); render(); },
+            isReduced() ? 0 : D.packet + i * D.stagger);
+    });
+    return;
+  }
+  if (t === 'approval-request') {
+    pendingApproval = { callId:e.callId, approvalId:e.approvalId, draft:e.draft || { name:'', email:'', message:'' } };
+    showNode(slug); undim(slug); render();
+    holdFrame([slug]);
+    later(function () { var a = $('stage-approve') || $('btn-approve'); if (a) a.focus({ preventScroll:true }); }, TOKENS.delay.afterStatus);
+    say('Approval needed before anything is sent. Nothing has been sent.');
+    return;
+  }
+  if (t === 'approval-response') {
+    pendingApproval = null; showNode(slug || 'tool_contact_dispatch');
+    if (e.approved) later(function () { firePacket(slug || 'tool_contact_dispatch', 'out'); }, TOKENS.delay.afterStatus);
+    return;
+  }
+  if (t === 'synthesis-start') { say('Synthesising.'); return; }
+  if (t === 'text-delta') { narrative += e.text; renderStage(); return; }
+  if (t === 'block') {
+    setBlock(e.block.id, e.block);
+    firePacket('output_answer', 'out');
+    later(function () { showNode('output_answer'); undim('output_answer'); render(); },
+          isReduced() ? 0 : D.packet);
+    /* the output node is NOT added to the frame: it sits where the stage
+       will cover it, and taking it in would cost a 25% zoom-out at exactly
+       the moment the answer appears. The stage opening is the feedback. */
+    holdFrame([]);
+    renderStage();
+    later(function () { openStage(lastTrigger); }, D.packet);
+    return;
+  }
+  if (t === 'eval-result') {
+    showNode(EVAL_SLUG); undim(EVAL_SLUG);
+    var checkSlugs = state.focus.slugs.filter(function (s) { return s.indexOf('check_') === 0; });
+    holdFrame(checkSlugs.concat([EVAL_SLUG]));
+    /* audit 19: the four verdicts land one at a time, status and all */
+    checkSlugs.forEach(function (cs, i) {
+      later(function () { showCheck(cs); undim(cs); render(); }, isReduced() ? 0 : i * D.stagger);
+    });
+    say('The evaluator says ' + e.verdict + '.');
+    renderStage();
+    return;
+  }
+  if (t === 'run-finish') {
+    evalFlash();
+    later(function () {
+      touched = {}; showAll(); setDimmed(false);
+      renderStage({ fade: true });
+      openStage(lastTrigger);
+      say('Run finished: ' + phaseWords(state.phase) + '.');
+      if (state.phase === 'AWAITING_APPROVAL') later(function () {
+        var a = $('stage-approve') || $('btn-approve'); if (a) a.focus({ preventScroll:true });
+      }, 80);
+      startHeartbeatIfIdle();
+    }, TOKENS.delay.afterEvalFlash);
+    return;
+  }
+  if (t === 'run-error') {
+    later(function () { touched = {}; showAll(); setDimmed(false); render(); }, TOKENS.delay.afterPill);
+    say('The run failed: ' + e.message);
+  }
+}
+function evalFlash() {
+  if (isReduced()) return;
+  nodeEl['eval_engineering_standards'].animate([{ opacity:1 }, { opacity:0.4 }, { opacity:1 }],
+    { duration: D.evalFlash / speed, easing:'cubic-bezier(0.2, 0, 0, 1)' });
+}
+
+/* -- the replay player, paced -------------------------------------------- */
+function playRun(key, trigger) {
+  var run = RUNS[key]; if (!run) return;
+  playToken++; var token = playToken;
+  clearTimers(); fadeOutPackets();
+  if (springRaf) { cancelAnimationFrame(springRaf); springRaf = null; }
+  closeReading();
+  if (stageOpen) { stageOpen = false; shell.setAttribute('data-stage-open', 'false'); springTo(1, function () { stage.setAttribute('data-stage', 'closed'); }); }
+  pendingApproval = null; narrative = ''; blocks = []; touched = {};
+  followPaused = false; inspecting = null;
+  currentRun = run;
+  state = initialState(); render(); renderStage({ fade: true });
+  lastTrigger = trigger || null;
+  $('mode-badge').textContent = 'Replay · recorded ' + run.recordedAt;
+  var i = 0;
+  function step() {
+    if (token !== playToken) return;
+    var e = run.events[i];
+    apply(e); i++;
+    if (i >= run.events.length) return;
+    var gap = Math.max(0, Math.min(run.events[i].atMs - e.atMs, TOKENS.gapCapMs));
+    later(step, Math.max(choreographyCost(e), gap));     // C3
+  }
+  step();
+}
+function cancelRun() { playToken++; clearTimers(); fadeOutPackets(); $('btn-cancel').hidden = true; say('Run cancelled.'); }
+
+/* -- contact: one step (P2) ----------------------------------------------- */
+function contactFormValues() {
+  var n = $('cf-name'), em = $('cf-email'), m = $('cf-msg');
+  if (!n) return pendingApproval ? pendingApproval.draft : null;
+  return { name:n.value.trim(), email:em.value.trim(), message:m.value.trim(), context:'Contact Giorgi' };
+}
+function contactValid(d) { return !!d && d.name.length > 0 && /.+@.+\..+/.test(d.email) && d.message.length >= 10; }
+function syncApproveEnabled() {
+  var d = contactFormValues(), ok = !!(pendingApproval && contactValid(d));
+  [$('btn-approve'), $('stage-approve')].forEach(function (b) { if (b) b.disabled = !ok; });
+  [$('btn-deny'), $('stage-deny')].forEach(function (b) { if (b) b.disabled = !pendingApproval; });
+  var hint = $('contact-hint');
+  if (hint) hint.textContent = ok ? 'Approve and send posts this to /api/contact.'
+    : 'A name, an email and at least ten characters are needed before you can approve.';
+}
+function approve() {
+  if (!pendingApproval) return;
+  var d = contactFormValues();
+  if (!contactValid(d)) { say('The form is not complete yet.'); return; }
+  var p = pendingApproval, started = performance.now();
+  apply({ seq: state.events.length, atMs:(state.totalMs || 0) + 400, type:'approval-response',
+          callId:p.callId, approvalId:p.approvalId, approved:true });
+  setBlock('b_contact', { block:'contact-card', id:'b_contact', sourceIds:[], sample:false,
+    state:'awaiting-approval', draft:d, message:null });
+  renderStage({ fade: true });
+  later(function () {
+    var ms = Math.round(performance.now() - started);
+    apply({ seq: state.events.length, atMs:(state.totalMs || 0) + 400 + ms, type:'tool-result',
+            callId:p.callId, nodeSlug:'tool_contact_dispatch', summary:'sent', itemCount:1, durationMs:ms, sourceIds:[] });
+    setBlock('b_contact', { block:'contact-card', id:'b_contact', sourceIds:[], sample:false,
+      state:'sent', draft:null, message:'Sent. Giorgi replies by email.' });
+    renderStage({ fade: true });
+    say('Sent. Giorgi replies by email.');
+  }, D.packet);
+}
+function deny() {
+  if (!pendingApproval) return;
+  var p = pendingApproval, d = contactFormValues();
+  apply({ seq: state.events.length, atMs:(state.totalMs || 0) + 400, type:'approval-response',
+          callId:p.callId, approvalId:p.approvalId, approved:false });
+  setBlock('b_contact', { block:'contact-card', id:'b_contact', sourceIds:[], sample:false,
+    state:'denied', draft:d, message:null });
+  renderStage({ fade: true });
+  say('Denied. Nothing was sent; your text is still in the form.');
+}
+
+/* -- the idle heartbeat ---------------------------------------------------- */
+var hbTimer = null;
+function startHeartbeatIfIdle() {
+  stopHeartbeat();
+  if (isReduced() || isMobile()) return;
+  var ids = Object.keys(packetEl);
+  function tick() {
+    if (runAttr(state.phase) === 'running' || isReduced() || isMobile()) return;
+    firePacket(ids[Math.floor(Math.random() * ids.length)], 'heartbeat');
+    hbTimer = setTimeout(tick, TOKENS.heartbeat.min + Math.random() * (TOKENS.heartbeat.max - TOKENS.heartbeat.min));
+  }
+  hbTimer = setTimeout(tick, TOKENS.heartbeat.min + Math.random() * (TOKENS.heartbeat.max - TOKENS.heartbeat.min));
+}
+function stopHeartbeat() { if (hbTimer) { clearTimeout(hbTimer); hbTimer = null; } }
+
+/* ===================================================================
+   Explore: inspecting a node, the reading view, the palette, the intro.
+   =================================================================== */
+var inspecting = null;
+
+function inspectHtml(n) {
+  var h = '';
+  if (n.kind === 'memory') {
+    h += '<p class="ag-body ag-muted">' + esc(n.caption) + '</p><div class="ag-card"><h3 class="ag-title">Items</h3>';
+    n.items.forEach(function (id) {
+      var it = ITEMS[id];
+      h += '<div class="inspect-row"><span class="ag-mono-badge ag-muted inspect-row__kind">' + esc(it.kind) + '</span>' +
+        '<button class="ag-chip" data-inspect="chip_' + id.replace(/-/g, '_') + '">' + esc(it.title) + '</button>' +
+        '<span class="ag-cite inspect-row__id">' + esc(id) + '</span></div>';
+    });
+    h += '</div>';
+  } else if (n.kind === 'chip') {
+    var it = ITEMS[n.itemId];
+    if (ADRS[n.itemId]) {
+      h += renderAdrCard({ block:'adr-card', id:'inspect-' + n.itemId, sourceIds:[n.itemId], sample:true,
+        adrs:[ADRS[n.itemId]], defaultVariant:'naive' });
+    } else if (CASES[n.itemId]) {
+      var c = CASES[n.itemId];
+      h += '<div class="ag-card"><span class="ag-tag">Sample</span><span class="ag-cite">' + esc(c.id) + '</span>' +
+        '<h3 class="ag-title">' + esc(c.title) + '</h3>' +
+        '<p class="ag-body ag-muted">' + esc(c.problem) + '</p>' +
+        '<p class="ag-body">' + esc(c.outcome) + '</p><div>' + readBtn('case', c.id) + '</div></div>';
+    } else {
+      var row = STACK_ROWS.filter(function (r) { return r.id === n.itemId; })[0];
+      h += '<div class="ag-card"><span class="ag-tag">Sample</span><h3 class="ag-title">' + esc(it.title) + '</h3>' +
+        (row ? '<p class="ag-body ag-muted">' + esc(row.note) + '</p><span class="ag-mono-telemetry">' +
+          esc(row.category) + ' · ' + esc(row.depth) + ' · since ' + esc(row.since) + '</span>' : '') + '</div>';
+    }
+  } else if (n.kind === 'tool') {
+    var st = state.nodes[n.slug], io = state.io[n.slug];
+    h += '<div class="ag-card"><h3 class="ag-title">' + esc(n.label) + '</h3>' +
+      '<p class="ag-body ag-muted">' + esc(n.about) + '</p>' +
+      '<table class="ag-table"><tbody>' +
+      '<tr><td>name</td><td>' + esc(n.tool) + '</td></tr>' +
+      '<tr><td>input</td><td>' + esc(n.inputSig) + '</td></tr>' +
+      '<tr><td>output</td><td>' + esc(n.outputSig) + '</td></tr>' +
+      '<tr><td>status</td><td>' + esc(st.status) + '</td></tr></tbody></table>' +
+      '<span class="ag-mono-badge ag-muted">Last call in this run</span>' +
+      '<pre class="ag-code">' + esc('IN  ' + (io.in || '—') + '\nOUT ' + (io.out || '—')) + '</pre></div>';
+  } else if (n.kind === 'check') {
+    var cs = state.checks[n.slug];
+    h += '<div class="ag-card"><h3 class="ag-title">' + esc(n.label) + '</h3>' +
+      '<p class="ag-body ag-muted">' + esc(n.about) + '</p>' +
+      '<span class="ag-mono-telemetry">' + (cs.status === 'idle' ? 'Not run yet.' :
+        (cs.status === 'pass' ? '✓ ' : '✗ ') + esc(cs.detail)) + '</span></div>';
+  } else if (n.kind === 'protocol') {
+    h += '<div class="ag-card"><h3 class="ag-title">' + esc(n.label) + '</h3>' +
+      '<p class="ag-body ag-muted">' + esc(n.about) + '</p>' +
+      '<pre class="ag-code" id="inspect-snippet">' + esc(n.snippet) + '</pre>' +
+      '<div><button class="ag-btn ag-btn--primary" data-copy="inspect-snippet">Copy</button></div></div>';
+  } else if (n.kind === 'registry') {
+    h += '<div class="ag-card"><h3 class="ag-title">Content registry</h3>' +
+      '<p class="ag-body ag-muted">One validated source. The page, the résumé, the Markdown view, llms.txt and the MCP tools all read it, so a human and a machine never see different content.</p>' +
+      '<table class="ag-table"><thead><tr><th>Cluster</th><th>Items</th></tr></thead><tbody>' +
+      CLUSTERS.map(function (c) { return '<tr><td>' + esc(c.uri) + '</td><td>' + c.items.length + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
+  } else if (n.kind === 'evaluator') {
+    h += '<div class="ag-card"><h3 class="ag-title">Engineering standards</h3>' +
+      '<p class="ag-body ag-muted">Four checks, none of which reads the prose. Each compares the answer with the run that produced it.</p>' +
+      '<table class="ag-table"><tbody>' + CHECKS.map(function (c) {
+        var cs2 = state.checks[c.slug];
+        return '<tr><td>' + esc(c.label) + '</td><td>' + (cs2.status === 'idle' ? '—' : (cs2.status === 'pass' ? '✓' : '✗')) +
+               '</td><td>' + esc(cs2.detail || c.about) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  } else if (n.kind === 'output') {
+    h += '<div class="ag-card"><h3 class="ag-title">Answer</h3>' +
+      '<p class="ag-body ag-muted">Every block the run produced arrives here before the stage draws it.</p>' +
+      '<span class="ag-mono-telemetry">' + state.output.count +
+      (state.output.count === 1 ? ' block in this run' : ' blocks in this run') + '</span></div>';
+  } else {
+    h += '<div class="ag-card"><h3 class="ag-title">Giorgi Shubitidze</h3>' +
+      '<p class="ag-body ag-muted">Senior solutions architect. Enterprise e-commerce, platform seams and agent harnesses.</p>' +
+      '<span class="ag-mono-telemetry">' + esc(agentFooter(state)) + '</span></div>';
+  }
+  return h;
+}
+
+function inspectNode(slug, trigger) {
+  var n = NODE[slug]; if (!n) return;
+  inspecting = slug;
+  $('stage-heading').textContent = n.label;
+  $('stage-badge').textContent = 'Inspect · ' + n.uri;
+  var v = $('stage-verdict'); v.textContent = ''; v.removeAttribute('data-verdict');
+  $('stage-foot').textContent = 'Nothing ran. This is the registry as it stands.';
+  swapStageBody(inspectHtml(n));
+  openStage(trigger || null);
+  if (!isMobile() && followMode === 'follow') {
+    /* inspecting is a deliberate look at one node, so it may translate */
+    followPaused = true;
+    var n2 = NODE[slug], v = camView(), s2 = clampScale(Math.min((v.w - 240) / Math.max(1, n2.w), (v.h - 240) / Math.max(1, n2.h), 1.1));
+    camSetTarget({ x: v.w / 2 - (n2.l + n2.w / 2) * s2, y: v.h * TOKENS.camera.anchorYFraction - (n2.t + n2.h / 2) * s2, z: Math.log(s2) });
+  }
+  say('Inspecting ' + n.uri);
+}
+
+/* -- reading view --------------------------------------------------------- */
+var readingOpen = false, readingSpringRaf = null, readingPos = 1;
+function readingTransform(x) {
+  readingPos = x;
+  $('reading').style.transform = isMobile() ? 'translateY(' + (x * 100) + '%)' : 'translateX(' + (x * 100) + '%)';
+}
+function readingSpringTo(to, done) {
+  if (readingSpringRaf) cancelAnimationFrame(readingSpringRaf);
+  var k = TOKENS.spring.stiffness, c = TOKENS.spring.damping, m = TOKENS.spring.mass;
+  var x = readingPos, v = 0, last = performance.now(), t0 = last;
+  function frame(now) {
+    var dt = Math.min((now - last) / 1000, 1 / 30) * speed; last = now;
+    var steps = Math.max(1, Math.ceil(dt / 0.002)), h = dt / steps, i;
+    for (i = 0; i < steps; i++) { v += ((-k * (x - to) - c * v) / m) * h; x += v * h; }
+    readingTransform(x);
+    if ((Math.abs(x - to) < 0.0008 && Math.abs(v) < 0.02) || now - t0 > TOKENS.duration.stageSettleCap / speed * 1.5) {
+      readingTransform(to); readingSpringRaf = null; done && done(); return;
+    }
+    readingSpringRaf = requestAnimationFrame(frame);
+  }
+  readingSpringRaf = requestAnimationFrame(frame);
+}
+function openReading(kind, id) {
+  var src = kind === 'adr' ? ADRS[id] : CASES[id];
+  if (!src || !src.reading) return;
+  var r = src.reading;
+  var h = '<div class="reading__top"><span class="ag-cite">' + esc(id) + ' · ' + esc(kind) + '</span>' +
+    '<button class="stage__close" id="reading-close" aria-label="Close reading view">✕</button></div>' +
+    '<h2 class="ag-display" id="reading-heading" tabindex="-1">' + esc(src.title) + '</h2>' +
+    '<p class="reading__lede">' + esc(r.lede) + '</p>' +
+    '<figure class="reading__fig"><svg viewBox="0 0 640 150" role="img" aria-label="Architecture sketch">' +
+      '<rect x="8" y="46" width="130" height="58" rx="8"/><rect x="178" y="46" width="130" height="58" rx="8"/>' +
+      '<rect x="348" y="46" width="150" height="58" rx="8"/><rect x="538" y="46" width="94" height="58" rx="8"/>' +
+      '<line x1="138" y1="75" x2="178" y2="75"/><line x1="308" y1="75" x2="348" y2="75"/><line x1="498" y1="75" x2="538" y2="75"/>' +
+      '<text x="73" y="79" text-anchor="middle">client</text><text x="243" y="79" text-anchor="middle">edge</text>' +
+      '<text x="423" y="79" text-anchor="middle">service</text><text x="585" y="79" text-anchor="middle">store</text>' +
+    '</svg><figcaption class="ag-mono-telemetry">Sample sketch · the shape the decision applies to.</figcaption></figure>';
+  r.sections.forEach(function (s) { h += '<div><h3>' + esc(s.h) + '</h3><p>' + esc(s.p) + '</p></div>'; });
+  h += '<div class="figrow">' + r.figures.map(function (f) {
+    return '<div class="fig"><span class="ag-tag">Sample</span><span class="fig__value">' + esc(f.value) + '</span>' +
+      '<span class="fig__unit">' + esc(f.unit) + '</span><span class="fig__note">' + esc(f.note) + '</span></div>';
+  }).join('') + '</div>';
+  $('reading-inner').innerHTML = h;
+  var rd = $('reading');
+  rd.setAttribute('data-open', 'true'); rd.setAttribute('aria-hidden', 'false');
+  shell.setAttribute('data-reading', 'open');
+  readingOpen = true;
+  if (isReduced()) readingTransform(0); else readingSpringTo(0);
+  $('reading-close').onclick = closeReading;
+  rd.scrollTop = 0; $('reading-fill').style.transform = 'scaleX(0)';
+  rd.onscroll = function () {
+    var max = rd.scrollHeight - rd.clientHeight;
+    $('reading-fill').style.transform = 'scaleX(' + (max > 0 ? Math.min(1, rd.scrollTop / max) : 0).toFixed(3) + ')';
+  };
+  setTimeout(function () { var hd = $('reading-heading'); if (hd) hd.focus({ preventScroll:true }); }, 40);
+  say('Reading ' + src.title);
+}
+function closeReading() {
+  if (!readingOpen) return;
+  readingOpen = false;
+  var rd = $('reading');
+  rd.setAttribute('aria-hidden', 'true');
+  shell.setAttribute('data-reading', 'closed');
+  var finish = function () { rd.setAttribute('data-open', 'false'); $('stage-heading').focus({ preventScroll:true }); };
+  if (isReduced()) { readingTransform(1); finish(); } else readingSpringTo(1, finish);
+}
+
+/* -- command palette -------------------------------------------------------- */
+var paletteItems = [], paletteFiltered = [], paletteIndex = 0, paletteOpen = false;
+function buildPalette() {
+  paletteItems = [];
+  CHIP_ORDER.forEach(function (k) { paletteItems.push({ kind:'Run', label:RUNS[k].chip, hint:k, go:function () { playRun(k, null); } }); });
+  LAYOUT.nodes.forEach(function (n) {
+    paletteItems.push({ kind:'Node', label:n.label, hint:n.uri, go:function () { inspectNode(n.slug, null); } });
+  });
+  Object.keys(ADRS).forEach(function (id) {
+    paletteItems.push({ kind:'Decision', label:ADRS[id].title, hint:id, go:function () { openReading('adr', id); } });
+  });
+  Object.keys(CASES).forEach(function (id) {
+    paletteItems.push({ kind:'Case study', label:CASES[id].title, hint:id, go:function () { openReading('case', id); } });
+  });
+  [['human','Human UI'], ['trace','Agent trace'], ['mcp','MCP']].forEach(function (m) {
+    paletteItems.push({ kind:'Mode', label:m[1], hint:'data-mode=' + m[0], go:function () { selectMode($('tab-' + m[0])); } });
+  });
+  ['follow','still'].forEach(function (f) {
+    paletteItems.push({ kind:'Camera', label:'Camera: ' + f, hint:'camera', go:function () { setFollow(f); } });
+  });
+  paletteItems.push({ kind:'Camera', label:'Recenter', hint:'camera', go:recenter });
+  paletteItems.push({ kind:'Page', label:'Resume', hint:'/resume', go:function () { say('The resume page is not part of this prototype.'); } });
+}
+function renderPalette() {
+  var q = $('palette-input').value.trim().toLowerCase();
+  paletteFiltered = paletteItems.filter(function (it) {
+    return !q || (it.label + ' ' + it.hint + ' ' + it.kind).toLowerCase().indexOf(q) >= 0;
+  });
+  if (paletteIndex >= paletteFiltered.length) paletteIndex = 0;
+  $('palette-list').innerHTML = paletteFiltered.length ? paletteFiltered.map(function (it, i) {
+    return '<li class="palette__item" role="option" id="pal-' + i + '" aria-selected="' + (i === paletteIndex) + '">' +
+      '<span class="palette__kind">' + esc(it.kind) + '</span>' +
+      '<span class="palette__label">' + esc(it.label) + '</span>' +
+      '<span class="palette__hint">' + esc(it.hint) + '</span></li>';
+  }).join('') : '<li class="palette__empty">Nothing matches.</li>';
+  $('palette-input').setAttribute('aria-activedescendant', paletteFiltered.length ? 'pal-' + paletteIndex : '');
+  $('palette-count').textContent = paletteFiltered.length + ' of ' + paletteItems.length;
+  var sel = $('pal-' + paletteIndex);
+  if (sel) sel.scrollIntoView({ block:'nearest' });
+}
+function openPalette() {
+  if (paletteOpen) return;
+  paletteOpen = true; paletteIndex = 0;
+  $('palette').setAttribute('data-open', '');
+  $('palette-input').value = ''; renderPalette();
+  $('palette-input').focus({ preventScroll:true });
+}
+function closePalette() {
+  if (!paletteOpen) return;
+  paletteOpen = false;
+  $('palette').removeAttribute('data-open');
+}
+function runPalette(i) { var it = paletteFiltered[i]; if (!it) return; closePalette(); it.go(); }
+
+/* -- the opening sequence ---------------------------------------------------- */
+var introTimers = [];
+function playIntro() {
+  var seen = false;
+  try { seen = sessionStorage.getItem('ag-intro') === '1'; } catch (err) {}
+  if (seen || isReduced() || isMobile()) { camSetTarget(idleTarget(), true); return; }
+  try { sessionStorage.setItem('ag-intro', '1'); } catch (err) {}
+  introPlaying = true;
+  shell.setAttribute('data-assembling', 'true');
+  $('intro').setAttribute('data-open', '');
+  camSetTarget(targetForZoom(Math.min(1.1, idleZoom() * 1.9)), true);
+  var order = LAYOUT.nodes.slice().sort(function (a, b) {
+    return Math.hypot(a.cx - AGENT_AT.x, a.cy - AGENT_AT.y) - Math.hypot(b.cx - AGENT_AT.x, b.cy - AGENT_AT.y);
+  });
+  order.forEach(function (n, i) {
+    introTimers.push(setTimeout(function () { nodeEl[n.slug].parentNode.setAttribute('data-arrived', ''); }, 160 + i * 42));
+  });
+  Object.keys(edgeEl).forEach(function (id, i) {
+    introTimers.push(setTimeout(function () { edgeEl[id].setAttribute('data-arrived', ''); }, 240 + i * 24));
+  });
+  introTimers.push(setTimeout(function () { if (introPlaying) camSetTarget(idleTarget()); }, 700));
+  introTimers.push(setTimeout(endIntro, 2800));
+}
+function endIntro() {
+  if (!introPlaying) return;
+  introPlaying = false;
+  introTimers.forEach(clearTimeout); introTimers = [];
+  $('intro').removeAttribute('data-open');
+  shell.setAttribute('data-assembling', 'false');       /* every node and edge is visible again */
+  LAYOUT.nodes.forEach(function (n) { nodeEl[n.slug].parentNode.setAttribute('data-arrived', ''); });
+  Object.keys(edgeEl).forEach(function (id) { edgeEl[id].setAttribute('data-arrived', ''); });
+  camSetTarget(idleTarget());
+}
+
+/* ===================================================================
+   Shell wiring
+   =================================================================== */
+function setFollow(mode) {
+  followMode = mode; followPaused = false;
+  shell.setAttribute('data-follow', mode);
+  Array.prototype.forEach.call(document.querySelectorAll('.proto .follow'), function (b) {
+    b.setAttribute('aria-pressed', String(b.dataset.follow === mode));
+  });
+  if (mode === 'follow') camSetTarget(idleTarget());
+  say(mode === 'follow' ? 'Camera follows the run.' : 'Camera is still.');
+}
+
+chipsEl.addEventListener('click', function (ev) {
+  var b = ev.target.closest('[data-chip-id]');
+  if (b) playRun(b.getAttribute('data-chip-id'), b);
+});
+$('btn-cancel').onclick = cancelRun;
+$('btn-approve').onclick = approve;
+$('btn-deny').onclick = deny;
+$('stage-close').onclick = closeStage;
+
+nodesEl.addEventListener('click', function (ev) {
+  var el = ev.target.closest('[data-node-id]');
+  if (el) { ev.stopPropagation(); hidePeek(); inspectNode(el.getAttribute('data-node-id'), el); }
+});
+nodesEl.addEventListener('keydown', function (ev) {
+  if (ev.key !== 'Enter' && ev.key !== ' ') return;
+  var el = ev.target.closest('[data-node-id]');
+  if (el) { ev.preventDefault(); inspectNode(el.getAttribute('data-node-id'), el); }
+});
+nodesEl.addEventListener('dblclick', function (ev) {
+  var el = ev.target.closest('[data-node-id]');
+  if (el) {
+    followPaused = true;
+    var n3 = NODE[el.getAttribute('data-node-id')], v3 = camView();
+    var s3 = clampScale(Math.min((v3.w - 240) / Math.max(1, n3.w), (v3.h - 240) / Math.max(1, n3.h), 1.1));
+    camSetTarget({ x: v3.w / 2 - (n3.l + n3.w / 2) * s3, y: v3.h * TOKENS.camera.anchorYFraction - (n3.t + n3.h / 2) * s3, z: Math.log(s3) });
+  }
+});
+
+/* hover peek: a short delay in, none out, and never over its own node */
+var peek = $('hoverpeek'), peekTimer = null;
+function peekFor(n) {
+  if (n.kind === 'chip') return ITEMS[n.itemId].kind + ' · ' + ITEMS[n.itemId].title;
+  if (n.kind === 'tool') return n.tool + ' ' + n.inputSig;
+  if (n.kind === 'check') return n.about;
+  if (n.kind === 'memory') return n.items.length + ' items · ' + n.caption;
+  if (n.kind === 'protocol') return n.uri;
+  if (n.kind === 'registry') return 'One validated content source';
+  if (n.kind === 'output') return 'artifact://answer · the run’s blocks';
+  if (n.kind === 'evaluator') return 'Four checks, scored per run';
+  return 'agent://giorgi-shubitidze';
+}
+function hidePeek() { if (peekTimer) { clearTimeout(peekTimer); peekTimer = null; } peek.removeAttribute('data-open'); }
+nodesEl.addEventListener('mouseover', function (ev) {
+  var el = ev.target.closest('[data-node-id]'); if (!el) return;
+  var n = NODE[el.getAttribute('data-node-id')]; if (!n) return;
+  if (peekTimer) clearTimeout(peekTimer);
+  peekTimer = setTimeout(function () {
+    peek.textContent = peekFor(n);
+    var r = el.getBoundingClientRect(), sr = shell.getBoundingClientRect();
+    peek.setAttribute('data-open', '');
+    var pw = peek.offsetWidth, ph = peek.offsetHeight;
+    var left = Math.max(8, Math.min(sr.width - pw - 8, r.left - sr.left));
+    var above = r.top - sr.top - ph - 8;
+    peek.style.left = left + 'px';
+    peek.style.top = (above >= 8 ? above : (r.bottom - sr.top + 8)) + 'px';   // never over the node
+  }, TOKENS.duration.peekDelay);
+});
+nodesEl.addEventListener('mouseout', hidePeek);
+
+function wireStage() {
+  var body = $('stage-body');
+  Array.prototype.forEach.call(body.querySelectorAll('[data-adr]'), function (group) {
+    Array.prototype.forEach.call(group.querySelectorAll('[role="tab"]'), function (t) {
+      t.onclick = function () {
+        Array.prototype.forEach.call(group.querySelectorAll('[role="tab"]'), function (o) {
+          var on = o === t;
+          o.setAttribute('aria-selected', String(on)); o.tabIndex = on ? 0 : -1;
+          document.getElementById(o.getAttribute('aria-controls')).hidden = !on;
+        });
+      };
+    });
+  });
+  Array.prototype.forEach.call(body.querySelectorAll('[data-read]'), function (b) {
+    b.onclick = function () { var p = b.getAttribute('data-read').split(':'); openReading(p[0], p[1]); };
+  });
+  Array.prototype.forEach.call(body.querySelectorAll('[data-inspect]'), function (b) {
+    b.onclick = function () { inspectNode(b.getAttribute('data-inspect'), b); };
+  });
+  Array.prototype.forEach.call(body.querySelectorAll('[data-copy]'), wireCopy);
+  var sa = $('stage-approve'), sd = $('stage-deny');
+  if (sa) sa.onclick = approve;
+  if (sd) sd.onclick = deny;
+  ['cf-name', 'cf-email', 'cf-msg'].forEach(function (id) {
+    var el = $(id); if (el) el.addEventListener('input', syncApproveEnabled);
+  });
+  syncApproveEnabled();
+}
+function wireCopy(b) {
+  b.onclick = function () {
+    var el = document.getElementById(b.getAttribute('data-copy'));
+    if (!el) return;
+    if (navigator.clipboard) navigator.clipboard.writeText(el.textContent).then(function () { say('Copied.'); }, function () {});
+    b.textContent = 'Copied';
+    setTimeout(function () { b.textContent = 'Copy'; }, 1200);
+  };
+}
+Array.prototype.forEach.call(document.querySelectorAll('.panel [data-copy]'), wireCopy);
+
+var tabs = Array.prototype.slice.call($('mode-tabs').querySelectorAll('[role="tab"]'));
+function selectMode(tab) {
+  tabs.forEach(function (t) {
+    var on = t === tab;
+    t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+  });
+  shell.setAttribute('data-mode', tab.getAttribute('data-mode'));
+}
+tabs.forEach(function (t) { t.onclick = function () { selectMode(t); }; });
+$('mode-tabs').addEventListener('keydown', function (ev) {
+  var i = tabs.indexOf(document.activeElement); if (i < 0) return;
+  var n = null;
+  if (ev.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+  if (ev.key === 'ArrowLeft') n = tabs[(i - 1 + tabs.length) % tabs.length];
+  if (ev.key === 'Home') n = tabs[0];
+  if (ev.key === 'End') n = tabs[tabs.length - 1];
+  if (n) { ev.preventDefault(); selectMode(n); n.focus(); }
+});
+
+/* pan with light inertia, zoom smoothed and anchored at the cursor */
+(function panzoom() {
+  var vp = $('viewport'), dragging = false, sx = 0, sy = 0, ox = 0, oy = 0, moved = false;
+  var lastT = 0, vx = 0, vy = 0, lastX = 0, lastY = 0;
+  function pause() { followPaused = true; }
+  vp.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('[data-node-id]')) return;
+    dragging = true; moved = false;
+    sx = lastX = e.clientX; sy = lastY = e.clientY;
+    ox = cam.x; oy = cam.y; vx = vy = 0; lastT = performance.now();
+    vp.setAttribute('data-dragging', ''); vp.setPointerCapture(e.pointerId);
+  });
+  vp.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var dx = e.clientX - sx, dy = e.clientY - sy, now = performance.now();
+    if (!moved && Math.abs(dx) + Math.abs(dy) > 3) { moved = true; pause(); }
+    if (!moved) return;
+    var dt = Math.max(8, now - lastT);
+    vx = (e.clientX - lastX) / dt * 1000; vy = (e.clientY - lastY) / dt * 1000;
+    lastX = e.clientX; lastY = e.clientY; lastT = now;
+    cam.x = camTarget.x = ox + dx; cam.y = camTarget.y = oy + dy;
+    camVel.x = camVel.y = 0;
+    writeCam();
+  });
+  ['pointerup', 'pointercancel'].forEach(function (t) {
+    vp.addEventListener(t, function () {
+      if (!dragging) return;
+      dragging = false; vp.removeAttribute('data-dragging');
+      if (!moved) return;
+      var glide = 0.11;                                  // light inertia, carried by the same spring
+      camTarget.x = cam.x + vx * glide; camTarget.y = cam.y + vy * glide;
+      camRun();
+    });
+  });
+  vp.addEventListener('wheel', function (e) {
+    e.preventDefault(); pause();
+    var r = vp.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    var s0 = Math.exp(camTarget.z);
+    var wx = (mx - camTarget.x) / s0, wy = (my - camTarget.y) / s0;
+    var s = clampScale(s0 * Math.exp(-e.deltaY * 0.0016));
+    camTarget.x = mx - wx * s; camTarget.y = my - wy * s; camTarget.z = Math.log(s);
+    camRun();                                            // smoothed: the spring eases into it
+  }, { passive: false });
+})();
+
+window.addEventListener('keydown', function (ev) {
+  if (introPlaying) { endIntro(); return; }
+  var mod = ev.metaKey || ev.ctrlKey;
+  if (mod && (ev.key === 'k' || ev.key === 'K')) { ev.preventDefault(); paletteOpen ? closePalette() : openPalette(); return; }
+  if (paletteOpen) {
+    if (ev.key === 'Escape') { ev.preventDefault(); closePalette(); return; }
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); paletteIndex = Math.min(paletteFiltered.length - 1, paletteIndex + 1); renderPalette(); return; }
+    if (ev.key === 'ArrowUp') { ev.preventDefault(); paletteIndex = Math.max(0, paletteIndex - 1); renderPalette(); return; }
+    if (ev.key === 'Enter') { ev.preventDefault(); runPalette(paletteIndex); return; }
+    return;
+  }
+  if (ev.key === 'Escape') {
+    if (readingOpen) { closeReading(); return; }        /* P13: palette, reading, then stage */
+    if (pendingApproval) return;
+    closeStage();
+  }
+});
+$('palette-input').addEventListener('input', function () { paletteIndex = 0; renderPalette(); });
+$('palette-list').addEventListener('click', function (ev) {
+  var li = ev.target.closest('.palette__item'); if (!li) return;
+  runPalette(Array.prototype.indexOf.call(li.parentNode.children, li));
+});
+$('palette-list').addEventListener('mousemove', function (ev) {
+  var li = ev.target.closest('.palette__item'); if (!li) return;
+  var i = Array.prototype.indexOf.call(li.parentNode.children, li);
+  if (i !== paletteIndex) { paletteIndex = i; renderPalette(); }
+});
+$('palette').addEventListener('pointerdown', function (ev) { if (ev.target === $('palette')) closePalette(); });
+$('canvas').addEventListener('pointerdown', function () { if (introPlaying) endIntro(); });
+
+stage.addEventListener('keydown', function (ev) {
+  if (ev.key !== 'Tab' || !isMobile() || !stageOpen) return;
+  var f = stage.querySelectorAll('button, input, textarea, [tabindex]:not([tabindex="-1"])');
+  if (!f.length) return;
+  var first = f[0], last = f[f.length - 1];
+  if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+});
+
+Array.prototype.forEach.call(document.querySelectorAll('.proto .follow'), function (b) {
+  b.onclick = function () { setFollow(b.dataset.follow); };
+});
+$('btn-recenter').onclick = recenter;
+(function initReduced() {
+  var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var sync = function () {
+    var on = isReduced();
+    root.setAttribute('data-reduced', String(on));
+    $('btn-reduced').setAttribute('aria-pressed', String(on));
+    $('btn-reduced').disabled = mq.matches;              // the OS setting wins
+    $('btn-reduced').title = mq.matches ? 'Your system asks for reduced motion' : '';
+  };
+  mq.addEventListener ? mq.addEventListener('change', sync) : mq.addListener(sync);
+  sync();
+})();
+$('btn-reduced').onclick = function () {
+  manualReduced = !manualReduced;
+  root.setAttribute('data-reduced', String(manualReduced));
+  $('btn-reduced').setAttribute('aria-pressed', String(manualReduced));
+  if (manualReduced) { stopHeartbeat(); camSetTarget(camTarget, true); } else startHeartbeatIfIdle();
+  say(manualReduced ? 'Reduced motion on.' : 'Reduced motion off.');
+};
+Array.prototype.forEach.call(document.querySelectorAll('.proto .speed'), function (b) {
+  b.onclick = function () { setSpeed(Number(b.dataset.speed)); };
+});
+
+var resizeTimer = null;
+window.addEventListener('resize', function () {
+  updateMinimap();
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(function () {
+    if (followPaused || isMobile()) return;
+    if (runAttr(state.phase) === 'running' && runBox) { runZoom = zoomToHold(runBox); camSetTarget(targetForZoom(runZoom)); }
+    else camSetTarget(idleTarget());
+  }, 120);
+});
+
+/* first paint */
+setSpeed(1);
+applyStageTransform(1);
+readingTransform(1);
+buildPalette();
+render();
+renderStage();
+camSetTarget(idleTarget(), true);
+playIntro();
+startHeartbeatIfIdle();
+$('kbd-hint').textContent = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘K' : 'Ctrl K';
+(function dockNote() {
+  var set = function () {
+    $('dock-note').textContent = isMobile()
+      ? 'Four recorded runs, played step by step.'
+      : 'Four recorded runs, paced for watching. Click any node to inspect it. ' +
+        ($('kbd-hint').textContent) + ' for everything.';
+  };
+  set(); window.addEventListener('resize', set);
+})();
+</script>

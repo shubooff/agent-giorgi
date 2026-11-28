@@ -1,0 +1,424 @@
+
+/* ===================================================================
+   v2 component styles. Same rules: tokens only, colour for live states,
+   only transform / opacity / colour / offset-distance animate, and a
+   state never changes a size.
+   =================================================================== */
+
+/* -- the agent's three-step rail, in space always reserved ----------- */
+.ag-agent { width: var(--size-node-agent-w); display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-rail { height: calc(var(--size-agent-rail-h) - var(--space-2)); display: flex; align-items: center; gap: var(--space-1);
+  padding: 0 var(--space-2); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-chip); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top); }
+.ag-rail__step { flex: 1; display: flex; align-items: center; justify-content: center;
+  font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-text-faint); transition: color var(--duration-pill) var(--ease-standard); }
+.ag-rail__step[data-status="active"] { color: var(--color-signal-agent); }
+.ag-rail__step[data-status="done"] { color: var(--color-text-muted); }
+.ag-rail__sep { width: 10px; height: 1px; background: var(--color-border-subtle); flex: none;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.ag-rail__step[data-status="done"] + .ag-rail__sep { background: var(--color-text-faint); }
+
+/* -- memory item chip ------------------------------------------------ */
+.ag-itemchip { width: var(--size-node-chip-w); height: var(--size-node-chip-h);
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--border-accent));
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  box-shadow: var(--shadow-inset-top); cursor: pointer; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-itemchip .ag-node__accent { top: 6px; bottom: 6px; background: var(--color-signal-memory-dim); }
+.ag-itemchip__id { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-itemchip__title { font: 500 11px/14px var(--font-sans); color: var(--color-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-itemchip[data-lit="lit"] { border-color: rgb(56 189 248 / 0.4); transform: scale(var(--scale-active)); }
+.ag-itemchip[data-lit="lit"] .ag-node__accent { background: var(--color-signal-memory); }
+.ag-itemchip[data-lit="lit"] .ag-itemchip__id { color: var(--color-signal-memory); }
+.ag-itemchip[data-dimmed] { opacity: var(--opacity-dim); }
+
+/* -- tool IN / OUT strip, always reserved ---------------------------- */
+.ag-tool { width: var(--size-node-tool-w); display: flex; flex-direction: column; gap: 0; }
+.ag-io { height: var(--size-tool-io-h); display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 0 var(--space-2); }
+.ag-io__line { display: flex; align-items: center; gap: var(--space-1);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-io__key { flex: none; width: 24px; }
+.ag-io__line[data-filled] { color: var(--color-text-primary); }
+.ag-tool[data-status="active"] .ag-io__line[data-filled] { color: var(--color-signal-tool); }
+
+/* -- check node ------------------------------------------------------ */
+.ag-check { width: var(--size-node-check-w); height: var(--size-node-check-h);
+  position: relative; background: var(--color-bg-surface);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-inset-top); padding: var(--space-2) var(--space-3);
+  display: flex; flex-direction: column; gap: 2px; cursor: pointer; text-align: left;
+  transition: border-color var(--duration-status) var(--ease-standard),
+              opacity var(--duration-dim) var(--ease-exit),
+              transform var(--duration-status) var(--ease-standard); }
+.ag-check__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.ag-check__name { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-check__mark { font: 600 11px/12px var(--font-mono); color: var(--color-text-faint);
+  transition: color var(--duration-status) var(--ease-standard); }
+.ag-check__detail { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted);
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ag-check[data-status="pass"] { border-color: rgb(16 185 129 / 0.4); }
+.ag-check[data-status="pass"] .ag-check__mark { color: var(--color-signal-eval); }
+.ag-check[data-status="pass"] .ag-check__name { color: var(--color-text-primary); }
+.ag-check[data-status="fail"] { border-color: rgb(244 63 94 / 0.4); }
+.ag-check[data-status="fail"] .ag-check__mark, .ag-check[data-status="fail"] .ag-check__name { color: var(--color-signal-error); }
+.ag-check[data-status="fail"] .ag-check__detail { color: var(--color-signal-error); }
+.ag-check[data-dimmed] { opacity: var(--opacity-dim); }
+
+/* -- output, registry and protocol nodes ----------------------------- */
+.ag-node--output { width: var(--size-node-output-w); height: var(--size-node-output-h); }
+.ag-node--output .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--output[data-status="active"] { border-color: rgb(245 158 11 / 0.4); }
+.ag-node--output[data-status="active"] .ag-node__accent { background: var(--color-signal-agent); }
+.ag-node--output[data-status="active"] .ag-node__telemetry { color: var(--color-signal-agent); }
+.ag-node--output[data-status="done"] .ag-node__accent { background: var(--color-signal-agent-dim); }
+.ag-node--registry { width: var(--size-node-registry-w); height: var(--size-node-registry-h); }
+.ag-node--protocol { width: var(--size-node-protocol-w); height: var(--size-node-protocol-h); }
+.ag-node--registry .ag-node__accent, .ag-node--protocol .ag-node__accent { background: var(--color-border-subtle); }
+.ag-node--output, .ag-node--registry, .ag-node--protocol { padding-left: calc(var(--space-3) + var(--border-accent) + var(--space-1)); }
+
+/* every node in the world is inspectable */
+.node-at [role="group"] { cursor: pointer; }
+
+/* -- zone brackets and labels ---------------------------------------- */
+.ag-zone { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; opacity: 0.8; }
+.zone-label { position: absolute; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-muted); white-space: nowrap; }
+
+/* ===================================================================
+   Shell layout and the camera.
+   =================================================================== */
+html, body { margin: 0; padding: 0; background: var(--color-bg-canvas); overflow-x: hidden; }
+.ag-root { min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; }
+
+/* `clip`, not `hidden`: a panel parked off-screen at translateX(100%) adds
+   scrollable overflow, and moving focus into it would scroll the shell. */
+.shell { position: relative; flex: 1; min-height: 0; overflow: clip; }
+.canvas { position: absolute; inset: 0; overflow: clip; touch-action: none; }
+.viewport { position: absolute; inset: 0; cursor: grab; }
+.viewport[data-dragging] { cursor: grabbing; }
+.world { position: absolute; left: 0; top: 0;
+  width: calc(var(--ww) * 1px); height: calc(var(--wh) * 1px);
+  transform-origin: 0 0; will-change: transform; }
+.world-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.world-packets, .world-nodes, .world-zones { position: absolute; inset: 0; }
+.node-at { position: absolute; left: calc(var(--x) * 1px); top: calc(var(--y) * 1px);
+  transition: opacity var(--duration-dim) var(--ease-standard); }
+
+/* -- minimap --------------------------------------------------------- */
+.minimap { position: absolute; right: var(--space-4); bottom: var(--space-4); z-index: 20;
+  transition: opacity var(--duration-status) var(--ease-standard), visibility 0s;
+  width: var(--size-minimap-w); height: calc(var(--size-minimap-w) * 1050 / 1600);
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  background: rgb(13 14 17 / 0.85); box-shadow: var(--shadow-inset-top); overflow: hidden; }
+.minimap__node { position: absolute; background: var(--color-border-active); border-radius: 1px;
+  transition: background-color var(--duration-status) var(--ease-standard); }
+.minimap__node[data-kind="agent"] { background: var(--color-text-muted); }
+.minimap__node[data-lit="memory"] { background: var(--color-signal-memory); }
+.minimap__node[data-lit="tool"] { background: var(--color-signal-tool); }
+.minimap__node[data-lit="agent"] { background: var(--color-signal-agent); }
+.minimap__node[data-lit="eval"] { background: var(--color-signal-eval); }
+.minimap__node[data-lit="error"] { background: var(--color-signal-error); }
+.minimap__view { position: absolute; left: 0; top: 0; border: var(--border-hairline) solid var(--color-focus-ring);
+  border-radius: 2px; transform-origin: 0 0; pointer-events: none; }
+
+/* -- dock, prototype controls, stage --------------------------------- */
+.dockwrap { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-5);
+  display: flex; justify-content: center; pointer-events: none; z-index: 10; }
+.dockwrap > * { pointer-events: auto; }
+.dock-foot { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.shell[data-stage-open="true"] .dockwrap { right: calc(var(--size-stage-w) + var(--space-4)); }
+/* the stage is the thing being read; the map gives way to it */
+.shell[data-stage-open="true"] .minimap { opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--duration-status) var(--ease-standard), visibility 0s linear var(--duration-status); }
+
+.stage { position: absolute; top: 0; right: 0; bottom: 0; z-index: 30; overflow: hidden;
+  overscroll-behavior: contain; transform: translateX(100%); }
+.stage[data-stage="closed"] { visibility: hidden; }
+.stage__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.stage__close { flex: none; width: 28px; height: 28px; border-radius: var(--radius-chip);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-surface);
+  color: var(--color-text-muted); cursor: pointer; font: 400 14px/1 var(--font-mono); }
+.stage__close:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.ag-display:focus { outline: none; }
+
+.panel { position: absolute; inset: 0; z-index: 32; background: var(--color-bg-canvas); overflow-y: auto;
+  padding: 72px var(--space-4) 200px; display: none; }
+.panel__inner { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); }
+.shell[data-mode="trace"] .panel--trace { display: block; }
+.shell[data-mode="mcp"] .panel--mcp { display: block; }
+.shell:not([data-mode="human"]) .stage, .shell:not([data-mode="human"]) .minimap { visibility: hidden; }
+
+.timeline { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; }
+.sr-live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+
+.proto { position: absolute; left: var(--space-4); bottom: var(--space-5); z-index: 20;
+  width: 200px; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); flex-wrap: wrap;
+  border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
+  background: rgb(17 19 23 / 0.8); backdrop-filter: blur(12px); box-shadow: var(--shadow-inset-top); }
+.proto__label { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+.proto button { height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-badge);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: transparent;
+  color: var(--color-text-muted); font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.proto button:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.proto button[aria-pressed="true"] { color: var(--color-text-primary); border-color: var(--color-border-active); background: var(--color-bg-elevated); }
+
+/* -- hover preview ---------------------------------------------------- */
+.hoverpeek { position: absolute; z-index: 40; pointer-events: none; opacity: 0;
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-badge);
+  border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-elevated);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); max-width: 320px;
+  transition: opacity var(--duration-fast) var(--ease-standard); }
+.hoverpeek[data-open] { opacity: 1; }
+
+/* -- opening sequence -------------------------------------------------- */
+.intro { position: absolute; inset: 0; z-index: 55; display: grid; place-items: center;
+  pointer-events: none; opacity: 0; transition: opacity var(--duration-graph-shift) var(--ease-standard); }
+.intro[data-open] { opacity: 1; pointer-events: auto; }
+.intro__inner { display: flex; flex-direction: column; gap: var(--space-2); align-items: center; text-align: center; padding: 0 var(--space-4); }
+.intro__skip { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+
+/* -- command palette ---------------------------------------------------- */
+.palette { position: absolute; inset: 0; z-index: 60; display: flex; justify-content: center;
+  align-items: flex-start; padding-top: 12vh; background: rgb(9 10 12 / 0.6); visibility: hidden; }
+.palette[data-open] { visibility: visible; }
+.palette__box { width: min(640px, calc(100% - var(--space-7))); max-height: 60vh; display: flex; flex-direction: column;
+  background: var(--color-bg-surface); border: var(--border-hairline) solid var(--color-border-active);
+  border-radius: var(--radius-card); box-shadow: var(--shadow-stage), var(--shadow-inset-top); overflow: hidden; }
+.palette input { height: 48px; padding: 0 var(--space-5) !important; border: 0; border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+  background: var(--color-bg-sunken); color: var(--color-text-primary);
+  font: 400 15px/22px var(--font-sans); padding: 0 var(--space-4); outline: none; }
+.palette__list { list-style: none; margin: 0; padding: var(--space-2); overflow-y: auto; }
+.palette__item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3);
+  border-left: var(--border-accent) solid transparent;
+  border-radius: var(--radius-chip); cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard); }
+.palette__item[aria-selected="true"] { background: var(--color-bg-elevated);
+  border-left-color: var(--color-text-muted); }
+.palette__kind { flex: none; width: 76px; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--color-text-muted); }
+.palette__label { font: 500 13px/18px var(--font-sans); color: var(--color-text-primary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.palette__hint { margin-left: auto; font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; }
+.palette__empty { padding: var(--space-3) var(--space-4); font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
+
+/* -- reading view ------------------------------------------------------- */
+.reading { position: absolute; top: 0; right: 0; bottom: 0; z-index: 50;
+  width: min(var(--size-reading-w), 100%); background: var(--color-bg-surface);
+  box-shadow: var(--shadow-stage), var(--shadow-inset-top); overflow-y: auto; transform: translateX(100%); }
+.reading[data-open="false"] { visibility: hidden; }
+.reading__rail { position: sticky; top: 0; height: 2px; background: var(--color-border-subtle); z-index: 2; }
+.reading__fill { height: 2px; width: 100%; background: var(--color-text-muted); transform: scaleX(0); transform-origin: left; }
+.reading__inner { padding: var(--space-6) var(--space-7) var(--space-7); display: flex; flex-direction: column; gap: var(--space-5); max-width: 720px; margin-inline: auto; }
+.reading__lede { font: 400 18px/28px var(--font-sans); color: var(--color-text-primary); margin: 0; }
+.reading h3 { font: 600 18px/24px var(--font-sans); letter-spacing: -0.02em; margin: var(--space-5) 0 0; }
+.reading p { font: 400 15px/22px var(--font-sans); color: var(--color-text-muted); margin: var(--space-2) 0 0; }
+.figrow { display: flex; gap: var(--space-5); flex-wrap: wrap; }
+.fig { position: relative; flex: 1 1 200px; padding: var(--space-4); border: var(--border-hairline) solid var(--color-border-subtle);
+  border-radius: var(--radius-card); background: var(--color-bg-surface); box-shadow: var(--shadow-inset-top);
+  display: flex; flex-direction: column; gap: var(--space-1); }
+.fig__value { font: 600 28px/32px var(--font-sans); letter-spacing: -0.02em; }
+.fig__unit { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
+.fig__note { font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
+.fig .ag-tag { align-self: flex-start; }
+
+/* -- new blocks ---------------------------------------------------------- */
+.seq { width: 100%; }
+.seq text { font: 400 10px/12px var(--font-mono); fill: var(--color-text-muted); }
+.seq .lane { stroke: var(--color-border-subtle); stroke-width: 1; }
+.seq .arrow { stroke: var(--color-text-muted); stroke-width: 1; fill: none; }
+.seq .head { fill: var(--color-text-muted); }
+.seq .lanehead { fill: var(--color-text-primary); }
+.codecols { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+.codecol { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.codecol .ag-code { overflow-x: auto; white-space: pre; }
+.wf { display: flex; flex-direction: column; gap: var(--space-2); }
+.wf__row { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-3); align-items: center; }
+.wf__track { position: relative; height: 16px; background: var(--color-bg-sunken); border-radius: var(--radius-badge); }
+.wf__bar { position: absolute; top: 3px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--color-signal-tool-dim); }
+.wf__bar[data-kind="memory"] { background: var(--color-signal-memory-dim); }
+.wf__bar[data-state="error"] { background: var(--color-signal-error); }
+.wf__axis { display: flex; justify-content: space-between; font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+
+/* two columns only where there is room for them: the reading view, not the 520px stage */
+.reading .codecols { grid-template-columns: 1fr 1fr; }
+
+/* ===================================================================
+   v3 polish. Every transition names its properties and its tokens.
+   =================================================================== */
+/* the opening sequence: nodes and edges arrive, nothing jumps on skip */
+.node-at { opacity: 1; transition: opacity var(--duration-dim) var(--ease-standard); }
+.shell[data-assembling="true"] .node-at:not([data-arrived]) { opacity: 0; }
+.shell[data-assembling="true"] .ag-edge:not([data-arrived]) { opacity: 0; }
+
+/* telemetry lines fade rather than appear */
+.ag-node__telemetry, .ag-node__footer { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
+.ag-node--agent .ag-node__footer, .ag-node__telemetry[data-shown] { opacity: 1; }
+
+/* the stage and the inspector cross-fade instead of flashing empty */
+.ag-stage__body { transition: opacity var(--duration-fast) var(--ease-standard); }
+.ag-stage__body[data-swapping] { opacity: 0; }
+
+/* hover only where it cannot fight a live status colour */
+.node-at [role="group"][data-status="idle"]:hover,
+.node-at .ag-node--agent:hover,
+.node-at .ag-itemchip[data-lit="idle"]:hover { border-color: var(--color-border-active); }
+.node-at [role="group"]:active { transform: scale(0.995); }
+.ag-itemchip[data-lit="lit"]:active { transform: scale(1.02); }
+
+/* the strip's status dot and the stage's verdict read their own state */
+#strip-dot[data-state="idle"] { background: var(--color-text-faint); }
+#strip-dot[data-state="running"] { background: var(--color-signal-agent); }
+#strip-dot[data-state="awaiting-approval"] { background: var(--color-signal-hitl); }
+#strip-dot[data-state="verified"] { background: var(--color-signal-eval); }
+#strip-dot[data-state="failed"] { background: var(--color-signal-error); }
+#stage-verdict { transition: color var(--duration-status) var(--ease-standard); }
+/* only the failing check is coral, and it never appears without its icon */
+#stage-verdict { color: var(--color-text-muted); }
+#stage-verdict [data-pass="true"] { color: var(--color-signal-eval); }
+#stage-verdict [data-pass="false"] { color: var(--color-signal-error); }
+#stage-verdict-detail { margin-top: var(--space-1); }
+
+/* a packet cancelled by a restart fades out, it never snaps */
+.ag-packet[data-fading] { opacity: 0 !important; transition: opacity var(--duration-fast) var(--ease-exit); }
+
+/* a dock chip is one line inside its 32px height; the row wraps between chips */
+.ag-chips .ag-chip { white-space: nowrap; }
+/* an inspector chip carries a full title, so it grows instead of clipping */
+.inspect-row .ag-chip { height: auto; min-height: 32px; padding: 6px var(--space-3); text-align: left; }
+
+/* inspector rows */
+.inspect-row { display: flex; align-items: center; gap: var(--space-2); }
+.inspect-row__kind { width: 76px; flex: none; }
+.inspect-row__id { margin-left: auto; }
+
+/* reading view parts */
+.reading__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.reading__fig { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.reading__fig svg { width: 100%; }
+.reading__fig rect { fill: none; stroke: var(--color-border-subtle); }
+.reading__fig line { stroke: var(--color-border-active); }
+.reading__fig text { font: 400 11px var(--font-mono); fill: var(--color-text-muted); }
+.reading__fill { transition: transform var(--duration-fast) var(--ease-standard); }
+
+/* the palette settles in rather than appearing */
+.palette { opacity: 0; pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard); }
+.palette[data-open] { opacity: 1; pointer-events: auto; }
+.palette__box { transform: translateY(-6px); transition: transform var(--duration-status) var(--ease-standard); }
+.palette[data-open] .palette__box { transform: none; }
+
+/* A node's URI is one line: the full value is the node's accessible name,
+   its hover preview and its inspector heading. Two lines overflow the
+   node's height token, and a status must never change a size. */
+.ag-node .ag-mono-uri { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+/* ===================================================================
+   P14 — one defined layout per band. 360-767 | 768-1099 | 1100+
+   =================================================================== */
+.ag-trace__seq { white-space: nowrap; }
+/* the dock and the camera panel belong to the graph only (audit 17) */
+.shell:not([data-mode="human"]) .dockwrap,
+.shell:not([data-mode="human"]) .proto,
+.shell:not([data-mode="human"]) .minimap { visibility: hidden; pointer-events: none; }
+/* the camera panel is for the graph; the stage takes its room (audit 4, 38) */
+.shell[data-stage-open="true"] .proto { opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--duration-status) var(--ease-standard), visibility 0s linear var(--duration-status); }
+.shell[data-stage-open="true"] .minimap { right: calc(var(--size-stage-w) + var(--space-4)); }
+
+/* the strip never wraps: a 48px bar cannot hold two lines (audit 16) */
+.ag-strip__uri, .ag-strip .ag-tag, .ag-strip .ag-badge { white-space: nowrap; }
+.ag-strip__left { overflow: hidden; }
+.ag-strip__note { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; }
+
+/* 1100px and up: camera panel left, minimap right, dock centred between them */
+@media (min-width: 1100px) {
+  .dockwrap { left: calc(var(--space-4) * 2 + 200px); right: calc(var(--space-4) * 2 + var(--size-minimap-w)); }
+  .shell[data-stage-open="true"] .dockwrap { left: var(--space-4);
+    right: calc(var(--size-stage-w) + var(--space-4) * 2 + var(--size-minimap-w)); }
+}
+/* 768-1099: no minimap, the dock still clears the camera panel */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .minimap { display: none; }
+  .dockwrap { left: calc(var(--space-4) * 2 + 200px); right: var(--space-4); }
+  .shell[data-stage-open="true"] .dockwrap { left: var(--space-4); right: calc(var(--size-stage-w) + var(--space-4)); }
+  .ag-strip__left .ag-badge { display: none; }
+}
+/* under 768: the timeline is the view */
+@media (max-width: 767px) {
+  .ag-strip { height: var(--size-strip-h-mobile); grid-template-columns: 1fr auto; gap: var(--space-2); padding: 0 var(--space-4); }
+  .ag-strip__right { display: none; }
+  .ag-strip__left .ag-badge, .ag-strip__left .ag-tag { display: none; }
+  .ag-strip__uri { overflow: hidden; text-overflow: ellipsis; }
+  .ag-tab { padding: 0 var(--space-2); }
+  .viewport, .minimap { display: none; }
+  .proto { left: var(--space-4); right: var(--space-4); width: auto; top: var(--space-4); bottom: auto;
+    justify-content: center; }
+  .proto .camera-only { display: none; }                 /* audit 45 */
+  .shell[data-stage-open="true"] .proto { opacity: 1; visibility: visible; pointer-events: auto; }
+  .timeline { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none;
+    white-space: normal; padding: 88px var(--space-4) 240px; }
+  .canvas { overflow-x: clip; overflow-y: auto; }
+  .stage { top: auto; left: 0; right: 0; bottom: 0; height: 72dvh; width: 100%;
+    border-top-left-radius: var(--radius-card); border-top-right-radius: var(--radius-card);
+    transform: translateY(100%); }
+  .reading { top: auto; left: 0; right: 0; bottom: 0; height: 88dvh; width: 100%; transform: translateY(100%); }
+  .reading__inner { padding: var(--space-5) var(--space-4) var(--space-6); }
+  .dockwrap, .shell[data-stage-open="true"] .dockwrap { left: var(--space-4); right: var(--space-4); bottom: var(--space-4); }
+  /* the prompt grows with its content instead of spilling (audit 2) */
+  .ag-input { height: auto; min-height: 44px; flex-direction: column; align-items: flex-start;
+    justify-content: center; gap: 2px; padding: var(--space-2) var(--space-3); }
+  .ag-input__note { margin-left: 0; white-space: normal; }
+  .ag-chips { flex-wrap: wrap; }
+  .ag-chip { white-space: normal; height: auto; min-height: 44px; padding: var(--space-2) var(--space-3); text-align: left; }
+  .ag-approval .ag-btn { height: 44px; }
+  .codecols { grid-template-columns: 1fr; }
+}
+/* the run's dim applies only while a run is playing, and never to the whole
+   list at rest (audit 3, P14) */
+.ag-step[data-status="idle"] { opacity: 1; }
+.shell[data-run="running"] .ag-step[data-status="idle"],
+.shell[data-run="awaiting-approval"] .ag-step[data-status="idle"] { opacity: var(--opacity-dim); }
+
+/* P11 — text a reader needs is never text-faint. These four override
+   bundle.css and are reported back as design-system corrections. */
+.ag-tag { color: var(--color-text-muted); }
+.ag-input__note { color: var(--color-text-muted); }
+.ag-caption { color: var(--color-text-muted); }
+.ag-btn[disabled] { color: var(--color-text-faint); }      /* disabled stays faint, by design */
+.ag-input[aria-disabled="true"] { color: var(--color-text-muted); }
+
+/* A flex container cannot ellipsise its own text, so the words live in a
+   span that can. Without this the telemetry is clipped flat mid-glyph. */
+.ag-node__telemetry, .ag-node__footer, .ag-io__line { min-width: 0; }
+.ag-node__telemetry > span, .ag-node__footer > span, .ag-io__val {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* MCP tools table: the returns column is data, not an aside (audit 61) */
+.panel--mcp .ag-table td:last-child { color: var(--color-text-primary); }
+
+/* one control rhythm for the prototype's own chrome (audit 49) */
+.proto button, .stage__close { height: 24px; }
+.stage__close { width: 24px; }
+.proto__sep { width: 1px; height: 16px; background: var(--color-border-subtle); }
+
+/* palette footer: the count and the keys (audit 13, 14, 28) */
+.palette__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) var(--space-4); border-top: var(--border-hairline) solid var(--color-border-subtle);
+  font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); }
+
+/* the reading view reads as the layer it is (audit 31) */
+.reading__scrim { position: absolute; inset: 0; z-index: 45; background: rgb(9 10 12 / 0.5);
+  opacity: 0; pointer-events: none; transition: opacity var(--duration-status) var(--ease-standard); }
+.shell[data-reading="open"] .reading__scrim { opacity: 1; pointer-events: auto; }
+</style>

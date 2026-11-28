@@ -11,6 +11,7 @@
     ".claude/**",
     "*.md",
     "design/source/**",
+    "design/prototype/**",
     "design/reference/**",
     "src/app/tokens.css",
     "src/lib/motion/tokens.ts",
