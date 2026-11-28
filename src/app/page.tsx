@@ -37,6 +37,9 @@ export default function Page(): ReactNode {
         <div className="shell__graph" data-region="graph">
           <GraphSlot />
         </div>
+        {/* The mobile view, below 768px, where the world is not shown. G-9 (#21) fills it with the
+            ordered list of steps, which is also the accessible run log on desktop. */}
+        <div className="shell__timeline" data-region="mobile-timeline" />
         <StageSlot />
       </main>
 
