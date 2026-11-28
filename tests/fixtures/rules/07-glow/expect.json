@@ -1,0 +1,4 @@
+{
+  "rule": 7,
+  "reports": [{ "file": "src/app/glow.css", "rule": 7 }]
+}
