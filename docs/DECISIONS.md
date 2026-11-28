@@ -10,7 +10,7 @@ Each heading is `D-NNN · date · status · who decided`.
 
 ## Index
 
-`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). Nothing here is wholly superseded. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path).
 
 | Entry | Subject | Supersedes | Superseded by |
 |---|---|---|---|
@@ -30,12 +30,14 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-014 | Launch protection: BotID Basic and one WAF rule | spec §2 pitfall 3 | — |
 | D-015 | Resend's test sender until a domain exists | — | — |
 | D-016 | Content starts as flagged samples | spec §6 phase 1 (the profile) | — |
-| D-017 | The repository is private until launch | — | — |
+| D-017 | The repository is private until launch | — | D-023 |
 | D-018 | Contact on the live path is draft, then approve | the SDK pause-and-resume design in F-1's first draft; amends D-006, D-007 | — |
 | D-019 | The evaluator's four checks must be able to fail | amends D-004 | — |
 | D-020 | One scaled layer, and approval reserves its space | — | — |
 | D-021 | Two test-only routes, and nothing relies on them remotely | — | — |
 | D-022 | The author runs the touched boards; the reviewer re-runs them | — | — |
+| D-023 | The repository is public and CI is the gate | D-017 | — |
+| D-024 | A ruleset protects `main`; Copilot reviews alongside Claude | — | — |
 
 ---
 
@@ -314,3 +316,29 @@ Known limits: a local production build is not the deployed artefact, so a differ
 Why: a design check is cheap to run and easy to claim. Having the author run it keeps the loop fast; having the reviewer re-run it at the moment a region is declared finished is the one place the cost of a second run buys something. Running the whole suite on every push would spend metered minutes on boards nothing touched.
 
 Known limits: a pull request that changes a shared token can affect a board it does not obviously touch, and neither the author nor the reviewer will run that board. The milestone pass is what catches it.
+
+## D-023 · 2026-11-28 · Accepted · Owner
+
+**The repository `shubooff/agent-giorgi` is public from 2026-11-28, and GitHub Actions is the gate for every pull request. Supersedes D-017.**
+
+- The owner's words: "you can make it public and use github actions for all ci".
+- CI runs the whole pull request level on every push: `static`, `test`, and `browser` once the application exists. Local runs are for speed, not a substitute.
+- Before publishing, every commit's author address was rewritten to the owner's GitHub noreply address, at the owner's choice, and the branches were force-pushed. Every branch's files were checked for secrets, local paths and private hostnames, and none were found.
+- The three check levels and their names are unchanged. Roadmap task P-9 no longer includes making the repository public.
+
+Why: Actions minutes on standard runners are not metered for public repositories, and the owner's private-repository minutes were exhausted, so no job could start. A public repository also allows a ruleset on `main` (D-024).
+
+Known limits: the old commits remain reachable by their id on GitHub for some time through each pull request's force-push entry, until GitHub collects them. The design documents, review comments and unfinished specs are public from the first day. Three vendored skills state no licence (`.claude/skills/SOURCES.md`); they are kept, as Vercel's installer exists to copy them into projects.
+
+## D-024 · 2026-11-28 · Accepted · Owner
+
+**A ruleset protects `main`, and GitHub Copilot reviews every pull request alongside the Claude review.**
+
+- The owner's words: "add branch protection after ci pr is merged, also copilot auto review alongside with claude".
+- The ruleset: a pull request is required, with zero required approvals; the checks `static` and `test` are required; force pushes and deletion are blocked; a Copilot review is requested automatically when a pull request opens. Spec 10 section 9 has the detail.
+- Both reviewers comment only. Every finding from either is fixed, answered or deferred by the authoring session. Only the owner merges.
+
+Why: two reviewers on different models catch different things, and Copilot's review costs no Actions minutes. Zero approvals, because every pull request is opened under the owner's account and an author cannot approve their own.
+
+Known limits: the owner's Copilot plan has not been confirmed to include automatic review; if no review appears, that is the first thing to check. With zero required approvals, a review is not technically required to merge: that remains a rule the owner keeps.
+
