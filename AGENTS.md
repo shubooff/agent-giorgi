@@ -1,0 +1,77 @@
+<!-- `next dev` writes its own block (BEGIN:nextjs-agent-rules … END:nextjs-agent-rules) at the top of this file once the app is scaffolded. Commit it; do not remove it. -->
+
+# agent://giorgi-shubitidze — project instructions
+
+> DRAFT (harness step 1). Sections marked _(step N)_ are filled when that step of the project plan lands.
+
+An agent-native engineering portfolio: a live, observable agent runtime where the career content is a node graph. Humans get a server-rendered graph and an artifact stage; machines get a remote MCP server, `/llms.txt` and Markdown content negotiation. Next.js 16 on Vercel.
+
+The work spans many sessions. **`docs/` is the source of truth for what to build and how; GitHub issues are the source of truth for what is done.** Do not rely on memory of earlier sessions and do not re-decide what `docs/DECISIONS.md` settles.
+
+## Start of every session
+
+1. Read `docs/STATUS.md` and list the open issues of the current milestone. _(step 3, step 4)_
+2. Read the issue you are taking, the spec it names in `docs/specs/`, and the decisions that spec cites.
+3. Read `docs/specs/00-conventions.md` before writing code. `docs/ARCHITECTURE.md` is the overview.
+4. A task that builds or changes UI names its design boards; read them before coding. _(step 5)_
+
+## End of every session
+
+1. One pull request per issue, from its own branch, with `Closes #<n>` and **how it was verified**. Never commit to `main`. Only the owner merges. _(step 7)_
+2. Add a session log file `docs/log/YYYY-MM-DD-<slug>.md`: what was done and how it was verified. Never edit another entry.
+3. If behaviour or design changed, update the spec in the same pull request. Anything architectural gets a new entry in `docs/DECISIONS.md` that names what it supersedes.
+
+## These libraries are newer than your training data
+
+Never write these APIs from memory. Look them up first, every time.
+
+| Library (installed major) | Where to read |
+|---|---|
+| Next.js 16.4 | `node_modules/next/dist/docs/` (version-exact, ships with the package) |
+| AI SDK 7 (`ai`, `@ai-sdk/anthropic` 4, `@ai-sdk/react`) | Context7 `/vercel/ai` with `version: "7"` |
+| `mcp-handler` 2 | Context7 `/vercel-labs/mcp-handler` |
+| `motion` 14, Zustand 5, Zod 4, Tailwind CSS 4 | Context7 |
+
+Traps already hit while reviewing the original spec:
+
+- `maxSteps` no longer exists. Use `stopWhen: isStepCount(n)`.
+- Tool approval is `toolApproval: { <tool>: 'user-approval' }` on `streamText`, not on the tool. The stream ends at the approval request; a second request resumes it.
+- Server streams are `result.stream`, sent with `createUIMessageStreamResponse({ stream: toUIMessageStream({ stream }) })`.
+- `mcp-handler` 2 is stateless, needs no Redis, uses `server.registerTool` with a full `z.object(...)`, and is mounted at the route itself.
+- Next.js 16 renamed `middleware.ts` to `proxy.ts`. This project needs neither (see `docs/ARCHITECTURE.md`, section 9).
+- The original spec's React Flow canvas was replaced by our own HTML and SVG graph view (D-012). Do not add `@xyflow/react`.
+
+## Tools in this harness
+
+Details, install status and the reasons are in `docs/HARNESS.md`.
+
+- **Context7** (MCP): library documentation, as above.
+- **next-devtools** (MCP): build and runtime errors, routes and logs from the running dev server.
+- **agent-browser** (CLI, pinned as a dev dependency): drive and inspect the running app. Run `pnpm exec agent-browser skills get core --full` once per session before the first use.
+- **Preview pane**: `.claude/launch.json` starts `pnpm dev` on port 3000.
+- **Skills** in `.claude/skills/`: Vercel's React, composition and web-interface guidelines, plus this project's own.
+
+## Rules that are never broken
+
+The full table, with what enforces each rule, is `docs/specs/00-conventions.md`. _(step 4)_
+
+1. **Zero `any`.** Every boundary is Zod-validated: config, tool input and output, trace events, UI blocks, request bodies.
+2. **The graph store changes only through the reducer, from `AgentEvent`s.** Streaming text never enters graph state.
+3. **Nothing on screen is invented.** Every number, label and state shown as telemetry comes from a field of an event. A replay says `REPLAY`.
+4. **Replay and live emit the same `AgentEvent` union.** No component other than the mode badge knows which one is running.
+5. **Write actions go through `dispatchContact()` only.** The recipient is server configuration. On-graph approval is user experience; the server enforces the limits.
+6. **The agent speaks about Giorgi in the third person, only from `content/`.**
+7. **Colour comes from tokens.** Signal colours mark live states only. No gradients, no glow blurs.
+8. **Durations and easings come from the motion tokens.** Choreography uses CSS or the Web Animations API so tests can read it. Reduced motion is honoured everywhere.
+9. **The graph and the mobile timeline render on the server from `layout.ts` and the config.** Client code only animates state. No graph library (D-012).
+10. **`process.env` is read only in `src/env.ts`.** Never commit secrets. Never read `.env*` files other than `.env.example`.
+11. **Honesty about verification.** Never say something works unless it was run; say what it ran against. Never claim a measured result from reading code.
+
+## Commands
+
+_Filled in as each command comes into existence. Keep this section current._
+
+## Environment notes for this machine
+
+- macOS on Apple Silicon, Node 24 through nvm. Homebrew `pnpm` is 11.x; if the project pins another version in `packageManager`, call it as `corepack pnpm`.
+- The global `agent-browser` is older than the project's pin. Always use `pnpm exec agent-browser`.

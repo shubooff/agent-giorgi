@@ -1,0 +1,222 @@
+# Architecture
+
+> DRAFT (step 2). Supersedes sections 2, 3 and 5 of `docs/research/00-original-spec.md` where they differ. Section 14 lists what is still open. Library facts were checked against current documentation on 2026-11-28; items not checked say so.
+
+## 1. What the system is
+
+One screen, two audiences.
+
+- **Humans** see an agent run: a graph of the agent, its memory, its tools and its evaluator on the left, and the answer as structured blocks on the right. On a phone the graph is a vertical timeline.
+- **Machines** get the same content without the screen: a remote MCP server, `/llms.txt`, and Markdown when they ask for it.
+
+Three principles decide most questions below.
+
+1. **Nothing on screen is invented.** If a node lights up, an event caused it. If a number is shown, something measured it. A recorded run is labelled as recorded.
+2. **One content source.** The graph, the agent's tools, the MCP server, `/llms.txt`, the Markdown view and the plain résumé page all read the same validated content.
+3. **One event contract.** A recorded run and a live run produce the same events, and the interface cannot tell them apart.
+
+## 2. Overview
+
+```
+content/ + agent.config.ts ──(Zod)──► content registry ──► tools registry
+                                           │                     │
+        ┌──────────────────────────────────┼─────────────────────┼───────────────┐
+        ▼                                  ▼                     ▼               ▼
+  /resume (static HTML)        /llms.txt, /api/markdown     /api/agent      /api/mcp
+                                                          (live, streamed)  (read-only)
+                                                                 │
+   traces/*.json (recorded runs) ──► replay player ──┐           │ live adapter
+                                                     ▼           ▼
+                                               AgentEvent stream (one union)
+                                                     │
+                              ┌──────────────────────┴──────────────────────┐
+                              ▼                                             ▼
+                     graph reducer → Zustand store               stage channel (text, blocks)
+                              │                                             │
+               desktop: graph view (HTML + SVG)                   Artifact Stage (drawer /
+               mobile: execution timeline                          bottom sheet), trace view
+```
+
+## 3. Content model
+
+- `agent.config.ts` holds identity, links, the node graph (memory clusters, tools, evaluator), the featured queries and feature switches. It is parsed by one Zod schema at build time; a bad config fails the build.
+- `content/` holds the long-form material: ADRs, case studies, the stack matrix. Each file is validated by the same schemas. Every item has a stable `id`; ids are what the evaluator checks (section 7).
+- Each graph node has a URI for display (`tool://adr-retriever`) and a slug for code (`adr_retriever`). AI SDK and MCP tool names must be plain identifiers, so the registry maps slug ↔ URI in one place.
+- Client work is described without client names or internals unless the owner marks an item as publishable.
+
+## 4. The event contract
+
+`AgentEvent` is one Zod discriminated union. Everything the interface does during a run is a reaction to one of these.
+
+| Event | Carries | Effect on the graph |
+|---|---|---|
+| `run-start` | run id, mode (`replay` or `live`), prompt | Agent → `PLANNING`; other nodes dim |
+| `tool-call` | call id, node id, input | Agent → `ROUTING`; node → active; packet travels out |
+| `tool-result` | call id, node id, summary, measured `durationMs` | Node → done; packet travels back |
+| `tool-error` | call id, node id, message | Node → error |
+| `approval-request` | call id, node id, payload to approve | Node → awaiting approval; run pauses |
+| `approval-response` | call id, approved | Node → active or denied |
+| `synthesis-start` | — | Agent → `SYNTHESIZING` |
+| `text-delta`, `block` | text, or one typed UI block | **None.** Stage channel only |
+| `eval-result` | list of checks with pass or fail | Evaluator → verified or failed |
+| `run-finish` | token usage, total ms | Agent → `VERIFIED` or `FAILED`; stage opens |
+| `run-error` | message | Agent → `ERROR` |
+
+Rules:
+
+- The graph reducer is a pure function `(state, event) → state`. It ignores `text-delta` and `block`, which is what keeps the graph away from token-rate updates.
+- Memory reads are tool calls (`read_memory` with a `cluster` argument, one node per cluster). That is the only way a memory node lighting up can be real.
+- **Live adapter.** The agent phases are derived from AI SDK stream parts, not timers: `start` → `run-start`; `tool-call`, `tool-result`, `tool-error` map directly; `tool-approval-request` → `approval-request`; the first `text-start` after a tool result → `synthesis-start`; `finish` → evaluator, then `run-finish`. Tool durations are measured by a wrapper around each tool's `execute` and sent as a data part.
+- **Replay player.** Reads a recorded `AgentEvent[]` and emits it with the recorded gaps, capped so no gap exceeds about 1.2 s.
+
+## 5. Graph state and graph view
+
+- A Zustand store holds: agent phase, a status per node (`idle`, `active`, `done`, `error`, `awaiting-approval`, `denied`), the last telemetry line per node, and a packet counter per edge.
+- Layout is computed by `layout.ts` from the config: fixed node sizes, radial positions, edge paths. It is a pure function with no browser APIs, so it runs on the server.
+- **The graph is our own view, not React Flow (D-012).** Nodes are absolutely positioned HTML elements; edges are paths in one SVG layer behind them; both are rendered by Server Components from `layout.ts`. Each node has a small client part that subscribes to its own slice (`useNodeStatus(id)`) and sets `data-status`; the look of each status is CSS.
+- The graph fits its container by a CSS scale computed from the layout's bounding box. The "camera" move when the stage opens is a transform on the graph wrapper. There is no free pan or zoom: with about nine fixed nodes there is nothing to navigate.
+- Why not React Flow: the graph is fixed and not editable, so its pan, zoom, drag, connect and selection machinery would be unused, while costing a client bundle, a hydration step before the graph is interactive, and a server-rendering setup of its own. Version 13 was released on 2026-11-16 with a rewritten store API and no indexed documentation yet. The view sits behind one component (`GraphView`, fed by `layout.ts` and the store), so a library can replace it if the graph ever becomes editable or large.
+
+## 6. Live agent
+
+- `POST /api/agent`, Node runtime on Vercel Functions. AI SDK 7 `streamText` with `@ai-sdk/anthropic`.
+- Model is a config value. Default: the Haiku tier (`claude-haiku-5-5`), because the task is retrieval and summarising over a small corpus and the endpoint is public. Decide with current prices at implementation.
+- Limits: prompt at most 300 characters, `stopWhen: isStepCount(4)`, `maxOutputTokens: 1200`. One prompt is one run; there is no chat history, which removes a class of abuse and keeps cost per run bounded. The only second request is the approval resume.
+- Tools: `read_memory`, `get_stack`, `search_adrs`, `inspect_github` (GitHub API with a server token, cached for an hour), `contact_dispatch`.
+- **Blocks come from tool results, not from the model.** A registry maps each tool's typed output to a UI block (`ADRCard`, `TopologyCard`, `StackMatrix`, `ContactCard`). The model writes only the short narrative around them. This keeps the stage typed and makes grounding checkable.
+- System prompt: speaks about Giorgi in the third person, answers only from tool results, declines anything else in one sentence. A visitor can still make it say odd things; they cannot make it speak *as* Giorgi.
+
+## 7. Evaluator
+
+`eval://engineering-standards` is a deterministic function that runs on the server at the end of a run. No model call.
+
+1. **Schema**: every block validates.
+2. **Grounding**: every content id referenced by a block was returned by a tool in this run.
+3. **Tool use**: the answer followed at least one tool result. A reply with no tool call is labelled `UNGROUNDED`, not verified.
+4. **Budget**: steps and tokens stayed inside the limits.
+
+It can fail, and the interface shows the failure. It does not judge the prose; the node's label says what it checks so it does not claim more.
+
+## 8. Replay and contact
+
+- **Recorded runs.** `pnpm trace:record <query-id>` runs the featured prompt against the local live endpoint and saves the `AgentEvent[]` with its real durations and token counts to `traces/`. CI validates every trace against the schema, so a contract change that breaks a trace fails the build. The interface shows `REPLAY · recorded <date>`.
+- **Launch order (D-013).** The live endpoint is built before launch but is switched off in production (`LIVE_AGENT=off`); it exists so the owner can record the featured traces locally with their own key. The public site launches with recorded runs and contact only. Opening live prompts to visitors is a later milestone with its own protections (section 13). While the graph and stage are being built, hand-written fixture traces in `tests/fixtures/` drive them; fixtures never ship.
+- **Contact** cannot be a recorded run, because the message is the visitor's. The contact chip plays a short scripted sequence that opens a `ContactCard` form; submitting raises the approval state on the contact node; `APPROVE` posts to `POST /api/contact`.
+- **One dispatch function.** `dispatchContact()` is called by `/api/contact` and by the live `contact_dispatch` tool. It validates with Zod, sends to a recipient fixed in server configuration, and uses Resend when a key is present or returns a clearly labelled mock when not.
+- **No domain is needed at first (D-015).** Without a verified domain Resend sends from `onboarding@resend.dev` only to the account owner's own address, which is exactly this case: the only recipient is the owner. The visitor's address goes in `Reply-To`. A verified domain later changes only the sender address.
+- Approval is sent by the browser and can be forged, so it is treated as user experience. The caps and the fixed recipient are the protection.
+
+## 9. Machine protocols
+
+- **MCP**: `app/api/mcp/route.ts` with `mcp-handler` 2 (stateless Streamable HTTP, no Redis). Tools are generated from the same registry and are read-only: memory, stack, ADRs. Contact is not exposed.
+- **`/llms.txt`**: a static route generated from the content registry.
+- **Markdown**: a `rewrites()` entry in `next.config.ts` that matches `/` when `Accept` contains `text/markdown` and serves `/api/markdown`, which sets `Vary: Accept`. No `proxy.ts`, so the HTML page stays static.
+- **`/resume`**: a plain, static, crawlable page of the same content, linked from the top strip. It is the 30-second path for a recruiter and the fallback for anything without JavaScript.
+
+## 10. Rendering and performance
+
+- `/` is a static Server Component: top strip, command dock, JSON-LD, and the whole graph (nodes and edges) already in the HTML. The first paint needs no JavaScript; the client code that arrives later only animates state.
+- The mobile timeline is semantic HTML rendered on the server from the same config. Desktop and mobile are switched by CSS, so there is no hydration mismatch and no viewport check in JavaScript.
+- Budgets, lab mobile: LCP ≤ 2.0 s, CLS ≤ 0.05, and a JavaScript byte budget for `/` set after the first build and only ever lowered.
+- React Compiler is on. Node client parts are small and subscribe to one slice each, so no manual memoisation is expected; add it only where a measurement shows a need.
+
+## 11. Motion
+
+- All durations, easings and the one spring live in `src/lib/motion/tokens.ts`, generated from the design system (step 5).
+- **Choreography must be inspectable.** State changes use CSS transitions or the Web Animations API, so a test can read `document.getAnimations()` and compare with the tokens. The signal packet is an element animated along the edge path with `offset-path`, not SMIL `<animateMotion>`, which tests cannot read and `prefers-reduced-motion` cannot switch off in CSS.
+- The drawer is the one spring (`motion`). It is tested by its end state and by time to settle.
+- Reduced motion: no packets, no heartbeat, no spring; states change at once and the run ends in the same final state.
+
+## 12. Accessibility
+
+- The mobile timeline doubles as the accessible view of a run: an ordered list of steps, also present for screen readers on desktop.
+- An `aria-live="polite"` region announces phase changes and the approval request.
+- Keyboard: `Cmd+K` focuses the dock, `Esc` closes the stage, chips and `APPROVE` / `DENY` are buttons in tab order, and focus moves to the approval buttons when a run pauses.
+
+## 13. Abuse, cost and privacy
+
+What the Hobby plan gives, read from Vercel's documentation on 2026-11-28:
+
+- **BotID** Basic is free on every plan. Deep Analysis is Pro and above, charged per call.
+- **WAF rate limiting** is on every plan. Hobby has one rate-limit rule per project (inside three custom firewall rules), keyed by IP or JA4, fixed window of 10 s to 10 min, with 1,000,000 allowed requests included.
+- The rate-limit SDK (`@vercel/firewall`, `checkRateLimit`) needs a dashboard rule with a rate-limit id. Whether that rule is the same single rule on Hobby was not confirmed.
+- Functions: up to 300 s, 1,000,000 invocations a month. Over a Hobby limit, the feature stops for 30 days.
+
+**At launch (D-014)** only `/api/contact` can cost anything or be abused:
+
+1. BotID Basic check in the handler.
+2. The one WAF rate-limit rule on `/api/contact`, by IP, for example 3 requests in 10 minutes.
+3. Zod validation, length caps, fixed recipient.
+4. No shared store and no paid service.
+
+**When live prompts open to visitors** (later milestone), add, cheapest first:
+
+1. Recorded runs stay the default path.
+2. Input caps and the step and token limits bound one run.
+3. A shared store (Upstash Redis through the Vercel Marketplace) for a per-IP limit on `/api/agent` and a global daily token budget. When the budget is spent, the dock says live mode is resting and only recorded runs play.
+4. A spend cap on the Anthropic key, and `LIVE_AGENT=off` as the switch.
+
+Without a store configured (local development, a fork), the limiter is in memory and live mode needs an explicit opt-in.
+
+Privacy: prompts and contact messages are not stored. Logs carry run id, token counts and durations only. The runtime label in the top strip is read from the environment (for example the function region), never hard-coded.
+
+## 14. Decisions taken, and open
+
+Taken in this draft (each becomes an entry in `docs/DECISIONS.md` in step 4):
+
+- D-001 One `AgentEvent` union for replay and live; pure reducer.
+- D-002 Memory reads are tool calls.
+- D-003 Blocks are produced from tool results by a registry, not by the model.
+- D-004 The evaluator is deterministic and can fail.
+- D-005 Traces are recorded from real runs and labelled.
+- D-006 Contact goes through one dispatch function; approval is not a security control.
+- D-007 Single-turn runs, no chat history.
+- D-008 The agent speaks in the third person.
+- D-009 Markdown negotiation by `rewrites()`, no proxy file.
+- D-010 Choreography in CSS or WAAPI; no SMIL.
+- D-011 A plain `/resume` page exists.
+- D-012 The graph is a server-rendered HTML and SVG view of our own; React Flow is not used (section 5).
+- D-013 Launch is recorded runs plus contact. The live endpoint exists before launch for recording only; public live prompts are a later milestone (owner, 2026-11-28).
+- D-014 Launch protection is BotID Basic and one WAF rate-limit rule on `/api/contact`; a shared store arrives with public live prompts.
+- D-015 Contact sends through Resend's test sender to the owner's own address until a domain exists (owner: no domain yet, 2026-11-28).
+- D-016 Content starts as samples. Every sample item carries `sample: true` and shows a `SAMPLE` tag; a check blocks the public launch while any sample remains (owner: "come up with something, later we add mine", 2026-11-28). The samples are reworded from the owner's own decisions in `M2 Next.js`, so replacing them is an edit, not a rewrite.
+- D-017 The repository `shubooff/agent-giorgi` is private until launch. Actions minutes are metered while it is private, so per-push CI stays at the fast level until then.
+
+Open, for the owner:
+
+1. **Template goal**: is "forkable by others" a requirement for launch, or a nice outcome of keeping content in config? Assumed for now: an outcome, not a requirement.
+2. **Sample content source**: may the samples be drawn from `M2 Next.js` decisions (caching rules, checkout retries, design-to-code checks, review cost), or is that project off limits for public text?
+
+## 15. Repository layout
+
+```text
+agent.config.ts            identity, graph, featured queries, switches
+content/                   ADRs, case studies, stack (validated)
+traces/                    recorded runs (AgentEvent[] per featured query)
+design/                    pinned design source, boards manifest, motion spec (step 5)
+docs/                      ARCHITECTURE, HARNESS, DECISIONS, STATUS, ROADMAP, specs/, log/
+src/
+  env.ts                   the only reader of process.env
+  app/
+    page.tsx               static shell + server-rendered graph (GraphView)
+    resume/page.tsx        plain résumé
+    llms.txt/route.ts
+    api/agent/route.ts     live run
+    api/contact/route.ts   contact dispatch
+    api/mcp/route.ts       MCP server
+    api/markdown/route.ts  Markdown view
+  lib/
+    schema/                Zod: config, content, AgentEvent, UI blocks
+    content/               registry over agent.config.ts and content/
+    agent/                 tools, live adapter, evaluator, dispatch, limits
+    replay/                player
+    graph/                 layout, reducer, store
+    motion/                tokens
+  components/
+    graph/                 GraphView, nodes/, edges/, MobileTimeline
+    dock/  telemetry/  stage/ (+ blocks/)
+tests/
+  unit/                    reducer, evaluator, schemas, adapter
+  e2e/                     replay, approval, keyboard, reduced motion
+  design/                  boards and interactions (step 6)
+```
