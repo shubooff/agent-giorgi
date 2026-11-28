@@ -252,6 +252,10 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
         case "tool-error": {
           const call = pendingCalls.get(part.toolCallId);
           if (call === undefined) break;
+          // Claimed even when the entry turns out to be a success, so the next result of this tool
+          // still lines up with the next call. The message is the wrapper's record of what the
+          // tool threw; the part's own error is the fallback for a failure the wrapper never saw —
+          // an input the SDK refused before `execute` ran.
           const entry = ledger.take(call.tool);
           emit({
             type: "tool-error",
