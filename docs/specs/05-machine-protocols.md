@@ -89,7 +89,7 @@ Edge cases: a client sending `Accept: */*` gets HTML, which is right — `*/*` i
 
 `src/app/resume/page.tsx`, a static Server Component (D-011). Semantic HTML only: `<h1>` with the name and role, the summary, the links, then sections for experience (the case studies), decisions (the ADRs, both variants as a definition list), and the stack as a table. Every sample item carries the `SAMPLE` tag.
 
-No JavaScript is needed and none is loaded beyond what the framework ships. It is linked from the top strip (spec 02, section 7). P-3's "done when" includes that it reads well with JavaScript disabled.
+No JavaScript is needed and none is loaded beyond what the framework ships. It is linked from the top strip (spec 02, section 8). P-3's "done when" includes that it reads well with JavaScript disabled.
 
 ### 3.2 JSON-LD
 

@@ -216,7 +216,7 @@ AgentEventSchema = z.discriminatedUnion('type', [ ...the twelve above... ])
 
 **Who emits what.** Every event up to and including `run-finish` comes from the run's source — the replay player, or the live adapter on the server. Three events are emitted by the **client**, and only in a contact run, after `run-finish` (D-018): `approval-response`, then either `tool-result` or `tool-error` for the contact call, carrying the duration the browser measured for its request to `/api/contact`. A contact run is therefore the one run whose last event is not `run-finish`.
 
-**No event carries the agent's phase.** The reducer derives it (spec 02, section 3.2), which is why `run-finish` can end a run in `AWAITING_APPROVAL`: a node is still `awaiting-approval` at that moment.
+**No event carries the agent's phase.** The reducer derives it (spec 02, section 4.2), which is why `run-finish` can end a run in `AWAITING_APPROVAL`: a node is still `awaiting-approval` at that moment.
 
 ### 1.5 Trace envelope
 
@@ -258,7 +258,7 @@ BlockBase = {
 
 `UiBlockSchema = z.discriminatedUnion('block', [ the five above ])`
 
-There are **five** UI blocks: ADR card, topology card, stack matrix, contact card and `repo-card`. `docs/ARCHITECTURE.md` section 6 still names four; the orchestrator is amending it.
+There are **five** UI blocks: ADR card, topology card, stack matrix, contact card and `repo-card`, which is the set `docs/ARCHITECTURE.md` section 6 names.
 
 ```
 ContactDraftSchema = z.strictObject({

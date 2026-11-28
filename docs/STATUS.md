@@ -41,5 +41,5 @@ Nothing is built yet: there is no `package.json`, no `node_modules` and no appli
 |---|---|
 | Library facts in `docs/ARCHITECTURE.md` and the specs | Read from Context7 on 2026-11-28 against the installed major. Anything that could not be checked is marked "not verified" where it is named. |
 | Vendored skills carry no scripts and no injected instructions | Each file read before it was committed (`docs/HARNESS.md`, section 3). |
-| Hobby plan limits for BotID, the firewall and functions | Vercel documentation, read 2026-11-28. The rate-limit SDK's relationship to the single Hobby rule was **not** confirmed. |
+| Hobby plan limits for BotID, the firewall and functions | Vercel documentation, read 2026-11-28, including that the rate-limit SDK's rule is the one rate-limit rule Hobby allows, which is why the launch path uses a dashboard rule and no SDK call (spec 06, section 4). |
 | Everything else | Nothing is running yet, so nothing else is verified. No spec claims a measured number. |

@@ -43,7 +43,7 @@ This section is the single definition. Specs 03, 07, 08 and 09 and both skills c
 | `data-stage` | stage root | `closed`, `open` |
 | `data-chip-id` | each featured query chip | the featured query's id |
 | `data-region` | each design region | the region name (spec 08) |
-| `data-part` | a named element inside a region that has no accessible name | the part name, for example `telemetry` or `caption` (spec 08, section 2's matching rule) |
+| `data-part` | a named element inside a region that has no accessible name | the part name, for example `telemetry` or `caption` (spec 08, section 5.1's matching rule) |
 
 `data-run` is derived from the phase: `idle` for `IDLE`; `running` for `PLANNING`, `ROUTING` and `SYNTHESIZING`; `awaiting-approval` for `AWAITING_APPROVAL`; `finished` for `VERIFIED`, `FAILED` and `ERROR`. One client component writes it, so the CSS has one attribute to select on instead of eight.
 
@@ -212,7 +212,8 @@ Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; 
     </svg>
     <div class="graph-packets"><!-- EdgePacket client parts, one per edge --></div>
     <div class="graph-nodes">
-      <article class="node" data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle"
+      <article class="node" role="group" aria-label="tool://adr-retriever"
+               data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle"
                style="--x:860; --y:250; --w:210; --h:76">
         <ToolNode node={node} />                  <!-- server; spec 07 has the blueprint -->
         <NodeStatus slug="tool_adr_retriever" />  <!-- client; writes data-status and the telemetry text -->
@@ -237,7 +238,7 @@ Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; 
   The width steps make the first paint right with no JavaScript. After hydration a small observer on `.graph-wrap` writes a refined `--graph-scale`; it is the only client code that measures anything. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together — which a unit applied to `left`/`top`/`width`/`height` would not have done, leaving every node's text at design size inside a shrunken box.
 - **The packets are in the scaled layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in design units, written into the stylesheet the server renders. A packet inside a node's `<article>` would be positioned against that node instead of the graph.
 - **The dot grid and crosshairs** are a CSS background on `.graph-scale`, from the grid tokens. They are background, so they are not in the accessibility tree.
-- **Accessibility.** The SVG is `aria-hidden`. Each node is an `<article>` with a heading, so a screen reader meets nine labelled regions; the ordered run of a run is the timeline (spec 03, R-6), not the graph.
+- **Accessibility.** The SVG is `aria-hidden`. Each node is an `<article>` with a heading, exposed as a `group` named by its URI (section 6), so a screen reader meets nine labelled groups; the ordered run of a run is the timeline (spec 03, R-6), not the graph.
 - **JavaScript off.** Every node renders with `data-status="idle"`, every edge path is present, the grid is drawn, and the scale comes from the media queries. G-4's "done when" is exactly this, checked with JavaScript disabled.
 
 ## 6. G-5 · Node components
@@ -245,7 +246,7 @@ Unit tests (`tests/unit/reducer.test.ts`): one case per row of the table above; 
 Four components, one per kind, all Server Components. Spec 07 owns every measurement, colour and state style; this section fixes the markup contract they share.
 
 ```
-<article class="node" data-node-id data-kind data-status style="--x --y --w --h">
+<article class="node" role="group" aria-label={uri} data-node-id data-kind data-status style="--x --y --w --h">
   <header>  <h3>{label}</h3>  <p data-part="uri">{uri}</p>  </header>
   <p data-part="caption">{caption}</p>
   <p data-part="telemetry" data-telemetry>{server default}</p>
@@ -257,6 +258,7 @@ Four components, one per kind, all Server Components. Spec 07 owns every measure
 - The server renders the idle text of the telemetry line (the node's static caption, never a fabricated number — rule 3). The client part replaces it when an event supplies one.
 - The phase pill has a **fixed width**, that of its longest value `AWAITING_APPROVAL`, so a phase change swaps text and colour inside a box that never moves.
 - `data-phase` is on the **agent node only**; `data-status` is on every node. The evaluator's statuses are `idle`, `verified`, `failed` and `ungrounded` (spec 01, section 1.1.1): `verified` and `failed` are an evaluator status *and* an agent phase, and they are not interchangeable — the evaluator node has no phase and the agent node has no status.
+- **The node's role is `group` and its accessible name is its URI, exactly** — `tool://adr-retriever`, not the label — because `docs/design/BRIEF.md` section 7.3's anatomy contract fixes both and spec 08 section 5.1 matches a board element to a page element by those two values.
 - `data-part` names the elements inside a node that have no accessible name of their own, which is how spec 08 matches a board region to the page.
 - **The approval panel is always in the layout** and always in the server HTML, hidden by CSS until `data-status="awaiting-approval"`. Its height is reserved by `layout.ts` (section 3), so revealing it changes no size (D-020), and focus can move to `APPROVE` without waiting for hydration.
 - Every status in a kind's enum has a style. A kind can only be given a status from its own enum, which is a type error rather than a styling gap.
@@ -270,14 +272,14 @@ All of it is CSS or WAAPI (D-010). Every token below is a name spec 07 section 2
 | Moment | What happens | Mechanism | Tokens |
 |---|---|---|---|
 | run starts | Nodes that are not active dim; the agent node gains focus | CSS transition of `opacity` and `filter`, selected by `main[data-run="running"] .node[data-status="idle"]` | `motion.duration.dim`, `motion.easing.exit` |
-| `tool-call` | A packet travels agent → node | `EdgePacket` sees `outbound` increase and runs one WAAPI animation of `offset-distance` from `0%` to `100%` | `motion.duration.packet`, `motion.easing.standard` |
-| `tool-result` | A packet travels node → agent | the same, `100%` to `0%`, on `inbound` | `motion.duration.packet`, `motion.easing.standard` |
+| `tool-call` | A packet travels agent → node | `EdgePacket` sees `outbound` increase and runs one WAAPI animation of `offset-distance` from `0%` to `100%` | `motion.duration.packet`, `motion.easing.packet` |
+| `tool-result` | A packet travels node → agent | the same, `100%` to `0%`, on `inbound` | `motion.duration.packet`, `motion.easing.packet` |
 | any status change | The node's status style changes | CSS transition of colours on `[data-status]` | `motion.duration.status`, `motion.easing.standard` |
 | `synthesis-start` | The agent's pill changes | CSS transition of `color` and `border-color` only, with the text swapped. **The pill has a fixed width — that of its longest value, `AWAITING_APPROVAL` — so nothing about it animates a size** | `motion.duration.pill` |
 | `eval-result` | The evaluator node flashes its verdict, then takes the verdict style | a CSS animation of `opacity` and colour on the node | `motion.duration.eval-flash` |
 | stage opens | The graph shifts and shrinks so the agent node stays centred in the space left | CSS `transform` on `.graph-wrap`, selected by `main.shell:has(.stage[data-stage="open"])`, composed with the scale on `.graph-scale`, after the evaluator's flash | `motion.duration.graph-shift`, `motion.easing.standard`, `motion.delay.after-eval-flash` |
 | stage opens | The drawer itself | the one `motion` spring | `motion.spring.stage.*`, settling inside `motion.duration.stage-settle-cap` |
-| idle | The heartbeat packet | section 11 | `motion.duration.packet`, at the heartbeat opacity |
+| idle | The heartbeat packet | section 11 | `motion.duration.heartbeat`, `motion.easing.packet`, at the heartbeat opacity |
 | reduced motion | No packets, no heartbeat, no spring; statuses change at once; the run ends in the same final state | a `@media (prefers-reduced-motion: reduce)` block sets `animation: none` and `transition: none`, and `EdgePacket` and `IdleHeartbeat` return before animating | — |
 
 - **Reduced motion is `animation: none` and `transition: none`, not a zero duration.** A zero-duration CSS animation still exists as a running animation and would be collected by the test, so the assertion "no animation with a duration above zero starts" would pass while the real assertion — that nothing animates — went unchecked. Removing the animation is what makes the check meaningful.

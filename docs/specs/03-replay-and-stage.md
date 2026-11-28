@@ -3,7 +3,7 @@
 Serves: **R-1** replay player, **R-2** artifact stage (with spec 07), **R-3** content blocks (with spec 01), **R-4** contact card and approval, **R-5** agent trace view, **R-6** accessible run log, and the fixture half of **A-6** recorded traces (with spec 04).
 Relies on: **D-001** (one union, pure reducer), **D-003** (blocks from tool results), **D-005** (recorded traces, labelled), **D-006** with **D-018** (contact is draft, then approve; `POST /api/contact` is the only sender), **D-010** (CSS and WAAPI), **D-013** (launch is recorded runs plus contact), **D-021** (two test-only routes).
 
-Sections 7 and 8 are owned here and cited by specs 08 and 09: the fixture names, and the two test-only routes.
+Sections 7.1 and 7.2 are owned here and cited by specs 08 and 09: the fixture names, and the two test-only routes.
 
 ## 1. The run source
 

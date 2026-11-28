@@ -96,7 +96,7 @@ recordUsage(usage: Usage): Promise<void>
 
 L-1's "done when": a test exhausts the budget and the endpoint answers resting until the next day. The test sets the budget to a small number, runs against a mocked model, and asserts the second response carries `resting: true`.
 
-L-2's interface states are spec 02 section 8 (the input enabled, the badge, the resting message). The protections, in order of arrival (architecture section 13): recorded runs stay the default path; the input, step and token caps bound one run (D-007); then the store of this section; then a spend cap on the Anthropic key and `LIVE_AGENT` as the switch.
+L-2's interface states are spec 02 sections 8 and 9 (the badge in the top strip; the input enabled and the resting message in the dock). The protections, in order of arrival (architecture section 13): recorded runs stay the default path; the input, step and token caps bound one run (D-007); then the store of this section; then a spend cap on the Anthropic key and `LIVE_AGENT` as the switch.
 
 ## 6. L-3 · Abuse pass
 
