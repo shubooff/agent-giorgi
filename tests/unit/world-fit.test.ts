@@ -27,7 +27,7 @@ describe("the world's default frame", () => {
     expect(anchorOf(agent).y).not.toBe(agent.cy);
   });
 
-  test("holds every node around the pin, with the padding to spare", () => {
+  test("holds every node around the pin, or clips at the zoom floor", () => {
     const canvas = canvasOf({ w: 1440, h: 900 });
     const view = viewOf(canvas);
     const at = idleFit(world, canvas);
@@ -58,13 +58,23 @@ describe("the world's default frame", () => {
   });
 
   test("is the zoom the interactive prototype settles on at 1440 × 900", () => {
-    // Read out of the published prototype with `idleZoom()` in the page: 0.7658536585365854 at a
-    // 1440 × 900 viewport, with the layer at translate(183.9px, -60.24px). The rule here is the
-    // prototype's, so the numbers must be too.
+    // Read out of the published prototype (version 5) by calling its own `idleZoom()` in the page
+    // at a 1440 × 900 viewport: 0.817258883248731, with the layer at
+    // translate(147.92px, -86.97px). The rule here is the prototype's, so the numbers must be too,
+    // and this is what catches a position, a size token or a camera value drifting from it.
     const at = idleFit(world, canvasOf({ w: 1440, h: 900 }));
-    expect(at?.scale).toBeCloseTo(0.76585, 4);
-    expect(at?.x).toBeCloseTo(183.9, 1);
-    expect(at?.y).toBeCloseTo(-60.24, 1);
+    expect(at?.scale).toBeCloseTo(0.81726, 4);
+    expect(at?.x).toBeCloseTo(147.92, 1);
+    expect(at?.y).toBeCloseTo(-86.97, 1);
+  });
+
+  test("the smallest reading type in a node clears the 9px floor at 1440 × 900", () => {
+    // Ruling P12. The smallest type a reader has to read inside a node is the 11px telemetry
+    // line; `size.node-*-h` and the world's offsets are sized so that the default frame keeps it
+    // there, which is what stops the world growing (spec 11 section 2.2).
+    const TELEMETRY_PX = 11;
+    const at = idleFit(world, canvasOf({ w: 1440, h: 900 }));
+    expect((at?.scale ?? 0) * TELEMETRY_PX).toBeGreaterThanOrEqual(8.9);
   });
 
   test("a zoom change slides nothing: the pin stays on the same screen point", () => {
@@ -90,17 +100,16 @@ describe("the world's default frame", () => {
     }
   });
 
-  test("the text of a node stays readable at every width step", () => {
-    // The smallest type in a node is the 10px IN / OUT line; below about 9px on screen it is not
-    // text any more, which is the floor the orchestrator set for the default frame.
-    const SMALLEST_TYPE_PX = 10;
+  test("the zoom never falls below its floor, at any width step", () => {
+    // `value.camera-zoom-min` is what stops a narrow window making the world unreadable: below it
+    // the frame stops shrinking and the world is clipped instead, which is the honest trade.
     for (const step of FIT_STEPS) {
       const at = idleFit(world, canvasOf(step.viewport));
       expect(at).not.toBeNull();
       expect(
-        (at?.scale ?? 0) * SMALLEST_TYPE_PX,
+        at?.scale ?? 0,
         `${String(step.viewport.w)}×${String(step.viewport.h)}`,
-      ).toBeGreaterThanOrEqual(5);
+      ).toBeGreaterThanOrEqual(FIT_MIN_SCALE);
     }
   });
 

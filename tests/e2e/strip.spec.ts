@@ -15,6 +15,11 @@ async function overflowing(page: Page): Promise<string[]> {
     const limit = document.documentElement.clientWidth;
     const out: string[] = [];
     for (const element of document.body.querySelectorAll<HTMLElement>("*")) {
+      // The world is a canvas looked into, not a page laid out. Since G-4 it is wider than the
+      // viewport at the default zoom and `.shell__graph` clips it, so its boxes reach past the
+      // right edge by design and none of that is seen or scrolled to. What still has to hold is
+      // the document, which the `scrollWidth` check beside this one asserts.
+      if (element.closest(".shell__graph") !== null) continue;
       const box = element.getBoundingClientRect();
       if (box.width > 0 && box.right > limit + 1) {
         out.push(`${element.tagName.toLowerCase()}.${element.className} right=${box.right}`);
