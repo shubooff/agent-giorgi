@@ -38,6 +38,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-022 | The author runs the touched boards; the reviewer re-runs them | — | — |
 | D-023 | The repository is public and CI is the gate | D-017 | — |
 | D-024 | A ruleset protects `main`; Copilot reviews alongside Claude | — | — |
+| D-025 | Tasks merge into a batch branch on CI alone; one review per batch | amends D-022 (when the reviewer re-runs boards) | — |
 
 ---
 
@@ -341,4 +342,18 @@ Known limits: the old commits remain reachable by their id on GitHub for some ti
 Why: two reviewers on different models catch different things, and Copilot's review costs no Actions minutes. Zero approvals, because every pull request is opened under the owner's account and an author cannot approve their own.
 
 Known limits: the owner's Copilot plan has not been confirmed to include automatic review; if no review appears, that is the first thing to check. With zero required approvals, a review is not technically required to merge: that remains a rule the owner keeps.
+
+## D-025 · 2026-11-28 · Accepted · Owner
+
+**Tasks are grouped into batches. A task's pull request merges into a batch branch once CI is green, without a review; each batch is reviewed once, as one pull request into `main`. Amends D-022: the reviewer re-runs the touched design boards at the batch review.**
+
+- The owner's words: "do multiple prs and then review once to work fast and cost less", then "Yes, batch reviews".
+- One issue is still one branch and one pull request, so the tracker stays exact. CI runs on every one.
+- A batch is one dependency group, usually three to five tasks, and is cut when its diff passes about 1,500 changed lines.
+- Reviewed alone, as a batch of one: anything touching `/api/agent`, `/api/contact`, `src/env.ts` or `.github/`, and F-5.
+- The authoring session merges its own task into the batch, locally with `--no-ff`. Only the owner merges into `main`. Spec 10 section 1 has the procedure.
+
+Why: reviews cost plan usage and waiting time, and most tasks in a dependency group are easier to judge together than one at a time. `main` is still never changed without a review.
+
+Known limits: a problem is found after later tasks in the batch have built on it. A reviewer reads a large diff less carefully than a small one. An issue stays open until its batch reaches `main`, so "In review" can last days.
 

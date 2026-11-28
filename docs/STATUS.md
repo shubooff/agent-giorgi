@@ -6,13 +6,15 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **M0 — Foundations**. The documents sessions work from are merged (F-1 to F-4): architecture, decisions D-001 to D-024, specs 00 to 10, the design brief, CI and the review workflow. The repository is public and `main` is protected by a ruleset (D-023, D-024).
 
-Next, in any order: **F-5** scaffolds the application, and **F-7** produces the design system and boards from `docs/design/BRIEF.md` (the owner runs the brief). M1 starts once F-5 is merged.
+Next, in any order: **F-5** scaffolds the application, and **F-7** produces the design system and boards from `docs/design/BRIEF.md` (the owner runs the brief).
+
+**Batches (D-025).** F-5 is reviewed alone, into `main`. The next batch is `batch/m1`: C-1, C-2, C-3, C-4, C-5, started once F-5 is merged.
 
 Nothing is built yet: there is no `package.json`, no `node_modules` and no application code.
 
 ## How work runs
 
-1. One issue, one branch, one pull request, `Closes #<n>`. `main` accepts changes only through a pull request with the `static` and `test` checks passing. Claude and Copilot each review a pull request once, when it opens. Only the owner merges.
+1. One issue, one branch, one pull request into the current batch branch, merged there by its author once CI is green. A batch reaches `main` as one pull request with `Closes #<n>` for each task; Claude and Copilot each review it once, when it opens. `main` accepts changes only through a pull request with the `static` and `test` checks passing. Only the owner merges into `main`.
 2. A session reads this file, the issue, the spec the issue names, and the decisions that spec cites. `docs/specs/00-conventions.md` before writing code.
 3. Every pull request says how it was verified. Every session adds `docs/log/YYYY-MM-DD-<slug>.md`.
 4. Three check levels, named the same everywhere: **commit level** (git hooks), **pull request level** (`pnpm check`, the touched design boards, and CI), **milestone level** (the deep pass, spec 09). What CI runs on each push is the fast part of the pull request level.
@@ -34,10 +36,11 @@ Nothing is built yet: there is no `package.json`, no `node_modules` and no appli
 
 1. **F-6** Vercel project linked with preview deployments; `CLAUDE_CODE_OAUTH_TOKEN` repository secret (until it is set the Claude review job fails and the fallback in spec 10, section 5 applies); Resend key.
 2. Switch on "Item closed → Done" and "Pull request merged → Done" in the project's Workflows page. They cannot be set through the API.
-3. Confirm the Copilot plan includes automatic code review, if no Copilot review appears on a pull request.
-4. **F-7** Run the design brief in Claude Design and approve the boards.
-5. Two architecture questions, still open (`docs/ARCHITECTURE.md`, section 14): whether "forkable as a template" is a launch requirement, and whether the sample content may be drawn from the `M2 Next.js` decisions.
-6. **P-7** Real content in place of the samples. **P-9** Launch. **L-4** Live prompts on.
+3. Confirm the Copilot plan includes automatic code review: none appeared on pull request #54, automatically or when requested by hand.
+4. In GitHub Settings → Emails, switch on "Keep my email addresses private", so merges made on github.com carry the noreply address like every other commit here.
+5. **F-7** Run the design brief in Claude Design and approve the boards.
+6. Two architecture questions, still open (`docs/ARCHITECTURE.md`, section 14): whether "forkable as a template" is a launch requirement, and whether the sample content may be drawn from the `M2 Next.js` decisions.
+7. **P-7** Real content in place of the samples. **P-9** Launch. **L-4** Live prompts on.
 
 ## What has been verified, and how
 

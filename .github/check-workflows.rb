@@ -110,6 +110,9 @@ check("one run per pull request, cancelling the older one") do
   review["concurrency"]["group"].include?("github.event.pull_request.number") &&
     review["concurrency"]["cancel-in-progress"] == true
 end
+check("reviews only pull requests into the default branch") do
+  rjob["if"].include?("github.event.pull_request.base.ref == github.event.repository.default_branch")
+end
 check("skips drafts and the skip-review label") do
   rjob["if"].include?("draft") && rjob["if"].include?("skip-review")
 end
