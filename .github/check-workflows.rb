@@ -52,8 +52,8 @@ puts "#{CI}:"
 ci = load_yaml(CI)
 jobs = ci["jobs"]
 check("parses, and has the jobs static, test and browser") { jobs.keys.to_set == Set["static", "test", "browser"] }
-check("runs on pull requests and on pushes to main") do
-  triggers(ci).key?("pull_request") && triggers(ci)["push"]["branches"] == ["main"]
+check("runs on pull requests and on pushes to main and to batch branches") do
+  triggers(ci).key?("pull_request") && triggers(ci)["push"]["branches"] == ["main", "batch/**"]
 end
 check("permissions: {} at the top") { ci["permissions"] == {} }
 check("every job asks for contents: read only") { jobs.values.all? { |j| j["permissions"] == { "contents" => "read" } } }

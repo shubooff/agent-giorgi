@@ -44,10 +44,14 @@ that matter and nothing is exported from anywhere else.
 ```
 design/
   source/
-    source.json              artifact url, version id, pulled-at, sha256 of every file below
+    source.json              artifact url, pulled-at, sha256 of every file below
     design-system/
       tokens.json             unchanged
       README.md               the design system's notes
+      motion.md               the choreography table as the design system states it
+      components/
+        bundle.css            the component CSS, class prefix `ag-`, written only against tokens
+        <Component>/preview.html, README.md   one per component, every state
     canvas/
       canvas.json             the board index: id, name, file, width, height
       *.html                  one file per board, unchanged
@@ -61,15 +65,28 @@ Claude session can read, so no script can fetch them. The session:
 
 1. Reads the artifact with the Artifact tool's `read` action, `paths` for the files it needs and
    `out_dir` set to `design/source/design-system/` or `design/source/canvas/`.
-2. Runs `pnpm design:source --record --design-system-version <v> --canvas-version <v>` with the two
-   version ids the read printed. Both are required, so new hashes never sit beside an old version.
-   The script writes `source.json` from the files on disk; it fetches nothing.
+2. Runs `pnpm design:source --record`, which writes `source.json` from the files on disk and
+   fetches nothing.
+
+**On version ids (G-1).** This spec first required `--design-system-version` and `--canvas-version`
+on every `--record`. A Claude Design System artifact publishes no version id a session can read, so
+the recorded identity is the artifact URL and the date it was pulled, and the sha256 per file is
+what actually detects drift. The two flags are not implemented; if the artifact type ever prints a
+version id, it belongs beside the URL in `source.json`.
 
 `pnpm design:source --check` fails when any file under `source/` no longer matches its recorded
-sha256, when `canvas.json` and the manifest disagree about the set of boards or any board's id, name
-or size, when an `expected-fail` region does not name an issue, or when a waiver is incomplete. It
-belongs to the **commit level**: the local hook runs it, and so does the fast part CI runs on each
-push (R3). It costs a few hashes and no browser.
+sha256, when a file has been added or removed, when `canvas.json` and the manifest disagree about
+the set of boards or any board's id, name or size, when an `expected-fail` region does not name an
+issue, or when a waiver is incomplete. It belongs to the **commit level**: the local hook runs it,
+and so does the fast part CI runs on each push (R3). It costs a few hashes and no browser.
+
+**What runs today (G-1).** G-1 pinned the design system and implemented the hash side of
+`--record` and `--check`; the canvas, `canvas.json`, the manifest comparison, the
+expected-fail-needs-an-issue check and the waiver check arrive with F-7 (#7), and until then the
+script prints that they did not run rather than passing silently. `lefthook.yml` runs
+`design:source --check` and `design:tokens --check` at pre-commit. They are **not** part of
+`pnpm check`, whose contents spec 00 §2 fixes, and not yet a step of CI's `static` job, because
+`ci.yml` is under `.github/` and a task touching it is reviewed alone (D-025).
 
 Formatter and linter ignore `design/source/` and `design/reference/`, so the pinned copies stay byte
 for byte.
@@ -79,14 +96,29 @@ for byte.
 ## 3. Tokens into code
 
 `pnpm design:tokens` reads `design/source/design-system/tokens.json` through a Zod schema and writes
-two files, each between generated markers so the rest of each file stays hand-written:
+two files **in full** — neither has a hand-written part, so each carries a "generated, do not edit"
+header and `--check` compares the whole text, which catches an edit of any line. (This spec first
+said "between generated markers"; there was nothing to put outside them. G-1.)
 
 - `src/app/tokens.css` — the CSS custom properties, including the derived `--delay-after-*` group
-  (spec 07 §2.4), each emitted as `var(--duration-<name>)` so no delay value is typed twice.
-- `src/lib/motion/tokens.ts` — a frozen, typed object: durations and delays in milliseconds,
-  easings as strings, the stage spring's parameters, the sizes of spec 07 §2.2 as numbers, and the
-  numeric motion values. The interaction checks read their expected values from here and nowhere
-  else, and `layout.ts` imports the sizes from here rather than holding constants.
+  (spec 07 §2.4), each emitted as `var(--duration-<name>)` so no delay value is typed twice, plus
+  `color-scheme: dark` and one `.type-<style>` class per type style.
+- `src/lib/motion/tokens.ts` — a frozen, typed object exported as `tokens`: durations and delays in
+  milliseconds, easings as strings, the stage spring's parameters, the sizes of spec 07 §2.2 as
+  numbers, and the numeric motion values. The interaction checks read their expected values from
+  here and nowhere else, and `layout.ts` imports `tokens.size` rather than holding constants.
+
+Neither generated file is formatted by `oxfmt`: the generator is their formatter and
+`design:tokens --check` is the single authority on their contents, so both are in
+`.oxfmtrc.json`'s ignore list beside `design/source/`.
+
+**The component CSS.** `design/source/design-system/components/bundle.css` is copied to
+`src/app/components.css`, which `src/app/globals.css` imports into Tailwind's `components` layer so
+a utility class still overrides an `ag-` class. It is changed only where the application needs it,
+each change named in its header; it is not formatted either, so `git diff --no-index` against the
+pinned original shows exactly those changes. `globals.css` holds the reset, the canvas dot grid,
+the focus ring, the reduced-motion rule and the `@theme inline` block that maps Tailwind's
+namespaces onto the tokens.
 
 Spec 07 §2.5 lists what the generator refuses. `pnpm design:tokens --check` regenerates into memory
 and fails on any difference from the committed files; it runs at the commit level beside
@@ -405,8 +437,7 @@ moves first makes them disagree.
 1. **Owner:** edits the design system or the canvas and says it is approved. A canvas change that
    needs a new token goes through the design system first.
 2. **Session, pull:** the Artifact tool's `read` into `design/source/…`, then
-   `pnpm design:source --record --design-system-version <v> --canvas-version <v>`.
-   `git diff --stat design/source` lists what changed.
+   `pnpm design:source`. `git diff --stat design/source` lists what changed.
 3. **Regenerate:** `pnpm design:tokens`. If a token moved, the whole product moved.
 4. **Manifest:** add or remove entries for boards added or removed, with their owner and status.
 5. **Run the checks:** 5.1, 5.3 and 5.4 for the boards the diff touches. Every region the change
@@ -427,7 +458,7 @@ The scripts are spec 00's (R2); this spec adds none.
 
 | Command | What it does |
 |---|---|
-| `pnpm design:source --record --design-system-version <v> --canvas-version <v>` | write `design/source/source.json` from the files on disk |
+| `pnpm design:source` (`--record` is the default) | write `design/source/source.json` from the files on disk: the artifact URL, the date pulled, and a sha256 per file |
 | `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete waiver |
 | `pnpm design:tokens` | generate `src/app/tokens.css` and `src/lib/motion/tokens.ts` |
 | `pnpm design:tokens --check` | fail when either generated file drifts |

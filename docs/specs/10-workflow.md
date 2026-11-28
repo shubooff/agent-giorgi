@@ -36,13 +36,20 @@ merges into `main`.** Tasks are grouped into batches so that one review covers s
 6. **Log.** Add `docs/log/YYYY-MM-DD-<slug>.md` in the format of `docs/log/README.md`: what was
    done, how it was verified. One file per session, never an edit to another entry.
 7. **Push and open the pull request** into the batch branch (`--base batch/<name>`). Title is the
-   issue title (`<ID> · <title>`). The body starts with `Closes #<n>` and follows section 3.
+   issue title (`<ID> · <title>`). The body starts with `Refs #<n>` and follows section 3. It is
+   `Refs`, not `Closes`: GitHub ignores closing keywords in a pull request whose base is not the
+   default branch, so the issue is closed by the batch pull request instead.
 8. **Set the status** to `In review`: `python3 tools/project_item.py <n> --status "In review"`.
 9. **Merge into the batch.** When CI is green on the pull request, the session that wrote it
    merges it into the batch branch (see "Batches"). No review happens here. The issue stays open
    and `In review`: GitHub closes an issue only when its pull request reaches `main`.
 10. **The batch is reviewed and the owner merges it** into `main` (section 5). `Done` follows from
     the project's workflows (section 9) and is never set by hand or by a script.
+
+**A task reviewed alone** (the list is under "Batches") differs in four steps: it branches from
+`origin/main` (step 3); its pull request goes into `main` and its body starts with `Closes #<n>`
+(step 7); it is reviewed there by Claude and Copilot (section 5) and the session fixes the
+findings; and it is never merged by a session: the owner merges it (step 9 does not apply).
 
 A session that cannot finish a task says so in the pull request and leaves the issue open. It does
 not merge, and it does not close the issue.
@@ -57,21 +64,34 @@ The owner's words (2026-11-28): "do multiple prs and then review once to work fa
   `docs/STATUS.md` names the current batch and its tasks. One batch is open at a time unless two
   share no files.
 - **A task merges into the batch on CI alone.** The authoring session merges its own pull request
-  once `static` and `test` are green: locally, `git merge --no-ff origin/<id>-<slug>` on the batch
-  branch, then push. Local, not through GitHub, so the merge commit carries the repository's
-  configured address; GitHub then shows the pull request as merged. A red check is fixed first.
-- **The batch pull request** goes from `batch/<name>` to `main`, opened when the batch's tasks are
-  in. Its title is `Batch <name>: <ID>, <ID>, …`. Its body has one `Closes #<n>` line per task,
-  then the five headings of section 3, summarising the tasks' own descriptions. This is the pull
-  request Claude and Copilot review (section 5).
+  once `static` and `test` are green **on a head that contains the batch branch's current head**:
+  if the batch has moved since the checks ran, merge `origin/batch/<name>` into the task branch,
+  push, and wait for the checks again. Nothing on GitHub enforces this (the ruleset covers `main`
+  only), so it is this rule that keeps the batch green. Then, locally, `git merge --no-ff
+  origin/<id>-<slug>` on the batch branch and push. Local, not through GitHub, so the merge commit
+  carries the repository's configured address; GitHub then shows the pull request as merged.
+- **The batch branch is built on every push** (`ci.yml` runs on `batch/**`). If it goes red, the
+  session whose merge broke it fixes it before any other task merges.
+- **The batch pull request** goes from `batch/<name>` to `main`, opened by the orchestrating
+  session when the batch's tasks are in. Its title is `Batch <name>: <ID>, <ID>, …`. Its body has
+  one `Closes #<n>` line per task, taken from the merged task pull requests
+  (`gh pr list --base batch/<name> --state merged`) and not from memory, then the five headings of
+  section 3, summarising the tasks' own descriptions. This is the pull request Claude and Copilot
+  review (section 5).
+- **No task pull request may be open against a batch when it merges.** Before the batch merges into
+  `main`, `gh pr list --base batch/<name> --state open` must be empty: each open one is merged into
+  the batch or closed first. GitHub retargets an open pull request to `main` when its base branch
+  is deleted, and there it would get no review, because reviews are requested only when a pull
+  request opens.
 - **Findings** on the batch are fixed by commits pushed to the batch branch, each reply naming the
   commit. Nobody rewrites the batch branch's history.
 - **The owner merges the batch** with a merge commit, so each task's commits stay visible on
   `main`. The batch branch is deleted afterwards.
-- **Reviewed alone, never batched:** a task that touches `/api/agent`, `/api/contact`, `src/env.ts`
-  or anything under `.github/`. It branches from `origin/main` and opens its pull request into
-  `main`, as a batch of one. F-5 (the scaffold) is also reviewed alone, because every later task
-  builds on it.
+- **Reviewed alone, never batched:** a task that touches `/api/agent`, `/api/contact` or anything
+  under `.github/`. It branches from `origin/main` and opens its pull request into `main`, as a
+  batch of one. If it needs work that is still in an open batch, it waits for that batch to merge.
+  A pull request that changes `claude-code-review.yml` also carries the `skip-review` label and is
+  reviewed by a separate session (section 6).
 - **Size.** If a batch's diff passes about 1,500 changed lines of code before its tasks are all in,
   open the batch pull request with what is there and start a new batch for the rest. A review of a
   very large diff reads less carefully.

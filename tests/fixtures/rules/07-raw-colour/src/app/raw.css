@@ -1,0 +1,17 @@
+/* Deliberately wrong: one clause of rule 7 each. tests/unit/rules.test.ts asserts that
+   check-rules.mjs reports this file for rule 7. Never imported by the application. */
+.a {
+  color: #ff0066;
+}
+.b {
+  background: rgb(12 34 56 / 0.5);
+}
+.c {
+  background-image: linear-gradient(var(--color-bg-canvas), var(--color-bg-surface));
+}
+.d {
+  filter: blur(8px);
+}
+.e {
+  box-shadow: 0 0 24px var(--color-signal-agent);
+}

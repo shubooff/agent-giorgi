@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "**/node_modules/**",
+    ".next/**",
+    ".cache/**",
+    "qa/**",
+    "test-results/**",
+    "playwright-report/**",
+    "docs/**",
+    ".claude/**",
+    "*.md",
+    "design/source/**",
+    "design/reference/**",
+    "src/app/tokens.css",
+    "src/lib/motion/tokens.ts",
+    "src/app/components.css"
+  ]
+}

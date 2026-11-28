@@ -1,0 +1,22 @@
+<!-- @dsCard height=300 -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@600&family=Geist+Mono:wght@400&display=swap">
+<style>html,body{margin:0;background:var(--color-bg-canvas)}.cv{position:relative;width:960px;height:300px;overflow:hidden;font-family:var(--font-sans)}
+.cv svg{position:absolute;inset:0}.name{position:absolute;left:32px;bottom:56px;font:600 72px/0.95 var(--font-sans);letter-spacing:-0.03em;color:var(--color-text-primary);margin:0}
+.tag{position:absolute;left:34px;bottom:28px;font:400 13px/18px var(--font-mono);color:var(--color-text-muted);margin:0}
+.surface{fill:var(--color-bg-surface)}.elev{fill:var(--color-bg-elevated)}.agent{fill:var(--color-signal-agent)}.memory{fill:var(--color-signal-memory)}.tool{fill:var(--color-signal-tool)}.eval{fill:var(--color-signal-eval)}.dot{fill:var(--color-border-active)}.line{stroke:var(--color-border-subtle);fill:none}</style></head><body>
+<div class="cv">
+<!-- blocks: bg-surface 208x140 and 160x76, bg-elevated 160x84; signal-agent 208x12, signal-memory 12x84, signal-tool 12x76, signal-eval 160x12
+     arrangement: one tall slab (the agent) with three satellites to its right, joined by hairlines, bleeding off the right edge
+     pattern: a dot grid at the 24px canvas pitch, because the system describes itself as an instrument on a measured grid
+     steps and radii: space-3, space-5, space-6; radius-node 12 on every block -->
+<svg width="960" height="300" viewBox="0 0 960 300" aria-hidden="true">
+<g class="dot"><circle cx="504" cy="36" r="1"/><circle cx="552" cy="36" r="1"/><circle cx="600" cy="36" r="1"/><circle cx="648" cy="36" r="1"/><circle cx="696" cy="36" r="1"/><circle cx="744" cy="36" r="1"/><circle cx="792" cy="36" r="1"/><circle cx="840" cy="36" r="1"/><circle cx="888" cy="36" r="1"/><circle cx="936" cy="36" r="1"/>
+<circle cx="504" cy="84" r="1"/><circle cx="504" cy="132" r="1"/><circle cx="504" cy="180" r="1"/><circle cx="504" cy="228" r="1"/><circle cx="504" cy="276" r="1"/>
+<circle cx="552" cy="276" r="1"/><circle cx="600" cy="276" r="1"/><circle cx="648" cy="276" r="1"/><circle cx="696" cy="276" r="1"/><circle cx="744" cy="276" r="1"/><circle cx="792" cy="276" r="1"/><circle cx="840" cy="276" r="1"/><circle cx="888" cy="276" r="1"/><circle cx="936" cy="276" r="1"/></g>
+<path class="line" d="M736 150 C 770 150, 770 86, 800 86"/><path class="line" d="M736 150 C 770 150, 770 214, 800 214"/><path class="line" d="M632 220 L 632 252"/>
+<rect class="surface" x="528" y="80" width="208" height="140" rx="12"/><rect class="agent" x="528" y="80" width="208" height="12" rx="6"/>
+<rect class="elev" x="800" y="44" width="184" height="84" rx="12"/><rect class="memory" x="800" y="44" width="12" height="84" rx="6"/>
+<rect class="surface" x="800" y="176" width="184" height="76" rx="12"/><rect class="tool" x="800" y="176" width="12" height="76" rx="6"/>
+<rect class="eval" x="552" y="252" width="160" height="12" rx="6"/>
+</svg>
+<p class="name">Agent Giorgi</p><p class="tag">An instrument panel for an agent run.</p></div></body></html>

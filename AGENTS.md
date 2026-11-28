@@ -1,5 +1,15 @@
 <!-- `next dev` writes its own block (BEGIN:nextjs-agent-rules … END:nextjs-agent-rules) at the top of this file once the app is scaffolded. Commit it; do not remove it. -->
 
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
 # agent://giorgi-shubitidze — project instructions
 
 An agent-native engineering portfolio: a live, observable agent runtime where the career content is a node graph. Humans get a server-rendered graph and an artifact stage; machines get a remote MCP server, `/llms.txt` and Markdown content negotiation. Next.js 16 on Vercel.
@@ -15,7 +25,7 @@ The work spans many sessions. **`docs/` is the source of truth for what to build
 
 ## End of every session
 
-1. One issue, one branch (`<id>-<slug>`, lower case), one pull request **into the current batch branch** (`batch/<name>`, named in `docs/STATUS.md`). Its title is the issue title and its body starts with `Closes #<n>`, then **What changed**, **How it was verified** (what ran, against what), **Not verified**, **Deferred at this level**, **Open questions** — the five headings of `docs/specs/10-workflow.md` section 3, which the template already carries. When CI is green, merge it into the batch branch yourself, locally with `git merge --no-ff`, and push. Never commit to `main`. A batch reaches `main` as one pull request, reviewed once by Claude and Copilot; a session fixes what the review finds and never reviews its own work. **Only the owner merges into `main`.** Tasks touching `/api/agent`, `/api/contact`, `src/env.ts` or `.github/` skip the batch and go to `main` alone (D-025). Everything else — CI, the review fallback, what to do when a check is red — is in `docs/specs/10-workflow.md`.
+1. One issue, one branch (`<id>-<slug>`, lower case), one pull request **into the current batch branch** (`batch/<name>`, named in `docs/STATUS.md`). Its title is the issue title and its body starts with `Refs #<n>` (the batch's pull request carries the `Closes`), then **What changed**, **How it was verified** (what ran, against what), **Not verified**, **Deferred at this level**, **Open questions** — the five headings of `docs/specs/10-workflow.md` section 3, which the template already carries. When CI is green on a head that contains the batch's current head, merge it into the batch branch yourself, locally with `git merge --no-ff`, and push. Never commit to `main`. A batch reaches `main` as one pull request, reviewed once by Claude and Copilot; a session fixes what the review finds and never reviews its own work. **Only the owner merges into `main`.** Tasks touching `/api/agent`, `/api/contact` or `.github/` skip the batch: they branch from `main`, open into `main` with `Closes #<n>`, and are merged by the owner (D-025). Everything else — CI, the review fallback, what to do when a check is red — is in `docs/specs/10-workflow.md`.
 2. Add a session log file `docs/log/YYYY-MM-DD-<slug>.md`: what was done and how it was verified. Never edit another entry.
 3. If behaviour or design changed, update the spec in the same pull request. Anything architectural gets a new entry in `docs/DECISIONS.md` that names what it supersedes.
 
@@ -81,6 +91,44 @@ The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 _Filled in as each command comes into existence. Keep this section current._
 
+The seventeen `pnpm` scripts are the whole set (spec 00, section 2); the names do not change. On this
+machine call them as `corepack pnpm <script>`, because the Homebrew `pnpm` is a different major and a
+composed script like `check` would otherwise call the wrong one.
+
+- `pnpm dev` — `next dev` on port 3000. The preview pane (`.claude/launch.json`) starts this.
+- `pnpm build` — `next build`. `/` must prerender; a dynamic `/` fails the build (rule 9).
+- `pnpm start` — `next start`, the production server over the last build.
+- `pnpm lint` — oxlint over `src`, `agent.config.ts` and `tests`, configured in `.oxlintrc.json`.
+- `pnpm format` — oxfmt, writing. It skips `docs/`, `.claude/` and Markdown (`.oxfmtrc.json`).
+- `pnpm format:check` — oxfmt, no writes.
+- `pnpm typecheck` — `tsc --noEmit` over the project. Also the pre-push hook.
+- `pnpm test` — `vitest run` over `tests/unit/`.
+- `pnpm test:e2e` — `next build` with `NEXT_PUBLIC_E2E=1`, then `playwright test` over
+  `tests/e2e/`, Chromium only, against that local production build. It builds itself, because the
+  test-only routes exist only in a build made with the flag; Playwright starts and stops the
+  server. It leaves `.next` holding a flagged build, so run `pnpm build` again before looking at
+  the production shape of the application.
+- `pnpm test:design` — the design suite (spec 08). `--board <id>`, `--region <name>`. **Stub**: no
+  boards yet (F-7 pins them, G-4 runs the first one).
+- `pnpm check` — `lint`, `format:check`, `typecheck`, `test`, in that order. The gate before a
+  pull request.
+- `pnpm check:rules` — `scripts/check-rules.mjs`. Today it enforces rules 7, 9, 10, 11, 16 and 22;
+  the parser-backed rules arrive with the code they guard (see the script's header).
+  `--root <dir>` scans another tree, which is how `tests/unit/rules.test.ts` runs it over the
+  fixtures of `tests/fixtures/rules/`.
+- `pnpm check:content` — content, config and trace validation. **Stub**: nothing to validate yet
+  (C-1, C-2, C-5, A-6).
+- `pnpm check:secrets` — gitleaks, pinned by version and sha256, cached in `.cache/gitleaks/`. Full
+  history by default; `--range <a>..<b>` for the pushed range, which the pre-push hook passes.
+- `pnpm design:source` — write `design/source/source.json` from the pinned files; `--check` fails
+  when one no longer matches its sha256 (spec 08 section 2). The design system is pinned; the
+  canvas, the board manifest and the waiver checks arrive with F-7.
+- `pnpm design:tokens` — regenerate `src/app/tokens.css` and `src/lib/motion/tokens.ts` from
+  `design/source/design-system/tokens.json`; `--check` fails when either has drifted. Never edit
+  either file by hand: change the design system and run this.
+- `pnpm trace:record` — record one featured query into `traces/`. **Stub**: A-6 implements it.
+- `pnpm exec lefthook run pre-commit` / `pre-push` — run a hook stage by hand. `lefthook.yml` holds
+  both: pre-commit formats and lints the staged files, pre-push runs `typecheck` and `check:secrets`.
 - `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
 - `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
 - `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed; CI runs it too. `--online` also checks each pinned action SHA against its tag.

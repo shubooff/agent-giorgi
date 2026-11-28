@@ -1,0 +1,104 @@
+/* The global stylesheet: the token layer, Tailwind's theme mapped onto it, the reset, the canvas,
+   the focus ring and the reduced-motion rule. Spec 07 sections 1, 2 and 4.3.
+
+   `tokens.css` is generated — never edit it, change the design system and run
+   `corepack pnpm design:tokens` (spec 08 section 7). `components.css` is the design system's own
+   component CSS; it is imported into Tailwind's `components` layer so a utility class still wins
+   over an `ag-` class. */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./components.css" layer(components);
+
+/* Tailwind's theme, mapped onto the tokens with `inline` so a utility emits the token's variable
+   rather than a copy of its value: the utilities and the `ag-` classes then resolve to the same
+   custom property and cannot drift (spec 07 section 2). The keys are Tailwind's namespaces, so
+   `--color-muted` is the utility `text-muted` over the token `--color-text-muted`. */
+@theme inline {
+  --color-canvas: var(--color-bg-canvas);
+  --color-surface: var(--color-bg-surface);
+  --color-elevated: var(--color-bg-elevated);
+  --color-sunken: var(--color-bg-sunken);
+  --color-hairline: var(--color-border-subtle);
+  --color-hairline-active: var(--color-border-active);
+  --color-primary: var(--color-text-primary);
+  --color-muted: var(--color-text-muted);
+  --color-faint: var(--color-text-faint);
+  --color-grid-dot: var(--color-grid-dot);
+  --color-grid-crosshair: var(--color-grid-crosshair);
+  --color-ring: var(--color-focus-ring);
+  --color-agent: var(--color-signal-agent);
+  --color-agent-dim: var(--color-signal-agent-dim);
+  --color-memory: var(--color-signal-memory);
+  --color-memory-dim: var(--color-signal-memory-dim);
+  --color-tool: var(--color-signal-tool);
+  --color-tool-dim: var(--color-signal-tool-dim);
+  --color-eval: var(--color-signal-eval);
+  --color-eval-dim: var(--color-signal-eval-dim);
+  --color-hitl: var(--color-signal-hitl);
+  --color-error: var(--color-signal-error);
+
+  --radius-node: var(--radius-node);
+  --radius-card: var(--radius-card);
+  --radius-chip: var(--radius-chip);
+  --radius-badge: var(--radius-badge);
+  --radius-pill: var(--radius-pill);
+
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-7: var(--space-7);
+}
+
+/* The reset. Tailwind's preflight already normalises margins, borders and media elements; what is
+   left is what this interface needs on top of it. */
+*,
+*::before,
+*::after {
+  min-width: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-body-font-size);
+  line-height: var(--type-body-line-height);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The canvas: a 24px dot grid in `--color-grid-dot`, with crosshairs through the agent node drawn
+   by the graph itself (spec 02). The dot grid is the one radial gradient rule 7 allows, and the
+   rule names it: it draws a repeating 1px dot rather than a gradient fill. */
+.canvas {
+  background-color: var(--color-bg-canvas);
+  background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* The focus ring: 2px in `--color-focus-ring` at a 2px offset, on every focusable thing. */
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Reduced motion (spec 07 section 4.3): `animation: none` and `transition: none`, never a zeroed
+   duration. A zeroed duration still creates an Animation object, and a looping one zeroed to 0s
+   still reports infinite iterations, so spec 08 check 5.3's second run would pass on a heartbeat
+   that is still running. With `none` no object is created at all. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

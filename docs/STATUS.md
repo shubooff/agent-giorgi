@@ -8,7 +8,7 @@ Milestone **M0 — Foundations**. The documents sessions work from are merged (F
 
 Next, in any order: **F-5** scaffolds the application, and **F-7** produces the design system and boards from `docs/design/BRIEF.md` (the owner runs the brief).
 
-**Batches (D-025).** F-5 is reviewed alone, into `main`. The next batch is `batch/m1`: C-1, C-2, C-3, C-4, C-5, started once F-5 is merged.
+**Batches (D-025).** The open batch is `batch/m1`: F-5, then C-1, C-2, C-3, C-4, C-5. The owner asked on 2026-11-28 for the build to be finished in two days, so tasks run in parallel wherever their files do not overlap.
 
 Nothing is built yet: there is no `package.json`, no `node_modules` and no application code.
 

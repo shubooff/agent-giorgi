@@ -1,0 +1,14 @@
+# pnpm 12 reads its settings here, not from package.json's "pnpm" field, and `allowBuilds` replaced
+# `onlyBuiltDependencies` in pnpm 11. Only these two packages may run install scripts: lefthook
+# installs the hook runner's binary, agent-browser unpacks its platform binary. Everything else
+# installs without running code.
+#
+# `skills: false` on agent-browser is deliberate. pnpm 12 links a dependency's own
+# `skills/<name>/SKILL.md` into `.claude/skills/` once approved; this project's skills are vendored
+# and pinned in `skills-lock.json` (docs/HARNESS.md section 3), so nothing may add one by install.
+permissions:
+  agent-browser:
+    build: true
+    skills: false
+  lefthook:
+    build: true

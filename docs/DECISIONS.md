@@ -350,7 +350,8 @@ Known limits: the owner's Copilot plan has not been confirmed to include automat
 - The owner's words: "do multiple prs and then review once to work fast and cost less", then "Yes, batch reviews".
 - One issue is still one branch and one pull request, so the tracker stays exact. CI runs on every one.
 - A batch is one dependency group, usually three to five tasks, and is cut when its diff passes about 1,500 changed lines.
-- Reviewed alone, as a batch of one: anything touching `/api/agent`, `/api/contact`, `src/env.ts` or `.github/`, and F-5.
+- Reviewed alone, as a batch of one: anything touching `/api/agent`, `/api/contact` or `.github/`.
+- A task's pull request says `Refs #<n>`; only the batch's says `Closes #<n>`, because GitHub ignores closing keywords outside the default branch. No task pull request may be open against a batch when it merges.
 - The authoring session merges its own task into the batch, locally with `--no-ff`. Only the owner merges into `main`. Spec 10 section 1 has the procedure.
 
 Why: reviews cost plan usage and waiting time, and most tasks in a dependency group are easier to judge together than one at a time. `main` is still never changed without a review.
