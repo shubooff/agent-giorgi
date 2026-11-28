@@ -100,10 +100,16 @@ const COLOUR_FUNCTIONS = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/;
 const HEX = /#[0-9a-fA-F]{3,8}\b/;
 // Rule 7 skips "a `#` value in an `href`, `xlinkHref` or `hash`" — the value, not the line it sits
 // on. Skipping the whole line let `style="color:#ff0000"` through whenever an `href` shared it, so
-// the values are removed and the rest of the line is still tested. The attribute forms are
-// `href="…"`, `href={…}`, `href: …` and a bare `#…` fragment right after the word `hash`.
-const FRAGMENT_VALUE =
-  /\b(?:href|xlinkHref|hash)\s*(?:=\s*(?:"[^"]*"|'[^']*'|\{[^}]*\})|:\s*[^,;}\n]*|\)\s*===?\s*(?:"[^"]*"|'[^']*'))/g;
+// only the value is removed and the rest of the line is still tested. One value per match, never a
+// run to the end of the line: `href: x` must not swallow a `#` that comes after it. The forms are
+// the attribute (`href="…"`, `href={…}`), the property (`href: "…"`) and the comparison
+// (`hash === "…"`), each taking a quoted string, a braced expression or one bare token.
+const FRAGMENT_OWNER = String.raw`\b(?:href|xlinkHref|hash)\b`;
+const FRAGMENT_OPERAND = String.raw`(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|\{[^{}]*\}|[\w$.?!\[\]]+)`;
+const FRAGMENT_VALUE = new RegExp(
+  `${FRAGMENT_OWNER}\\s*(?:===|!==|==|!=|[:=])\\s*${FRAGMENT_OPERAND}`,
+  "g",
+);
 
 function withoutFragments(line) {
   return line.replace(FRAGMENT_VALUE, " ");
