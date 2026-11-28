@@ -34,9 +34,7 @@
       "summary": "1 decision record matched \"caching\"",
       "durationMs": 73,
       "itemCount": 1,
-      "sourceIds": [
-        "adr-001"
-      ]
+      "sourceIds": ["adr-001"]
     },
     {
       "type": "synthesis-start",
@@ -50,9 +48,7 @@
       "block": {
         "block": "adr-card",
         "id": "block-adr-2",
-        "sourceIds": [
-          "adr-001"
-        ],
+        "sourceIds": ["adr-001"],
         "sample": true,
         "adrs": [
           {

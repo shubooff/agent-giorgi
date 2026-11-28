@@ -236,15 +236,7 @@
             "note": "The default for everything here. Strict mode, no escape hatches: a boundary without a validated type is a boundary that will surprise someone later."
           }
         ],
-        "categories": [
-          "framework",
-          "platform",
-          "commerce",
-          "data",
-          "ai",
-          "tooling",
-          "language"
-        ]
+        "categories": ["framework", "platform", "commerce", "data", "ai", "tooling", "language"]
       }
     },
     {

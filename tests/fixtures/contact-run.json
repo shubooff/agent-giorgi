@@ -20,12 +20,7 @@
       "callId": "call_contact_1",
       "nodeSlug": "tool_contact_dispatch",
       "tool": "contact_dispatch",
-      "input": {
-        "name": "Visitor",
-        "email": "visitor@example.com",
-        "message": "Replace this text with your message to Giorgi: what the role or the project is, and how to reach you.",
-        "context": "contact-giorgi"
-      }
+      "input": {}
     },
     {
       "type": "approval-request",
@@ -33,13 +28,7 @@
       "atMs": 268,
       "callId": "call_contact_1",
       "nodeSlug": "tool_contact_dispatch",
-      "approvalId": "approval-fixture-contact-1",
-      "draft": {
-        "name": "Visitor",
-        "email": "visitor@example.com",
-        "message": "Replace this text with your message to Giorgi: what the role or the project is, and how to reach you.",
-        "context": "contact-giorgi"
-      }
+      "approvalId": "approval-fixture-contact-1"
     },
     {
       "type": "block",
@@ -51,12 +40,7 @@
         "sourceIds": [],
         "sample": false,
         "state": "form",
-        "draft": {
-          "name": "Visitor",
-          "email": "visitor@example.com",
-          "message": "Replace this text with your message to Giorgi: what the role or the project is, and how to reach you.",
-          "context": "contact-giorgi"
-        },
+        "draft": null,
         "message": null
       }
     },

@@ -16,7 +16,42 @@
     {
       "type": "tool-call",
       "seq": 1,
-      "atMs": 412,
+      "atMs": 318,
+      "callId": "call_memory_1",
+      "nodeSlug": "memory_enterprise_ecommerce",
+      "tool": "read_memory",
+      "input": {
+        "cluster": "enterprise-ecommerce"
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 2,
+      "atMs": 392,
+      "callId": "call_memory_1",
+      "nodeSlug": "memory_enterprise_ecommerce",
+      "summary": "12 items in enterprise-ecommerce",
+      "durationMs": 71,
+      "itemCount": 12,
+      "sourceIds": [
+        "adr-002",
+        "adr-001",
+        "case-headless-storefront",
+        "stack-aspnet-core",
+        "stack-azure",
+        "stack-commercetools",
+        "stack-csharp",
+        "stack-kafka",
+        "stack-nextjs",
+        "stack-react",
+        "stack-redis",
+        "stack-stripe"
+      ]
+    },
+    {
+      "type": "tool-call",
+      "seq": 3,
+      "atMs": 806,
       "callId": "call_adr_1",
       "nodeSlug": "tool_adr_retriever",
       "tool": "search_adrs",
@@ -26,34 +61,120 @@
     },
     {
       "type": "tool-result",
-      "seq": 2,
-      "atMs": 509,
+      "seq": 4,
+      "atMs": 903,
       "callId": "call_adr_1",
       "nodeSlug": "tool_adr_retriever",
       "summary": "2 decision records, most recent first",
       "durationMs": 97,
       "itemCount": 2,
-      "sourceIds": [
-        "adr-003",
-        "adr-002"
-      ]
+      "sourceIds": ["adr-003", "adr-002"]
     },
     {
       "type": "synthesis-start",
-      "seq": 3,
-      "atMs": 1180
+      "seq": 5,
+      "atMs": 1574
     },
     {
       "type": "block",
-      "seq": 4,
-      "atMs": 1186,
+      "seq": 6,
+      "atMs": 1580,
+      "block": {
+        "block": "topology-card",
+        "id": "block-topology-1",
+        "sourceIds": [
+          "adr-002",
+          "adr-001",
+          "case-headless-storefront",
+          "stack-aspnet-core",
+          "stack-azure",
+          "stack-commercetools",
+          "stack-csharp",
+          "stack-kafka",
+          "stack-nextjs",
+          "stack-react",
+          "stack-redis",
+          "stack-stripe"
+        ],
+        "sample": true,
+        "cluster": {
+          "id": "enterprise-ecommerce",
+          "label": "enterprise-ecommerce",
+          "caption": "Storefronts, commerce integration, checkout"
+        },
+        "items": [
+          {
+            "id": "adr-002",
+            "kind": "adr",
+            "title": "Idempotent order placement, and never retrying a payment with an unknown outcome"
+          },
+          {
+            "id": "adr-001",
+            "kind": "adr",
+            "title": "Tag-based invalidation between the storefront and the commerce backend"
+          },
+          {
+            "id": "case-headless-storefront",
+            "kind": "case-study",
+            "title": "Headless storefront migration off a monolithic commerce platform"
+          },
+          {
+            "id": "stack-aspnet-core",
+            "kind": "stack",
+            "title": "ASP.NET Core"
+          },
+          {
+            "id": "stack-azure",
+            "kind": "stack",
+            "title": "Azure"
+          },
+          {
+            "id": "stack-commercetools",
+            "kind": "stack",
+            "title": "API-first commerce backend (commercetools)"
+          },
+          {
+            "id": "stack-csharp",
+            "kind": "stack",
+            "title": "C# and .NET"
+          },
+          {
+            "id": "stack-kafka",
+            "kind": "stack",
+            "title": "Kafka"
+          },
+          {
+            "id": "stack-nextjs",
+            "kind": "stack",
+            "title": "Next.js"
+          },
+          {
+            "id": "stack-react",
+            "kind": "stack",
+            "title": "React"
+          },
+          {
+            "id": "stack-redis",
+            "kind": "stack",
+            "title": "Redis"
+          },
+          {
+            "id": "stack-stripe",
+            "kind": "stack",
+            "title": "Stripe"
+          }
+        ],
+        "durationMs": 71
+      }
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 1586,
       "block": {
         "block": "adr-card",
         "id": "block-adr-1",
-        "sourceIds": [
-          "adr-003",
-          "adr-002"
-        ],
+        "sourceIds": ["adr-003", "adr-002"],
         "sample": true,
         "adrs": [
           {
@@ -139,19 +260,19 @@
     },
     {
       "type": "text-delta",
-      "seq": 5,
-      "atMs": 1402,
-      "text": "Giorgi records each architecture decision with both options side by side, so the trade-off stays visible after the choice is made. In the agent harness record [adr-003] the obvious option is free-form tools and a model as the judge; the one he kept gives every tool an input and an output schema, evaluates runs deterministically, and lets no write happen without a human approving it. In the checkout record [adr-002] the obvious option retries a payment that timed out; the one he kept treats an unknown outcome as unknown, never retries the charge, and asks the provider what happened instead. Both records name what the safer choice costs, which is the part a decision record usually leaves out."
+      "seq": 8,
+      "atMs": 1802,
+      "text": "Giorgi keeps the enterprise e-commerce work in one cluster — twelve items, from the storefront and commerce backend down to the payment provider — and records each architecture decision with both options side by side, so the trade-off stays visible after the choice is made. In the agent harness record [adr-003] the obvious option is free-form tools and a model as the judge; the one he kept gives every tool an input and an output schema, evaluates runs deterministically, and lets no write happen without a human approving it. In the checkout record [adr-002] the obvious option retries a payment that timed out; the one he kept treats an unknown outcome as unknown, never retries the charge, and asks the provider what happened instead. Both records name what the safer choice costs, which is the part a decision record usually leaves out."
     },
     {
       "type": "eval-result",
-      "seq": 6,
-      "atMs": 1735,
+      "seq": 9,
+      "atMs": 2135,
       "checks": [
         {
           "name": "schema",
           "pass": true,
-          "detail": "1 tool output and 1 block re-parsed at run time; all valid"
+          "detail": "2 tool outputs and 2 blocks re-parsed at run time; all valid"
         },
         {
           "name": "grounding",
@@ -161,27 +282,27 @@
         {
           "name": "tool-use",
           "pass": true,
-          "detail": "1 tool result in the ledger"
+          "detail": "2 tool results in the ledger"
         },
         {
           "name": "completion",
           "pass": true,
-          "detail": "finishReason 'stop'; 2 steps of 4; output token count missing from the provider response"
+          "detail": "finishReason 'stop'; 3 steps of 4; output token count missing from the provider response"
         }
       ],
       "verdict": "verified"
     },
     {
       "type": "run-finish",
-      "seq": 7,
-      "atMs": 1782,
+      "seq": 10,
+      "atMs": 2182,
       "usage": {
-        "inputTokens": 1864,
+        "inputTokens": 2411,
         "outputTokens": null,
-        "steps": 2,
+        "steps": 3,
         "finishReason": "stop"
       },
-      "totalMs": 1782
+      "totalMs": 2182
     }
   ]
 }

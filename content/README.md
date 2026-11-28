@@ -12,7 +12,10 @@ holds data only and declares no types.
 | `adr/` | One architecture decision record per file, each with a `naive` and an `enterprise` variant. The toggle between the two is the point of the card, so both have to be defensible. | `AdrSchema` |
 | `case-study/` | One case study per file: problem, approach, and `outcome` as label and value strings. | `CaseStudySchema` |
 | `stack/` | One stack entry per file: category, depth, the year it started, one note. Every `category` value has at least one entry so the stack matrix renders a row group per column. | `StackEntrySchema` |
-| `_draft/` | Not content. `agent.config.draft.json` is the data for the root `agent.config.ts`, written ahead of it by C-3 (#10) for the C-2 session (#9) to turn into the real module. Nothing loads it: the registry globs `content/**/*.ts`. | — |
+
+There was a fourth folder here, `_draft/`, holding `agent.config.draft.json`: the data for the root
+`agent.config.ts`, written before the schemas existed. C-2 (#9) turned it into the real module and
+C-3 deleted the folder, so `content/` is content only and nothing under it needs skipping.
 
 Each `.ts` file is a plain data module that default-exports one object. The registry
 (`src/lib/content/registry.ts`) imports them with a static glob, parses each through
@@ -34,7 +37,8 @@ Every item carries `sample` (D-016). It is `true` for everything in this folder 
 material is written in the owner's voice but it is not yet the owner's own content. Each surface
 that shows an item shows a `SAMPLE` tag, and the launch gate `pnpm check:content` exits non-zero
 while any `sample: true` item exists — it is meant to fail for the whole of M1 to M5. Use
-`pnpm check:content --allow-samples` at the pull request level.
+`pnpm check:content --allow-samples` at the pull request level — the gate and that flag are C-5
+(#12); today the script reports the sample count and exits zero.
 
 An item with `sample: false` mixed in among samples is fine and shows no tag.
 

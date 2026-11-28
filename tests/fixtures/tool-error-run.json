@@ -52,11 +52,7 @@
       "summary": "3 stack entries in category \"tooling\"",
       "durationMs": 59,
       "itemCount": 3,
-      "sourceIds": [
-        "stack-github-actions",
-        "stack-opentelemetry",
-        "stack-playwright"
-      ]
+      "sourceIds": ["stack-github-actions", "stack-opentelemetry", "stack-playwright"]
     },
     {
       "type": "eval-result",
