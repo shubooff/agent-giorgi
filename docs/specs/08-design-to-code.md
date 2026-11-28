@@ -322,7 +322,7 @@ world layer's `transform` and asserts `z` is exactly 1** before comparing any `n
 There are two ways to get there, and a board entry uses one of them:
 
 - `interactions` ends with the camera parked at `z` 1 — inspecting a single node frames it at the
-  ceiling, `value.camera-max-scale`, which is 1; or
+  ceiling, `value.camera-zoom-max`, which is 1; or
 - the board's state sets `data-follow="off"` and the test drives the camera to a known frame first.
 
 If neither can put `z` at 1 for a state, that state's `node-*` regions are `expected-fail` with the
@@ -522,7 +522,7 @@ not in it; these are the replacements, and spec 02 switches to the right-hand co
 | node sizes held in `layout.ts` | `size.node-<kind>-w`, `-h` | imported from the generated tokens |
 | the graph's fit-to-container scale | — | **removed by D-026.** There is no `--graph-scale`, no width steps and no observer: the camera decides what is on screen (spec 11 §4) |
 | the graph's shift when the stage opens | — | **removed by D-026.** Opening the stage reframes the camera; `motion.duration.graph-shift` now times the reading view and the opening sequence's title |
-| the camera's move | `motion.duration.camera`, `motion.spring.camera.*` | a cap and a spring, not a duration and an easing (spec 07 §4.6) |
+| the camera's move | `motion.duration.camera-settle-cap`, `motion.spring.camera.*` | a cap and a spring, not a duration and an easing (spec 07 §4.6) |
 | the pacer's step per event | the `pace-*` tokens | values from prototype v3 (spec 07 §2.6) |
 
 ---

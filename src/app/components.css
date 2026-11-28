@@ -233,7 +233,8 @@
 .ag-itemchip[data-lit="lit"] .ag-node__accent { background: var(--color-signal-memory); }
 .ag-itemchip[data-lit="lit"] .ag-itemchip__id { color: var(--color-signal-memory); }
 .ag-itemchip[data-dimmed] { opacity: var(--opacity-dim); }
-.ag-itemchip:hover { border-color: var(--color-border-active); }
+/* Rule 6: only at rest, so a hover cannot replace what the run is saying. */
+.ag-itemchip[data-lit="idle"]:hover { border-color: var(--color-border-active); }
 
 /* ---- Tool IN / OUT signature strip, always reserved -------------------- */
 .ag-tool { width: var(--size-node-tool-w); display: flex; flex-direction: column; gap: 0; }
@@ -269,7 +270,7 @@
 .ag-check[data-status="fail"] .ag-check__mark, .ag-check[data-status="fail"] .ag-check__name { color: var(--color-signal-error); }
 .ag-check[data-status="fail"] .ag-check__detail { color: var(--color-signal-error); }
 .ag-check[data-dimmed] { opacity: var(--opacity-dim); }
-.ag-check:hover { border-color: var(--color-border-active); }
+.ag-check[data-status="idle"]:hover { border-color: var(--color-border-active); }
 
 /* ---- Output, registry and protocol nodes -------------------------------- */
 .ag-node--output { width: var(--size-node-output-w); height: var(--size-node-output-h); }
@@ -288,10 +289,12 @@
 /* ---- Zone brackets and labels ------------------------------------------- */
 .ag-zone { fill: none; stroke: var(--color-border-subtle); stroke-width: 1; opacity: 0.8; }
 .ag-zone-label { font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em;
-  text-transform: uppercase; color: var(--color-text-faint); white-space: nowrap; }
+  text-transform: uppercase; color: var(--color-text-muted); white-space: nowrap; }
 
 /* ---- Minimap ------------------------------------------------------------- */
-.ag-minimap { width: var(--size-minimap-w); height: calc(var(--size-minimap-w) * 1600 / 2600);
+/* --world-aspect is the world's height over its width; the component sets it from the layout,
+   so the minimap cannot disagree with a world that has been re-laid out. */
+.ag-minimap { width: var(--size-minimap-w); height: calc(var(--size-minimap-w) * var(--world-aspect, 0.615));
   position: relative;
   border: var(--border-hairline) solid var(--color-border-subtle); border-radius: var(--radius-chip);
   background: color-mix(in srgb, var(--color-bg-sunken) 85%, transparent);
@@ -326,7 +329,9 @@
   border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-elevated);
   font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); max-width: 320px;
   transition: opacity var(--duration-fast) var(--ease-standard); }
-.ag-peek[data-open] { opacity: 1; }
+/* Rule 7: it waits duration-peek-delay before it appears, and the component places it clear
+   of its own node. The delay is on the transition so no timer is needed to show it. */
+.ag-peek[data-open] { opacity: 1; transition-delay: var(--delay-after-peek-delay); }
 
 /* ---- Opening sequence ---------------------------------------------------- */
 .ag-intro { display: grid; place-items: center; pointer-events: none; opacity: 0;
@@ -354,10 +359,13 @@
   text-transform: uppercase; color: var(--color-text-faint); }
 .ag-palette__label { font: 500 13px/18px var(--font-sans); color: var(--color-text-primary);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ag-palette__hint { margin-left: auto; font: 400 11px/14px var(--font-mono); color: var(--color-text-faint); white-space: nowrap; }
+.ag-palette__hint { margin-left: auto; font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); white-space: nowrap; }
 .ag-palette__empty { padding: var(--space-4); font: 400 13px/18px var(--font-sans); color: var(--color-text-muted); }
 
 /* ---- Inspector: the stage in inspect mode -------------------------------- */
+/* Rule 8: the body cross-fades between an answer and an inspection; it never flashes empty. */
+.ag-stage__body { transition: opacity var(--duration-fast) var(--ease-standard); }
+.ag-stage__body[data-swapping] { opacity: 0; }
 .ag-stage__titlerow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .ag-stage__close { flex: none; width: 28px; height: 28px; border-radius: var(--radius-chip);
   border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-surface);
@@ -405,7 +413,11 @@
 .ag-wf__bar { position: absolute; top: 3px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--color-signal-tool-dim); }
 .ag-wf__bar[data-kind="memory"] { background: var(--color-signal-memory-dim); }
 .ag-wf__bar[data-state="error"] { background: var(--color-signal-error); }
-.ag-wf__axis { display: flex; justify-content: space-between; font: 400 10px/13px var(--font-mono); color: var(--color-text-faint); }
+.ag-wf__axis { display: flex; justify-content: space-between; font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+
+/* Rule 9: an interrupted animation fades, it never snaps. A packet cancelled by a restart goes
+   out over `fast` with `ease-exit` rather than disappearing mid-flight. */
+.ag-packet[data-fading] { opacity: 0 !important; transition: opacity var(--duration-fast) var(--ease-exit); }
 
 @media (max-width: 767px) {
   .ag-strip { height: var(--size-strip-h-mobile); grid-template-columns: 1fr auto; gap: var(--space-2); padding: 0 var(--space-4); }

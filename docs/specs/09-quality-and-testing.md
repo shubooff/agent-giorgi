@@ -170,7 +170,7 @@ Play the fixture. Then assert, over the samples:
    pure function the application uses, imported in Node, so the assertion is not a copy of the
    implementation's arithmetic but a copy of its *inputs*.
 2. **Settle time.** Each move — a run of samples between two retargets — stops changing within
-   `motion.duration.camera`, with 120 ms for scheduling, measured the way the stage spring's is.
+   `motion.duration.camera-settle-cap`, with 120 ms for scheduling, measured the way the stage spring's is.
 3. **Smoothness.** Within one move: no sign change in the per-sample delta on either axis (a
    critically damped spring cannot overshoot, so a reversal is a bug), `z` non-increasing from
    `run-start` to the last `tool-result` of the run, and no per-sample step above a bound. The

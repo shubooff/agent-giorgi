@@ -4,10 +4,11 @@ test("/ is served, is styled, and loads the Geist fonts", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
 
-  const marker = page.getByTestId("scaffold");
+  // The strip's URI, from registry.config.identity.uri, is the first thing on the page (G-7).
+  const marker = page.locator("[data-region='top-strip'] [data-part='uri']");
   await expect(marker).toHaveText("agent://giorgi-shubitidze");
 
-  // The placeholder canvas colour of src/app/globals.css, so an unstyled page fails here.
+  // The canvas colour of src/app/tokens.css, so an unstyled page fails here.
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(9, 10, 12)");
 
   const fonts = await marker.evaluate((node) => {
@@ -21,6 +22,6 @@ test("/ is served, is styled, and loads the Geist fonts", async ({ page }) => {
   });
   expect(fonts.sans).toContain("GeistSans");
   expect(fonts.mono).toContain("GeistMono");
-  // The marker asks for the mono stack, so the layout's two font variables both reach the page.
+  // The URI asks for the mono stack, so the layout's two font variables both reach the page.
   expect(fonts.used).toContain("GeistMono");
 });

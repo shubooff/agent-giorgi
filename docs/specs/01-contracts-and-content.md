@@ -335,18 +335,22 @@ Edge cases: an item with `sample: false` mixed in among samples is allowed and s
 
 The read tools are pure functions over the registry, with no model and no network except `inspect_github`. Spec 04 wires them into the live endpoint and spec 05 into MCP; this section fixes their types.
 
+`src/lib/agent/tools.ts` exports the three that need nothing but the registry — `readMemory`, `getStack`, `searchAdrs`. `inspect_github` arrives with **A-7**, because it is the one tool with a network call, a token and a cache, and `contact_dispatch` with **A-5**; their schemas are here from C-1 either way, and `src/lib/agent/blocks.ts` maps all five outputs from C-4 on, because a builder is pure and needs no tool to exist. The exported function is the tool's slug in camel case: the snake_case slug of spec 00 section 5 is the name registered with the AI SDK and with MCP, which `ToolNameSchema` holds, and a JavaScript identifier is not the right place for it.
+
+A read tool's rows carry `sample` and the block rows they become do not. The block builder is pure — it reads only its arguments (D-003) — so the flag has to travel with the row for the builder to be able to set the block's own `sample`. Each of the three is the block's row schema `.extend({ sample: SampleSchema })`, so the shape is still declared once, and the builder drops the field when it writes the row into the block.
+
 ```
 read_memory
   input  { cluster: IdSchema }
-  output { cluster: { id, label, caption }, items: [{ id, kind, title }], itemCount: number }
+  output { cluster: { id, label, caption } | null, items: [{ id, kind, title, sample }], itemCount: number }
 
 get_stack
   input  { category: StackEntrySchema.shape.category.optional(), depth: StackEntrySchema.shape.depth.optional() }
-  output { rows: [{ id, name, category, depth, since, note }], itemCount: number, categories: string[] }
+  output { rows: [{ id, name, category, depth, since, note, sample }], itemCount: number, categories: string[] }
 
 search_adrs
   input  { query: z.string().min(2).max(120).optional(), tag: z.string().optional(), limit: z.number().int().min(1).max(5).default(3) }
-  output { adrs: [ the adr-card row shape ], itemCount: number }
+  output { adrs: [ the adr-card row shape, plus sample ], itemCount: number }
 
 inspect_github
   input  { repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).optional() }
@@ -361,8 +365,8 @@ Every input has a `…InputSchema` and every output a `…OutputSchema` in `src/
 
 Behaviour and edge cases:
 
-- `read_memory` with an unknown cluster returns `itemCount: 0` and an empty `items`, not an error. The node then shows `0 items`, which is honest; and because the run returned no items, the evaluator's `grounding` check does not require a citation (D-019).
-- `search_adrs` with no `query` and no `tag` returns the most recent `limit` ADRs. Matching is a case-insensitive substring over `title`, `context` and `tags`; there is no ranking model and the spec does not claim one.
+- `read_memory` with an unknown cluster returns `cluster: null`, `itemCount: 0` and an empty `items`, not an error. `cluster` is **nullable** for exactly this case: there is no label or caption for a cluster that does not exist, and inventing one would break rule 3. The node then shows `0 items`, which is honest; and because the run returned no items, the evaluator's `grounding` check does not require a citation (D-019). The builder produces no block.
+- `search_adrs` with no `query` and no `tag` returns the most recent `limit` ADRs. `query` is a case-insensitive substring over `title`, `context` and `tags`; `tag` is a case-insensitive **exact** match against one of `tags`, because a tag is a label and a substring match on it would return unrelated records. Both given, both apply. There is no ranking model and the spec does not claim one.
 - `get_stack` with both filters applies both. An empty result is `itemCount: 0`.
 - `inspect_github` is specified in spec 04 section 7, because it is the only tool with a network call, a token and a cache.
 - `contact_dispatch` **never sends** (D-018). It validates the draft the model produced, returns it with a fresh `approvalId`, and stops. Sending is always `POST /api/contact`, called by the browser when a human presses `APPROVE`, with the form as the human left it — which is why the tool's output is a draft and not an outcome. It is the one tool that is not exposed over MCP (spec 05, section 1).
@@ -372,10 +376,14 @@ Behaviour and edge cases:
 `src/lib/agent/blocks.ts`. One map, tool name to builder:
 
 ```
+export interface BlockContext { readonly id: string; readonly durationMs: number }
+
 export const blockFor: {
-  [K in ToolName]?: (output: ToolOutput<K>, input: ToolInput<K>) => UiBlock
+  [K in ToolName]?: (output: ToolOutput<K>, input: ToolInput<K>, context: BlockContext) => UiBlock | undefined
 }
 ```
+
+The third argument is what the **caller** knows and the tool does not: the block's `id`, which has to be unique within a run, and the `durationMs` the measured wrapper recorded. Both were already described in words below; they are a parameter because a pure builder cannot mint either. The return type is `UiBlock | undefined` for the same reason the rules below give: an empty result produces no block.
 
 | Tool | Block | Notes |
 |---|---|---|
@@ -389,7 +397,7 @@ Rules the registry keeps:
 
 - A builder is a pure function. It reads only its arguments, never the registry, so the block cannot contain anything the tool did not return.
 - `sourceIds` is always the ids the tool returned. An empty result produces no block: the builder returns `undefined` and the caller emits no `block` event. A stage with no blocks shows the prose and the evaluator's `tool-use` check still passes.
-- `sample` is `true` when any source item has `sample: true`. The builder looks that up by id in the tool output, which carries it.
+- `sample` is `true` when any source item has `sample: true`. The builder reads it from the tool output's own rows, which carry the flag for that purpose (above). `repo-card` and `contact-card` are always `sample: false` with empty `sourceIds`: a repository and a visitor's draft are not content items.
 - Adding a tool means adding a block or deciding it has none. A tool with no entry in the map produces no block and is a **review** item in its pull request.
 
 Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and assert the returned block parses against `UiBlockSchema`; call each with an invalid input and assert the input schema rejects it; assert `sourceIds` equals the ids in the output.
@@ -398,13 +406,17 @@ Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and a
 
 `scripts/check-content.mjs`, run as `pnpm check:content`.
 
-1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.prettifyError` output and the file path on failure. It also makes the two registry-aware checks on a trace that `TraceSchema` cannot (section 1.5): every `nodeSlug` names a node, and `queryId` names a featured query. **Implemented by C-2.**
-2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero. **C-5.**
-3. Check the cross-references the registry checks, so a content error is caught without a build. **Implemented by C-2**, by calling `buildRegistry` itself rather than restating the checks.
+1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.prettifyError` output and the file path on failure. It also makes the two registry-aware checks on a trace that `TraceSchema` cannot (section 1.5): every `nodeSlug` names a node, and `queryId` names a featured query.
+2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero.
+3. Check the cross-references the registry checks, so a content error is caught without a build — by calling `buildRegistry` itself rather than restating the checks.
+
+Only `content/**/*.ts` is parsed as content: the glob and this script agree on that, so a non-content file under `content/` (a README, or the `_draft/` folder C-3 removed) is not mistaken for an item.
+
+An unknown argument exits 2 rather than being ignored, so a mistyped flag cannot look like a pass.
 
 The script imports the TypeScript modules directly: Node 24 strips the types, and a `module.registerHooks` resolve hook turns the extensionless and `@/`-prefixed specifiers the application uses into file paths. That is the whole reason it can use the real schemas and the real registry instead of a second copy of them (rule 12).
 
-It runs in the release checklist and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag.
+It runs in the release checklist (spec 06 section 6, step 2) and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag. It is in no composed script and in no CI job: `pnpm check` does not call it, `ci.yml` has no step for it, and `lefthook.yml` does not run it. `tests/unit/content-gate.test.ts` asserts both halves — that the gate fails today, naming every sample id, and that `package.json` keeps it out of `check`.
 
 ## 6. P-7 · Owner: real content
 

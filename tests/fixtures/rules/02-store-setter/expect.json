@@ -1,0 +1,7 @@
+{
+  "rule": 2,
+  "reports": [
+    { "file": "src/components/dock/Chip.tsx", "rule": 2 },
+    { "file": "src/components/graph/NodeStatus.tsx", "rule": 2 }
+  ]
+}

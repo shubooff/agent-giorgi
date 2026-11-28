@@ -10,7 +10,7 @@
 // transcribed to JSX, with the states driven by the arrays below. **To add a state**, add an entry
 // to the matching array, or a new <Section> with the preview's markup; nothing else here changes.
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { e2e } from "../../../env";
 
 export const metadata = { title: "Component states", robots: { index: false, follow: false } };
@@ -394,7 +394,7 @@ const ZONE_BRACKET =
 const PALETTE_ROWS = [
   { kind: "Decision", label: "Tag-based cache invalidation", hint: "adr-001", selected: true },
   { kind: "Node", label: "Cache invalidation", hint: "adr://adr-001", selected: false },
-  { kind: "Camera", label: "Follow: track", hint: "camera", selected: false },
+  { kind: "Camera", label: "Still", hint: "camera", selected: false },
 ] as const;
 
 const WATERFALL_ROWS = [
@@ -609,7 +609,11 @@ export default function StatesPage(): ReactNode {
 
       <Section title="Minimap">
         <div data-region="minimap">
-          <div className="ag-minimap" aria-hidden="true">
+          <div
+            className="ag-minimap"
+            aria-hidden="true"
+            style={{ "--world-aspect": 0.615 } as CSSProperties}
+          >
             <div
               className="ag-minimap__node"
               data-kind="agent"
@@ -648,13 +652,10 @@ export default function StatesPage(): ReactNode {
           <div className="ag-viewcontrol">
             <span className="ag-viewcontrol__label">Follow</span>
             <button type="button" aria-pressed="true">
-              Frame
+              Follow
             </button>
             <button type="button" aria-pressed="false">
-              Track
-            </button>
-            <button type="button" aria-pressed="false">
-              Off
+              Still
             </button>
             <button type="button">Recenter</button>
           </div>
