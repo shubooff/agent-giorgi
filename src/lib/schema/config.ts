@@ -25,6 +25,20 @@ export const FeaturedQuerySchema = z.strictObject({
   kind: z.enum(["trace", "contact"]),
 });
 
+// A machine protocol is a way in that is not the human interface: the MCP server, `/llms.txt` and
+// the Markdown view (spec 05). The version 2 world draws one node per entry (spec 02 section 3),
+// so the list lives here and the layout derives the nodes from it rather than naming them again.
+//
+// `address` is not a graph URI and is not `UriSchema`: one of the three is a request header and
+// another a path, so the only thing they share is that a machine reads them.
+export const MachineProtocolSchema = z.strictObject({
+  id: IdSchema,
+  label: z.string().min(1),
+  address: z.string().min(1),
+  caption: z.string().min(1),
+  snippet: z.string().min(1),
+});
+
 export const AgentLinkSchema = z.strictObject({
   label: z.string().min(1),
   href: z.url(),
@@ -58,6 +72,7 @@ export const AgentConfigSchema = z
       edges: z.array(GraphEdgeSchema).min(1),
     }),
     featuredQueries: z.array(FeaturedQuerySchema).min(1),
+    protocols: z.array(MachineProtocolSchema).min(1),
     features: z.strictObject({
       livePrompts: z.boolean(),
       mcp: z.boolean(),
@@ -162,6 +177,18 @@ export const AgentConfigSchema = z
       seenEdgeIds.add(edge.id);
     });
 
+    const seenProtocolIds = new Set<string>();
+    config.protocols.forEach((protocol, index) => {
+      if (seenProtocolIds.has(protocol.id)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["protocols", index, "id"],
+          message: `duplicate protocol id '${protocol.id}'`,
+        });
+      }
+      seenProtocolIds.add(protocol.id);
+    });
+
     const contactQueries = config.featuredQueries.filter((query) => query.kind === "contact");
     if (contactQueries.length > 1) {
       ctx.addIssue({
@@ -190,5 +217,6 @@ export const AgentConfigSchema = z
 export type GraphNode = z.infer<typeof GraphNodeSchema>;
 export type GraphEdge = z.infer<typeof GraphEdgeSchema>;
 export type FeaturedQuery = z.infer<typeof FeaturedQuerySchema>;
+export type MachineProtocol = z.infer<typeof MachineProtocolSchema>;
 export type AgentLink = z.infer<typeof AgentLinkSchema>;
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
