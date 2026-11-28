@@ -19,7 +19,8 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    # Batch branches are built after every task merges into them (spec 10 section 1, D-025).
+    branches: [main, "batch/**"]
 
 # A new push to a pull request cancels that pull request's stale run. Every push to main gets a
 # group of its own: GitHub keeps one pending run per group, so a shared group would drop a commit's

@@ -1,6 +1,6 @@
 # Architecture
 
-> DRAFT (step 2). Supersedes sections 2, 3 and 5 of `docs/research/00-original-spec.md` where they differ. Section 14 lists what is still open. Library facts were checked against current documentation on 2026-11-28; items not checked say so.
+> Supersedes sections 2, 3 and 5 of `docs/research/00-original-spec.md` where they differ. Section 14 lists what is still open. Library facts were checked against current documentation on 2026-11-28; items not checked say so.
 
 ## 1. What the system is
 
@@ -169,7 +169,7 @@ Privacy: prompts and contact messages are not stored. Logs carry run id, token c
 
 ## 14. Decisions taken, and open
 
-Taken in this draft (each becomes an entry in `docs/DECISIONS.md` in step 4):
+Taken (each has a full entry in `docs/DECISIONS.md`):
 
 - D-001 One `AgentEvent` union for replay and live; pure reducer.
 - D-002 Memory reads are tool calls.

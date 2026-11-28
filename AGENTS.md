@@ -2,22 +2,20 @@
 
 # agent://giorgi-shubitidze — project instructions
 
-> DRAFT (harness step 1). Sections marked _(step N)_ are filled when that step of the project plan lands.
-
 An agent-native engineering portfolio: a live, observable agent runtime where the career content is a node graph. Humans get a server-rendered graph and an artifact stage; machines get a remote MCP server, `/llms.txt` and Markdown content negotiation. Next.js 16 on Vercel.
 
 The work spans many sessions. **`docs/` is the source of truth for what to build and how; GitHub issues are the source of truth for what is done.** Do not rely on memory of earlier sessions and do not re-decide what `docs/DECISIONS.md` settles.
 
 ## Start of every session
 
-1. Read `docs/STATUS.md` and list the open issues of the current milestone. _(step 3, step 4)_
+1. Read `docs/STATUS.md` and list the open issues of the current milestone.
 2. Read the issue you are taking, the spec it names in `docs/specs/`, and the decisions that spec cites.
 3. Read `docs/specs/00-conventions.md` before writing code. `docs/ARCHITECTURE.md` is the overview.
-4. A task that builds or changes UI names its design boards; read them before coding. _(step 5)_
+4. A task that builds or changes UI names its design boards; read them before coding (spec 08).
 
 ## End of every session
 
-1. One issue, one branch (`<id>-<slug>`, lower case), one pull request. Its title is the issue title and its body starts with `Closes #<n>`, then **What changed**, **How it was verified** (what ran, against what), **Not verified**, **Deferred at this level**, **Open questions** — the five headings of `docs/specs/10-workflow.md` section 3, which the template already carries. Never commit to `main`. `.github/workflows/claude-code-review.yml` reviews the pull request once when it opens; this session fixes what the review finds and never reviews its own work. Squash merge, and **only the owner merges**. Everything else — CI, the review fallback, what to do when a check is red — is in `docs/specs/10-workflow.md`.
+1. One issue, one branch (`<id>-<slug>`, lower case), one pull request **into the current batch branch** (`batch/<name>`, named in `docs/STATUS.md`). Its title is the issue title and its body starts with `Refs #<n>` (the batch's pull request carries the `Closes`), then **What changed**, **How it was verified** (what ran, against what), **Not verified**, **Deferred at this level**, **Open questions** — the five headings of `docs/specs/10-workflow.md` section 3, which the template already carries. When CI is green on a head that contains the batch's current head, merge it into the batch branch yourself, locally with `git merge --no-ff`, and push. Never commit to `main`. A batch reaches `main` as one pull request, reviewed once by Claude and Copilot; a session fixes what the review finds and never reviews its own work. **Only the owner merges into `main`.** Tasks touching `/api/agent`, `/api/contact` or `.github/` skip the batch: they branch from `main`, open into `main` with `Closes #<n>`, and are merged by the owner (D-025). Everything else — CI, the review fallback, what to do when a check is red — is in `docs/specs/10-workflow.md`.
 2. Add a session log file `docs/log/YYYY-MM-DD-<slug>.md`: what was done and how it was verified. Never edit another entry.
 3. If behaviour or design changed, update the spec in the same pull request. Anything architectural gets a new entry in `docs/DECISIONS.md` that names what it supersedes.
 
@@ -65,7 +63,7 @@ Details, install status and the reasons are in `docs/HARNESS.md`.
 
 ## Rules that are never broken
 
-The full table, with what enforces each rule, is `docs/specs/00-conventions.md`. _(step 4)_
+The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 1. **Zero `any`.** Every boundary is Zod-validated: config, tool input and output, trace events, UI blocks, request bodies.
 2. **The graph store changes only through the reducer, from `AgentEvent`s.** Streaming text never enters graph state.

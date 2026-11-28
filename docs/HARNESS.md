@@ -1,6 +1,6 @@
 # Harness
 
-> DRAFT (step 1). What a Claude session has at hand in this repository, why, and what is still waiting on the owner.
+> What a Claude session has at hand in this repository, why, and what is still waiting on the owner.
 
 The harness has one job: a session that opens this repository cold should be able to look up current APIs, run the app, see it, and check its own work without the owner explaining anything. It is deliberately much smaller than the one in `M2 Next.js`; section 5 says what was borrowed and what was left out.
 
