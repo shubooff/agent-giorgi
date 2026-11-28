@@ -1,13 +1,15 @@
 // pnpm check:rules — the rules script of docs/specs/00-conventions.md section 4.
 //
 // The full script parses source with oxc-parser and enforces the whole table. It arrives with the
-// code each rule guards: rules 1, 12, 13 and 15 with C-1 (schemas), rule 2 with G-3 (reducer and
-// store), rules 3, 7, 8 and 9 with G-1 and G-4, rules 4, 5 and 18 with A-1 to A-5, and rule 19
-// with R-1. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
+// code each rule guards: rules 1, 12, 13 and 15 with C-1 (schemas), rules 3, 7, 8 and 9 with G-1
+// and G-4, rules 4, 5 and 18 with A-1 to A-5. Rule 2 arrived with G-3 and rule 19 with R-1, both at
+// the text level their sections describe. The fixtures under tests/fixtures/rules/<slug>/ and tests/unit/rules.test.ts arrive
 // with them, so that each check is proven to still report.
 //
 // What is here is what can be decided today, from file names and file text alone, with no parser
 // and nothing that must exist yet:
+//   rule  2  nothing but src/lib/graph/store.ts writes the store, and nothing outside
+//            src/lib/graph/ imports the reducer (G-3)
 //   rule  7  no colour literal, gradient or glow blur in CSS or TSX under src/ (G-1)
 //   rule  9  package.json depends on no graph library
 //   rule 10  no .env* file in the repository other than .env.example;
@@ -188,6 +190,42 @@ if (atRepoRoot) {
   }
 }
 
+// Rule 2 — the graph store changes only through the reducer, from AgentEvents (G-3).
+//
+// Two of the rule's three parts are decidable from file text, and they are the two real failure
+// modes: a component reaching past `apply` into the store's own setter, and a file outside
+// src/lib/graph/ importing `reduce` to run its own transitions. The third part — that store.ts
+// exports exactly **one** mutator — needs the parser to tell a mutator from a selector, so it stays
+// a review item rather than a check that fires on correct code. The reference assertion that
+// `text-delta` and `block`-only state changes nothing lives in tests/unit/reducer.test.ts, which is
+// where the rule's table says it belongs.
+const STORE_FILE = "src/lib/graph/store.ts";
+const REDUCER_IMPORT = /from\s+["'](?:@\/lib\/graph\/reducer|\.\.?\/(?:[\w.-]+\/)*reducer)["']/;
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const text = readFileSync(file, "utf8");
+
+    if (relative !== STORE_FILE) {
+      text.split("\n").forEach((line, index) => {
+        if (/\.setState\s*\(/.test(line)) {
+          report(
+            file,
+            2,
+            `line ${index + 1}: writes the store directly; ${STORE_FILE}'s apply(event) is the only mutator`,
+          );
+        }
+      });
+    }
+
+    if (!relative.startsWith("src/lib/graph/") && REDUCER_IMPORT.test(text)) {
+      report(file, 2, "imports reduce outside src/lib/graph/; apply(event) is the way in");
+    }
+  }
+}
+
 // Rule 11 — every log entry names how it was verified.
 const METHODS = [
   "unit test",
@@ -247,5 +285,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 7, 9, 10, 11, 16 and 22 pass. The parser-backed rules (1, 2, 3, 4, 5, 8, 12, 13, 15, 18, 19) and their fixtures arrive with the code they guard — see the header of this file.",
+  "check:rules: rules 2, 7, 9, 10, 11, 16 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 15, 18, 19) and their fixtures arrive with the code they guard — see the header of this file.",
 );
