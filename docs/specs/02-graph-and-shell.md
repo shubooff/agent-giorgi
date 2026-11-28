@@ -62,7 +62,7 @@ This section is the single definition. Specs 03, 07, 08 and 09 and both skills c
 
 `src/lib/graph/layout.ts`. A pure function. No browser API, no `Math.random`, no `Date`. It runs on the server and in unit tests.
 
-**The structure it returns, every coordinate, every zone, every edge and the derivation of the item chips and the check nodes are spec 11, sections 2 and 3.** Version 1's nine-node radial layout — two arcs of a fixed angular span around a centred agent, with the evaluator on the centre line — is gone: the agent is at 1270, 850 in a 2600 × 1600 world and every other position is absolute (D-026).
+**The structure it returns, the node list, the zones, the edges and the derivation of the item chips and the check nodes are spec 11, sections 2 and 3; the coordinates are this module's own.** Version 1's nine-node radial layout — two arcs of a fixed angular span around a centred agent, with the evaluator on the centre line — is gone: positions are absolute in a world laid out to satisfy spec 11 section 2.2's six constraints (D-026).
 
 What still holds, and is this spec's:
 
@@ -295,8 +295,8 @@ moment they land.
 ```html
 <div class="canvas">                               <!-- the dot grid; overflow: clip -->
   <div class="viewport">                           <!-- pan and zoom input (spec 11 §4.6) -->
-    <div class="world" style="--ww:2600; --wh:1600">
-      <svg class="world-edges" viewBox="0 0 2600 1600" aria-hidden="true" focusable="false">
+    <div class="world" style="--ww:{world.w}; --wh:{world.h}">
+      <svg class="world-edges" viewBox="0 0 {world.w} {world.h}" aria-hidden="true" focusable="false">
         <path class="ag-zone" d="M…" />            <!-- one per zone: four corner brackets -->
         <path class="ag-edge" data-edge-id="tool_adr_retriever" data-kind="tool" d="M…" />
         …one path per edge…

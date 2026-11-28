@@ -4,7 +4,7 @@
     "pulledAt": "2026-11-28"
   },
   "files": {
-    "design-system/README.md": "3b17acb3bce05b53834fc00e28b537e8fb5f99e8694524c48c4ef23aef164956",
+    "design-system/README.md": "d1c3d45b329541649a9254f118ac68fe3fea4257fe54377d3a5d8ff9eb26f744",
     "design-system/components/AgentNode/README.md": "8fe2ec4a3a6d5a219a7e072cff4507a237c236d34168c1ef7137ef2d3fd9839d",
     "design-system/components/AgentNode/preview.html": "9e9b79090e2d3caade5337e8f4314b6638a6bab8c1ff3a7629f436b8b9b0c972",
     "design-system/components/Blocks/README.md": "7703e1fa5edce7dd91660102e104bb6a2842d9c0ba7780cebf82a82de4dccd79",
@@ -44,7 +44,7 @@
     "design-system/components/WaterfallBlock/preview.html": "965edfd685d3f6764c23e735ab961f13eee5f787ed6506633902e50082a8445c",
     "design-system/components/WorldNodes/README.md": "ceaaf92f5f694ae852f3d0e19a4b59bb5448591444e52bcff34af412ad3efefa",
     "design-system/components/WorldNodes/preview.html": "1d129ebda2122b0bc71094d47d218f3f87f2ab356f0fb633105f540f0c50fb56",
-    "design-system/components/ZoneLabel/README.md": "135440b7f0239062c89179ca779bf8cf341068793bb379d2bde544cba923deff",
+    "design-system/components/ZoneLabel/README.md": "1943d10c02dcdc246817fb53070393e0c1fde0285797b7ef596750e46f4aaa91",
     "design-system/components/ZoneLabel/preview.html": "b016301ab92647950065820004478853a3cc1fec714b0f9125f9d9014b56fb9d",
     "design-system/components/bundle.css": "ae0a075238a23d84a850b6e60e472be9eb813f7850d297f9fbd6cb05b7b72292",
     "design-system/motion.md": "0aa96cef35d11767b631b2bbb33b762dc1bf8dd635a785daf6a846dc76be895b",

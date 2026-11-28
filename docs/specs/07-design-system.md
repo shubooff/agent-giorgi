@@ -149,7 +149,7 @@ Added by **D-026** (spec 11). Every one of these is a number `layout.ts`, a comp
 | `size.minimap-w` | 200 px | the minimap's width; its height is that times the world's aspect ratio |
 | `size.dock-band-h` | 176 px | the band the dock occupies. The camera never aims into it (spec 11, section 4.2) |
 
-The contact node's reserved space is therefore `size.tool-io-h` **plus** `size.contact-panel-h`, and the world's own 2600 × 1600 box is a constant of `layout.ts` rather than a token, because nothing but the layout and the minimap reads it.
+The contact node's reserved space is therefore `size.tool-io-h` **plus** `size.contact-panel-h`. The world's own box is a constant of `layout.ts` rather than a token, because nothing but the layout and the minimap reads it — and the minimap reads it through `--world-aspect`, which the component sets, so a re-laid-out world needs no token change.
 
 ### 2.3 Durations
 

@@ -388,6 +388,12 @@ function ToolIo({
   );
 }
 
+// The minimap's height is its width times the world's aspect ratio, which the component takes from
+// the layout so a re-laid-out world needs no token change (spec 11 section 2.2 leaves the world's
+// own box to `layout.ts`). This sheet has no layout to read, so it states the ratio it draws at and
+// says where the real one comes from: G-2's `layout().world`.
+const WORLD_ASPECT = 0.615;
+
 const ZONE_BRACKET =
   "M 20 46 L 20 20 L 46 20 M 214 20 L 240 20 L 240 46 M 240 104 L 240 130 L 214 130 M 46 130 L 20 130 L 20 104";
 
@@ -612,7 +618,7 @@ export default function StatesPage(): ReactNode {
           <div
             className="ag-minimap"
             aria-hidden="true"
-            style={{ "--world-aspect": 0.615 } as CSSProperties}
+            style={{ "--world-aspect": WORLD_ASPECT } as CSSProperties}
           >
             <div
               className="ag-minimap__node"

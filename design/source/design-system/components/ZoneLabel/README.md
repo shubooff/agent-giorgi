@@ -1,4 +1,4 @@
-A zone: the hairline bracket and the mono label that say which part of the world you are looking at. Seven of them — `memory://`, `registry`, `protocols`, `agent`, `tool://`, `eval://`, `artifact://`.
+A zone: the hairline bracket and the mono label that say which part of the world you are looking at. Seven of them — `memory://`, `registry://content`, `protocols`, `agent://`, `tool://`, `eval://`, `artifact://`.
 
 - The bracket is **four corners, not a box**: one `<path>` per zone with a 26-unit arm at each corner, `color-border-subtle` at `0.8` opacity. A full rectangle reads as a container and would fight the node borders.
 - The label sits 20 units above the bracket's top-left corner, in `mono-badge` at `color-text-muted` — not `text-faint`, which is for disabled and placeholder text alone.

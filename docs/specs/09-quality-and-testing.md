@@ -155,35 +155,47 @@ Same state, no motion. If the reduced-motion run ends anywhere else, the animati
 
 ### Check 4 — The camera (D-026)
 
-The camera is one critically damped spring over `x`, `y` and `z`, advanced in a
-`requestAnimationFrame` loop and retargeted mid-flight with its velocity kept (spec 11 §4.6). It has
+The camera is one soft critically damped spring over `x`, `y` and log `z`, advanced in a
+`requestAnimationFrame` loop and retargeted mid-flight with its velocity kept (spec 11 §4.5). It has
 no declared duration and no easing, so **it never appears in check 2's collector, and its absence
 there is expected** — the opposite of the stage spring's rule, which is why it is its own check and
 not an exemption in check 2.
 
-Install a sampler before the interaction: one `requestAnimationFrame` loop reading the world
-layer's computed `transform` into a page global, each sample with its timestamp, `x`, `y` and `z`.
+What this check is really for: the owner rejected three cameras, with "camera jumps right and left",
+then "the camera moves left and right and also crazy fast and it's kinda hard to follow". The answer
+was to make the camera almost still, and these are the assertions that keep it that way.
+
+Install a sampler before the interaction: one `requestAnimationFrame` loop reading the world layer's
+computed `transform` into a page global, each sample with its timestamp, `x`, `y` and the scale.
 Play the fixture. Then assert, over the samples:
 
-1. **End state.** The final `x`, `y` and `z` equal the frame spec 11 §4.3's rule computes for the
-   expected box, within 1 px and 0.001 of scale. The test computes the expectation with the same
-   pure function the application uses, imported in Node, so the assertion is not a copy of the
-   implementation's arithmetic but a copy of its *inputs*.
-2. **Settle time.** Each move — a run of samples between two retargets — stops changing within
-   `motion.duration.camera-settle-cap`, with 120 ms for scheduling, measured the way the stage spring's is.
-3. **Smoothness.** Within one move: no sign change in the per-sample delta on either axis (a
-   critically damped spring cannot overshoot, so a reversal is a bug), `z` non-increasing from
-   `run-start` to the last `tool-result` of the run, and no per-sample step above a bound. The
-   measured maxima are printed, so a regression shows before it crosses a limit. **This is the
-   check the owner's words turned into a test:** "camera jumps right and left, should be smoother".
-4. **Reduced motion.** With `prefers-reduced-motion: reduce`, the layer's `transform` is byte-equal
-   before and after the whole run. Not a faster move: no move.
-5. **Manual input pauses following.** A drag, then an event that would reframe: the transform does
-   not change. RECENTER, then the next event: it does.
+1. **The agent does not move.** Its screen position — computed from each sample's transform and the
+   layout's own `cx`, `cy` — is the same at every sample, within 1 px, **except across the one
+   stage shift**, which is identified by `data-stage` changing and is the only translation the
+   project has. This is the assertion the whole design rests on.
+2. **Zoom is outward only.** The scale is monotonically non-increasing from `run-start` to the last
+   `tool-result`, and returns to the idle framing only at `run-finish`.
+3. **At most `value.camera-zoom-steps-max` steps.** A step is a run of consecutive samples in which
+   the scale changes; four of them is a failure, and the count is printed either way.
+4. **Each step settles, and does not overshoot.** A step stops changing within
+   `motion.duration.camera-settle-cap`, with 120 ms for scheduling, measured the way the stage
+   spring's is; and within one step there is no sign change in the per-sample delta on any axis,
+   because a critically damped spring cannot overshoot.
+5. **No step overlaps a packet's arrival or the stage opening.** A step's sample window does not
+   intersect a packet animation's last 100 ms, nor the stage spring's window. The pacer is what
+   makes this true, and this is where it is checked from the outside.
+6. **A featured run needs no step at all.** Over `adr-run` at 1440 × 900 the scale never changes,
+   because the world's layout satisfies spec 11 §2.2's first constraint. A step here is a layout
+   regression and is reported as one, naming the box that did not fit.
+7. **Reduced motion.** With `prefers-reduced-motion: reduce`, the layer's `transform` is byte-equal
+   before and after the whole run. Not a faster zoom: no zoom.
+8. **Manual input pauses FOLLOW.** A drag, then an event that would otherwise step: the transform
+   does not change. RECENTER, then the next event: it may. In STILL, no event ever changes it.
 
-The pacer is checked separately and is not motion: `tests/unit/pacer.test.ts` for the step
-arithmetic with fake timers, and `tests/e2e/pacing.spec.ts` for the 8-to-12-second wall-clock
-reading of a featured run at 1× (spec 11 §5).
+The pacer is checked separately and is not motion: `tests/unit/pacer.test.ts` asserts each cost is
+the sum of its own duration tokens and that the longer of the recorded gap and the cost wins, and
+`tests/e2e/pacing.spec.ts` reads a featured run's wall-clock length against spec 11 §5.1's designed
+10.7 s.
 
 ### Check 5 — Feel
 
