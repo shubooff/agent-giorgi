@@ -17,9 +17,18 @@ The work spans many sessions. **`docs/` is the source of truth for what to build
 
 ## End of every session
 
-1. One pull request per issue, from its own branch, with `Closes #<n>` and **how it was verified**. Never commit to `main`. Only the owner merges. _(step 7)_
+1. One issue, one branch (`<id>-<slug>`, lower case), one pull request. Its title is the issue title and its body starts with `Closes #<n>`, then **What changed**, **How it was verified** (what ran, against what), **Not verified**, **Deferred at this level**, **Open questions** — the five headings of `docs/specs/10-workflow.md` section 3, which the template already carries. Never commit to `main`. `.github/workflows/claude-code-review.yml` reviews the pull request once when it opens; this session fixes what the review finds and never reviews its own work. Squash merge, and **only the owner merges**. Everything else — CI, the review fallback, what to do when a check is red — is in `docs/specs/10-workflow.md`.
 2. Add a session log file `docs/log/YYYY-MM-DD-<slug>.md`: what was done and how it was verified. Never edit another entry.
 3. If behaviour or design changed, update the spec in the same pull request. Anything architectural gets a new entry in `docs/DECISIONS.md` that names what it supersedes.
+
+## Issues and the project
+
+Every issue is in the user-owned GitHub Project at <https://github.com/users/shubooff/projects/4>. The field values live in `tools/project.json`, which both tools read, and that file is the one source: **Status** (Backlog, Todo, In progress, In review, Done), **Kind** (Task, Design, Owner, Chore, Bug), **Area** (App, Agent, Design, Content, Docs, CI, Hosting). `docs/ROADMAP.md` lists the same Kind and Area values, and `Bug` is among them (it is the kind a finding filed outside the roadmap takes). The milestone is the phase. The labels in use are `needs-owner`, `bug` and `skip-review`.
+
+- Starting a task: set its issue to **In progress**. Opening its pull request: **In review**.
+- **Done** is set by the project's workflows when the issue closes or the pull request merges. Never set it by hand or from a script.
+- A bug or gap found and not fixed in this session: open the issue, then add it to the project with its Kind and Area, and Status **Todo** when it belongs to the current milestone, otherwise **Backlog**.
+- New roadmap tasks: change `docs/ROADMAP.md`, then run the sync tool below. A task session does not run it.
 
 ## These libraries are newer than your training data
 
@@ -35,7 +44,7 @@ Never write these APIs from memory. Look them up first, every time.
 Traps already hit while reviewing the original spec:
 
 - `maxSteps` no longer exists. Use `stopWhen: isStepCount(n)`.
-- Tool approval is `toolApproval: { <tool>: 'user-approval' }` on `streamText`, not on the tool. The stream ends at the approval request; a second request resumes it.
+- Tool approval in AI SDK 7 is `toolApproval: { <tool>: 'user-approval' }` on `streamText`, not on the tool, and the stream ends at the approval request. **This project does not use it** (D-018): `contact_dispatch` returns a draft, the adapter emits `approval-request`, and `POST /api/contact` sends after the human presses `APPROVE`. There is no resume request.
 - Server streams are `result.stream`, sent with `createUIMessageStreamResponse({ stream: toUIMessageStream({ stream }) })`.
 - `mcp-handler` 2 is stateless, needs no Redis, uses `server.registerTool` with a full `z.object(...)`, and is mounted at the route itself.
 - Next.js 16 renamed `middleware.ts` to `proxy.ts`. This project needs neither (see `docs/ARCHITECTURE.md`, section 9).
@@ -73,6 +82,10 @@ The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 ## Commands
 
 _Filled in as each command comes into existence. Keep this section current._
+
+- `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
+- `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
+- `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed; CI runs it too. `--online` also checks each pinned action SHA against its tag.
 
 ## Environment notes for this machine
 

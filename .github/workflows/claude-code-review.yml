@@ -1,0 +1,87 @@
+# Automatic Claude review of a pull request (roadmap F-4, spec 10 section 5). Runs Claude Code's
+# bundled /code-review skill through claude-code-action.
+#
+# When: once per pull request, at high effort, when it is opened, reopened, or marked ready for
+# review after being a draft. Later pushes get no review — in the reference project the per-push
+# reviews took most of the free Actions minutes in three days. For another review, mark the pull
+# request a draft and ready again, or run /code-review high --comment <n> in a separate session.
+# Drafts and pull requests labelled skip-review are not reviewed.
+#
+# What stops it doing more than reading and commenting is `--permission-mode default` plus the
+# disallow list, not the allow list: the action's docs are explicit that the allow list adds tools
+# and "is a list of common commands, not a sandbox", while the default mode (auto) can pass a
+# command no rule covers. In `default` mode anything no rule covers is denied, so the review gets
+# the action's base GitHub tools, the inline-comment tool, and read-only git — nothing else. The
+# three git allow rules are there because the review has to read the diff; `Bash` is not denied
+# wholesale for that reason, and everything else it could reach is denied by name.
+#
+# `on: pull_request` (not pull_request_target) is deliberate: a fork pull request then gets no
+# secrets and its code is never checked out with this repository's credentials. The action's own
+# `allow_fork_prs` default of false does the same from its side. Do not change either to "make
+# reviews work on forks": once the repository is public, fork pull requests correctly get no
+# automatic review and take the fallback path (spec 10 section 5).
+#
+# `id-token: write` is required, not optional: with no `github_token` input the action authenticates
+# as its GitHub App through the workflow's OIDC token (claude-code-action docs/setup.md at the
+# pinned commit: "The default GitHub App authentication path already requires this permission").
+#
+# Needs the CLAUDE_CODE_OAUTH_TOKEN repository secret (roadmap F-6, spec 06 section 3). Without it
+# this workflow does not fail: the first step finds no token, posts a notice, and the job ends with
+# no further step, which spec 10 counts as "did not run" — the fallback review path applies.
+#
+# A pull request that changes this file must not be reviewed by it (spec 10 section 6).
+name: Claude code review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+# A newer review of the same pull request (reopened, or ready again) cancels the running one.
+concurrency:
+  group: claude-code-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'skip-review') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # pull-requests: write is what lets the review post its comments; the diff is read with
+      # contents: read, which must never become write.
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      # The secrets context is not available in an `if:` condition, at job or at step level, so the
+      # token is checked here and the later steps read this output. The value is never printed.
+      - id: token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=No review token::The CLAUDE_CODE_OAUTH_TOKEN secret is not set, so this pull request was not reviewed automatically. Have a separate fresh session run /code-review high on it (spec 10 section 5)."
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.token.outputs.set == 'true' }}
+        with:
+          persist-credentials: false
+          # Full history, so the review can diff the pull request against its base locally.
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
+        if: ${{ steps.token.outputs.set == 'true' }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: "/code-review high --comment ${{ github.event.pull_request.number }}"
+          claude_args: >-
+            --model claude-opus-5-5
+            --permission-mode default
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "Bash(git push:*),Write,Edit,NotebookEdit,WebFetch,WebSearch,mcp__github_ci__download_job_log,mcp__github_ci__get_workflow_run_details"

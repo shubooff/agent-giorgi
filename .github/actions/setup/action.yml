@@ -1,0 +1,65 @@
+# Shared setup for every job of ci.yml (roadmap F-4, spec 10 section 4): Node 24, pnpm through
+# Corepack at the version package.json pins in `packageManager`, the pnpm store cached by lockfile,
+# and a frozen install. Third-party actions are pinned to a full commit SHA with the version in a
+# comment.
+#
+# The application is not scaffolded yet (roadmap F-5), so there is no package.json at the
+# repository root. This action then sets its `app` output to "false" and does nothing else; the
+# jobs skip their pnpm steps and stay green. Nothing here changes when F-5 lands.
+name: Set up Node and pnpm
+description: Node 24, pnpm through Corepack, a cached store and a frozen install. A no-op until the application is scaffolded.
+
+outputs:
+  app:
+    description: '"true" when the repository root has a package.json, so the pnpm scripts exist.'
+    value: ${{ steps.detect.outputs.app }}
+
+runs:
+  using: composite
+  steps:
+    - id: detect
+      shell: bash
+      run: |
+        if [ -f package.json ]; then
+          echo "app=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "app=false" >> "$GITHUB_OUTPUT"
+          echo "::notice title=No application yet::No package.json at the repository root, so the pnpm steps are skipped (roadmap F-5 scaffolds the application)."
+        fi
+
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      if: ${{ steps.detect.outputs.app == 'true' }}
+      with:
+        # The major stays explicit. Do not point node-version-file at package.json: spec 00 sets
+        # `engines.node` to a range, setup-node would resolve it to the newest release, and Corepack
+        # is gone from the Node distribution from 25 on, so `corepack enable` would stop existing.
+        # .nvmrc (pinned to 24) is the only file this may read instead.
+        node-version: 24
+        # setup-node caches only npm by itself; the pnpm store is cached below.
+        package-manager-cache: false
+
+    - name: Enable Corepack
+      if: ${{ steps.detect.outputs.app == 'true' }}
+      shell: bash
+      # The prompt variable is set per step, not by the calling workflow, so this action is
+      # self-contained: without it the first pnpm call waits for Corepack's download prompt.
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      run: |
+        corepack enable
+        echo "pnpm $(pnpm --version) on Node $(node --version)"
+        echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: ${{ steps.detect.outputs.app == 'true' }}
+      with:
+        path: ${{ env.PNPM_STORE }}
+        # No restore-keys: a changed lockfile starts a fresh store instead of growing the old one.
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+    - name: Install dependencies
+      if: ${{ steps.detect.outputs.app == 'true' }}
+      shell: bash
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      run: pnpm install --frozen-lockfile
