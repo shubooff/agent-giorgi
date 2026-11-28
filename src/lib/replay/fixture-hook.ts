@@ -27,16 +27,21 @@ export function fixtureRequest(search: string): FixtureRequest | null {
 // name is refused before it is looked up, so the parameter cannot walk out of the folder.
 const FIXTURE_NAME = /^[a-z][a-z0-9-]*$/;
 
-// **One entry per fixture, each a literal path.** A template-literal `import()` would be shorter
-// and is wrong: the bundler turns a variable path into a context over the whole folder and pulls
-// in every JSON file under `tests/fixtures/` — the rules fixtures' `expect.json` files were in the
-// production bundle until this map replaced it, which is exactly the leak rule 19 forbids.
+// **Empty, and it cannot be filled from here. Measured, twice, on `pnpm build` with no flag:**
 //
-// The six names are fixed by spec 03 section 7.1. The files are the content session's
-// (A-6, #30), and until a file exists its line cannot be written, because a literal import of a
-// missing file fails the build. **Adding a fixture is one line here**, and a name with no line is
-// an unknown fixture: the hook raises the loader's `run-error`, which is the documented behaviour
-// for a name that does not resolve.
+// 1. A template-literal ``import(`../../../tests/fixtures/${name}.json`)`` makes the bundler build
+//    a context over the whole folder: every JSON file under `tests/fixtures/` landed in
+//    `.next/static/`, the rules fixtures' `expect.json` among them.
+// 2. Six literal `import()`s instead — the shape that should have been safe — put all six traces
+//    in `.next/static/` as lazy chunks, 137 KB of them, because Turbopack emits the chunk whether
+//    or not the guarded branch can run. Reading `NEXT_PUBLIC_E2E` inside this file so the flag
+//    folds to `false` does not change that either; that was measured too.
+//
+// So importing the fixtures from app code ships them, and rule 19 forbids that. The hook therefore
+// takes its source from the caller: `startFixtureRun({ source })`, which every test uses, and the
+// end-to-end route needs a server-side read under the flag instead (an open question on R-1's pull
+// request). A name with no line here is an unknown fixture: the hook raises the loader's
+// `run-error`, which is the documented behaviour for a name that does not resolve.
 const FIXTURE_MODULES: Readonly<Record<string, () => Promise<unknown>>> = Object.freeze({});
 
 export const fixtureSource: TraceSource = async (name: string) => {

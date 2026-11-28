@@ -195,7 +195,13 @@ R-5's "done when": every value shown is a field of an event in the run. The chec
 
 `tests/fixtures/<name>.json`, hand-written, valid `Trace` objects. They drive the graph and the stage through M2 and M3 and never ship (rule 19). A-6 replaces the chips' source with `traces/` and leaves the fixtures to the tests.
 
-**Each one is reached by a literal import, one line per name**, in `FIXTURE_MODULES` in the hook. A template-literal `import()` is shorter and is forbidden: the bundler turns a variable path into a context over the whole folder and pulls in every JSON file under `tests/fixtures/`, which R-1 measured — the rules fixtures' `expect.json` files were in `.next/static/` until the map replaced it. A name with no line is an unknown fixture and raises the loader's `run-error`. The map is empty until the files exist (A-6, #30); adding a fixture is one line.
+**No app module may import them, and the hook's `FIXTURE_MODULES` is empty because of it.** R-1 measured three shapes on `pnpm build` with no flag, and all three put the fixtures in `.next/static/`:
+
+1. a template-literal ``import(`../../../tests/fixtures/${name}.json`)`` — the bundler turns a variable path into a context over the whole folder, so every JSON under `tests/fixtures/` shipped, the rules fixtures' `expect.json` among them;
+2. six literal `import()`s, one per name — all six traces shipped as lazy chunks, 137 KB, because Turbopack emits the chunk whether or not the guarded branch can run;
+3. the same, with `NEXT_PUBLIC_E2E` read inside the hook so the flag folds to the literal `false` — unchanged.
+
+So the guard cannot carry the elimination, and rule 19 is the thing that must hold. The hook takes its source from the caller instead (`startFixtureRun({ source })`), which is what the unit suites use. **Reaching a fixture from the URL therefore needs a server-side read under the flag** — the page's Server Component reading the file with `node:fs` and handing the trace to the runner as a prop, so the bytes never enter a client chunk of a flagless build. That is an open question on R-1 and the fixture route does not work until it is answered.
 
 | Name | What it covers | Event indexes worth pausing at |
 |---|---|---|

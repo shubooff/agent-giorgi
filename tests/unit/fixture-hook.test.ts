@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import agentConfig from "../../agent.config";
 import { createGraphStore } from "@/lib/graph/store";
@@ -170,12 +172,12 @@ describe("starting a fixture run", () => {
     await expect(fixtureSource("adr run")).rejects.toThrow("is not a fixture name");
   });
 
-  it("a name with no entry in the fixture map is an unknown fixture, never a context import", async () => {
+  it("a name with no line in the fixture map is an unknown fixture, never a folder context", async () => {
     const { fixtureSource } = await loadHook("1");
-    await expect(fixtureSource("adr-run")).rejects.toThrow(/no fixture traces are committed yet/);
+    await expect(fixtureSource("missing-run")).rejects.toThrow(/no fixture traces/);
   });
 
-  it("the default source reaches the store as a run-error when nothing resolves", async () => {
+  it("its own source resolves nothing, and that reaches the store as a run-error", async () => {
     const { startFixtureRun } = await loadHook("1");
     const api = createGraphStore(agentConfig);
     const run = await startFixtureRun({
@@ -185,6 +187,40 @@ describe("starting a fixture run", () => {
     expect(run?.ok).toBe(false);
     expect(api.getState().run.phase).toBe("ERROR");
     expect(api.getState().run.errorMessage).toContain("could not be loaded");
+  });
+
+  // The committed fixtures, through the hook's own plumbing with the file read injected: this is
+  // what the end-to-end route will do once it reads them on the server (see the pull request's open
+  // question). The reducer's side of the same files is tests/unit/fixture-replay.test.ts.
+  it("plays a committed fixture to the end, and to a paused index, when a source supplies it", async () => {
+    const { startFixtureRun } = await loadHook("1");
+    const fromDisk = async (): Promise<unknown> =>
+      JSON.parse(
+        readFileSync(path.resolve(import.meta.dirname, "..", "fixtures", "adr-run.json"), "utf8"),
+      );
+
+    const whole = createGraphStore(agentConfig);
+    expect(
+      await startFixtureRun({
+        apply: whole.getState().apply,
+        search: "?fixture=adr-run&pause=last",
+        source: fromDisk,
+      }),
+    ).toEqual({ ok: true, name: "adr-run", outcome: "finished" });
+    expect(whole.getState().run.finished).toBe(true);
+    expect(whole.getState().run.dropped).toBe(0);
+    expect(whole.getState().run.queryId).toBe("adr-tradeoffs");
+
+    const paused = createGraphStore(agentConfig);
+    expect(
+      await startFixtureRun({
+        apply: paused.getState().apply,
+        search: "?fixture=adr-run&pause=1",
+        source: fromDisk,
+      }),
+    ).toEqual({ ok: true, name: "adr-run", outcome: "paused" });
+    expect(paused.getState().run.events).toHaveLength(2);
+    expect(paused.getState().run.phase).toBe("ROUTING");
   });
 
   it("an aborted signal plays nothing", async () => {

@@ -21,19 +21,23 @@ hook that drives a board to a run state.
   value rather than throwing, `createJsonFetchSource(baseUrl)`, `runErrorEvent(message)` and
   `resolvePause(raw, trace)`.
 - `src/lib/replay/fixture-hook.ts` — the `/?fixture=<name>&pause=<index|last>` hook, every body
-  behind the `e2e` flag, with the fixture map as literal imports.
+  behind the `e2e` flag, taking its trace source from the caller.
 - `src/components/replay/FixtureRunner.tsx` and `src/app/page.tsx` — the page-level mount: a client
   component with no visuals, inside `GraphStoreProvider`.
 - Rule 19's check in `scripts/check-rules.mjs` with the fixture
   `tests/fixtures/rules/19-fixture-leak/`.
 - Spec 03 section 2 rewritten, with corrections in 7.1, 7.2 and the verification table.
 
-**One real leak found and fixed.** The obvious `import(\`../../../tests/fixtures/${name}.json\`)`
-makes the bundler build a context over the whole folder: `pnpm build` with no flag put
-`tests/fixtures/rules/*/expect.json` into `.next/static/`, which is exactly what rule 19 forbids.
-The fixture map is literal imports now, one line per name, and a grep of `.next/static/` after a
-flagless build finds no fixture path and no fixture name. Spec 03 section 7.1 records the reason so
-nobody shortens it back.
+**A leak found, and a route left blocked rather than shipped broken.** Three shapes were built with
+no flag and grepped in `.next/static/`, and all three shipped the fixtures: a template-literal
+`import()` of the folder (every JSON under `tests/fixtures/`, the rules fixtures' `expect.json`
+among them); six literal `import()`s, one per name (all six traces, 137 KB of lazy chunks, because
+Turbopack emits the chunk whether or not the guarded branch can run); and the same with the flag
+read inside the hook so it folds to `false` (unchanged). Rule 19 is the thing that must hold, so
+`FIXTURE_MODULES` is empty and the hook takes its source from the caller. That leaves
+`/?fixture=…` answering with a `run-error`: it needs a server-side read under the flag, which is
+the open question below. The committed fixtures are covered through an injected read instead, so
+the hook's own plumbing is tested against the real files.
 
 **One spec claim corrected.** Section 7.2 said the hook's imports are dead code in a production
 build. They are not eliminated: `e2e` comes from `src/env.ts`, Turbopack does not fold that
@@ -72,9 +76,9 @@ says what is true: the fixtures do not ship, the twenty lines that would have re
 - No browser test. `tests/e2e/no-fixture-in-prod.spec.ts`, `tests/e2e/replay.spec.ts` and the
   fixture-hook browser suite belong to the tasks that have something on screen to drive; the grep
   above is the local stand-in for the first of them, and it is a grep, not Playwright.
-- `FIXTURE_MODULES` is empty, because no fixture trace is committed yet, so the hook has been
-  exercised against injected sources and against its own "no fixture resolves" path — never against
-  a real file. The first session to land `tests/fixtures/*.json` adds one line per name.
+- `/?fixture=…` does not reach a trace. The hook, the player and the pacer are covered against the
+  six committed fixtures through an injected file read, but no browser has loaded that URL, because
+  `FIXTURE_MODULES` has to stay empty until the server-side read exists.
 - The pacer's numbers are first values. The 8–12 s band was measured on a trace shaped like a
   featured run and built in the test, not on a real fixture.
 - `FixtureRunner` was not rendered by React in a test: there is no renderer in the unit setup. Its
@@ -88,8 +92,15 @@ says what is true: the fixtures do not ship, the twenty lines that would have re
 
 ## Open questions
 
-- With `FIXTURE_MODULES` empty, `/?fixture=…` answers with a `run-error` rather than a run. Whoever
-  lands the fixtures should fill the map in the same pull request, or the D-boards and the
-  accessibility pass have no state to reach.
+- **How the fixture route reads its trace.** No app import can do it without shipping the fixtures
+  (the three measurements above). The shape that works is a server-side read: `page.tsx`, under the
+  `e2e` flag, reads `tests/fixtures/` with `node:fs` and hands the trace to `FixtureRunner` as a
+  prop, so the bytes never enter a client chunk of a flagless build and `/` still prerenders. That
+  crosses into the page, so it is the orchestrator's call rather than this session's. Until it is
+  made, the D-boards and the accessibility pass have no run state to reach.
+- The `useShellRun` wiring means `data-run` now follows a real run. Nothing calls
+  `setRunStarter` yet (`src/components/dock/run-adapter.ts`, left by G-8 for R-1), so a chip is
+  still inert: the provider that registers a starter needs the contact sequence (R-4) and recorded
+  traces (A-6), and inventing either here would have put a fabricated run on screen.
 - A paused run leaves the store mid-run with no cancel control mounted yet. That is G-8's dock; the
   player already resolves `'paused'` and stops, so nothing is pending here.
