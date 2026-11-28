@@ -1,0 +1,31 @@
+{
+  "designSystem": {
+    "artifact": "https://claude.ai/artifact/37L9Qo3uyUnAAQpC4cVsSR",
+    "pulledAt": "2026-11-28"
+  },
+  "files": {
+    "design-system/README.md": "f49ad871a139877e7049da1cf4cdb88627770bc87322d4f95c4ad79f8173ef10",
+    "design-system/components/AgentNode/README.md": "d22381fd5b8fc123f52a43c3bec602d24269e1b45f279b97b23464c1c4d79024",
+    "design-system/components/AgentNode/preview.html": "9e9b79090e2d3caade5337e8f4314b6638a6bab8c1ff3a7629f436b8b9b0c972",
+    "design-system/components/Blocks/README.md": "7703e1fa5edce7dd91660102e104bb6a2842d9c0ba7780cebf82a82de4dccd79",
+    "design-system/components/Blocks/preview.html": "f253d8b6821a71994002d83674f932ae84b02452eae81600afa528bb486fb1d8",
+    "design-system/components/CommandDock/README.md": "c044c4c7c5101ba79648f31b9d37fad5e680864a0d4e1074779900a755891401",
+    "design-system/components/CommandDock/preview.html": "fafa1210726752b992fbca424029b865303dfdf92317bf60a33727ca77fa8ae3",
+    "design-system/components/Cover/preview.html": "e4d5c983428111ba1267dec4c4c151d0cd4b9cc1f452ebbb8df434a0e68c7e40",
+    "design-system/components/Edge/README.md": "9e49de65a67d6b2208d5f186a5cc1d3d9372b204036cd202bbcb2b7a4cfcc0a0",
+    "design-system/components/Edge/preview.html": "a9a74eb0e0497efeb4b0e71f5d2bf5a39c0edad5323156f2ee4c311b338e1a6e",
+    "design-system/components/EvalNode/README.md": "aebd55f783eaf394c92257099bce44c519bc1f890225af565732d05f093f3b66",
+    "design-system/components/EvalNode/preview.html": "f1fcd124569abf3763b3bd1ae51ba1e1ec02c61bb8136eaa98f49a6c4dfc9654",
+    "design-system/components/MemoryNode/README.md": "afa68b7e737e28b4471fee4fe5f519e7a1608246cd6ca5238bf8297fef442232",
+    "design-system/components/MemoryNode/preview.html": "bf5ac7cd930dcc2ce2b0958130f0b6a587806769ffe7832a44ddf82f39e59385",
+    "design-system/components/RunLog/README.md": "7a4e4abfb6abe535ac0f87ffb9e7a3cc352e137313c739dbccd3ff32a06006fc",
+    "design-system/components/RunLog/preview.html": "bf7105f927bd8cababbfdb67b61e02b2dec3c21afedd1ce79a45d55972a19a6e",
+    "design-system/components/ToolNode/README.md": "4fb2ab19d377f46691123f22cae4f3a001f8d187a394bfb64253501a796d834e",
+    "design-system/components/ToolNode/preview.html": "b2e2509e9605c12ac6fcf3529822bc5dee2dab84097a369c658b3a9d0783cc48",
+    "design-system/components/TopStrip/README.md": "271eb5a57fc80afbbff31cfa9250571d89cd2d58099d0819501a3facca22db9b",
+    "design-system/components/TopStrip/preview.html": "32ac61b8c49fc4ed02bc46f90b7383fdd9f2ec0893b75fe197ba09505dcd575b",
+    "design-system/components/bundle.css": "c1c8c67130c6a3a2ca15dbe95588e51a4c197a8778666750322c6e6f1220ae76",
+    "design-system/motion.md": "0aa96cef35d11767b631b2bbb33b762dc1bf8dd635a785daf6a846dc76be895b",
+    "design-system/tokens.json": "308def07f1fe1e945ce2c144b5c92c4decbc6e4663c22a303f8593019ff38f35"
+  }
+}

@@ -30,6 +30,18 @@ pre-commit:
       run: corepack pnpm exec oxlint --deny-warnings {staged_files}
       env:
         COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    # The two design checks of spec 08 section 5.5, which belong to the commit level: a few
+    # hashes and one regeneration into memory, no browser and no build. They are not part of
+    # `pnpm check` (spec 00 section 2 fixes what that groups) and not yet a CI step, because
+    # ci.yml is under .github/ and a task touching it is reviewed alone (D-025).
+    - name: design:source
+      run: corepack pnpm design:source --check
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    - name: design:tokens
+      run: corepack pnpm design:tokens --check
+      env:
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 pre-push:
   parallel: true

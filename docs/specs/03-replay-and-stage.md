@@ -162,7 +162,9 @@ Both exist **only** when `NEXT_PUBLIC_E2E` is `1`, and there are exactly two:
 
 Protections (rule 19):
 
-- The whole hook is in `src/lib/replay/fixture-hook.ts` and the route in `src/app/e2e/states/page.tsx`; both bodies are inside `if (publicEnv.E2E)`. Nothing else imports `tests/fixtures/`.
+- The whole hook is in `src/lib/replay/fixture-hook.ts` and the route in `src/app/e2e/states/page.tsx`; both bodies are inside the flag's check. Nothing else imports `tests/fixtures/`.
+- **The flag is `e2e`, exported from `src/env.ts` and read there as `process.env.NEXT_PUBLIC_E2E === "1"` on its own (G-1).** Not `publicEnv.NEXT_PUBLIC_E2E`: reading it through `publicEnv` parses the whole public environment, so asking whether the test routes exist would make `pnpm build` demand `NEXT_PUBLIC_SITE_ORIGIN`, which the build step takes from nowhere, here or in CI. `NEXT_PUBLIC_E2E` stays a row of `PublicEnvSchema` as well, so rule 10's check still sees every variable the file reads.
+- `pnpm test:e2e` is what builds with the flag (spec 00 §2). Playwright's `webServer` env reaches only the server process, by which time the flag has already been inlined, so it cannot create the routes on its own.
 - A production build has `NEXT_PUBLIC_E2E` unset, so the imports are dead code and neither the fixture names nor the states page appear in the bundle. `tests/e2e/no-fixture-in-prod.spec.ts` asserts both against a build made without the variable: the fixture parameters do nothing and `/e2e/states` is a 404.
 
 ## 8. R-6 · Accessible run log

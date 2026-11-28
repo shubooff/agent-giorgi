@@ -1,0 +1,11 @@
+<!-- @dsCard group="Stage" height=300 subtitle="Trace rows and the mobile timeline" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;600&display=swap"><style>html,body{margin:0;background:var(--color-bg-canvas)}</style></head><body class="ag-root ag-canvas">
+<div class="ag-row"><div style="width:640px">
+<div class="ag-trace"><span class="ag-mono-telemetry">+0ms</span><span class="ag-trace__event">run-start</span><pre class="ag-code">{"runId":"r_01","mode":"replay","prompt":"How does he architect enterprise e-commerce?"}</pre></div>
+<div class="ag-trace"><span class="ag-mono-telemetry">+412ms</span><span class="ag-trace__event">tool-call</span><pre class="ag-code">{"callId":"c_1","nodeId":"adr_retriever","input":{"query":"caching"}}</pre></div>
+<div class="ag-trace"><span class="ag-mono-telemetry">+434ms</span><span class="ag-trace__event">tool-result</span><pre class="ag-code">{"callId":"c_1","itemCount":3,"durationMs":22}</pre></div></div>
+<ol class="ag-timeline" style="width:300px"><li class="ag-step" data-kind="agent" data-status="done"><span class="ag-step__fill"></span><span class="ag-step__dot"></span><div class="ag-label">Agent</div><div class="ag-mono-telemetry">PLANNING</div></li>
+<li class="ag-step" data-kind="memory" data-status="done"><span class="ag-step__fill"></span><span class="ag-step__dot"></span><div class="ag-label">Enterprise e-commerce</div><div class="ag-mono-telemetry">3 items · 14ms</div></li>
+<li class="ag-step" data-kind="tool" data-status="active"><span class="ag-step__fill"></span><span class="ag-step__dot"></span><div class="ag-label">ADR retriever</div><div class="ag-mono-telemetry" style="color:var(--color-signal-tool)">CALLING…</div></li>
+<li class="ag-step" data-kind="evaluator" data-status="idle"><span class="ag-step__dot"></span><div class="ag-label">Engineering standards</div></li></ol></div>
+</body></html>

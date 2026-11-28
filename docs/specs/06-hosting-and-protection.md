@@ -7,7 +7,9 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 
 ## 1. Environment variables
 
-`src/env.ts` is the only reader of `process.env` (rule 10). It parses the whole environment with one Zod schema at module load and exports two frozen objects: `env` (server) and `publicEnv` (the `NEXT_PUBLIC_*` values). A missing required variable is one error naming the variable.
+`src/env.ts` is the only reader of `process.env` (rule 10). It parses the whole environment with one Zod schema and exports two frozen objects: `env` (server) and `publicEnv` (the `NEXT_PUBLIC_*` values). A missing required variable is one error naming the variable.
+
+**Parsed on the first read of a key, not at import (G-1).** Importing the module costs nothing and cannot throw. The reason is the build: `pnpm build` takes no environment, here or in CI, and a page that only asks whether `NEXT_PUBLIC_E2E` is set (spec 03 §7.2) would otherwise fail the build on the production contact recipient, a variable the question does not involve. The first read of any key still parses everything and still throws one error naming the variable, so a misconfigured deployment fails on its first request rather than serving something half-configured. `src/env.ts` also exports `e2e`, the test-routes flag, read on its own for the same reason.
 
 | Name | Where it is set | Required when | What it does |
 |---|---|---|---|

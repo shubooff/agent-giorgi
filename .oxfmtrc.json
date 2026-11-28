@@ -9,6 +9,11 @@
     "playwright-report/**",
     "docs/**",
     ".claude/**",
-    "*.md"
+    "*.md",
+    "design/source/**",
+    "design/reference/**",
+    "src/app/tokens.css",
+    "src/lib/motion/tokens.ts",
+    "src/app/components.css"
   ]
 }

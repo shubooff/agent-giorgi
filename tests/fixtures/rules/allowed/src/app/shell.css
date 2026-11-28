@@ -1,0 +1,10 @@
+/* The control for rule 7's other two carve-outs: the canvas dot grid and the dock's one static
+   backdrop blur. Everything else here is a token. This file must produce no report. */
+.canvas {
+  background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1px);
+}
+.dock {
+  background: color-mix(in srgb, var(--color-bg-surface) 80%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-inset-top);
+}

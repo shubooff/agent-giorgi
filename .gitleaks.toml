@@ -1,6 +1,8 @@
 # Configuration for pnpm check:secrets (rule 23). gitleaks' own rule set, plus this repository's
-# allowlist: .env.example carries names and no values, and tests/fixtures/rules/23-secret/ holds a
-# fake key on purpose, to prove the scan still reports one.
+# allowlist: .env.example carries names and no values, tests/fixtures/rules/23-secret/ holds a
+# fake key on purpose, to prove the scan still reports one, and design/source/source.json is a
+# list of sha256 digests of the pinned design files (spec 08 section 2) — a high-entropy hex
+# string beside a file name, which generic-api-key reads as a key. The file holds nothing else.
 
 title = "agent-giorgi"
 
@@ -8,5 +10,10 @@ title = "agent-giorgi"
 useDefault = true
 
 [allowlist]
-description = "Files that hold variable names or a deliberately fake key"
-paths = ['''^\.env\.example$''', '''^\.gitleaks\.toml$''', '''^tests/fixtures/rules/23-secret/''']
+description = "Files that hold variable names, sha256 digests, or a deliberately fake key"
+paths = [
+  '''^\.env\.example$''',
+  '''^\.gitleaks\.toml$''',
+  '''^tests/fixtures/rules/23-secret/''',
+  '''^design/source/source\.json$''',
+]

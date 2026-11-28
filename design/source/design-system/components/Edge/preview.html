@@ -1,0 +1,15 @@
+<!-- @dsCard group="Graph" height=230 subtitle="Edges and the signal packet" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;600&display=swap"><style>html,body{margin:0;background:var(--color-bg-canvas)}</style></head><body class="ag-root ag-canvas">
+<div style="position:relative;width:640px;height:180px;margin:24px">
+<svg width="640" height="180" style="position:absolute;inset:0"><path class="ag-edge" data-kind="tool" data-active d="M 40 140 C 220 140, 300 40, 600 40"/><path class="ag-edge" data-kind="memory" d="M 40 40 C 220 40, 300 150, 600 150"/></svg>
+<span class="ag-packet" data-kind="tool" id="p1" style="offset-path:path('M 40 140 C 220 140, 300 40, 600 40')"></span>
+<span class="ag-packet" data-kind="agent" id="p2" style="offset-path:path('M 40 40 C 220 40, 300 150, 600 150')"></span>
+<span class="ag-caption" style="position:absolute;left:40px;top:150px">active edge · packet out, then back · 650ms each</span>
+<span class="ag-caption" style="position:absolute;left:40px;top:14px">idle edge · heartbeat · 1400ms at 25%</span></div>
+<script>
+const p1=document.getElementById('p1'),p2=document.getElementById('p2');
+function cycle(){p1.dataset.run='out';setTimeout(()=>{p1.dataset.run='back'},900);setTimeout(()=>{delete p1.dataset.run},1700);
+ p2.dataset.run='heartbeat';setTimeout(()=>{delete p2.dataset.run},1500)}
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches){cycle();setInterval(cycle,3200)}
+</script>
+</body></html>
