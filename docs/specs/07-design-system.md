@@ -54,7 +54,7 @@ names defined here. The values live in
 
 | Group | Names |
 |---|---|
-| `color` | the surface, border, text and grid names, and ten signal names (five signals, each with a `-dim` partner) — brief section 3.1 |
+| `color` | the surface, border, text and grid names, and ten signal names: `signal-agent`, `signal-memory`, `signal-tool` and `signal-eval`, each with a `-dim` partner, plus `signal-hitl` and `signal-error` — the one coral of section 3.7, which take no `-dim` — brief section 3.1 |
 | `type` | `display`, `title`, `body`, `label`, `mono-uri`, `mono-telemetry`, `mono-badge`, `mono-code` |
 | `space` | `1`…`7` (4, 8, 12, 16, 24, 32, 48) |
 | `radius` | `node`, `card`, `chip`, `badge`, `pill` |
@@ -70,7 +70,7 @@ names defined here. The values live in
 ### 2.2 Sizes (R7)
 
 Every number that two files would otherwise both contain. `layout.ts` imports these rather than
-holding its own constants (spec 02 section 4).
+holding its own constants (spec 02 section 3).
 
 | Token | Value | What it fixes |
 |---|---|---|
@@ -128,7 +128,7 @@ interaction check computes the expected delay from the table rather than looking
 ### 2.5 What the generator refuses
 
 - a token named in brief section 3 is missing;
-- a signal colour has no `-dim` partner;
+- `signal-agent`, `signal-memory`, `signal-tool` or `signal-eval` has no `-dim` partner;
 - a duration or a size is not an integer;
 - a colour is not parseable;
 - a delay token is written by hand instead of derived.
@@ -165,7 +165,7 @@ The statuses below are spec 01's and spec 02's, as fixed by R4. They are not re-
 
 | Phase | Pill border and text | Footer, and the event field each value comes from |
 |---|---|---|
-| `IDLE` | `text-muted` | `MODEL: <config.model> · --ms · TOOLS <config node count> READY` |
+| `IDLE` | `text-muted` | `MODEL: <config.model> · --ms · TOOLS <tool node count> READY` (four, brief section 5.1) |
 | `PLANNING` | `signal-agent` | unchanged from `IDLE` until a tool call |
 | `ROUTING` | `signal-agent` | `<steps> STEPS`, counted from the `tool-call` events seen so far |
 | `SYNTHESIZING` | `signal-agent` | unchanged |
@@ -268,7 +268,7 @@ Whether the two should become different hues is a question for F-7, when the des
 
 `bg-surface`, 1 px bottom border. Left: the URI, a 6 px status dot, `ONLINE · <REGION>` with the
 region read from the environment and never a literal, and the mode badge
-(`REPLAY · recorded <date>`, `REPLAY · fixture <queryId>`, or `LIVE`; spec 03 §2 owns its words).
+(`REPLAY · recorded <date>`, `REPLAY · fixture <name>`, or `LIVE`; spec 03 §2 owns its words).
 Centre: the mode switcher as a `tablist` of three `tab`s inside a 1 px bordered group, the selected
 one on `bg-elevated` with `text-primary`, and `data-mode` on the app root. Right: GitHub, LinkedIn
 and `/resume` links, and a `⌘K` hint in `type.mono-badge`.
@@ -319,10 +319,13 @@ Each block is a card on `bg-surface` with `radius.card` and `space.4` padding.
 - **Repo card** (`block-repo`) — rows from `inspect_github`: repository name, description, language,
   stars and `pushedAt`, with `fetchedAt` shown as `cached <time>` in `type.mono-telemetry`
   (spec 01 §1.6, spec 03 §4).
-- **Contact card** (`block-contact`) — name, email and message fields plus a `SEND` button. Five
-  states: empty, filled, sending (`SENDING…`, button disabled), sent (the form replaced by a
-  confirmation line), failed (an error line above the button, the error icon beside the words, and
-  `aria-describedby` from the control to that message).
+- **Contact card** (`block-contact`) — name, email and message fields plus a `SEND` button. Its
+  `state` values are spec 01 §1.6's and no others: `form` (drawn twice, empty and filled),
+  `awaiting-approval` (`SENDING…`, button disabled), `sent` (the form replaced by a confirmation
+  line), `failed` (an error line above the button, the error icon beside the words, and
+  `aria-describedby` from the control to that message), and `denied` (the draft still on screen so
+  the visitor can edit and submit again, spec 03 §5) — which board N2 does not yet draw, and F-7
+  adds its cell.
 
 **Sample content.** While an item carries `sample: true` (D-016), its card shows a `SAMPLE` tag in
 the top-right: `type.mono-badge`, `radius.badge`, `text-faint` on `bg-elevated`. The tag is part of
@@ -526,7 +529,7 @@ line, the phase pill, the accent bar, the approval panel.
 name from its contents, so the node caption, the telemetry line, the message line and the verdict
 line are all unnamed paragraphs and nothing else could tell them apart (spec 08 §5.1).
 
-Roles and accessible names are listed in `docs/design/BRIEF.md` section 7.2, because the comparison
+Roles and accessible names are listed in `docs/design/BRIEF.md` section 7.3, because the comparison
 matches a board element to a page element by exactly those two values. One addition the boards
 cannot express: an **`aria-live="polite"` status region**, visually hidden, in the shell. It
 announces each phase change, the approval request, the evaluator's verdict and the run's end. It is

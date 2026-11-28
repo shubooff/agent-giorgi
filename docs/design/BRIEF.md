@@ -106,8 +106,9 @@ change one, say which and why in the design system's notes.
 | `color.grid-crosshair` | `#1B1F26` | the quadrant crosshairs |
 | `color.focus-ring` | `#8B949E` | keyboard focus ring (section 6.6) |
 
-Signal colours. Each has a `-dim` partner: the same hue, desaturated and darkened, used where a
-signal must read as past or inactive without a greyscale filter.
+Signal colours. The four kind signals each have a `-dim` partner: the same hue, desaturated and
+darkened, used where a signal must read as past or inactive without a greyscale filter. The two
+coral names below take none.
 
 | Token | Value | Meaning |
 |---|---|---|
