@@ -8,7 +8,9 @@
    `color-mix(in srgb, <its token> <that alpha>, transparent)`, because rule 7 allows no colour
    literal under src/ and the mix is the token rather than a new colour.
    `pnpm design:source --check` guards the pinned original; `git diff --no-index` against it shows
-   exactly these four lines. */
+   exactly these four lines, plus the appended block at the end of this file, which is marked
+   `BEGIN: stage and block rules` and is the app's own (R-2, R-3, R-4). Nothing above that marker is
+   edited here. */
 
 /* Agent Giorgi — component styles. Every colour, size, duration and easing is a token.
    Only transform, opacity, colour properties and offset-distance animate. A status never changes a size. */
@@ -185,3 +187,94 @@
   .ag-root *, .ag-root *::before, .ag-root *::after { animation: none !important; transition: none !important; }
   .ag-packet { opacity: 0 !important; }
 }
+
+/* ======================================================================== */
+/* BEGIN: stage and block rules the design system does not carry (R-2, R-3, R-4).
+   Everything below this line was written here, not copied from the pinned bundle. It is the set of
+   rules the prototype needed and the design system has no cell for yet; each one is reported back
+   for F-7 (#7) so the design source grows them and this block shrinks. Token values only (rule 7),
+   and nothing here animates a size (rule 8).
+   ------------------------------------------------------------------------ */
+
+/* The stage's own frame. `.ag-stage` is the design system's; these are the parts inside its header
+   that the bundle's CommandDock-era preview never drew. */
+.ag-stage__title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.ag-stage__close { flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-chip); border: var(--border-hairline) solid var(--color-border-subtle); background: var(--color-bg-surface); color: var(--color-text-muted); cursor: pointer; transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.ag-stage__close:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.ag-stage__head .ag-tag { align-self: flex-start; color: var(--color-text-muted); }
+
+/* The evaluator's verdict line is four checks and a sentence, so it wraps rather than clipping, and
+   it is smaller than the telemetry line it sits above (prototype ruling P7). */
+.ag-stage__verdict { margin: 0; font: 400 10px/14px var(--font-mono); color: var(--color-text-muted); }
+.ag-stage__verdict[data-verdict="failed"], .ag-stage__verdict[data-verdict="ungrounded"] { color: var(--color-signal-error); }
+.ag-stage__verdict[data-verdict="verified"] { color: var(--color-signal-eval); }
+.ag-stage__prose { text-wrap: pretty; }
+
+/* The `SAMPLE` tag on a block has the contrast gap the strip's tag already had: `--color-text-faint`
+   on `--color-bg-elevated` is 2.79:1. The tag is live metadata rather than disabled text, so it
+   takes `--color-text-muted` (5.6:1) here too. Reported for F-7 with the strip's. */
+.ag-card > .ag-tag { color: var(--color-text-muted); }
+
+/* ADR card. Both variant panels are drawn and stacked in one grid cell, so the card's height is the
+   taller of the two and switching tabs animates no size (spec 07 §3.11). `visibility` rather than
+   `display`, so the hidden panel keeps its box. */
+.ag-adr { display: flex; flex-direction: column; gap: var(--space-3); }
+.ag-adr__panels { display: grid; }
+.ag-adr__panel { grid-area: 1 / 1; display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-adr__panel[hidden] { display: flex; visibility: hidden; }
+.ag-adr__bullets { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.ag-adr__rule { height: var(--border-hairline); background: var(--color-border-subtle); }
+
+/* Topology card: one row per returned item, with the cluster's spine down the left. */
+.ag-topo { display: flex; flex-direction: column; gap: var(--space-2); padding-left: var(--space-4); border-left: var(--border-hairline) solid var(--color-border-subtle); }
+.ag-topo__row { display: flex; align-items: baseline; gap: var(--space-3); }
+.ag-topo__kind { width: 76px; flex: none; color: var(--color-text-muted); }
+.ag-topo__id { margin-left: auto; }
+
+/* Repo card rows. */
+.ag-repo { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: var(--border-hairline) solid var(--color-border-subtle); }
+
+/* Sequence diagram: hairline lanes and arrows, in a wrapper that scrolls rather than shrinking, so
+   four lanes in the 520px stage stay at their own width (spec 11 §7). */
+.ag-seq__scroll { overflow-x: auto; }
+.ag-seq { width: 100%; }
+.ag-seq text { font: 400 10px/12px var(--font-mono); fill: var(--color-text-muted); }
+.ag-seq .ag-seq__lane { stroke: var(--color-border-subtle); stroke-width: 1; }
+.ag-seq .ag-seq__arrow { stroke: var(--color-text-muted); stroke-width: 1; fill: none; }
+.ag-seq .ag-seq__head { fill: var(--color-text-muted); }
+.ag-seq .ag-seq__lanehead { fill: var(--color-text-primary); }
+
+/* Code comparison: one column in the 520px stage, two where there is room. The card is the query
+   container, so the same block stands in one column on the stage and two in a wider reading view
+   without either of them knowing where it is (spec 11 §7). */
+.ag-code-compare { container-type: inline-size; }
+.ag-codecols { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+.ag-codecol { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.ag-codecol .ag-code { overflow-x: auto; white-space: pre; }
+@container (min-width: 640px) { .ag-codecols { grid-template-columns: 1fr 1fr; } }
+
+/* Run waterfall: one bar per call, placed and sized from the events' own offsets. */
+.ag-wf { display: flex; flex-direction: column; gap: var(--space-2); }
+.ag-wf__row { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-3); align-items: center; }
+.ag-wf__track { position: relative; height: 16px; background: var(--color-bg-sunken); border-radius: var(--radius-badge); }
+.ag-wf__bar { position: absolute; top: 3px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--color-signal-tool-dim); }
+.ag-wf__bar[data-kind="memory"] { background: var(--color-signal-memory-dim); }
+.ag-wf__bar[data-state="error"] { background: var(--color-signal-error); }
+.ag-wf__axis { display: flex; justify-content: space-between; font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+
+/* Contact card. The approve and deny buttons size to their words rather than splitting the row. */
+.ag-contact__actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.ag-contact__actions .ag-btn { flex: none; padding: 0 var(--space-4); }
+.ag-field__error { font: 400 11px/14px var(--font-mono); color: var(--color-signal-error); }
+
+/* The phone bottom sheet (prototype ruling P7): 72% of the viewport, full width, entering from the
+   bottom. The transform the spring writes is inline, so only the box changes here. */
+@media (max-width: 767px) {
+  .stage { top: auto; left: 0; right: 0; bottom: 0; height: 72dvh; width: 100%; }
+  .ag-stage { width: 100%; }
+  .ag-contact__actions .ag-btn { height: 44px; flex: 1 1 auto; }
+  .ag-wf__row { grid-template-columns: 96px 1fr; }
+}
+
+/* END: stage and block rules */
+

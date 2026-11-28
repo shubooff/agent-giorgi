@@ -98,11 +98,15 @@ body {
    The crosshairs are two 1px pseudo-elements rather than a `linear-gradient`, because rule 7's
    gradient carve-out is the dot grid alone. They are decoration, so they are not in the
    accessibility tree either way. */
+/* `overflow: clip`, not `hidden`: the stage is parked one full width off the right edge when it is
+   closed, and `hidden` makes the shell a scroll container that can be scrolled to it
+   programmatically (and by a focus ring moving into it). `clip` paints the same and scrolls to
+   nothing. */
 .shell {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .shell::before,

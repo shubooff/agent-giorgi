@@ -14,6 +14,8 @@
 // to the matching array, or a new <Section> with the preview's markup; nothing else here changes.
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { stageScenarios } from "@/components/stage/scenarios";
+import { StageHarness } from "@/components/stage/StageHarness";
 import { registry } from "@/lib/content/registry";
 import { e2e } from "../../../env";
 
@@ -243,14 +245,23 @@ const TIMELINE_STEPS = [
   { kind: "evaluator", status: "idle", label: "Engineering standards" },
 ] as const;
 
-export default function StatesPage(): ReactNode {
+export default async function StatesPage(): Promise<ReactNode> {
   if (!e2e) notFound();
+
+  const scenarios = await stageScenarios();
 
   return (
     <main className="ag-root canvas" data-testid="states">
       <h1 className="ag-caption" style={{ padding: "var(--space-5) var(--space-5) 0" }}>
         {AGENT_URI} · component states
       </h1>
+
+      {/* The run states of spec 03 §7.2: `?stage=adr` and `?stage=contact` play a scripted run into
+          the real stores and the real stage. Without the parameter nothing is played and the stage
+          stays closed, so the sheet below is unaffected. */}
+      <Section title="Artifact stage · run states (?stage=adr, ?stage=contact)">
+        <StageHarness config={registry.config} scenarios={scenarios} />
+      </Section>
 
       <Section title="Agent node · eight phases">
         {AGENT_PHASES.map((state) => (

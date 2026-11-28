@@ -5,6 +5,7 @@ import type {
   ToolCallEvent,
   ToolErrorEvent,
   ToolResultEvent,
+  Usage,
 } from "@/lib/schema";
 
 // Every string here is built from fields of the event it is given (rule 3). No function in this
@@ -46,6 +47,20 @@ export function toolResultTelemetry(event: ToolResultEvent, kind: NodeKind | und
 
 export function toolErrorTelemetry(event: ToolErrorEvent): string {
   return event.message;
+}
+
+// The stage's footer (spec 03 section 3, spec 07 section 3.10): the run's totals exactly as
+// `run-finish` carried them. A `null` token count is an empty side of the pair, never a zero
+// (rule 3), and nothing here is summed — `totalMs` and `steps` are the event's own fields.
+export function runFinishTelemetry(usage: Usage, totalMs: number): string {
+  const input = usage.inputTokens === null ? "" : String(usage.inputTokens);
+  const output = usage.outputTokens === null ? "" : String(usage.outputTokens);
+  return [
+    `${totalMs}ms`,
+    `${input}/${output} TOK`,
+    `${usage.steps} STEPS`,
+    usage.finishReason,
+  ].join(" · ");
 }
 
 // The evaluator's line: every check with its mark, and the first failing check's own `detail` after

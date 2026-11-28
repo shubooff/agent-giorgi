@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { useApplyToStage } from "@/components/stage/stage-store";
 import { useApply } from "@/lib/graph/store";
 import { startFixtureRun } from "@/lib/replay/fixture-hook";
 
@@ -12,14 +13,24 @@ import { startFixtureRun } from "@/lib/replay/fixture-hook";
 // reason to make the page dynamic.
 export function FixtureRunner(): null {
   const apply = useApply();
+  // The stage's narrative channel beside the graph's (spec 03 section 3): `text-delta` never
+  // reaches the graph store, so a source hands every event to both.
+  const applyToStage = useApplyToStage();
 
   useEffect(() => {
     const controller = new AbortController();
-    void startFixtureRun({ apply, search: window.location.search, signal: controller.signal });
+    void startFixtureRun({
+      apply: (event) => {
+        apply(event);
+        applyToStage(event);
+      },
+      search: window.location.search,
+      signal: controller.signal,
+    });
     return () => {
       controller.abort();
     };
-  }, [apply]);
+  }, [apply, applyToStage]);
 
   return null;
 }
