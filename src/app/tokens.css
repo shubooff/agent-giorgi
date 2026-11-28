@@ -124,6 +124,9 @@
   --size-node-registry-h: 80px;
   --size-node-protocol-w: 240px;
   --size-node-protocol-h: 80px;
+  --size-reading-w: 880px;
+  --size-minimap-w: 200px;
+  --size-dock-band-h: 176px;
 
   /* Durations. */
   --duration-fast: 120ms;
@@ -135,8 +138,8 @@
   --duration-graph-shift: 700ms;
   --duration-heartbeat: 1400ms;
   --duration-stage-settle-cap: 1000ms;
-  --duration-camera: 700ms;
-  --duration-camera-settle-cap: 900ms;
+  --duration-camera: 1650ms;
+  --duration-camera-settle-cap: 1800ms;
   --duration-hold: 420ms;
   --duration-stagger: 110ms;
   --duration-peek-delay: 260ms;
@@ -171,6 +174,9 @@
   --packet-radius: 3.5px;
   --heartbeat-interval-min: 6000ms;
   --heartbeat-interval-max: 8000ms;
+  --camera-zoom-max: 1.25;
+  --camera-padding: 24px;
+  --camera-zoom-min: 0.16;
 }
 
 .type-display {

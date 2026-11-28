@@ -138,7 +138,9 @@ That is decidable from the stream as it arrives, it fires at most once per run, 
 
 ### 3.4 Client half
 
-`liveSource(response)` reads `response.body` as a stream, splits it on newlines, parses each line with `AgentEventSchema`, and calls `store.apply` in order. A line that fails to parse is dropped and counted, which surfaces as `dropped` in the trace view. A trailing partial line is buffered until the next chunk.
+`liveSource(response)` reads `response.body` as a stream, splits it on newlines, parses each line with `AgentEventSchema`, and pushes each one **into the pacer**, which calls `store.apply` in order (spec 11, section 5; D-026). The live path is paced exactly like the replay path — a model that answers in 400 ms would otherwise fire a whole run into one frame — and its source delay is zero, so the pacer's step is what governs. A line that fails to parse is dropped and counted, which surfaces as `dropped` in the trace view. A trailing partial line is buffered until the next chunk.
+
+The durations the interface shows are still the server's measured ones (section 3.2): the pacer changes when an event is applied, never what it carries (rule 3).
 
 This is the one place that knows a run is live. Nothing below it does (rule 4). A-2's "done when" is that a live run drives the graph with no component changed since replay.
 

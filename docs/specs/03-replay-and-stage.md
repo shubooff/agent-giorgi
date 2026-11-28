@@ -1,7 +1,9 @@
 # 03 — Replay and stage
 
-Serves: **R-1** replay player and the pacer, **R-2** artifact stage (with spec 07), **R-3** content blocks (with spec 01), **R-4** contact card and approval, **R-5** agent trace view, **R-6** accessible run log, and the fixture half of **A-6** recorded traces (with spec 04).
-Relies on: **D-001** (one union, pure reducer), **D-003** (blocks from tool results), **D-005** (recorded traces, labelled), **D-006** with **D-018** (contact is draft, then approve; `POST /api/contact` is the only sender), **D-010** (CSS and WAAPI), **D-013** (launch is recorded runs plus contact), **D-021** (two test-only routes).
+Serves: **R-1** replay player and the pacer, **R-2** artifact stage (with spec 07), **R-3** content blocks (with spec 01), **R-4** contact card and approval, **R-5** agent trace view, **R-6** accessible run log, **R-7** the three new blocks and **R-8** the reading view (both with spec 11), and the fixture half of **A-6** recorded traces (with spec 04).
+Relies on: **D-001** (one union, pure reducer), **D-003** (blocks from tool results), **D-005** (recorded traces, labelled), **D-006** with **D-018** (contact is draft, then approve; `POST /api/contact` is the only sender), **D-010** as amended by **D-026** (CSS and WAAPI, with the stage spring and the camera as the two exceptions), **D-013** (launch is recorded runs plus contact), **D-021** (two test-only routes), **D-026** (the pacer's step table, the inspector, three more blocks, the reading view).
+
+**The pacer's step table is spec 11 section 5.1**, which this spec's section 2 implements; spec 11 also owns the inspector, the reading view and the two new block types.
 
 Sections 7.1 and 7.2 are owned here and cited by specs 08 and 09: the fixture names, and the two test-only routes.
 
@@ -113,7 +115,9 @@ carry it. The badge is the one component that reads `useRunSource()` (rule 4).
 - **Desktop** (≥ 768px): a drawer on the right, width from the `size.stage-w` token (520 px). It is in the HTML from the first paint, closed, so its content needs no hydration to exist.
 - **Mobile**: a bottom sheet with the same content and the same states.
 - **Opening.** `data-stage="open"` is set on `run-finish`, and also on the first `block` event, because the contact run puts its form on the stage before the run ends (section 5). Closing sets `closed`.
-- **The graph's shift** is spec 02 section 7, selected by `main.shell:has(.stage[data-stage="open"])`. The stage does not move the graph itself.
+- **The graph does not shift; the camera reframes** (spec 11, section 4.8). The stage sets `data-stage` and nothing else; the camera notices the narrower viewport and retargets. The separate `graph-shift` transform of version 1 is gone (D-020, as amended by D-026).
+- **Inspect mode.** The same drawer shows what one node of the world *is*, when a visitor clicks or presses Enter on it (spec 11, section 6). The width, the spring, the focus rules and `Esc` are identical; three things change: the badge reads `Inspect · <uri>` instead of the mode badge, the verdict line is empty, and the footer says `Nothing ran. This is the registry as it stands.` An inspection is not a run, so it shows no latency and no token count. Opening an answer over an inspection, or an inspection over an answer, cross-fades the body and keeps the drawer where it is.
+- **The reading view** (spec 11, section 10) is a second panel over the stage, not a mode of it. `Esc` closes it first, then the stage, so one key is one step back.
 - **The spring.** The drawer is the one `motion` spring in the project (`motion.spring.stage.*`, D-010). Spec 07 owns its values; this spec requires only that the animation be readable by spec 09's collector and that the test assert its end state and that it settles inside `motion.duration.stage-settle-cap`, not an easing string. The drawer animates `transform` only.
 - **Focus and `Esc`.** The desktop stage is **not a modal and never traps focus**: it sits beside the graph, both are usable, and `Tab` leaves the stage normally. On open, focus moves to the stage's first heading, which is `tabindex="-1"`. `Esc` closes it and returns focus to the element that opened it — the chip or the prompt input — which the stage records when it opens. The **mobile bottom sheet does trap focus** while it is open, because it covers the page; `Esc` closes it and releases the trap.
 - **While an approval is pending** focus moves to `APPROVE` and `Esc` does nothing at all: it neither closes the stage nor denies. `DENY` is the way out (section 5). This is the one state in which `Esc` is inert, and the reason is that an `Esc` that silently denied would send a decision the visitor did not make.
@@ -123,7 +127,7 @@ R-2's "done when": it opens on `run-finish`, the agent node stays centred in the
 
 ## 4. R-3 · Content blocks
 
-One component per block in `src/components/stage/blocks/`, each taking exactly its block type from `UiBlockSchema` (spec 01, section 1.6). A block component reads nothing from the registry and nothing from the store, so what it shows is what the tool returned (D-003). There are five (R8).
+One component per block in `src/components/stage/blocks/`, each taking exactly its block type from `UiBlockSchema` (spec 01, section 1.6). A block component reads nothing from the registry and nothing from the store, so what it shows is what the tool returned (D-003). There are **seven** (five from R8, two added by D-026), plus the run waterfall, which is not a block.
 
 | Component | Block | Behaviour and edge cases |
 |---|---|---|
@@ -133,7 +137,16 @@ One component per block in `src/components/stage/blocks/`, each taking exactly i
 | `RepoCard` | `repo-card` | Repository rows with `stars`, `pushedAt` and the language, plus `fetchedAt` as `cached <time>`. `description` and `language` may be null and render as nothing, not as a dash that could read as a value. |
 | `ContactCard` | `contact-card` | Section 5. |
 
-Every block shows a `SAMPLE` tag when its `sample` field is true (D-016). The tag is on the block, not on each row, so one glance says the whole block is sample content.
+And two more, added by **D-026** and built by **R-7** (spec 11, section 7):
+
+| Component | Block | Behaviour and edge cases |
+|---|---|---|
+| `SequenceCard` | `sequence-diagram` | Lanes and messages from the block's own `lanes` and `steps`. One `<svg role="img">` named by the block's title, in a horizontally scrollable wrapper, because four lanes do not fit in 520 px. No colour: it is structure, not state. |
+| `CodeCompare` | `code-compare` | The ADR's `naive.code` and `enterprise.code` side by side. One column in the stage, two in the reading view, by a rule on the container. No syntax colour. |
+
+And one view that is **not** a block: the **run waterfall** (`RunWaterfall`), built from the run's own calls rather than from a tool's output, rendered at the foot of the stage once the run has finished and nowhere else. A run with no tool call or no `totalMs` renders nothing.
+
+Every block shows a `SAMPLE` tag when its `sample` field is true (D-016). The tag is on the block, not on each row, so one glance says the whole block is sample content. The waterfall carries no tag: it is a measurement of the run, not content.
 
 R-3's "done when": each renders its sample content and matches its board (spec 08's comparison, from `/e2e/states`).
 
@@ -259,7 +272,10 @@ R-6's "done when": axe reports no serious issue in any run state, and a screen-r
 | The stage opens on `run-finish`, the agent stays centred, focus returns to the trigger | `tests/e2e/stage.spec.ts`, including the drawer's end state and that it settles inside `motion.duration.stage-settle-cap`. R-2's "done when". |
 | The desktop stage does not trap focus, and the mobile sheet does | `tests/e2e/stage-focus.spec.ts`: on desktop, `Tab` from the last stage control reaches the page; at 390×844 it cycles inside the sheet. |
 | `Esc` is inert while an approval is pending | `tests/e2e/contact.spec.ts` presses `Esc` and asserts the stage is still open, the node is still `awaiting-approval`, and no request was made. |
-| Each block renders its sample content | `tests/unit/blocks.test.tsx` per block, plus spec 08's comparison per block state from `/e2e/states`. R-3's "done when". |
+| Each block renders its sample content | `tests/unit/blocks.test.tsx` per block, plus spec 08's comparison per block state from `/e2e/states`. R-3's "done when", and R-7's for the sequence diagram and the code comparison. |
+| The waterfall's bars are the run's own calls | `tests/unit/waterfall.test.ts` against `tests/fixtures/adr-run.json`: each bar's left and width from the calls' `startMs` and `durationMs`, an errored call marked, and no waterfall for a run with no tool call. R-7's "done when". |
+| The stage in inspect mode shows no measurement | `tests/e2e/inspect.spec.ts`: the badge reads `Inspect · <uri>`, the verdict line is empty and the footer says nothing ran. Spec 11 section 11. |
+| The reading view opens over the stage and closes first | `tests/e2e/reading.spec.ts`. Spec 11 section 11, R-8's "done when". |
 | The contact flow works by keyboard alone, all three outcomes | `tests/e2e/contact.spec.ts` with `/api/contact` mocked: tab to the form, fill it, assert `Approve and send` becomes enabled only once it validates, `Enter` on it, assert `tool-result`, `state: 'sent'` and the phase `VERIFIED`; then the failure path with a 502 and the phase `FAILED`; then the deny path, which leaves the phase `VERIFIED`, the node `denied` and the form on screen with its text. R-4's "done when". |
 | `POST /api/contact` is the only request the browser makes to send | the same suite asserts no request to `/api/agent` is made by `APPROVE` (D-018). |
 | Every value in the trace view is a field of an event, and nothing is summed | `tests/e2e/trace-view.spec.ts` compares the rendered table and the totals row with `tests/fixtures/adr-run.json` cell by cell, and asserts an empty cell where a token count is `null`. R-5's "done when". |

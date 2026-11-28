@@ -1,31 +1,38 @@
 # 02 — Graph and shell
 
 Serves: **G-2** layout, **G-3** reducer and store, **G-4** graph view, **G-5** node components (with spec 07), **G-6** run choreography (with spec 07), **G-7** top strip, **G-8** command dock, **G-9** mobile timeline, **G-10** idle heartbeat, and the interface half of **L-2** live mode (with spec 06).
-Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool calls), **D-010** (CSS and WAAPI, no SMIL), **D-012** (our own HTML and SVG graph), **D-013** (live prompts off at launch), **D-018** (contact is draft, then approve), **D-020** (one scaled layer; approval reserves its space), **D-026** (the graph is a larger world
-with a camera — pending as a written decision, settled for the run engine by the orchestrator's
-rulings of 2026-11-28, which section 4 follows).
+Relies on: **D-001** (one union, pure reducer), **D-002** (memory reads are tool calls), **D-010** as amended by **D-026** (CSS and WAAPI, no SMIL, with the stage spring and the camera as the two exceptions), **D-012** as amended by **D-026** (our own HTML and SVG graph, now with pan and zoom), **D-013** (live prompts off at launch), **D-018** (contact is draft, then approve), **D-020** as amended by **D-026** (one scaled layer, which is now the camera's layer; approval reserves its space), **D-026** (the world, the camera, the pacer and the four new surfaces — now a written decision, which section 4 already followed from the orchestrator's rulings of 2026-11-28).
 
 **G-1** (tokens and global styles) is spec 07's, not this spec's. Every duration, easing, colour and size named here is named by its token, never by its value (rule 7, rule 8); spec 07 section 2 is where those names are defined.
 
+**Spec 11 is the world and the camera (D-026).** This spec keeps the shell, the attribute list, the reducer's table and the node markup contract. Everything about the world's geometry, the camera, the pacer, the inspector, the opening sequence, the palette and the reading view is spec 11's, and where this spec described version 1's nine-node radial layout it now points there instead.
+
 ## 1. The shell
 
-`/` is a static Server Component. In the first HTML, before any JavaScript: the top strip, the whole graph (nodes and edge paths), the mobile timeline markup, the command dock, the JSON-LD, and the stage closed. Nothing on the page needs a client component to be readable (D-012).
+`/` is a static Server Component. In the first HTML, before any JavaScript: the top strip, the whole world (every node and every edge path), the mobile timeline markup, the command dock, the JSON-LD, and the stage closed. Nothing on the page needs a client component to be readable (D-012).
 
 ```
 <body>
   <header class="strip">                                 G-7, server
   <main class="shell" data-mode="human" data-source="replay" data-run="idle">
-    <div class="graph-wrap">                             the stage shift's target (section 6)
-      <div class="graph-scale">                          the one scaled layer (D-020)
-        <GraphView />                                    G-4, server
+    <div class="canvas">                                 the dot grid; overflow: clip
+      <div class="viewport">                             pan and zoom input (spec 11 §4.6)
+        <div class="world">                              the one transformed layer — the camera's (D-020, D-026)
+          <GraphView />                                  G-4, server: edges, zones, packets, nodes
     <ol class="timeline">                                G-9, server; the accessible run log on desktop
-    <aside class="stage" data-stage="closed">            spec 03
+    <div class="minimap">                                spec 11 §4.7, client
+    <div class="viewcontrol">                            spec 11 §4.6: RECENTER
+    <aside class="stage" data-stage="closed">            spec 03, and the inspector (spec 11 §6)
+    <section class="reading" data-open="false">          spec 11 §10
+    <div class="palette">                                spec 11 §9
   </main>
   <footer class="dock">                                  G-8, server shell + one client input
 </body>
 ```
 
-`data-mode`, `data-source` and `data-run` live on the app root (`main`); `data-stage` lives on the stage root. Three small client components write them and the rest is CSS. No viewport check in JavaScript: desktop and mobile are a media query (D-012, rule 9).
+`data-mode`, `data-source` and `data-run` live on the app root (`main`); `data-stage` lives on the stage root. The camera has no mode and so no attribute (spec 11 §4). Small client components write them and the rest is CSS. No viewport check in JavaScript: desktop and mobile are a media query (D-012, rule 9).
+
+**The shell and the canvas use `overflow: clip`, never `hidden` (D-026).** A panel parked off-screen at `translateX(100%)` — the stage, the reading view — adds scrollable overflow, and with `hidden` the shell would scroll sideways the moment focus moved into that panel. `clip` clips without creating a scroll container, which is the whole difference and the reason it is named here rather than left to a stylesheet.
 
 ## 2. Attributes tests may read
 
@@ -322,49 +329,45 @@ moment they land.
 
 ## 5. G-4 · `GraphView`
 
-`src/components/graph/GraphView.tsx`, a Server Component. It calls `layout(registry.config)` and renders one scaled layer holding the edges, the nodes and the packets (D-020):
+`src/components/graph/GraphView.tsx`, a Server Component. It calls `layout(registry.config)` and renders **the one world layer** holding the edges, the zones, the packets and the nodes. That layer is the camera's (D-020, as amended by D-026): the camera is the only thing that writes its `transform`.
 
 ```html
-<div class="graph-wrap">                          <!-- the stage shift transforms this -->
-  <div class="graph-scale" style="--gw:1240; --gh:720">
-    <svg class="graph-edges" viewBox="0 0 1240 720" aria-hidden="true" focusable="false">
-      <path class="edge" data-edge-id="tool_adr_retriever" d="M…" />
-      …one path per edge…
-    </svg>
-    <div class="graph-packets"><!-- EdgePacket client parts, one per edge --></div>
-    <div class="graph-nodes">
-      <article class="node" role="group" aria-label="tool://adr-retriever"
-               data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle"
-               style="--x:860; --y:250; --w:210; --h:76">
-        <ToolNode node={node} />                  <!-- server; spec 07 has the blueprint -->
-        <NodeStatus slug="tool_adr_retriever" />  <!-- client; writes data-status and the telemetry text -->
-      </article>
-      …
+<div class="canvas">                               <!-- the dot grid; overflow: clip -->
+  <div class="viewport">                           <!-- pan and zoom input (spec 11 §4.6) -->
+    <div class="world" style="--ww:{world.w}; --wh:{world.h}">
+      <svg class="world-edges" viewBox="0 0 {world.w} {world.h}" aria-hidden="true" focusable="false">
+        <path class="ag-zone" d="M…" />            <!-- one per zone: four corner brackets -->
+        <path class="ag-edge" data-edge-id="tool_adr_retriever" data-kind="tool" d="M…" />
+        …one path per edge…
+      </svg>
+      <div class="world-zones" aria-hidden="true"><!-- the zone labels --></div>
+      <div class="world-packets" aria-hidden="true"><!-- EdgePacket client parts, one per live edge --></div>
+      <div class="world-nodes">
+        <div class="node-at" style="--x:1605; --y:736">
+          <article class="ag-node ag-node--tool" role="group" aria-label="tool://adr-retriever"
+                   data-node-id="tool_adr_retriever" data-kind="tool" data-status="idle">
+            <ToolNode node={node} />               <!-- server; spec 07 has the blueprint -->
+            <NodeStatus slug="tool_adr_retriever" /><!-- client; writes data-status and the telemetry text -->
+          </article>
+          <div class="ag-io" aria-hidden="true">…</div>   <!-- always reserved -->
+        </div>
+        …
+      </div>
     </div>
   </div>
 </div>
 ```
 
-- **One transform, not a custom unit** (D-020):
-
-  ```css
-  .graph-scale { width: calc(var(--gw) * 1px); height: calc(var(--gh) * 1px);
-                 transform: scale(var(--graph-scale)); transform-origin: top left; }
-  :root { --graph-scale: 1; }
-  @media (max-width: 1400px) { :root { --graph-scale: .82 } }
-  @media (max-width: 1100px) { :root { --graph-scale: .66 } }
-  @media (max-width:  900px) { :root { --graph-scale: .54 } }
-  ```
-
-  The width steps make the first paint right with no JavaScript. After hydration a small observer on `.graph-wrap` writes a refined `--graph-scale`; it is the only client code that measures anything. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together — which a unit applied to `left`/`top`/`width`/`height` would not have done, leaving every node's text at design size inside a shrunken box.
-- **The packets are in the scaled layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in design units, written into the stylesheet the server renders. A packet inside a node's `<article>` would be positioned against that node instead of the graph.
+- **One transform on one layer, and it is the camera's.** The layer is the world's own size in pixels with `transform-origin: 0 0`; the camera writes `translate(…) scale(…)` on it (spec 11, section 4). The width-step `--graph-scale` defaults of version 1 are gone, and so is the resize observer that refined them: there is nothing to fit, because the camera decides what is on screen. Because the whole layer scales, font size, padding, hairlines, radii and the packets' `offset-path` geometry all scale together.
+- **The first paint, with no JavaScript, is the overview.** The server writes the overview's transform as an inline style on the layer, computed from `bounds` and a default viewport, so the world is framed before any script runs. The camera takes over on hydration and its first act is to retarget to the real overview. A visitor with JavaScript off sees the whole world, which is what rule 9 asks for.
+- **The packets are in the world layer, not inside a node.** `offset-path: path("…")` takes its lengths in pixels and cannot be assembled from a `var()`, so the packet's path is the layout's own `d` string in world units, written into the stylesheet the server renders. A packet inside a node's `<article>` would be positioned against that node instead of the world. One packet per **live** edge; a static edge gets none.
 - **The dot grid and the crosshairs belong to the frame, not to the scaled layer** (G-7). `main.shell` carries the `.canvas` dot grid, and the crosshairs are two 1px pseudo-elements on `.shell` in `--color-grid-crosshair`. Two reasons they moved out of `.graph-scale`: a hairline inside the scaled layer would be 0.54px at the smallest step and disappear, and rule 7's gradient carve-out names `--color-grid-dot` alone, so a crosshair drawn as a `linear-gradient` would fail the check. They are decoration either way and are not in the accessibility tree. `GraphView` draws neither.
-- **Accessibility.** The SVG is `aria-hidden`. Each node is an `<article>` with a heading, exposed as a `group` named by its URI (section 6), so a screen reader meets nine labelled groups; the ordered run of a run is the timeline (spec 03, R-6), not the graph.
-- **JavaScript off.** Every node renders with `data-status="idle"`, every edge path is present, the grid is drawn, and the scale comes from the media queries. G-4's "done when" is exactly this, checked with JavaScript disabled.
+- **Accessibility.** The SVG and the zone labels are `aria-hidden`. Each node is exposed as a `group` named by its URI (section 6), so a screen reader meets twenty-eight labelled groups; the ordered run of a run is the timeline (spec 03, R-6), not the world. A node that exists only to be inspected — an item chip, a check — is a plain `<button>` named by its URI (spec 11, section 6).
+- **JavaScript off.** Every node renders at rest (`data-status="idle"`, a chip `data-lit="idle"`), every edge path and every zone is present, the grid is drawn, and the world is framed by the server's inline transform. G-4's "done when" is exactly this, checked with JavaScript disabled.
 
 ## 6. G-5 · Node components
 
-Four components, one per kind, all Server Components. Spec 07 owns every measurement, colour and state style; this section fixes the markup contract they share.
+One component per kind — the four of version 1 and the five of D-026 (`chip`, `check`, `output`, `registry`, `protocol`) — all Server Components. Spec 07 owns every measurement, colour and state style; spec 11 owns what each one shows and what it is derived from; this section fixes the markup contract they share.
 
 ```
 <article class="node" role="group" aria-label={uri} data-node-id data-kind data-status style="--x --y --w --h">
@@ -379,6 +382,8 @@ Four components, one per kind, all Server Components. Spec 07 owns every measure
 - The server renders the idle text of the telemetry line (the node's static caption, never a fabricated number — rule 3). The client part replaces it when an event supplies one.
 - The phase pill has a **fixed width**, that of its longest value `AWAITING_APPROVAL`, so a phase change swaps text and colour inside a box that never moves.
 - `data-phase` is on the **agent node only**; `data-status` is on every node. The evaluator's statuses are `idle`, `verified`, `failed` and `ungrounded` (spec 01, section 1.1.1): `verified` and `failed` are an evaluator status *and* an agent phase, and they are not interchangeable — the evaluator node has no phase and the agent node has no status.
+- **An item chip and a check node are plain `<button>`s with no `role` override** — so their role is `button` — **and every other node an `<article role="group">` with `tabIndex={0}`** (spec 11, section 6). The accessible name is the URI in every case: a chip's is `<kind>://<id>`, a check's is `check://<name>`. The rule below therefore holds with one exception, named here: those two kinds are matched as `button`, not as `group`.
+- **The agent reserves its rail and every tool reserves its IN/OUT strip**, in the server HTML and in the layout's height, exactly as the contact node reserves its panel. Both are `aria-hidden`: the rail repeats the phase the pill already names, and the IN/OUT lines repeat the telemetry line.
 - **The node's role is `group` and its accessible name is its URI, exactly** — `tool://adr-retriever`, not the label — because `docs/design/BRIEF.md` section 7.3's anatomy contract fixes both and spec 08 section 5.1 matches a board element to a page element by those two values.
 - `data-part` names the elements inside a node that have no accessible name of their own, which is how spec 08 matches a board region to the page.
 - **The approval panel is always in the layout** and always in the server HTML, hidden by CSS until `data-status="awaiting-approval"`. Its height is reserved by `layout.ts` (section 3), so revealing it changes no size (D-020), and focus can move to `APPROVE` without waiting for hydration.
@@ -395,10 +400,15 @@ All of it is CSS or WAAPI (D-010). Every token below is a name spec 07 section 2
 | run starts | Nodes that are not active dim; the agent node gains focus | CSS transition of `opacity` and `filter`, selected by `main[data-run="running"] .node[data-status="idle"]` | `motion.duration.dim`, `motion.easing.exit` |
 | `tool-call` | A packet travels agent → node | `EdgePacket` sees `outbound` increase and runs one WAAPI animation of `offset-distance` from `0%` to `100%` | `motion.duration.packet`, `motion.easing.packet` |
 | `tool-result` | A packet travels node → agent | the same, `100%` to `0%`, on `inbound` | `motion.duration.packet`, `motion.easing.packet` |
+| `tool-result` with `sourceIds` | Each named item chip lights, in the result's order | CSS transition of colours and `transform` on `[data-lit]`, staggered | `motion.duration.status`, `motion.duration.stagger` |
+| `eval-result` | Each check node takes its verdict, staggered | the same, on `[data-status]` | `motion.duration.status`, `motion.duration.stagger` |
+| `block` | The output node lights and a packet travels agent → output | as `tool-call`'s packet, on the `output_answer` edge | `motion.duration.packet`, `motion.easing.packet` |
+| any event | **The camera does not move.** The world is laid out to hold every run at the idle zoom (spec 11, §2.2) | — | — |
+| every event | The next event waits for this one's choreography | **the pacer** (spec 11, section 5) | the choreography costs of spec 11 section 5.1 |
 | any status change | The node's status style changes | CSS transition of colours on `[data-status]` | `motion.duration.status`, `motion.easing.standard` |
 | `synthesis-start` | The agent's pill changes | CSS transition of `color` and `border-color` only, with the text swapped. **The pill has a fixed width — that of its longest value, `AWAITING_APPROVAL` — so nothing about it animates a size** | `motion.duration.pill` |
 | `eval-result` | The evaluator node flashes its verdict, then takes the verdict style | a CSS animation of `opacity` and colour on the node | `motion.duration.eval-flash` |
-| stage opens | The graph shifts and shrinks so the agent node stays centred in the space left | CSS `transform` on `.graph-wrap`, selected by `main.shell:has(.stage[data-stage="open"])`, composed with the scale on `.graph-scale`, after the evaluator's flash | `motion.duration.graph-shift`, `motion.easing.standard`, `motion.delay.after-eval-flash` |
+| stage opens | **The one automatic camera move**: the agent's pin moves to the centre of the remaining area and the zoom follows, in one retarget. There is no separate graph shift | the camera's spring, outside CSS and WAAPI by name (spec 11 §4.5) | `motion.spring.camera.*`, settling inside `motion.duration.camera-settle-cap` |
 | stage opens | The drawer itself | the one `motion` spring | `motion.spring.stage.*`, settling inside `motion.duration.stage-settle-cap` |
 | idle | The heartbeat packet | section 11 | `motion.duration.heartbeat`, `motion.easing.packet`, at the heartbeat opacity |
 | reduced motion | No packets, no heartbeat, no spring; statuses change at once; the run ends in the same final state | a `@media (prefers-reduced-motion: reduce)` block sets `animation: none` and `transition: none`, and `EdgePacket` and `IdleHeartbeat` return before animating | — |
@@ -407,8 +417,8 @@ All of it is CSS or WAAPI (D-010). Every token below is a name spec 07 section 2
 - **The packet's duration is one fixed token** (650 ms for both directions). It is not scaled by the edge's length: spec 09 compares the animation's duration with the token exactly, and a computed duration could not pass that comparison.
 - **Sequenced steps use the derived delay tokens.** `motion.delay.after-<name>` is generated from each duration, so "the stage opens after the evaluator has flashed" is a token and not a number typed into a stylesheet.
 - **One packet per counter increment.** `EdgePacket` keeps the last counter it drew in a ref and starts one animation on an increase, without queueing. The reducer makes repeated results idempotent (section 4.2), so a duplicate event cannot fire a second packet.
-- **The shift keeps the agent centred.** The wrapper translates by half the `size.stage-w` token towards the left; because the wrapper is outside `.graph-scale`, the shift and the fit multiply instead of fighting. On mobile the stage is a bottom sheet and the shift does not apply.
-- `GraphShift.tsx` is the client part that holds the scale observer and nothing else; `data-stage` is written by the stage (spec 03).
+- **Opening the stage reframes the camera** rather than translating the layer by half the stage's width: the camera recomputes its target with `viewW` reduced by `size.stage-w` (spec 11, section 4.2). There is no `.graph-wrap`, no `GraphShift.tsx` and no scale observer any more — one layer, one transform, one writer. On mobile the stage is a bottom sheet and there is no camera at all.
+- **Reduced motion makes the stage shift instant** (spec 11, §4.4). There is no other camera movement to switch off, because nothing else moves it.
 
 G-6's "done when" is a browser test that collects every animation during a run and compares its duration and easing with the tokens, then runs the same interaction under reduced motion and asserts that no animation with a duration above zero started and the end state is the same (rule 8, spec 09's collector).
 
@@ -434,7 +444,7 @@ Server shell, one client input.
 - **Chips.** One `<button data-chip-id="<query-id>">` per `config.featuredQueries` entry, in config order, in tab order, each starting its run: `kind: 'trace'` loads `traces/<id>.json` and plays it through the replay player (spec 03); `kind: 'contact'` plays the contact sequence.
 - **Prompt input.** Present always. Disabled when `config.features.livePrompts` is `false` (D-013), with the reason beside it as visible text, not a tooltip: live prompts are off and the chips play recorded runs. When live prompts are on (L-2), submitting posts to `/api/agent` (spec 04); the `LIVE` badge and the resting state are in spec 06 section 5.
 - **While a run is in flight** (`data-run="running"`) the dock shows a cancel control, which cancels the player or aborts the fetch. **The chips stay enabled throughout, and a click restarts the run** (ruling P4, 2026-11-28, which supersedes this section's earlier "the input and the chips are disabled"): the restart path already exists, because a `run-start` with a new `runId` resets the state (section 4.2), and a dock that goes dead for the length of a run is the worse of the two. The prompt input's enabled state follows `config.features.livePrompts` alone and not `data-run`. While `data-run="awaiting-approval"` the run is waiting for the human and the way out is `APPROVE` or `DENY` (D-018); the chips are still live, and clicking one abandons the pending approval by starting a new run.
-- **`Cmd+K`** (and `Ctrl+K`) focuses the input, even when it is disabled, so the explanation is reachable by keyboard. `Esc` in the input blurs it; spec 03 section 3 owns what `Esc` does elsewhere.
+- **`Cmd+K`** (and `Ctrl+K`) **opens the command palette** (spec 11, section 9), which carries the prompt input's action as one of its items. It no longer focuses the input: one key reaches every run, node, decision, mode and camera setting instead of one field (D-026). The dock's `⌘K` hint reads as the palette's. `Esc` in the input blurs it; spec 03 section 3 owns what `Esc` does elsewhere.
 - The listener is on `window` in one client component, added in an effect and removed on cleanup, and it does nothing when the event's target is already an input.
 
 Edge cases: a chip clicked while its own run is playing restarts that run, because the new `run-start` carries a new `runId` (section 4.2). A chip whose trace file is missing shows a `run-error` through the normal path rather than throwing.
@@ -470,8 +480,9 @@ G-10's "done when" is a browser test that sees a heartbeat animation while idle 
 | `text-delta` changes nothing | the same suite, asserted by object identity. `block` no longer qualifies: since D-026 it moves the output slice and nothing else (section 4.2), which the same suite asserts node by node and edge by edge. |
 | The item chips, the check rows, the focus and the waterfall are derived from events alone | the same suite: `sourceIds` light exactly the ids a result named, each `eval-result` check writes its own row with its own `detail`, the focus is the overview when idle and after `run-finish`, and the waterfall lists each call with the `atMs` and `durationMs` the run recorded. |
 | The contact run's events after `run-finish` are accepted, and nothing else is | the same suite: `approval-response` then `tool-result` move the phase to `VERIFIED`; `tool-error` instead moves it to `FAILED`; `approval-response` with `approved: false` leaves the phase `VERIFIED` and the node `denied`; a `tool-call` after `run-finish` is ignored and `dropped` stays at zero. |
-| The graph is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` with `javaScriptEnabled: false`: nine nodes with `data-status="idle"`, eight edge paths, the timeline list, the dock. G-4's "done when". |
-| The graph fits its container at any width, with type and packets scaling too | `tests/e2e/graph-fit.spec.ts` at four widths: the scaled layer's bounding box stays inside its wrapper, no node's text overflows its box, and a packet's position at 50% of its animation is on its edge path within 2px. The width-step defaults are checked with JavaScript disabled, the observer with it on. |
+| The world is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` with `javaScriptEnabled: false`: twenty-eight nodes at rest, twenty-nine edge paths, seven zones, the world layer carrying the server's overview transform, the timeline list, the dock. G-4's "done when". |
+| The world is framed and legible at any width, with the packets on their paths | `tests/e2e/graph-fit.spec.ts` at four widths: the camera's framed box is inside the viewport less the dock band, no node's text overflows its box, and a packet's position at 50% of its animation is on its edge path within 2px. |
+| The camera, the pacer, the inspector, the palette, the opening sequence and the reading view | spec 11 section 11. Not this spec's checks. |
 | Each node state matches its board region | spec 08's board comparison, per state, from `/e2e/states` (D-021). Not this spec's check. |
 | Animation durations and easings equal the tokens, and reduced motion ends in the same state | `tests/e2e/motion.spec.ts` using spec 09's collector (rule 8): every collected animation's duration and easing equals its token, and under reduced motion no animation with a duration above zero starts. G-6's "done when". |
 | No animation touches a layout property | spec 09's choreography check reads each collected animation's keyframes and allows only `transform`, `opacity`, colours and `offset-distance`; the pill's `color` and `border-color` pass, a `width` would fail. |

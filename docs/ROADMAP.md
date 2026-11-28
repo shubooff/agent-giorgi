@@ -104,11 +104,11 @@ Colour, type, spacing and motion tokens generated from the pinned design system;
 Done when: no component holds a raw colour, duration or easing, and a check proves the tokens match the design source.
 
 ### G-2 · Layout
-Kind: Task · Area: App · Spec: 02 · After: C-2
+Kind: Task · Area: App · Spec: 02, 11 · After: C-2
 
-`layout.ts`: node positions, edge paths and the bounding box from the config, with no browser APIs, and unit tests.
+`layout.ts`: the world of spec 11 section 2 — twenty-eight nodes at absolute positions in design units, twenty-nine edge paths anchored on the facing borders of their two boxes, seven zone boxes each computed from the nodes in it, and the content bounding box — from the config and the content registry, with no browser APIs, and unit tests. **The coordinates are this task's to choose and to hold**, from the final prototype, under the six constraints of spec 11 section 2.2; no document fixes them. The ten memory item chips are derived from the registry's items and the four check nodes from the evaluator's check list (spec 11 section 3): neither is typed into the config. Every size comes from the generated token module. Reserved space — the agent's rail, every tool's IN/OUT strip, the contact node's approval panel — is part of a node's height in every status (D-020, D-026).
 
-Done when: the same input always gives the same output, and adding a node to the config needs no layout edit.
+Done when: the same input always gives the same output, a committed snapshot covers every node, edge and zone, no two node boxes overlap, and adding a content item or a config node needs no layout edit.
 
 ### G-3 · Graph reducer and store
 Kind: Task · Area: App · Spec: 02 · After: C-1
@@ -118,25 +118,25 @@ The pure reducer over `AgentEvent` and the Zustand store with per-node selectors
 Done when: every event in the contract has a tested transition and `text-delta` and `block` change nothing.
 
 ### G-4 · Graph view
-Kind: Task · Area: App · Spec: 02 · After: G-1, G-2
+Kind: Task · Area: App · Spec: 02, 11 · After: G-1, G-2
 
-`GraphView`: nodes and edges rendered on the server, scaled to fit the container, with the dot grid and crosshairs. First task to run a design board for real, so it also records how long the design checks take.
+`GraphView`: the whole world rendered on the server into one layer — the edge SVG, the zone brackets and labels, the packet layer and the nodes — with the dot grid and crosshairs on the canvas behind it, so the grid does not scale with the camera. The layer carries the idle framing's transform as an inline style written by the server, so the world is framed before any JavaScript runs; the camera (G-11) takes it over on hydration. First task to run a design board for real, so it also records how long the design checks take.
 
-Done when: the graph is complete in the HTML with JavaScript disabled and matches the idle board, and the measured duration of one board and of the layout check is written into spec 08.
+Done when: the world is complete in the HTML with JavaScript disabled — twenty-eight nodes, twenty-nine edges, seven zones, framed by the server's transform — it matches the idle board, and the measured duration of one board and of the layout check is written into spec 08.
 
 ### G-5 · Node components
-Kind: Task · Area: App · Spec: 02, 07 · After: G-3, G-4
+Kind: Task · Area: App · Spec: 02, 07, 11 · After: G-3, G-4
 
-Agent, memory, tool and evaluator nodes with every status styled from `data-status`, and the telemetry line. Adds the test-only page `/e2e/states`, which later tasks extend with their own states.
+All nine node kinds with every status styled from `data-status`, and the telemetry line: agent (with its three-step rail), memory, item chip (`data-lit`), tool (with its IN/OUT strip), evaluator, check, output, registry and protocol. Extends the test-only page `/e2e/states` with each new state.
 
-Done when: each node state on `/e2e/states` matches its board region, and the page does not exist in a normal build.
+Done when: each node state on `/e2e/states` matches its board region, every chip and check is a keyboard-reachable control, and the page does not exist in a normal build.
 
-### G-6 · Run choreography
-Kind: Task · Area: App · Spec: 02, 07 · After: G-5
+### G-6 · Run choreography and the pacer
+Kind: Task · Area: App · Spec: 02, 07, 11 · After: G-5
 
-Dimming and focus on run start, signal packets out on `tool-call` and back on `tool-result`, the agent's phase pill, and the reduced-motion variant.
+Dimming and focus on run start, signal packets out on `tool-call` and back on `tool-result`, the agent's phase pill and rail, the item chips lighting from a result's `sourceIds` in the result's own order, the check nodes taking their verdicts, the output node lighting on `block`, and the reduced-motion variant. Plus the choreography the **pacer** of spec 11 section 5 already paces — R-1 built it and its costs are in — so that every row of spec 07 section 4 finishes inside the window the pacer gives it; nothing calls `store.apply` directly after this task.
 
-Done when: the interaction tests read every animation's duration and easing from the page and they equal the tokens, and reduced motion ends in the same state with no animation.
+Done when: the interaction tests read every animation's duration and easing from the page and they equal the tokens, reduced motion ends in the same state with no animation, and the `adr-run` fixture reads from `run-start` to `run-finish` in about 10.7 seconds at 1× (spec 11 §5.1).
 
 ### G-7 · Top strip
 Kind: Task · Area: App · Spec: 02 · After: G-1
@@ -148,7 +148,7 @@ Done when: it matches its board and the label is never a hard-coded string.
 ### G-8 · Command dock
 Kind: Task · Area: App · Spec: 02 · After: G-1
 
-Prompt input (disabled with an explanation while live prompts are off), featured query chips, `Cmd+K` focus.
+Prompt input (disabled with an explanation while live prompts are off), featured query chips, the cancel control while a run plays, and the `⌘K` hint — which points at the command palette (G-14), not at the input (D-026).
 
 Done when: every chip is reachable by keyboard and starts its run.
 
@@ -165,6 +165,34 @@ Kind: Task · Area: App · Spec: 02, 07 · After: G-6
 The faint pulse from the agent to a random node while idle; off under reduced motion and during a run.
 
 Done when: a test sees it start when idle and stop on run start.
+
+### G-11 · The stage shift, pan and zoom, and the minimap
+Kind: Task · Area: App · Spec: 11 · After: G-4, G-3
+
+The stage shift, manual pan and zoom, the minimap and RECENTER — which is the whole of the camera (spec 11 section 4). `camera.ts` as pure functions (`freeArea`, `pinOf`, `targetForZoom`, `zoomToHold`, `idleZoom`, one spring step) and one `requestAnimationFrame` loop in `Camera.tsx` that writes the world layer's `transform` and nothing else. **The camera does not move during a run at all**: the agent's centre is pinned to the centre of the free area, every automatic target is derived from the zoom alone, and the only automatic move is the single retarget when the stage opens or closes — pin and zoom together, on the soft critically damped spring of `motion.spring.camera.*`, settling inside `duration-camera-settle-cap`. Manual pan that releases into the spring, cursor-anchored zoom, double-click to frame a node, and RECENTER; any manual input pauses the automatic move until RECENTER. There is no mode toggle. The stage shift is instant under reduced motion, and there is no camera, no view control and no minimap below 768px.
+
+Done when: spec 09's check 4 passes — the world layer's transform is byte-equal at every sample of a run in which the stage does not open; the stage shift changes it once, settles inside its cap with no reversal on any axis, and returns on close; the agent's screen centre is the free area's centre within 1 px either side of it; a manual pan pauses it and RECENTER resumes it; and under reduced motion the shift takes its value in one sample.
+
+### G-12 · Explorable graph and inspector
+Kind: Task · Area: App · Spec: 11 · After: G-5, R-2
+
+Every node of the world a control: click, Enter or Space inspects it on the stage in inspect mode, with the badge reading `Inspect · <uri>`, an empty verdict line and a footer that says nothing ran. One body per node kind (spec 11 section 6), the hover peek, and the keyboard order. Inspecting pauses the camera's following and frames the inspected node.
+
+Done when: Tab reaches every `[data-node-id]` in layout order and Enter opens its inspector by keyboard alone, every run-derived field says so in words before a run rather than showing a zero, and axe reports no serious issue in any inspector body.
+
+### G-13 · Opening sequence
+Kind: Task · Area: App · Spec: 11 · After: G-11
+
+The opening sequence of spec 11 section 8: the title overlay, the nodes fading in by distance from the agent with the edges behind them, and the end — **with the camera still throughout**, at the idle zoom from the first frame. Once per tab through `sessionStorage`, skippable by any key or pointer down, and not run at all under reduced motion or below 768px.
+
+Done when: a first load shows the title and moves the camera, a key press ends it leaving no node below full opacity, a reload in the same context shows no title, and with reduced motion there is no title and the world layer's transform never changes.
+
+### G-14 · Command palette
+Kind: Task · Area: App · Spec: 11 · After: G-8, G-12
+
+The palette of spec 11 section 9 on `⌘K` / `Ctrl K`, replacing "`⌘K` focuses the dock": runs, nodes, decisions, case studies, modes, camera follow modes and `/resume`, all from the config and the registry, filtered by a case-insensitive substring over label, hint and kind. A modal dialog holding a combobox and a listbox, trapping focus, with `↑` `↓` `Enter` `Esc`.
+
+Done when: `⌘K` opens it with focus in the field, typing filters, `↓` then `Enter` starts a run, `Esc` closes it and returns focus, Tab cycles inside it, every item kind is present for the shipped config, and no match says so rather than listing everything.
 
 ## M3 — Replay and stage
 
@@ -185,9 +213,9 @@ Done when: it opens on `run-finish`, the agent node stays centred in the remaini
 ### R-3 · Content blocks
 Kind: Task · Area: App · Spec: 01, 03 · After: C-4, R-2
 
-`ADRCard` with the naive and enterprise toggle, `TopologyCard`, `StackMatrix`.
+`AdrCard` with the naive and enterprise toggle, `TopologyCard`, `StackMatrix`, `RepoCard` — the five of spec 03 section 4 less the contact card, which is R-4's. The three blocks D-026 adds are R-7's.
 
-Done when: each renders its sample content and matches its board.
+Done when: each renders its sample content, shows a `SAMPLE` tag while its item is sample content, and matches its board.
 
 ### R-4 · Contact card and approval
 Kind: Task · Area: App · Spec: 03 · After: R-2, G-5
@@ -209,6 +237,20 @@ Kind: Task · Area: App · Spec: 03 · After: G-9
 The ordered run log for screen readers on desktop and the `aria-live` announcements for phase changes and approval requests.
 
 Done when: axe reports no serious issue in any run state and a screen-reader pass is recorded in the session log.
+
+### R-7 · Sequence, code-compare and waterfall blocks
+Kind: Task · Area: App · Spec: 11 · After: R-3
+
+The three of spec 11 section 7. `SequenceCard` for `sequence-diagram`: hairline lanes and labelled arrows from the block's own `lanes` and `steps`, one `<svg role="img">` in a scrollable wrapper, no colour. `CodeCompare` for `code-compare`: the ADR's `naive.code` and `enterprise.code` side by side, one column in the stage and two in the reading view. `RunWaterfall`, which is not a block: one bar per tool call placed and sized by the events' own `atMs` offsets over `run-finish.totalMs`, with the measured `durationMs` beside it, at the foot of the stage once the run has finished. Adds both block types to `UiBlockSchema` and the block registry, and the `sequence` and `code` fields to the ADR schema.
+
+Done when: each renders its sample content and matches its board region on `/e2e/states`; a unit test compares every waterfall bar's left and width with `tests/fixtures/adr-run.json`'s own offsets, marks an errored call, and asserts no waterfall at all for a run with no tool call.
+
+### R-8 · Reading view
+Kind: Task · Area: App · Spec: 11 · After: R-3, G-12
+
+The reading view of spec 11 section 10: `size-reading-w` on desktop and an 88 % bottom sheet on mobile, opened from a **Read** button on an ADR, a case study or an item chip's inspector, and from the palette. The item's own `reading` content — lede, sketch, sections, figures with their `SAMPLE` tags — a scroll-driven progress rail, and the focus rules: focus to the title on open, back to the stage's heading on close, `Esc` closing the reading view before the stage.
+
+Done when: a **Read** button opens it with focus on the title, `Esc` closes it and leaves the stage open with focus on the stage's heading, a second `Esc` closes the stage, the progress rail grows with a scroll, and at 390×844 it is a sheet that traps focus.
 
 ## M4 — Agent runtime and contact
 

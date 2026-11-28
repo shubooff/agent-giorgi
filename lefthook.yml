@@ -19,8 +19,18 @@ assert_lefthook_installed: true
 pre-commit:
   parallel: false
   jobs:
+    # `exclude` mirrors the paths `.oxfmtrc.json` ignores. Without it, a commit whose only
+    # formattable-by-glob file is an ignored one — a docs change that also re-records
+    # `design/source/source.json`, say — hands oxfmt a file it refuses and the whole commit fails
+    # with "Expected at least one target file". The glob decides what the hook offers; the ignore
+    # list decides what oxfmt accepts, and the two have to agree.
     - name: format
       glob: "*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}"
+      exclude:
+        - "design/source/**"
+        - "design/reference/**"
+        - ".claude/**"
+        - "src/lib/motion/tokens.ts"
       run: corepack pnpm exec oxfmt {staged_files}
       env:
         COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"

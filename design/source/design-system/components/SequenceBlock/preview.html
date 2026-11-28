@@ -1,0 +1,25 @@
+<!-- @dsCard group="Stage" height=380 subtitle="Hairline lanes and labelled arrows, no colour" -->
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;600&display=swap"><style>html,body{margin:0;background:var(--color-bg-canvas)}</style></head><body class="ag-root ag-canvas">
+<div class="ag-row"><div class="ag-card" data-region="block-sequence" style="width:520px">
+  <span class="ag-tag">Sample</span>
+  <h3 class="ag-title">Tag invalidation, end to end</h3>
+  <div style="overflow-x:auto">
+    <svg class="ag-seq" viewBox="0 0 472 326" role="img" aria-label="Tag invalidation, end to end">
+      <text class="ag-seq__lanehead" x="59" y="12" text-anchor="middle">Storefront</text>
+      <line class="ag-seq__lane" x1="59" y1="20" x2="59" y2="318"/>
+      <text class="ag-seq__lanehead" x="177" y="12" text-anchor="middle">Cache</text>
+      <line class="ag-seq__lane" x1="177" y1="20" x2="177" y2="318"/>
+      <text class="ag-seq__lanehead" x="295" y="12" text-anchor="middle">Commerce backend</text>
+      <line class="ag-seq__lane" x1="295" y1="20" x2="295" y2="318"/>
+      <text class="ag-seq__lanehead" x="413" y="12" text-anchor="middle">Webhook</text>
+      <line class="ag-seq__lane" x1="413" y1="20" x2="413" y2="318"/>
+      <line class="ag-seq__arrow" x1="59" y1="50" x2="172" y2="50"/><path class="ag-seq__head" d="M 177 50 l -6 -3.5 l 0 7 z"/><text x="118" y="43" text-anchor="middle">GET /p/:id</text>
+      <line class="ag-seq__arrow" x1="177" y1="92" x2="290" y2="92"/><path class="ag-seq__head" d="M 295 92 l -6 -3.5 l 0 7 z"/><text x="236" y="85" text-anchor="middle">miss &#183; fetch with tags</text>
+      <line class="ag-seq__arrow" x1="295" y1="134" x2="182" y2="134"/><path class="ag-seq__head" d="M 177 134 l 6 -3.5 l 0 7 z"/><text x="236" y="127" text-anchor="middle">payload + product:id, catalogue</text>
+      <line class="ag-seq__arrow" x1="177" y1="176" x2="64" y2="176"/><path class="ag-seq__head" d="M 59 176 l 6 -3.5 l 0 7 z"/><text x="118" y="169" text-anchor="middle">hit on every later read</text>
+      <line class="ag-seq__arrow" x1="295" y1="218" x2="408" y2="218"/><path class="ag-seq__head" d="M 413 218 l -6 -3.5 l 0 7 z"/><text x="354" y="211" text-anchor="middle">price changed</text>
+      <line class="ag-seq__arrow" x1="413" y1="260" x2="182" y2="260"/><path class="ag-seq__head" d="M 177 260 l 6 -3.5 l 0 7 z"/><text x="295" y="253" text-anchor="middle">revalidateTag(product:id)</text>
+    </svg>
+  </div>
+</div></div>
+</body></html>
