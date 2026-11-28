@@ -116,8 +116,10 @@ composed script like `check` would otherwise call the wrong one.
   the parser-backed rules arrive with the code they guard (see the script's header).
   `--root <dir>` scans another tree, which is how `tests/unit/rules.test.ts` runs it over the
   fixtures of `tests/fixtures/rules/`.
-- `pnpm check:content` — content, config and trace validation. **Stub**: nothing to validate yet
-  (C-1, C-2, C-5, A-6).
+- `pnpm check:content` — content, config and trace validation: parses `agent.config.ts`, every
+  `content/**/*.ts` and every `traces/*.json` through the real schemas and runs the registry's
+  cross-reference checks. The `sample: true` launch gate is C-5; this script does not fail on
+  samples yet.
 - `pnpm check:secrets` — gitleaks, pinned by version and sha256, cached in `.cache/gitleaks/`. Full
   history by default; `--range <a>..<b>` for the pushed range, which the pre-push hook passes.
 - `pnpm design:source` — write `design/source/source.json` from the pinned files; `--check` fails
