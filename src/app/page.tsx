@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CommandDock } from "@/components/dock/CommandDock";
 import { GraphSlot } from "@/components/graph/GraphSlot";
 import { APP_ROOT_ID, SHELL_DEFAULTS } from "@/components/shell/app-root";
 import { RunAttributes } from "@/components/shell/RunAttributes";
@@ -10,8 +11,8 @@ import { TopStrip } from "@/components/strip/TopStrip";
  * space and the dock are all in the first HTML, so the page is readable before any JavaScript
  * runs (D-012). The only client parts are the ones that write an attribute.
  *
- * The slots are filled by other tasks: `GraphSlot` by G-4 (#16) and G-9 (#21), `StageSlot` by R-2
- * (#24), and the dock's contents by G-8 (#20).
+ * The slots are filled by other tasks: `GraphSlot` by G-4 (#16) and G-9 (#21), and `StageSlot` by
+ * R-2 (#24).
  */
 export default function Page(): ReactNode {
   return (
@@ -32,7 +33,9 @@ export default function Page(): ReactNode {
         <StageSlot />
       </main>
 
-      <footer className="dock-wrap" />
+      <footer className="dock-wrap">
+        <CommandDock />
+      </footer>
     </>
   );
 }
