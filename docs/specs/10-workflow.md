@@ -3,9 +3,13 @@
 > Roadmap tasks: **F-4** (this spec and the workflow files), F-5 (the `package.json` scripts CI
 > calls), F-6 (owner: the `CLAUDE_CODE_OAUTH_TOKEN` secret), P-8 (the deep pass), P-9 (owner: make
 > the repository public and add the ruleset).
-> Decisions: **D-017** (the repository is private until launch, so Actions minutes are metered and
-> CI runs only the fast part of the pull request level). The rest of this spec is the project's
-> working rules; it settles nothing architectural, so it adds no entry to `docs/DECISIONS.md`.
+> Decisions: **D-023** (the repository is public from 2026-11-28 and CI is the gate; supersedes
+> D-017) and **D-024** (a ruleset protects `main`, and Copilot reviews alongside Claude).
+>
+> **Read this first.** This spec was drafted while the repository was private. It is public now, so
+> every "once the repository is public" and "from P-9" below describes the current state, and every
+> "while the repository is private" describes a state that has ended. Section 6's rules for when
+> Actions cannot run still apply to any outage.
 > Assumes spec 00 (conventions) for the rules table and the script names, spec 09 (quality and
 > testing) for the three levels, the time budget and the milestone deep pass, spec 08 for the board
 > manifest, and spec 06 section 3 for the review token.
@@ -163,6 +167,20 @@ reopened, or marked ready for review after being a draft. It runs Claude Code's 
   action's `allow_fork_prs` default of false says the same from its side. After P-9 a fork pull
   request takes the fallback path. Do not "fix" that with `pull_request_target`.
 
+### Copilot, alongside Claude
+
+GitHub Copilot also reviews every pull request, requested automatically by the ruleset on `main`
+(section 9, D-024) when the pull request opens. It is a second, independent reviewer, not a
+replacement: it runs on a different model with different habits, and it costs no Actions minutes.
+
+- It comments only. It is not a required approval, because nothing here requires one.
+- It reviews once, on open, like the Claude review. Later pushes are not re-reviewed automatically.
+- Its findings are handled exactly like Claude's ("When a finding is addressed", below): fixed,
+  answered or deferred, each with a reply.
+- If no Copilot review appears on a pull request, the description says so under "Not verified". The
+  first thing to check is the account's Copilot plan, which has not been confirmed to include
+  automatic review.
+
 ### The fallback
 
 When the `CLAUDE_CODE_OAUTH_TOKEN` secret is not set, or Actions minutes are exhausted, or the
@@ -258,16 +276,18 @@ These cannot be done from a session.
    and until they are on, `Done` is never reached. Nothing else sets `Done`.
 4. **A milestone tag after each deep pass** (R24): `m<N>-done` on the commit the pass accepted, so
    section 8's next review has a range.
-5. **The ruleset at launch** (P-9). GitHub answers 403 for both branch protection and rulesets on
-   this private repository — "Upgrade to GitHub Pro or make this repository public" (checked
-   2026-11-28) — so until launch these rules hold by convention. When the repository becomes
-   public, add one ruleset on `main`:
-   - require a pull request before merging,
+5. **The ruleset on `main`** (D-024). The owner asked for it on 2026-11-28, to be added by a
+   session once this spec's pull request is merged, so that the checks it requires exist. One
+   ruleset:
+   - require a pull request before merging, with **zero** required approvals: every pull request is
+     opened under the owner's account, and GitHub does not let an author approve their own,
    - require the status checks `static` and `test`,
-   - block force pushes.
+   - block force pushes and deletion of `main`,
+   - request a Copilot code review automatically when a pull request opens (not on each push, not
+     on drafts).
 
-   The `browser` job turns itself on at the same moment (section 4); add it as a required check
-   once it has passed on `main` at least once.
+   Add `browser` as a required check once it has passed on `main` at least once. Changing the
+   ruleset afterwards is the owner's call.
 
 ## 10. How this is verified
 
