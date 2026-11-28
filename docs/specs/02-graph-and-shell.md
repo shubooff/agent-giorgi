@@ -145,13 +145,14 @@ The table is **total**: every event type has a row for its guard and a row for e
 | `tool-result` | `calls[callId].state === 'open'` | unchanged | that call → `done`; the node re-derives | `edges[e].inbound += 1`; telemetry → `summary`, `itemCount`, `durationMs` |
 | `tool-result` | the call is already `done` or `error` | unchanged | unchanged | ignored, **not** counted and **no** packet: a repeated result is idempotent, so a duplicate cannot fire a second animation |
 | `tool-result` | `callId` unknown | unchanged | unchanged | `dropped += 1` |
-| `tool-result` | the call is `awaiting-approval` or `denied` | unchanged | that call → `done`; the node re-derives | this is the contact run's own path: the client emits it after `POST /api/contact` succeeds (D-018). `edges[e].inbound += 1` |
-| `tool-error` | `calls[callId]` exists and is not already `error` | unchanged | that call → `error`; the node re-derives to `error` | telemetry → `message`. The run continues |
+| `tool-result` | the call is `awaiting-approval` or `denied` | **`VERIFIED`** | that call → `done`; the node re-derives | this is the contact run's own path: the client emits it after `POST /api/contact` succeeds (D-018). The send is the last thing the run was waiting for, so the phase leaves `AWAITING_APPROVAL`. `edges[e].inbound += 1` |
+| `tool-error` | `calls[callId]` exists and is not already `error`, and the phase is not `AWAITING_APPROVAL` | unchanged | that call → `error`; the node re-derives to `error` | telemetry → `message`. The run continues |
+| `tool-error` | the phase is `AWAITING_APPROVAL` and the call is the contact call | **`FAILED`** | that call → `error`; the node re-derives to `error` | the client emits it when `POST /api/contact` fails: the human approved and the send did not happen (D-018) |
 | `tool-error` | `callId` unknown, or the call is already `error` | unchanged | unchanged | `dropped += 1` for an unknown id; ignored for a repeat |
-| `approval-request` | `calls[callId].state === 'open'` | unchanged | that call → `awaiting-approval`, `approvalId` set; the node re-derives | the stage shows the draft; focus moves to `APPROVE` (spec 03, section 5) |
+| `approval-request` | `calls[callId].state === 'open'` | unchanged | that call → `awaiting-approval`, `approvalId` set; the node re-derives | the stage opens the contact form, pre-filled from `draft` when the event carries one and empty when it does not; `APPROVE` stays disabled until the form is valid (spec 03, section 5) |
 | `approval-request` | otherwise | unchanged | unchanged | `dropped += 1` |
 | `approval-response` | `calls[callId].state === 'awaiting-approval'`, `approved: true` | unchanged | that call → `open` again, so the node reads `active` while the request runs | — |
-| `approval-response` | the same, `approved: false` | `FAILED` | that call → `denied`; the node re-derives to `denied` | no request is made (D-018) |
+| `approval-response` | the same, `approved: false` | **`VERIFIED`** | that call → `denied`; the node re-derives to `denied` | no request is made (D-018). A denial is the human's choice, not a run failure: nothing was sent and the run did what it was asked to do, so the phase is `VERIFIED` while the node reads `denied` |
 | `approval-response` | otherwise | unchanged | unchanged | `dropped += 1` |
 | `synthesis-start` | phase is `PLANNING` or `ROUTING` | `SYNTHESIZING` | unchanged | — |
 | `synthesis-start` | phase is already `SYNTHESIZING` | unchanged | unchanged | ignored, **not** counted: a multi-step run that writes text in two steps is normal, not malformed |
@@ -166,7 +167,7 @@ The table is **total**: every event type has a row for its guard and a row for e
 | `run-error` | any | `ERROR` | every `open` or `awaiting-approval` call → `error` | `errorMessage` set |
 | an unknown `type` | — | — | — | cannot happen: the event was parsed by `AgentEventSchema` before it reached the reducer. A value that fails parsing is counted by the source, not here |
 
-**After `run-finish`.** Only three events are still accepted, and only for a call that is `awaiting-approval`: `approval-response`, then `tool-result` or `tool-error` for that call (D-018). Every other event after `run-finish` is ignored without being counted — it is not evidence of a malformed run, it is a late arrival. Once the contact call leaves `awaiting-approval` the phase becomes `VERIFIED` (the request succeeded), `FAILED` (it failed, or the human denied) and nothing more is accepted.
+**After `run-finish`.** Only three events are still accepted, and only for a call that is `awaiting-approval`: `approval-response`, then `tool-result` or `tool-error` for that call (D-018). Every other event after `run-finish` is ignored without being counted — it is not evidence of a malformed run, it is a late arrival. Once the contact call leaves `awaiting-approval` the phase becomes `VERIFIED` (the request succeeded, or the human denied and nothing was sent) or `FAILED` (the human approved and the request failed), and nothing more is accepted. Only a failed send is a `FAILED` run; a denial is not.
 
 Every accepted event is appended to `events`. `dropped` is shown in the trace view, so a genuinely malformed run is visible rather than silently partial.
 
@@ -346,7 +347,7 @@ G-10's "done when" is a browser test that sees a heartbeat animation while idle 
 | Two calls to one node both land | the same suite, with the first result arriving after the second call; `dropped` stays at zero. |
 | A duplicate result fires no second packet | the same suite asserts `edges[e].inbound` does not increase. |
 | `text-delta` and `block` change nothing | the same suite, asserted by object identity. |
-| The contact run's events after `run-finish` are accepted, and nothing else is | the same suite: `approval-response` then `tool-result` move the phase to `VERIFIED`; a `tool-call` after `run-finish` is ignored and `dropped` stays at zero. |
+| The contact run's events after `run-finish` are accepted, and nothing else is | the same suite: `approval-response` then `tool-result` move the phase to `VERIFIED`; `tool-error` instead moves it to `FAILED`; `approval-response` with `approved: false` leaves the phase `VERIFIED` and the node `denied`; a `tool-call` after `run-finish` is ignored and `dropped` stays at zero. |
 | The graph is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` with `javaScriptEnabled: false`: nine nodes with `data-status="idle"`, eight edge paths, the timeline list, the dock. G-4's "done when". |
 | The graph fits its container at any width, with type and packets scaling too | `tests/e2e/graph-fit.spec.ts` at four widths: the scaled layer's bounding box stays inside its wrapper, no node's text overflows its box, and a packet's position at 50% of its animation is on its edge path within 2px. The width-step defaults are checked with JavaScript disabled, the observer with it on. |
 | Each node state matches its board region | spec 08's board comparison, per state, from `/e2e/states` (D-021). Not this spec's check. |
