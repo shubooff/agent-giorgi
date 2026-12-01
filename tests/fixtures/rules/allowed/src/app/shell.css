@@ -1,0 +1,12 @@
+/* The control for rule 7's shadow clause: everything here is a token. A hairline shadow written
+   the canonical way (`0 1px 2px`) is an offset and not a glow, and a var() default holds digits
+   that are not this shadow's own lengths. This file must produce no report. The graph design's
+   dot grid and backdrop blur used to be controls here too; spec 00 section 4.3 removed both
+   carve-outs, so they now live in 07-glow/ as failures. */
+.surface {
+  background: color-mix(in srgb, var(--color-bg-surface) 80%, transparent);
+  box-shadow: var(--shadow-inset-top);
+}
+.hairline {
+  box-shadow: 0 1px 2px var(--color-border-subtle, 0 0 24px);
+}

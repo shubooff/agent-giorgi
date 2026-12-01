@@ -1,0 +1,102 @@
+import * as z from "zod";
+
+const onOff = z.enum(["on", "off"]);
+
+// The table of spec 06 section 1. `CONTACT_TO` is optional here and required only where mail is
+// sent (finding R4, spec 04 section 11): `/api/agent` never reads it, so a deployment without it
+// still answers "live mode is off", and `dispatchContact()` refuses when it is absent. When it is
+// set, it must be an e-mail address, because it is the one place a recipient comes from (D-006).
+const ServerEnvSchema = z.strictObject({
+  LIVE_AGENT: onOff.default("off"),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  CONTACT_TO: z.email().optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  KV_REST_API_URL: z.url().optional(),
+  KV_REST_API_TOKEN: z.string().min(1).optional(),
+  LIVE_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().optional(),
+  VERCEL_ENV: z.enum(["development", "preview", "production"]).optional(),
+  VERCEL_URL: z.string().min(1).optional(),
+});
+
+const PublicEnvSchema = z.strictObject({
+  NEXT_PUBLIC_SITE_ORIGIN: z.url(),
+  NEXT_PUBLIC_E2E: z.literal("1").optional(),
+});
+
+export type ServerEnv = z.infer<typeof ServerEnvSchema>;
+export type PublicEnv = z.infer<typeof PublicEnvSchema>;
+
+type Source = Readonly<Record<string, string | undefined>>;
+
+function drop(source: Source): Source {
+  return Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined));
+}
+
+export function parseServerEnv(source: Source): ServerEnv {
+  const parsed = ServerEnvSchema.safeParse(drop(source));
+  if (!parsed.success) {
+    throw new Error(`Invalid server environment:\n${z.prettifyError(parsed.error)}`);
+  }
+  return Object.freeze(parsed.data);
+}
+
+export function parsePublicEnv(source: Source): PublicEnv {
+  const parsed = PublicEnvSchema.safeParse(drop(source));
+  if (!parsed.success) {
+    throw new Error(`Invalid public environment:\n${z.prettifyError(parsed.error)}`);
+  }
+  return Object.freeze(parsed.data);
+}
+
+const serverSource: Source = {
+  LIVE_AGENT: process.env.LIVE_AGENT,
+  ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+  CONTACT_TO: process.env.CONTACT_TO,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
+  KV_REST_API_URL: process.env.KV_REST_API_URL,
+  KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
+  LIVE_DAILY_TOKEN_BUDGET: process.env.LIVE_DAILY_TOKEN_BUDGET,
+  VERCEL_ENV: process.env.VERCEL_ENV,
+  VERCEL_URL: process.env.VERCEL_URL,
+};
+
+// Inlined at build time, so each one is written out in full rather than read from a loop.
+const publicSource: Source = {
+  NEXT_PUBLIC_SITE_ORIGIN: process.env.NEXT_PUBLIC_SITE_ORIGIN,
+  NEXT_PUBLIC_E2E: process.env.NEXT_PUBLIC_E2E,
+};
+
+// Both objects parse on the first read of any key rather than at import. Importing this module
+// therefore costs nothing and cannot throw, which is what `pnpm build` needs: the build step takes
+// no environment, here or in CI, and a prerendered page must not fail the build on a variable it
+// does not use (spec 06 section 1). The first read still parses the whole table and throws one
+// error naming the variable, so a misconfigured deployment fails on its first request rather than
+// serving something half-configured.
+function onFirstRead<T extends object>(keys: readonly (keyof T)[], parse: () => T): T {
+  let parsed: T | undefined;
+  const target = {} as T;
+  for (const key of keys) {
+    Object.defineProperty(target, key, {
+      enumerable: true,
+      get: () => (parsed ??= parse())[key],
+    });
+  }
+  return Object.freeze(target);
+}
+
+// The test-only routes' build-time switch (D-032, rule 19), read on its own. Whether `/?state=`
+// and `/e2e/states` exist must not depend on the site origin: a build takes no environment, so
+// asking through `publicEnv` would make `pnpm build` demand a variable the question does not
+// involve. It stays a row of `PublicEnvSchema` as well, so the parsed table still lists every
+// variable this file reads (rule 10).
+export const e2e: boolean = process.env.NEXT_PUBLIC_E2E === "1";
+
+export const env: ServerEnv = onFirstRead(
+  Object.keys(ServerEnvSchema.shape) as readonly (keyof ServerEnv)[],
+  () => parseServerEnv(serverSource),
+);
+
+export const publicEnv: PublicEnv = onFirstRead(
+  Object.keys(PublicEnvSchema.shape) as readonly (keyof PublicEnv)[],
+  () => parsePublicEnv(publicSource),
+);

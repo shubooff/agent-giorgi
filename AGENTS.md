@@ -1,4 +1,4 @@
-<!-- `next dev` writes its own block (BEGIN:nextjs-agent-rules … END:nextjs-agent-rules) at the top of this file once the app is scaffolded. Commit it; do not remove it. -->
+<!-- `next dev` writes its own block (BEGIN:nextjs-agent-rules … END:nextjs-agent-rules) at the end of this file. Commit it; do not remove it. -->
 
 # agent://giorgi-shubitidze — project instructions
 
@@ -83,7 +83,27 @@ The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 _Filled in as each command comes into existence. Keep this section current._
 
-The `pnpm` scripts arrive with B-2 (spec 00 §2 lists them); B-2 adds them here.
+The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On this machine call each as `corepack pnpm <script>`.
+
+- `dev` — `next dev` on port 3000 (the preview pane starts this).
+- `build` — `next build`. Writing `src/lib/version.ts` first (D-035, `scripts/write-version.mjs`) arrives with U-11.
+- `start` — `next start`.
+- `lint` — `oxlint` over `src`, `agent.config.ts`, `tests`.
+- `format` — `oxfmt` write. `format:check` — `oxfmt` check, no writes.
+- `typecheck` — `tsc --noEmit`.
+- `test` — `vitest run`: the unit tests, including the rule-fixture test of spec 00 §4.
+- `test:e2e` — `next build` with `NEXT_PUBLIC_E2E=1`, then `playwright test` (Chromium; `corepack pnpm exec playwright install chromium` once).
+- `test:design` — the design suite (spec 08); `--board <id>` runs one board, `--region <name>` one region. A stub until the first region is built.
+- `check` — `lint` + `format:check` + `typecheck` + `test`, in that order. Run it before opening a pull request.
+- `check:rules` — the rules script of spec 00 §4, over `src/`, `agent.config.ts`, `content/`, `docs/log/`.
+- `check:routes` — rule 19's build half over a build made without `NEXT_PUBLIC_E2E`; `--build` makes that build first.
+- `check:content` — validates content, config and traces and fails on any `sample: true` item (D-016). Release only; it fails until B-4 implements it.
+- `check:secrets` — gitleaks, pinned by checksum; `--range <a>..<b>` scans only that range. Pre-push, and in CI over the full history.
+- `design:source` — `--record` (the default) pins the design source's sha256 into `design/source/source.json`; `--check` fails on drift.
+- `design:tokens` — regenerates the token files from the pinned design source; `--check` fails on a difference. A stub until U-1.
+- `trace:record` — records one featured query into `traces/` against the local live endpoint. A stub until S-6.
+
+The hooks (lefthook, spec 00 §1): **pre-commit** runs `format` and `lint` on the staged files plus `design:source --check` and `design:tokens --check`; **pre-push** runs `typecheck` and `check:secrets`.
 
 - `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
 - `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
@@ -93,4 +113,14 @@ The `pnpm` scripts arrive with B-2 (spec 00 §2 lists them); B-2 adds them here.
 
 - macOS on Apple Silicon, Node 24 through nvm. Homebrew `pnpm` is 11.x; if the project pins another version in `packageManager`, call it as `corepack pnpm`.
 - The global `agent-browser` is older than the project's pin. Always use `pnpm exec agent-browser`.
-- **Git hooks.** lefthook installs the hooks from `package.json`'s `prepare` script, and `.git/hooks` is shared by every worktree of this clone, so the hooks record the path of whichever checkout ran `pnpm install` last. Never run `pnpm install` in a temporary worktree or scratch folder; if a commit fails with "Can't find lefthook in PATH", run `corepack pnpm install` again in the main checkout. Until B-2 puts `package.json` on `main`, commit with `LEFTHOOK=0` and say so in the pull request.
+- **Git hooks.** lefthook installs the hooks from `package.json`'s `prepare` script, and `.git/hooks` is shared by every worktree of this clone, so the hooks record the path of whichever checkout ran `pnpm install` last. Only the main checkout runs a plain `corepack pnpm install`. **Worktrees and other sessions install with `corepack pnpm install --ignore-scripts`**, so they never re-point the shared hooks. If a commit fails with "Can't find lefthook in PATH", run `corepack pnpm install` again in the main checkout. A branch cut from a commit without `package.json` (anything before B-2 reaches it) cannot run the hooks; commit there with `LEFTHOOK=0` and say so in the pull request.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

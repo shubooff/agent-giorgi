@@ -1,0 +1,7 @@
+{
+  "rule": 16,
+  "reports": [
+    { "file": "proxy.ts", "rule": 16 },
+    { "file": "src/app/probe/loading.tsx", "rule": 16 }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "rule": 9,
+  "reports": [
+    { "file": "src/components/board/Sparkline.tsx", "rule": 9 },
+    { "file": "src/lib/draw.ts", "rule": 9 }
+  ]
+}

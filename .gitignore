@@ -10,6 +10,10 @@ next-env.d.ts
 test-results/
 playwright-report/
 coverage/
+# Milestone-pass artefacts: screenshots, traces, axe output (spec 00 section 3).
+qa/
+# The checksum-pinned gitleaks binary that pnpm check:secrets downloads once.
+.cache/
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json

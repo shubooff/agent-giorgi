@@ -1,0 +1,4 @@
+{
+  "rule": 15,
+  "reports": [{ "file": "src/components/shell/Uri.tsx", "rule": 15 }]
+}
