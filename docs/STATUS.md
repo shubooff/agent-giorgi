@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
 
-**The open batch is `batch/b-2`** (draft pull request into `main`): B-2 (#95), B-3 (#96), B-4 (#97) and B-5 (#98) in that order, each merged into the batch before the next branches, and B-6 (#99, design) beside them, since it touches only `design/` and the design scripts. B-7 (#100) and #73 are not in it: B-7 is the owner's, and #73 changes `.github/`, so it goes to `main` alone.
+**Batch `batch/b-2` is in review** (pull request #135): B-2 (#95) and B-3 (#96). Its code diff passed spec 10's 1,500-line size rule, so it was marked ready with those two. **The next batch is `batch/b-3`**: B-6 (#99, design, branch `b-6-pin-v18-design` already pushed), then B-4 (#97) and B-5 (#98). B-4 needs B-3's schemas, so the batch branches from `main` after the owner merges b-2. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 What the old build left, and where:
 
