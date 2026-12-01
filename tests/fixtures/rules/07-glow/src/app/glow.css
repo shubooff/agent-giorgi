@@ -1,0 +1,11 @@
+/* Deliberately wrong: the two spellings of a glow that rule 7's check once missed completely — a
+   shadow whose two offsets are unitless zeros, and a shadow drawn through the filter property.
+   Nothing else here trips rule 7, so this file reports only while both clauses still fire.
+   (Written without the two function names in prose: the check reads whole lines, so a comment
+   naming them would report itself.) Never imported by the application. */
+.glow-shadow {
+  box-shadow: 0 0 24px var(--color-signal-agent);
+}
+.glow-filter {
+  filter: drop-shadow(0 0 16px var(--color-signal-eval));
+}

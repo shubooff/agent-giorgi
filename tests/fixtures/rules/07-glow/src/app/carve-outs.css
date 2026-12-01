@@ -1,0 +1,12 @@
+/* Deliberately wrong: the graph design's two carve-outs, which spec 00 section 4.3 removed. A dot
+   grid drawn with a gradient on the grid token, and a blur or a drawn shadow inside a
+   backdrop-filter, now report like any other gradient or glow. Never imported by the application. */
+.canvas {
+  background-image: radial-gradient(var(--color-grid-dot) 1px, transparent 1px);
+}
+.dock {
+  backdrop-filter: blur(12px);
+}
+.frosted {
+  backdrop-filter: drop-shadow(0 0 8px var(--color-border-subtle));
+}

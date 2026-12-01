@@ -1,0 +1,7 @@
+{
+  "rule": 7,
+  "reports": [
+    { "file": "src/app/carve-outs.css", "rule": 7 },
+    { "file": "src/app/glow.css", "rule": 7 }
+  ]
+}

@@ -1,0 +1,17 @@
+/* The global stylesheet, as small as the scaffold needs. U-1 adds the generated token layer
+   (`tokens.css`), the design system's component CSS, Tailwind's theme mapped onto the tokens, the
+   reset and the focus ring (spec 07, spec 08 section 3). Until then nothing here holds a colour,
+   a duration or an easing, so rules 7 and 8 have nothing to carve out. */
+@import "tailwindcss";
+
+/* Reduced motion (spec 07 section 4): `animation: none` and `transition: none`, never a zeroed
+   duration, which still creates an Animation object that a test would read as running. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

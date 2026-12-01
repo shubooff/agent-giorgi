@@ -1,0 +1,495 @@
+// pnpm check:rules — the rules script of docs/specs/00-conventions.md section 4.
+//
+// Ported from archive/batch-m1 by B-2, with the changes spec 00 section 4.3 lists for the agent-v18
+// restart. The parser-backed checks (oxc-parser) arrive with the code each one guards: rules 1, 12
+// and 13 with the schemas (B-3), rules 3, 8, 17 and 18 and rule 9's island list with the board
+// (U-2 onwards), rules 4 and 5 with the runtime (S-1 onwards), and rule 15's tool-name clause with
+// B-5's registry. Each arrives with its fixture under tests/fixtures/rules/<slug>/, and
+// tests/unit/rules.test.ts proves each check still reports. Rule 24 is enforced by tests, not here.
+//
+// What is here is what can be decided from file names and file text alone, with no parser:
+//   rule  2  nothing but src/lib/run/store.ts and the UI store (src/lib/ui/store.ts) calls
+//            .setState(, nothing outside src/lib/run/ imports the reducer, and the UI store
+//            imports nothing from src/lib/run/ and no event schema
+//   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
+//            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css
+//   rule  9  package.json depends on no graph, canvas or chart library; no <canvas element in
+//            TSX and no getContext( under src/
+//   rule 10  no .env* file in the repository other than .env.example;
+//            every variable src/env.ts reads has a row in .env.example;
+//            no process.env under src/ outside src/env.ts
+//   rule 11  every docs/log/ entry says "How it was verified" and names a method
+//   rule 15  no agent:// or eval:// literal under src/ outside src/lib/content/registry.ts
+//   rule 16  no loading.tsx under src/app/, no proxy.ts at the root
+//   rule 19  NEXT_PUBLIC_E2E is read in src/env.ts alone, and tests/fixtures/ is imported
+//            by src/lib/replay/fixture-states.ts alone
+//   rule 22  no TODO or FIXME without a #<number>
+//
+// Reports are one line each, `<file>: R<n> <what>`, and the exit code is 1 when there is any.
+//
+// `--root <dir>` scans another tree instead of the repository, which is how
+// tests/unit/rules.test.ts runs this script over the fixtures of tests/fixtures/rules/. The two
+// checks that read the repository itself — rule 9's package.json and rule 10's tracked files and
+// .env.example — only run at the repository root.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+const repoRoot = path.resolve(import.meta.dirname, "..");
+const rootFlag = process.argv.indexOf("--root");
+const scanRoot = rootFlag === -1 ? repoRoot : path.resolve(process.argv[rootFlag + 1]);
+const atRepoRoot = scanRoot === repoRoot;
+const reports = [];
+
+function report(file, rule, message) {
+  reports.push(`${path.relative(scanRoot, file)}: R${rule} ${message}`);
+}
+
+const SKIP = new Set([
+  "node_modules",
+  ".git",
+  ".next",
+  ".cache",
+  "out",
+  "qa",
+  "coverage",
+  "test-results",
+  "playwright-report",
+]);
+
+// Relative paths this script never reads. The pinned design source and the rendered references are
+// byte for byte what the artifacts hold (spec 08 section 2), so a check firing on them would be a
+// trap — the files cannot be edited to satisfy it. tests/fixtures/rules/ is the same shape from the
+// other side: every file under it is deliberately wrong, and this script is pointed at each folder
+// on purpose with `--root` (tests/unit/rules.test.ts), so a repository-wide scan must not see them.
+// .claude/worktrees/ holds other checkouts of this repository, with their own work in progress.
+const SKIP_PATHS = new Set([
+  "design/source",
+  "design/reference",
+  "tests/fixtures/rules",
+  ".claude/worktrees",
+]);
+
+function walk(dir, files = []) {
+  if (!existsSync(dir)) return files;
+  if (SKIP_PATHS.has(path.relative(scanRoot, dir).split(path.sep).join("/"))) return files;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP.has(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, files);
+    else if (entry.isFile()) files.push(full);
+  }
+  return files;
+}
+
+const allFiles = walk(scanRoot);
+
+// Rule 7 — colour comes from tokens; no gradients, no glow blurs.
+//
+// One carve-out, and it is the whole list: `src/app/tokens.css` is generated from the design
+// source and is where the colour literals of the design system legitimately land.
+// `pnpm design:tokens --check` proves it still equals the pinned `tokens.json`, so a literal there
+// cannot be a hand-written colour. It is exempt from the colour-literal and shadow-radius checks
+// and from nothing else. The graph design's dot-grid gradient and the dock's backdrop blur were
+// carve-outs too; v18 has no dock, and a dot grid, if the pinned design keeps one, is drawn
+// without a gradient (spec 00 section 4.3), so both now fail like any other gradient or blur.
+//
+// Still to come with oxc-parser: narrowing the TSX side to string literals and `style` attributes
+// rather than the whole line. Until then a `#rgb` in an `href`, `xlinkHref` or `hash` is skipped as
+// the fragment it is, which is the one false positive worth spelling out — the *value* is removed
+// from the line and the rest of the line is still tested, because a `style="color:#ff0000"` beside
+// an `href` on one line is exactly the case this rule exists for.
+const COLOUR_FUNCTIONS = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/;
+const HEX = /#[0-9a-fA-F]{3,8}\b/;
+// Rule 7 skips "a `#` value in an `href`, `xlinkHref` or `hash`" — the value, not the line it sits
+// on. Skipping the whole line let `style="color:#ff0000"` through whenever an `href` shared it, so
+// only the value is removed and the rest of the line is still tested. One value per match, never a
+// run to the end of the line: `href: x` must not swallow a `#` that comes after it. The forms are
+// the attribute (`href="…"`, `href={…}`), the property (`href: "…"`) and the comparison
+// (`hash === "…"`), each taking a quoted string, a braced expression or one bare token.
+const FRAGMENT_OWNER = String.raw`\b(?:href|xlinkHref|hash)\b`;
+const FRAGMENT_OPERAND = String.raw`(?:"[^"]*"|'[^']*'|\x60[^\x60]*\x60|\{[^{}]*\}|[\w$.?!\[\]]+)`;
+const FRAGMENT_VALUE = new RegExp(
+  `${FRAGMENT_OWNER}\\s*(?:===|!==|==|!=|[:=])\\s*${FRAGMENT_OPERAND}`,
+  "g",
+);
+
+function withoutFragments(line) {
+  return line.replace(FRAGMENT_VALUE, " ");
+}
+// A `box-shadow` length: px, rem and em, or a bare `0`, which is how a zero offset is normally
+// written. Matching only px-suffixed numbers is what let `0 0 24px …` through — the canonical
+// spelling of a glow — because the first two of its three lengths carry no unit.
+const SHADOW_LENGTH = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem|em)?$/;
+const GLOW_PX = 2;
+
+/** `var(--x, 0 0 4px)` and `rgb(1 2 3)` hold digits that are not this shadow's lengths. */
+function withoutCalls(value) {
+  let out = value;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const next = out.replace(/[\w-]*\([^()]*\)/g, " ");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * The blur and spread of each comma-separated shadow, in px. The first two lengths of a shadow are
+ * its x and y offsets, which may be any size; the third is the blur radius and the fourth the
+ * spread, and either over 2px reads as a glow (rule 7). `rem` and `em` are taken at the root's
+ * 16px, which is what `tokens.css` sets.
+ */
+function shadowBlurRadii(value) {
+  return withoutCalls(value)
+    .split(",")
+    .flatMap((shadow) => {
+      const lengths = shadow
+        .trim()
+        .split(/\s+/)
+        .filter((token) => SHADOW_LENGTH.test(token));
+      return lengths.slice(2).map((length) => {
+        const scale = /rem|em$/.test(length) ? 16 : 1;
+        return Math.abs(Number.parseFloat(length)) * scale;
+      });
+    });
+}
+{
+  const roots = ["src/components/", "src/app/", "src/lib/"];
+  const GENERATED_TOKENS = "src/app/tokens.css";
+  for (const file of allFiles) {
+    if (!/\.(css|ts|tsx)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!roots.some((root) => relative.startsWith(root))) continue;
+    const generated = relative === GENERATED_TOKENS;
+
+    readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        const at = `line ${index + 1}`;
+        if (!generated) {
+          if (COLOUR_FUNCTIONS.test(line)) {
+            report(file, 7, `${at}: a colour function; use a token (var(--color-…))`);
+          }
+          if (HEX.test(withoutFragments(line))) {
+            report(file, 7, `${at}: a hex colour literal; use a token (var(--color-…))`);
+          }
+          const shadow = /box-shadow\s*:([^;]*)/.exec(line);
+          if (shadow !== null && shadowBlurRadii(shadow[1]).some((px) => px > GLOW_PX)) {
+            report(file, 7, `${at}: a box-shadow blur over ${GLOW_PX}px reads as a glow`);
+          }
+        }
+        if (/gradient\(/.test(line)) {
+          report(file, 7, `${at}: a gradient; rule 7 allows none`);
+        }
+        // Not a member call: `element.blur()` is the DOM method that drops focus, not a CSS
+        // filter. Rule 7 is about CSS, and the table says so — "no `blur(` … in a string,
+        // template literal, CSS file or `style` attribute" (spec 00 section 4).
+        if (/(?<![.\w])blur\(/.test(line)) {
+          report(file, 7, `${at}: a blur reads as a glow`);
+        }
+        // `filter: drop-shadow(0 0 16px …)` is the other way a glow is drawn, and the one the
+        // `blur(` check above never sees.
+        if (/\bdrop-shadow\(/.test(line)) {
+          report(file, 7, `${at}: a drop-shadow reads as a glow`);
+        }
+      });
+  }
+}
+
+// Rule 9 — no graph, canvas or chart library; the page is server-rendered HTML and SVG (D-027).
+// The list is spec 00 section 4.2's, and a trailing `/*` or `-*` is a scope or a family.
+const VISUAL_LIBRARIES = [
+  "@xyflow/react",
+  "reactflow",
+  "d3",
+  "d3-*",
+  "cytoscape",
+  "elkjs",
+  "dagre",
+  "three",
+  "@react-three/*",
+  "pixi.js",
+  "konva",
+  "react-konva",
+  "fabric",
+  "chart.js",
+  "react-chartjs-2",
+  "recharts",
+  "echarts",
+  "@visx/*",
+  "victory",
+  "@nivo/*",
+  "plotly.js",
+  "vega",
+  "vega-lite",
+];
+
+function isVisualLibrary(name) {
+  return VISUAL_LIBRARIES.some((entry) =>
+    entry.endsWith("*") ? name.startsWith(entry.slice(0, -1)) : name === entry,
+  );
+}
+
+if (atRepoRoot) {
+  const manifestPath = path.join(repoRoot, "package.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const declared = Object.keys({
+    ...manifest.dependencies,
+    ...manifest.devDependencies,
+    ...manifest.optionalDependencies,
+  });
+  for (const name of declared) {
+    if (isVisualLibrary(name)) {
+      report(manifestPath, 9, `depends on the graph, canvas or chart library ${name} (D-027)`);
+    }
+  }
+}
+
+// Rule 9's file half: no `<canvas` element in TSX and no `getContext(` under src/. Matched with
+// comments removed, so a header explaining the rule does not report itself.
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+    code.split("\n").forEach((line, index) => {
+      if (relative.endsWith(".tsx") && /<canvas\b/.test(line)) {
+        report(file, 9, `line ${index + 1}: a <canvas> element; the board is HTML and SVG (D-027)`);
+      }
+      if (/\bgetContext\s*\(/.test(line)) {
+        report(
+          file,
+          9,
+          `line ${index + 1}: getContext( draws on a canvas; the board is HTML and SVG`,
+        );
+      }
+    });
+  }
+}
+
+// Rule 10 — .env* files, and .env.example covering src/env.ts. Tracked files only: an untracked
+// .env.local in a working tree is exactly what the rule asks for, and is never read here.
+if (atRepoRoot) {
+  const tracked = spawnSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" });
+  if (tracked.status !== 0) {
+    console.error("check:rules: git ls-files failed, so rule 10 could not list tracked files.");
+    process.exit(1);
+  }
+  for (const relative of tracked.stdout.split("\0").filter(Boolean)) {
+    const base = path.basename(relative);
+    if (base.startsWith(".env") && base !== ".env.example") {
+      report(path.join(repoRoot, relative), 10, "a tracked .env* file other than .env.example");
+    }
+  }
+}
+{
+  const envTs = path.join(scanRoot, "src", "env.ts");
+  const example = path.join(scanRoot, ".env.example");
+  if (atRepoRoot && existsSync(envTs) && existsSync(example)) {
+    const source = readFileSync(envTs, "utf8");
+    const exampleText = readFileSync(example, "utf8");
+    const read = new Set(
+      [...source.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((match) => match[1]),
+    );
+    for (const name of [...read].sort()) {
+      if (!new RegExp(`^${name}=`, "m").test(exampleText)) {
+        report(example, 10, `src/env.ts reads ${name}, which has no row here`);
+      }
+    }
+  }
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file);
+    if (relative === "src/env.ts") continue;
+    if (!relative.startsWith("src/")) continue;
+    if (readFileSync(file, "utf8").includes("process.env")) {
+      report(file, 10, "reads process.env outside src/env.ts");
+    }
+  }
+}
+
+// Rule 2 — run state changes only through the reducer, from AgentEvents; UI state is separate.
+//
+// The parts decidable from file text are the real failure modes: a component reaching past
+// `apply` into the run store's own setter, a file outside src/lib/run/ importing `reduce` to run
+// its own transitions, and the UI store (spec 02 section 9.2) reaching into run state, which is
+// how telemetry would leak into state that is not derived from events. The UI store is written
+// directly by components, so it is the one other file that may call `.setState(`. That store.ts
+// exports exactly **one** mutator needs the parser to tell a mutator from a selector, so it stays a
+// review item rather than a check that fires on correct code; the reference assertion that
+// `text-delta` and `block` change nothing lives in tests/unit/reducer.test.ts (U-3).
+const RUN_STORE_FILE = "src/lib/run/store.ts";
+const UI_STORE_FILE = "src/lib/ui/store.ts";
+const REDUCER_IMPORT = /from\s+["'](?:@\/lib\/run\/reducer|\.\.?\/(?:[\w.-]+\/)*reducer)["']/;
+const RUN_IMPORT =
+  /from\s+["'](?:@\/lib\/run(?:\/[^"']*)?|(?:\.\.\/)+(?:lib\/)?run(?:\/[^"']*)?)["']/;
+const EVENT_SCHEMA_IMPORT =
+  /from\s+["'](?:@\/lib\/schema\/event|(?:\.\.\/)+(?:lib\/)?schema\/event)["']|\bAgentEvent(?:Schema)?\b/;
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+
+    if (relative !== RUN_STORE_FILE && relative !== UI_STORE_FILE) {
+      code.split("\n").forEach((line, index) => {
+        if (/\.setState\s*\(/.test(line)) {
+          report(
+            file,
+            2,
+            `line ${index + 1}: writes a store directly; ${RUN_STORE_FILE}'s apply(event) is the only run mutator`,
+          );
+        }
+      });
+    }
+
+    if (!relative.startsWith("src/lib/run/") && REDUCER_IMPORT.test(code)) {
+      report(file, 2, "imports reduce outside src/lib/run/; apply(event) is the way in");
+    }
+
+    if (relative === UI_STORE_FILE) {
+      if (RUN_IMPORT.test(code)) {
+        report(file, 2, "the UI store imports from src/lib/run/; it holds no run state");
+      }
+      if (EVENT_SCHEMA_IMPORT.test(code)) {
+        report(file, 2, "the UI store names the event schema; it never holds telemetry");
+      }
+    }
+  }
+}
+
+// Rule 19 — the test-only state route and /e2e/states never reach a build without the flag
+// (D-032, spec 03 section 9).
+//
+// Two file-text facts carry it. `NEXT_PUBLIC_E2E` is read in src/env.ts and nowhere else, which is
+// what keeps the question "do the test routes exist" a build-time constant rather than a read of
+// the whole public environment; and `tests/fixtures/` is imported by the state module alone, which
+// is what makes the fixture names dead code in a build without the flag. That the module's body
+// sits inside the flag check needs the parser and is a review item until it arrives. The build
+// half — the flag not inlined as on, the routes answering 404, `/?state=answer` serving the idle
+// page — needs a build, so it is `pnpm check:routes` (scripts/check-no-test-routes.mjs).
+// Both patterns are matched against the file with its comments removed, and the flag only where it
+// is actually read — `<something>.NEXT_PUBLIC_E2E`. A spec, a header or an explanation naming the
+// variable is how this rule is documented, and a check that fired on the documentation would be
+// tuned away within a week.
+const FIXTURE_HOOK = "src/lib/replay/fixture-states.ts";
+const FIXTURE_IMPORT = /(?:from|import)\s*\(?\s*["'`][^"'`]*tests\/fixtures\//;
+const E2E_READ = /[.[]\s*["']?NEXT_PUBLIC_E2E/;
+
+function withoutComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+}
+
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+
+    if (relative !== "src/env.ts" && E2E_READ.test(code)) {
+      report(file, 19, "reads NEXT_PUBLIC_E2E outside src/env.ts; import { e2e } from there");
+    }
+    if (relative !== FIXTURE_HOOK && FIXTURE_IMPORT.test(code)) {
+      report(file, 19, `imports tests/fixtures/ outside ${FIXTURE_HOOK}`);
+    }
+  }
+}
+
+// Rule 15 — the URI strings shown on screen live in the config and the registry (spec 00 section 4).
+//
+// `agent://` and `eval://` appear in `agent.config.ts` and `src/lib/content/registry.ts` only; code
+// elsewhere reads them from the registry. `memory://` and `tool://` belonged to the graph's nodes
+// and are no longer the rule's (spec 00 section 4.3). Matched against the file with its comments
+// removed, for the same reason as rule 19: the headers that document this rule name the schemes,
+// and a check that fired on its own documentation would be tuned away.
+//
+// The rule's other clause — no literal tool name under src/components/ or src/app/ — needs the six
+// names from B-5's registry, so it arrives with B-5.
+const URI_SCHEME = /\b(?:agent|eval):\/\//;
+const URI_FILES = new Set(["src/lib/content/registry.ts"]);
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/") || URI_FILES.has(relative)) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+    code.split("\n").forEach((line, index) => {
+      const match = URI_SCHEME.exec(line);
+      if (match !== null) {
+        report(
+          file,
+          15,
+          `line ${index + 1}: the ${match[0]} literal belongs in agent.config.ts; read it from the registry`,
+        );
+      }
+    });
+  }
+}
+
+// Rule 11 — every log entry names how it was verified.
+const METHODS = [
+  "unit test",
+  "browser test",
+  "deployed preview",
+  "by hand in the browser",
+  "read only",
+  "not verified",
+];
+{
+  const logDir = path.join(scanRoot, "docs", "log");
+  if (existsSync(logDir) && statSync(logDir).isDirectory()) {
+    for (const entry of readdirSync(logDir)) {
+      if (!entry.endsWith(".md") || entry === "README.md") continue;
+      const file = path.join(logDir, entry);
+      const text = readFileSync(file, "utf8");
+      if (!text.includes("How it was verified")) {
+        report(file, 11, 'no "How it was verified" heading');
+      }
+      if (!METHODS.some((method) => text.toLowerCase().includes(method))) {
+        report(file, 11, `names no method from: ${METHODS.join(", ")}`);
+      }
+    }
+  }
+}
+
+// Rule 16 — no loading.tsx, no proxy.ts (D-009).
+for (const file of allFiles) {
+  const relative = path.relative(scanRoot, file);
+  if (relative.startsWith("src/app/") && path.basename(file) === "loading.tsx") {
+    report(file, 16, "loading.tsx is not used in this project (D-009)");
+  }
+  if (relative === "proxy.ts") {
+    report(file, 16, "proxy.ts is not used in this project (D-009)");
+  }
+}
+
+// Rule 22 — a TODO or FIXME carries an issue number.
+const SELF = path.relative(scanRoot, import.meta.filename);
+for (const file of allFiles) {
+  if (!/\.(ts|tsx|mts|cts|mjs|cjs|js|jsx|css)$/.test(file)) continue;
+  // This file names both markers, in the pattern that looks for them.
+  if (path.relative(scanRoot, file) === SELF) continue;
+  const lines = readFileSync(file, "utf8").split("\n");
+  lines.forEach((line, index) => {
+    const marker = /\b(TODO|FIXME)\b/.exec(line);
+    if (marker !== null && !/#\d+/.test(line)) {
+      report(file, 22, `line ${index + 1}: ${marker[1]} without a #<number>`);
+    }
+  });
+}
+
+if (reports.length > 0) {
+  for (const line of reports.sort()) console.error(line);
+  console.error(`\ncheck:rules: ${reports.length} report(s).`);
+  process.exit(1);
+}
+
+console.log(
+  "check:rules: rules 2, 7, 9, 10, 11, 15, 16, 19 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
+);
