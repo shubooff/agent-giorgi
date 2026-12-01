@@ -1,4 +1,10 @@
 {
   "rule": 10,
-  "reports": [{ "file": "src/lib/leak.ts", "rule": 10 }]
+  "reports": [
+    { "file": "src/env.ts", "rule": 10 },
+    { "file": "src/lib/alias.ts", "rule": 10 },
+    { "file": "src/lib/bracket.ts", "rule": 10 },
+    { "file": "src/lib/destructure.ts", "rule": 10 },
+    { "file": "src/lib/leak.ts", "rule": 10 }
+  ]
 }

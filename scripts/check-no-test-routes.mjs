@@ -109,15 +109,29 @@ function grepFiles(dir, needles) {
 }
 
 async function serves(routes) {
+  const base = `http://127.0.0.1:${port}`;
+  // Something already answering on the port would be checked in place of this build: an earlier
+  // run's `next start` that survived a Ctrl-C, or another server. Refuse rather than pass for a
+  // build that was never served (review of batch b-2).
+  const stale = await fetch(base).then(
+    () => true,
+    () => false,
+  );
+  if (stale) throw new Error(`${base} already answers; stop that server and run again`);
   const server = spawn(next, ["start", "--port", String(port)], {
     cwd: repoRoot,
     env: { ...process.env, NEXT_PUBLIC_E2E: undefined },
     stdio: ["ignore", "ignore", "inherit"],
   });
+  // A crash is reported at once instead of after the full wait below.
+  let exited = null;
+  server.on("exit", (code, signal) => {
+    exited = signal ?? `code ${code}`;
+  });
   try {
-    const base = `http://127.0.0.1:${port}`;
     const deadline = Date.now() + 60_000;
     for (;;) {
+      if (exited !== null) throw new Error(`next start exited (${exited}) before it answered`);
       if (Date.now() > deadline) throw new Error(`next start did not answer on ${base}`);
       try {
         await fetch(base);

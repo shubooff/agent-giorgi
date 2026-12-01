@@ -26,6 +26,21 @@ describe("src/env.ts", () => {
     expect(() => parseServerEnv({ CONTACT_TO: "a@b" })).toThrowError(/CONTACT_TO/);
   });
 
+  it("reads a blank row as unset, as a copied .env.example leaves it (review of batch b-2)", () => {
+    const parsed = parseServerEnv({ LIVE_AGENT: "", RESEND_API_KEY: "", CONTACT_TO: "" });
+    expect(parsed.LIVE_AGENT).toBe("off");
+    expect(parsed.RESEND_API_KEY).toBeUndefined();
+    expect(parsed.CONTACT_TO).toBeUndefined();
+    expect(
+      parsePublicEnv({ NEXT_PUBLIC_SITE_ORIGIN: "https://tests.example.com", NEXT_PUBLIC_E2E: "" })
+        .NEXT_PUBLIC_E2E,
+    ).toBeUndefined();
+    // Blank still fails where a value is required.
+    expect(() => parsePublicEnv({ NEXT_PUBLIC_SITE_ORIGIN: "" })).toThrowError(
+      /NEXT_PUBLIC_SITE_ORIGIN/,
+    );
+  });
+
   it("coerces LIVE_DAILY_TOKEN_BUDGET to a number", () => {
     expect(parseServerEnv({ LIVE_DAILY_TOKEN_BUDGET: "20000" }).LIVE_DAILY_TOKEN_BUDGET).toBe(
       20_000,

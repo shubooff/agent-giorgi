@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
 
-**The open batch is `batch/b-2`** (draft pull request into `main`): B-2 (#95), B-3 (#96), B-4 (#97) and B-5 (#98) in that order, each merged into the batch before the next branches, and B-6 (#99, design) beside them, since it touches only `design/` and the design scripts. B-7 (#100) and #73 are not in it: B-7 is the owner's, and #73 changes `.github/`, so it goes to `main` alone.
+Batch `batch/b-2` (B-2, B-3) is in `main`. **The current batch is `batch/b-3`**: B-6 (#99, the pinned design and its boards), B-4 (#97, content) and B-5 (#98, tools). B-6 shares no files with B-4 or B-5, so they can merge into the batch in any order; B-5 branches after B-4 has merged, because the tools read the content registry. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 What the old build left, and where:
 
@@ -23,7 +23,6 @@ What the old build left, and where:
 3. Every pull request says how it was verified. Every session adds `docs/log/YYYY-MM-DD-<slug>.md`.
 4. Three check levels, named the same everywhere: **commit level** (git hooks), **pull request level** (CI's `static` and `test`, about a minute each, plus the touched design boards), **milestone level** (the deep pass, spec 09).
 5. Behaviour change updates the spec in the same pull request. Architectural change adds an entry to `docs/DECISIONS.md` naming what it supersedes.
-6. Until B-2 puts `package.json` and lefthook on `main`, commits use `LEFTHOOK=0` and the pull request says so.
 
 ## Next
 
@@ -37,7 +36,7 @@ What the old build left, and where:
 
 ## Waiting on the owner
 
-1. **Merge pull request #93** (the design concepts), then the restart pull request.
+1. **Answer the four design questions on B-6** (#99) and merge batch b-3 when its review is done.
 2. **Switch on "Item closed" and "Pull request merged"** in the project's Workflows page. Both are off, which is why closed issues never reached Done. They cannot be set through the API (B-7).
 3. Add `CONTACT_TO=<the owner's address>` to `.env.local` and to the Vercel project before S-5.
 4. Review the input gate's lists in spec 04 before S-4 merges (D-030).

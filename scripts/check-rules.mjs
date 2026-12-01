@@ -1,10 +1,11 @@
 // pnpm check:rules — the rules script of docs/specs/00-conventions.md section 4.
 //
 // Ported from archive/batch-m1 by B-2, with the changes spec 00 section 4.3 lists for the agent-v18
-// restart. The parser-backed checks (oxc-parser) arrive with the code each one guards: rules 1, 12
-// and 13 with the schemas (B-3), rules 3, 8, 17 and 18 and rule 9's island list with the board
-// (U-2 onwards), rules 4 and 5 with the runtime (S-1 onwards), and rule 15's tool-name clause with
-// B-5's registry. Each arrives with its fixture under tests/fixtures/rules/<slug>/, and
+// restart. The parser-backed checks (oxc-parser) arrive with the code each one guards: rules 12 and
+// 13 came with the schemas (B-3), read from comment-stripped text until the parser arrives; rule 1
+// with the first route handler, whose first statement it checks; rules 3, 8, 17 and 18 and rule 9's
+// island list with the board (U-2 onwards), rules 4 and 5 with the runtime (S-1 onwards), and rule
+// 15's tool-name clause with B-5's registry. Each arrives with its fixture under tests/fixtures/rules/<slug>/, and
 // tests/unit/rules.test.ts proves each check still reports. Rule 24 is enforced by tests, not here.
 //
 // What is here is what can be decided from file names and file text alone, with no parser:
@@ -12,13 +13,20 @@
 //            .setState(, nothing outside src/lib/run/ imports the reducer, and the UI store
 //            imports nothing from src/lib/run/ and no event schema
 //   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
-//            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css
+//            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css; the colour
+//            checks skip comments, where `#142` is an issue reference (rule 22)
 //   rule  9  package.json depends on no graph, canvas or chart library; no <canvas element in
 //            TSX and no getContext( under src/
 //   rule 10  no .env* file in the repository other than .env.example;
 //            every variable src/env.ts reads has a row in .env.example;
-//            no process.env under src/ outside src/env.ts
+//            no read of process.env under src/ outside src/env.ts, dotted or bracketed or
+//            through globalThis/global; nowhere under src/ is process, globalThis or global
+//            aliased, destructured or imported as node:process
 //   rule 11  every docs/log/ entry says "How it was verified" and names a method
+//   rule 12  no interface X or type X = { under src/ when XSchema is exported from src/lib/schema/
+//   rule 13  under src/lib/schema/ and in src/lib/agent/tools.ts, every z.object( is closed by
+//            .strict(); no z.looseObject(, .passthrough(, .catchall( or z.any(; no z.unknown(
+//            except ToolCallInputSchema in src/lib/schema/event.ts
 //   rule 15  no agent:// or eval:// literal under src/ outside src/lib/content/registry.ts
 //   rule 16  no loading.tsx under src/app/, no proxy.ts at the root
 //   rule 19  NEXT_PUBLIC_E2E is read in src/env.ts alone, and tests/fixtures/ is imported
@@ -165,7 +173,9 @@ function shadowBlurRadii(value) {
     if (!roots.some((root) => relative.startsWith(root))) continue;
     const generated = relative === GENERATED_TOKENS;
 
-    readFileSync(file, "utf8")
+    // Comments are blanked first, newlines kept so the line numbers stay right: rule 22 requires a
+    // `#<issue>` on every TODO, and `// TODO #142` is an issue reference, not a hex colour.
+    withoutCommentsKeepingLines(readFileSync(file, "utf8"))
       .split("\n")
       .forEach((line, index) => {
         const at = `line ${index + 1}`;
@@ -301,12 +311,26 @@ if (atRepoRoot) {
       }
     }
   }
+  // Spec 00 rule 10: the environment is read through `process.env` in src/env.ts and nowhere else,
+  // and `process`, `globalThis` and `global` are never aliased, destructured or imported as
+  // `node:process` — the ways a read would slip past a plain `process.env` match.
+  const ENV_READ = /\bprocess\s*(?:\?\.|\.)\s*env\b|\bprocess\s*\[\s*["'`]env["'`]\s*\]/;
+  const GLOBAL_PROCESS =
+    /\b(?:globalThis|global)\s*(?:\?\.|\.)\s*process\b|\b(?:globalThis|global)\s*\[\s*["'`]process["'`]\s*\]/;
+  const NODE_PROCESS =
+    /\bfrom\s*["'`](?:node:)?process["'`]|\bimport\s*\(\s*["'`](?:node:)?process["'`]\s*\)|\brequire\s*\(\s*["'`](?:node:)?process["'`]\s*\)/;
+  const ALIAS = /(?:=|:)\s*(?:process|globalThis|global)\s*(?:[;,)\n}]|$)/m;
+  const DESTRUCTURE = /[}\]]\s*=\s*(?:process|globalThis|global)\b/;
   for (const file of allFiles) {
     if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
-    const relative = path.relative(scanRoot, file);
-    if (relative === "src/env.ts") continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
     if (!relative.startsWith("src/")) continue;
-    if (readFileSync(file, "utf8").includes("process.env")) {
+    const code = withoutComments(readFileSync(file, "utf8"));
+    if (NODE_PROCESS.test(code)) report(file, 10, "imports process (node:process)");
+    if (ALIAS.test(code)) report(file, 10, "aliases process, globalThis or global");
+    if (DESTRUCTURE.test(code)) report(file, 10, "destructures process, globalThis or global");
+    if (relative === "src/env.ts") continue;
+    if (ENV_READ.test(code) || GLOBAL_PROCESS.test(code)) {
       report(file, 10, "reads process.env outside src/env.ts");
     }
   }
@@ -385,6 +409,13 @@ function withoutComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
 }
 
+/** withoutComments, but a block comment keeps its newlines so per-line reports keep their numbers. */
+function withoutCommentsKeepingLines(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+}
+
 {
   for (const file of allFiles) {
     if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
@@ -429,6 +460,121 @@ const URI_FILES = new Set(["src/lib/content/registry.ts"]);
         );
       }
     });
+  }
+}
+
+// Rule 12 — one schema source (spec 00 section 4). Every shared type is `z.infer` of a schema in
+// src/lib/schema/, so a declared `interface X` or `type X = {` under src/ fails when `XSchema` is
+// exported from there: it restates the schema's shape and drifts from it. A type that names no
+// schema, such as a component's props, is not the rule's.
+//
+// Read from the text with comments removed, which is enough for these two declaration forms; the
+// parser-backed version (oxc-parser, spec 00 section 4.1) can replace it without changing a fixture.
+const SCHEMA_DIR = "src/lib/schema/";
+const EXPORTED_SCHEMA = /\bexport\s+const\s+([A-Z]\w*)Schema\b/g;
+const RESTATED_TYPE =
+  /^\s*(?:export\s+)?(?:declare\s+)?(?:interface\s+([A-Z]\w*)\b|type\s+([A-Z]\w*)\s*(?:<[^=]*>)?\s*=\s*\{)/;
+{
+  const schemaNames = new Set();
+  for (const file of allFiles) {
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith(SCHEMA_DIR) || !relative.endsWith(".ts")) continue;
+    for (const match of withoutComments(readFileSync(file, "utf8")).matchAll(EXPORTED_SCHEMA)) {
+      schemaNames.add(match[1]);
+    }
+  }
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    withoutComments(readFileSync(file, "utf8"))
+      .split("\n")
+      .forEach((line, index) => {
+        const match = RESTATED_TYPE.exec(line);
+        const name = match?.[1] ?? match?.[2];
+        if (name !== undefined && schemaNames.has(name)) {
+          report(
+            file,
+            12,
+            `line ${index + 1}: ${name} restates ${name}Schema; use z.infer<typeof ${name}Schema> from ${SCHEMA_DIR}`,
+          );
+        }
+      });
+  }
+}
+
+// Rule 13 — boundary schemas are strict (spec 00 section 4). Under src/lib/schema/ and in the tool
+// definitions, every `z.object(` is closed by `.strict()` (z.strictObject is the spelling this
+// project uses), and nothing is loosened with `z.looseObject(`, `.passthrough(`, `.catchall(` or
+// `z.any(`. `z.unknown(` is forbidden with one carve-out, known by name: `ToolCallInputSchema` in
+// src/lib/schema/event.ts, the tool-call event's `input`, which keeps what the model sent and is
+// re-parsed by the tool's own input schema before anything reads it (spec 01 section 1.5).
+//
+// From the text with comments removed. What needs the parser stays a review item until oxc-parser
+// arrives: a schema imported under another name, or built from a variable object.
+const STRICT_ROOTS = [SCHEMA_DIR, "src/lib/agent/tools.ts"];
+const UNKNOWN_CARVE_OUT = { file: "src/lib/schema/event.ts", name: "ToolCallInputSchema" };
+const LOOSENERS = [
+  [/\bz\s*\.\s*looseObject\s*\(/, "z.looseObject( lets unknown keys through"],
+  [/\.\s*passthrough\s*\(/, ".passthrough( lets unknown keys through"],
+  [/\.\s*catchall\s*\(/, ".catchall( lets unknown keys through"],
+  [/\bz\s*\.\s*any\s*\(/, "z.any( accepts anything (rule 1)"],
+];
+
+/** The index just past the parenthesis that closes the one opened at `open`, or -1. */
+function closingParen(code, open) {
+  let depth = 0;
+  for (let at = open; at < code.length; at += 1) {
+    if (code[at] === "(") depth += 1;
+    else if (code[at] === ")") {
+      depth -= 1;
+      if (depth === 0) return at + 1;
+    }
+  }
+  return -1;
+}
+
+function lineOf(code, offset) {
+  return code.slice(0, offset).split("\n").length;
+}
+
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!STRICT_ROOTS.some((root) => relative === root || relative.startsWith(root))) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+
+    for (const match of code.matchAll(/\bz\s*\.\s*object\s*\(/g)) {
+      const end = closingParen(code, match.index + match[0].length - 1);
+      const strict = end !== -1 && /^\s*\.\s*strict\s*\(\s*\)/.test(code.slice(end));
+      if (!strict) {
+        report(
+          file,
+          13,
+          `line ${lineOf(code, match.index)}: z.object( is not strict; use z.strictObject(`,
+        );
+      }
+    }
+    for (const [pattern, why] of LOOSENERS) {
+      for (const match of code.matchAll(new RegExp(pattern, "g"))) {
+        report(file, 13, `line ${lineOf(code, match.index)}: ${why}`);
+      }
+    }
+    for (const match of code.matchAll(/\bz\s*\.\s*unknown\s*\(/g)) {
+      const lineStart = code.lastIndexOf("\n", match.index) + 1;
+      const before = code.slice(lineStart, match.index);
+      const carvedOut =
+        relative === UNKNOWN_CARVE_OUT.file &&
+        new RegExp(`\\b${UNKNOWN_CARVE_OUT.name}\\s*=\\s*$`).test(before);
+      if (!carvedOut) {
+        report(
+          file,
+          13,
+          `line ${lineOf(code, match.index)}: z.unknown( outside ${UNKNOWN_CARVE_OUT.name}, rule 13's one carve-out`,
+        );
+      }
+    }
   }
 }
 
@@ -491,5 +637,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 7, 9, 10, 11, 15, 16, 19 and 22 pass. The parser-backed rules (1, 3, 4, 5, 8, 12, 13, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
+  "check:rules: rules 2, 7, 9, 10, 11, 12, 13, 15, 16, 19 and 22 pass. The other parser-backed rules (1, 3, 4, 5, 8, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
 );
