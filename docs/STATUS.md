@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
 
-Batch `batch/b-2` (B-2, B-3) is in `main`. **The current batch is `batch/b-3`**: B-6 (#99, the pinned design and its boards), B-4 (#97, content) and B-5 (#98, tools). B-6 shares no files with B-4 or B-5, so they can merge into the batch in any order; B-5 branches after B-4 has merged, because the tools read the content registry. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batch `batch/b-2` (B-2, B-3) is in `main`. **The current batch is `batch/b-3`**: B-6 (#99, the pinned design and its boards, merged into the batch) and B-4 (#97, content). The owner stopped the batch after B-4 (2026-12-01), so B-5 (#98, tools) waits for the next batch, which branches from `main` after b-3 merges. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 What the old build left, and where:
 
@@ -36,7 +36,7 @@ What the old build left, and where:
 
 ## Waiting on the owner
 
-1. **Answer the four design questions on B-6** (#99) and merge batch b-3 when its review is done.
+1. **Merge batch b-3** (#138) when its review is done. B-6's design questions are settled (D-037).
 2. **Switch on "Item closed" and "Pull request merged"** in the project's Workflows page. Both are off, which is why closed issues never reached Done. They cannot be set through the API (B-7).
 3. Add `CONTACT_TO=<the owner's address>` to `.env.local` and to the Vercel project before S-5.
 4. Review the input gate's lists in spec 04 before S-4 merges (D-030).
