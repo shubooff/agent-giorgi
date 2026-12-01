@@ -13,12 +13,15 @@
 //            .setState(, nothing outside src/lib/run/ imports the reducer, and the UI store
 //            imports nothing from src/lib/run/ and no event schema
 //   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
-//            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css
+//            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css; the colour
+//            checks skip comments, where `#142` is an issue reference (rule 22)
 //   rule  9  package.json depends on no graph, canvas or chart library; no <canvas element in
 //            TSX and no getContext( under src/
 //   rule 10  no .env* file in the repository other than .env.example;
 //            every variable src/env.ts reads has a row in .env.example;
-//            no process.env under src/ outside src/env.ts
+//            no read of process.env under src/ outside src/env.ts, dotted or bracketed or
+//            through globalThis/global; nowhere under src/ is process, globalThis or global
+//            aliased, destructured or imported as node:process
 //   rule 11  every docs/log/ entry says "How it was verified" and names a method
 //   rule 12  no interface X or type X = { under src/ when XSchema is exported from src/lib/schema/
 //   rule 13  under src/lib/schema/ and in src/lib/agent/tools.ts, every z.object( is closed by
@@ -170,7 +173,9 @@ function shadowBlurRadii(value) {
     if (!roots.some((root) => relative.startsWith(root))) continue;
     const generated = relative === GENERATED_TOKENS;
 
-    readFileSync(file, "utf8")
+    // Comments are blanked first, newlines kept so the line numbers stay right: rule 22 requires a
+    // `#<issue>` on every TODO, and `// TODO #142` is an issue reference, not a hex colour.
+    withoutCommentsKeepingLines(readFileSync(file, "utf8"))
       .split("\n")
       .forEach((line, index) => {
         const at = `line ${index + 1}`;
@@ -306,12 +311,26 @@ if (atRepoRoot) {
       }
     }
   }
+  // Spec 00 rule 10: the environment is read through `process.env` in src/env.ts and nowhere else,
+  // and `process`, `globalThis` and `global` are never aliased, destructured or imported as
+  // `node:process` — the ways a read would slip past a plain `process.env` match.
+  const ENV_READ = /\bprocess\s*(?:\?\.|\.)\s*env\b|\bprocess\s*\[\s*["'`]env["'`]\s*\]/;
+  const GLOBAL_PROCESS =
+    /\b(?:globalThis|global)\s*(?:\?\.|\.)\s*process\b|\b(?:globalThis|global)\s*\[\s*["'`]process["'`]\s*\]/;
+  const NODE_PROCESS =
+    /\bfrom\s*["'`](?:node:)?process["'`]|\bimport\s*\(\s*["'`](?:node:)?process["'`]\s*\)|\brequire\s*\(\s*["'`](?:node:)?process["'`]\s*\)/;
+  const ALIAS = /(?:=|:)\s*(?:process|globalThis|global)\s*(?:[;,)\n}]|$)/m;
+  const DESTRUCTURE = /[}\]]\s*=\s*(?:process|globalThis|global)\b/;
   for (const file of allFiles) {
     if (!/\.(ts|tsx|mts|cts)$/.test(file)) continue;
-    const relative = path.relative(scanRoot, file);
-    if (relative === "src/env.ts") continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
     if (!relative.startsWith("src/")) continue;
-    if (readFileSync(file, "utf8").includes("process.env")) {
+    const code = withoutComments(readFileSync(file, "utf8"));
+    if (NODE_PROCESS.test(code)) report(file, 10, "imports process (node:process)");
+    if (ALIAS.test(code)) report(file, 10, "aliases process, globalThis or global");
+    if (DESTRUCTURE.test(code)) report(file, 10, "destructures process, globalThis or global");
+    if (relative === "src/env.ts") continue;
+    if (ENV_READ.test(code) || GLOBAL_PROCESS.test(code)) {
       report(file, 10, "reads process.env outside src/env.ts");
     }
   }
@@ -388,6 +407,13 @@ const E2E_READ = /[.[]\s*["']?NEXT_PUBLIC_E2E/;
 
 function withoutComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
+}
+
+/** withoutComments, but a block comment keeps its newlines so per-line reports keep their numbers. */
+function withoutCommentsKeepingLines(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "))
+    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
 }
 
 {

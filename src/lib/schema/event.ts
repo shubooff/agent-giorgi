@@ -385,7 +385,10 @@ function webOrder(events: readonly AgentEvent[], issues: Issue[]): void {
   let lastStep = 0;
   let stepFinishes = 0;
   const calls = new Map<string, CallRecord>();
-  const answered = new Set<string>();
+  // A call that returned a result, and a draft that asked for approval, kept apart: a content card
+  // is vouched for only by a result, and a draft card only by an approval request.
+  const resulted = new Set<string>();
+  const drafted = new Set<string>();
 
   events.forEach((event, index) => {
     if (index === 0) return;
@@ -401,6 +404,10 @@ function webOrder(events: readonly AgentEvent[], issues: Issue[]): void {
     }
 
     switch (event.type) {
+      case "run-start":
+        // Spec 01 §1.5: run-start comes first and once; a second one would start another run.
+        fail("run-start comes only first");
+        return;
       case "gate-result":
         if (phase !== "gate") fail("gate-result comes once, next after run-start");
         else phase = event.verdict === "pass" ? "context" : "refused";
@@ -480,15 +487,19 @@ function webOrder(events: readonly AgentEvent[], issues: Issue[]): void {
         }
         if (event.type === "approval-request") call.approval = true;
         else call.settled = true;
-        if (event.type !== "tool-error") answered.add(event.callId);
+        if (event.type === "tool-result") resulted.add(event.callId);
+        else if (event.type === "approval-request") drafted.add(event.callId);
         return;
       }
       case "block": {
         const { block } = event;
+        // A content card's id is `<callId>-<n>`. The index is digits only and the call id is all
+        // the rest, so a call `a` cannot vouch for a card `a-b-0` built from another call `a-b`.
+        const owner = /^(.+)-\d+$/.exec(block.id)?.[1];
         const from =
           block.card === "draft"
-            ? answered.has(block.callId) && calls.get(block.callId)?.approval === true
-            : [...answered].some((callId) => block.id.startsWith(`${callId}-`));
+            ? drafted.has(block.callId)
+            : owner !== undefined && resulted.has(owner);
         if (!from) fail("a block follows the result it was built from", ["block", "id"]);
         return;
       }

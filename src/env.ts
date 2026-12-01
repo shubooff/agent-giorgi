@@ -28,8 +28,13 @@ export type PublicEnv = z.infer<typeof PublicEnvSchema>;
 
 type Source = Readonly<Record<string, string | undefined>>;
 
+// A blank row (`RESEND_API_KEY=` in a copied .env.example) reaches us as "", not undefined. It
+// means "not set", so it is dropped with the absent ones; otherwise it fails `.min(1)`, `z.email()`
+// or the enum and the first read of any key throws (review of batch b-2).
 function drop(source: Source): Source {
-  return Object.fromEntries(Object.entries(source).filter(([, value]) => value !== undefined));
+  return Object.fromEntries(
+    Object.entries(source).filter(([, value]) => value !== undefined && value !== ""),
+  );
 }
 
 export function parseServerEnv(source: Source): ServerEnv {

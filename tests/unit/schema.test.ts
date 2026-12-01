@@ -751,6 +751,54 @@ describe("TraceSchema (spec 01 §1.6)", () => {
     );
   });
 
+  it("rejects a second run-start inside a web run (spec 01 §1.5)", () => {
+    bad(
+      TraceSchema,
+      withEvents((events) => [
+        ...events.slice(0, 4),
+        { ...events[0]!, mode: "live", source: "mcp", prompt: "Another prompt" } as AgentEvent,
+        ...events.slice(4),
+      ]),
+      "run-start comes only first",
+    );
+  });
+
+  it("vouches for a content card only by a tool-result of the call its id names", () => {
+    const role = webEvents()[6]!;
+    if (role.type !== "block") throw new Error("fixture: event 6 is the role card");
+    // A draft's approval request is not a result: a role card cannot claim to come from it.
+    const fromDraft = contactTrace();
+    bad(
+      TraceSchema,
+      {
+        ...fromDraft,
+        events: fromDraft.events.map((event) =>
+          event.type === "block"
+            ? {
+                ...role,
+                seq: event.seq,
+                atMs: event.atMs,
+                block: { ...role.block, id: "call-9-0" },
+              }
+            : event,
+        ),
+      },
+      "a block follows the result it was built from",
+    );
+    // `call-1` answered, but `call-1-b-0` names a call `call-1-b`, which never did.
+    bad(
+      TraceSchema,
+      withEvents((events) =>
+        events.map((event) =>
+          event.type === "block"
+            ? { ...event, block: { ...event.block, id: "call-1-b-0" } }
+            : event,
+        ),
+      ),
+      "a block follows the result it was built from",
+    );
+  });
+
   it("puts the gate and context first in a web run", () => {
     bad(
       TraceSchema,

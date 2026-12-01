@@ -5,8 +5,9 @@
 // so a replaced release does not become a trusted binary.
 //
 // Two modes, as the spec describes them:
-//   --range <a>..<b>   the pushed range only (the pre-push hook passes this)
-//   (default)          `gitleaks git` over the full history, which is what CI's static job needs
+//   --range <a>..<b>   one range only, for when the full scan gets slow; nothing passes it today
+//   (default)          `gitleaks git` over the full history, which CI's static job and the
+//                      pre-push hook both run (lefthook.yml says why the hook takes it all)
 //
 // Checksums: github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt
 
