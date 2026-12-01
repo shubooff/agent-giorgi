@@ -303,9 +303,34 @@ describe("topic keywords", () => {
     );
   });
 
+  it("leave out function words, so 'and' or 'use' never makes a question on-topic (review of batch b-3)", () => {
+    // content/skills/ai-systems.ts names "Claude and tool use"; the topic words are "claude" and
+    // "tool", not "and" or "use".
+    expect(registry.topicKeywords).toContain("claude");
+    for (const word of ["and", "use", "the", "for", "with"]) {
+      expect(registry.topicKeywords, word).not.toContain(word);
+    }
+    // The reviewer's example: no word of it is a topic word any more.
+    const words = "what is the capital of france and spain".split(" ");
+    expect(words.filter((word) => registry.topicKeywords.includes(word))).toEqual([]);
+  });
+
   it("widen with the real content", () => {
     for (const word of ["postgresql", "migration", "harness", "engineer", "docker"]) {
       expect(registry.topicKeywords, word).toContain(word);
     }
+  });
+});
+
+describe("context-card captions", () => {
+  it("quote the model's limits and the built tool count, so they cannot drift (review of batch b-3)", () => {
+    const caption = (id: string) =>
+      agentConfig.contextCards.find((card) => card.id === id)?.caption;
+    const { maxPromptChars, maxSteps, maxOutputTokens } = agentConfig.model;
+    expect(caption("question")).toBe(`≤ ${maxPromptChars} chars · no history`);
+    expect(caption("tools")).toBe(`${registry.modelTools.length} tools · JSON schemas`);
+    expect(caption("limits")).toBe(
+      `step 0 / ${maxSteps} · ${maxOutputTokens.toLocaleString("en-US")} tokens out`,
+    );
   });
 });

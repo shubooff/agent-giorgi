@@ -136,8 +136,48 @@ function checkMcpQueries(config: AgentConfig): void {
   });
 }
 
-// Words of three characters or more from the content's own vocabulary, so a content edit widens
-// the gate's on-topic check without a config change (spec 01 section 2, spec 04 section 7.3).
+// Function words carry no topic: "and" in "Claude and tool use" would let "the capital of France
+// and Spain" through the on-topic check (review of batch b-3). Spec 01 section 2 lists them.
+const STOP_WORDS: ReadonlySet<string> = new Set([
+  "and",
+  "the",
+  "for",
+  "with",
+  "use",
+  "using",
+  "from",
+  "into",
+  "onto",
+  "via",
+  "per",
+  "are",
+  "was",
+  "has",
+  "had",
+  "its",
+  "our",
+  "your",
+  "you",
+  "all",
+  "any",
+  "not",
+  "but",
+  "how",
+  "what",
+  "who",
+  "why",
+  "when",
+  "where",
+  "can",
+  "out",
+  "off",
+  "one",
+  "new",
+]);
+
+// Words of three characters or more from the content's own vocabulary, minus STOP_WORDS, so a
+// content edit widens the gate's on-topic check without a config change (spec 01 section 2,
+// spec 04 section 7.3).
 function contentWords(items: readonly ContentItem[]): string[] {
   const phrases = items.flatMap((item) => {
     switch (item.kind) {
@@ -155,7 +195,7 @@ function contentWords(items: readonly ContentItem[]): string[] {
     phrase
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
-      .filter((word) => word.length >= 3),
+      .filter((word) => word.length >= 3 && !STOP_WORDS.has(word)),
   );
 }
 

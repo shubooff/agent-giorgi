@@ -16,7 +16,7 @@ Sections 4 and 5 describe `.github/workflows/ci.yml`, `.github/workflows/claude-
 6. **Log.** Add `docs/log/YYYY-MM-DD-<slug>.md` in the format of `docs/log/README.md`: what was done, how it was verified. One file per session, never an edit to another entry.
 7. **Push and open the pull request** into the batch branch (`--base batch/<name>`). The title is the issue title (`<ID> · <title>`). The body starts with `Refs #<n>` and follows section 3. It is `Refs`, not `Closes`: GitHub ignores closing keywords in a pull request whose base is not the default branch, so the issue is closed by the batch pull request.
 8. **Set the status** to `In review`: `python3 tools/project_item.py <n> --status "In review"`.
-9. **Merge into the batch** when CI is green (section 1.1). Copilot reviews the task pull request once when it opens (section 5.2, D-036); answer or fix its findings before merging, as in section 5.4. No other review happens here. The issue stays open and `In review` until the batch reaches `main`.
+9. **Merge into the batch** when CI is green (section 1.1). Copilot is asked to review the task pull request once when it opens (section 5.2, D-036); if it does, answer or fix its findings before merging, as in section 5.4. **As of 2026-12-01 Copilot has reviewed no pull request here** (D-036), so a task merges on CI alone until it does. No other review happens here. The issue stays open and `In review` until the batch reaches `main`.
 10. **The batch is reviewed and the owner merges it** into `main` (section 5). `Done` follows from the project's workflows (section 9) and is never set by hand or by a script.
 
 A session that cannot finish a task says so in the pull request and leaves the issue open. It does not merge, and it does not close the issue.
@@ -134,7 +134,7 @@ Shape:
 
 **`/security-review`.** The runtime and contact batch (section 1.2) gets the workflow's review and, in addition, `/security-review` run by a fresh session that did not write the batch, on a checkout of the batch branch. The session posts its findings as one comment on the batch pull request. The workflow does not run it; the orchestrating session starts it when it marks the batch ready, and the batch description names it under "How it was verified".
 
-**Copilot.** GitHub Copilot also reviews pull requests into `main`, requested automatically by the ruleset (section 9, D-024) when a pull request opens, not on each push and not on drafts. A second ruleset does the same for every task pull request into a `batch/**` branch (D-036), so each task gets one Copilot review before it merges into its batch; it holds no other rule and blocks nothing. It is a second, independent reviewer on a different model, and it costs no Actions minutes.
+**Copilot.** GitHub Copilot also reviews pull requests into `main`, requested automatically by the ruleset (section 9, D-024) when a pull request opens, not on each push and not on drafts. A second ruleset does the same for every task pull request into a `batch/**` branch (D-036); it holds no other rule and blocks nothing. Neither ruleset has produced a review yet: on #140, the first task pull request after the second ruleset, none appeared, automatically or by hand. It is a second, independent reviewer on a different model, and it costs no Actions minutes.
 
 - It comments only, and is not a required approval.
 - Its findings are handled exactly like Claude's (section 5.4).

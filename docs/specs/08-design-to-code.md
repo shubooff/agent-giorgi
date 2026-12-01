@@ -55,7 +55,7 @@ So the board server is `python3 -m http.server --directory design/source/canvas`
 
 **How the boards were captured** (B-6, for the next capture). The prototype runs in an iframe of the board's size inside headless Chrome, a state is opened by `#state=`, and after it settles the overlay, the top bar, the board and the live region are serialized as they are; the page's stylesheet is resolved for that viewport (media queries that match are unwrapped and the rest dropped, `vw` and `vh` become pixels, `html` and `body` become `.ag-root`) into one stylesheet per width. This is the v18 canvas's capture style, done from the stylesheet's text rather than the CSS object model, which had dropped the drawer's border. A phone board is re-laid at its full height before it is serialized, so no scrollbar takes width.
 
-`pnpm design:source --check` fails when any file under `source/` no longer matches its recorded sha256, when a file has been added or removed, when `canvas.json` and the manifest disagree about the set of boards or any board's id or size, when an `expected-fail` region names no issue, or when a waiver is incomplete or matches nothing. It runs at the **commit level** (the pre-commit hook, spec 00 §1) and costs a few hashes and no browser.
+`pnpm design:source --check` fails when any file under `source/` no longer matches its recorded sha256, when a file has been added or removed, when `canvas.json` and the manifest disagree about the set of boards or any board's id or size, when an `expected-fail` region names no issue, or when a waiver is incomplete or names a region the board does not list. Whether a waiver still matches an element needs the board's DOM, so `pnpm test:design` checks that when it runs the board (section 4.3). It runs at the **commit level** (the pre-commit hook, spec 00 §1) and costs a few hashes and no browser.
 
 Formatter and linter ignore `design/source/` and `design/reference/`, so the pinned copies stay byte for byte.
 
@@ -147,7 +147,7 @@ A waiver is typed and complete or it is not a waiver:
   approvedBy: 'owner', approvedOn: '2026-12-02', issue: 142 }
 ```
 
-`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them, and on a waiver that matches nothing — a waiver that has quietly stopped applying is noise. A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix.
+`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them or naming a region the board does not list; `pnpm test:design` fails on a waiver that matches no element of its board — a waiver that has quietly stopped applying is noise. (The second check arrives with the extractor; until then no waiver exists.) A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix.
 
 ---
 
@@ -275,7 +275,7 @@ The scripts are spec 00 §2's; this spec adds none.
 | Command | What it does |
 |---|---|
 | `pnpm design:source` (`--record` is the default) | write `design/source/source.json` from the files on disk |
-| `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete or unused waiver |
+| `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete waiver or one naming a region the board lacks |
 | `pnpm design:tokens` | generate `src/app/tokens.css` and `src/lib/motion/tokens.ts` |
 | `pnpm design:tokens --check` | fail when either generated file drifts |
 | `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.3 and 5.4. `--board` takes `<state>@<width>` (`answer@1440`). With no narrowing, every active board |
@@ -291,7 +291,8 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 |---|---|---|
 | The pinned source matches the artifacts it came from | `pnpm design:source --check` against the recorded sha256 | commit |
 | The manifest lists exactly the canvas's 24 boards, with their ids and sizes | the same check, reading `canvas.json` | commit |
-| Every `expected-fail` region names an issue, every waiver is complete and still matches | the same check | commit |
+| Every `expected-fail` region names an issue, every waiver is complete and names a listed region | the same check | commit |
+| Every waiver still matches an element of its board | `pnpm test:design`, when it runs the board | pull request |
 | The code's tokens equal the design source, delays included | `pnpm design:tokens --check` | commit |
 | Each `enforced` region of a touched board matches its board | check 5.1, separate tests, run by the author and re-run at the batch review when a region flips | PR, batch |
 | Each `expected-fail` region is still failing | one test marked expected to fail; the run fails when it starts passing | PR |

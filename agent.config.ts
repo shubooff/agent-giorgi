@@ -7,6 +7,60 @@ import { parseOrThrow } from "@/lib/content/load";
 // identity.sample is true until the owner's own text replaces this (D-016, W-6). The owner's
 // LinkedIn address is not in the repository, so `links` carries GitHub only; W-6 adds the rest.
 // The gate lists are spec 04 section 7.3's proposals, which the owner reviews before S-4 merges.
+// The context cards' idle captions quote these numbers, so they are built from the same values and
+// cannot drift from them (spec 02 section 2: nothing in a region is a literal; review of batch b-3).
+const model = { id: "claude-haiku-5-5", maxOutputTokens: 1200, maxSteps: 4, maxPromptChars: 300 };
+
+const tools = [
+  {
+    name: "get_about",
+    title: "About",
+    description:
+      "His story, the principles he works by, what he is doing now, and how to reach him.",
+    status: "built",
+    mcp: "exposed",
+  },
+  {
+    name: "get_skills",
+    title: "Skills",
+    description: "His skills by area, each with a level and the projects that prove it.",
+    status: "built",
+    mcp: "exposed",
+  },
+  {
+    name: "get_projects",
+    title: "Projects",
+    description: "His work, anonymised: where, his role, the year, what it did and its figures.",
+    status: "built",
+    mcp: "exposed",
+  },
+  {
+    name: "get_roles",
+    title: "Roles",
+    description: "The roles he has held, with their years, scope and the projects that prove them.",
+    status: "built",
+    mcp: "exposed",
+  },
+  {
+    name: "get_lab",
+    title: "Lab",
+    description: "His side projects. Not built yet.",
+    status: "later",
+    mcp: "later",
+  },
+  {
+    name: "draft_contact",
+    title: "Contact",
+    description:
+      "Prepares a draft message to him for a person to review. It never sends: the visitor approves and sends it.",
+    status: "built",
+    mcp: "never",
+  },
+] as const;
+
+// The tools given to the model are the built ones (spec 04 section 3, registry.modelTools).
+const modelToolCount = tools.filter((tool) => tool.status === "built").length;
+
 const agentConfig: AgentConfig = parseOrThrow(
   AgentConfigSchema,
   {
@@ -22,55 +76,8 @@ const agentConfig: AgentConfig = parseOrThrow(
     evaluator: { uri: "eval://engineering-standards", label: "Engineering standards" },
     repository: "https://github.com/shubooff/agent-giorgi",
     links: [{ label: "GitHub", href: "https://github.com/shubooff", kind: "github" }],
-    model: { id: "claude-haiku-5-5", maxOutputTokens: 1200, maxSteps: 4, maxPromptChars: 300 },
-    tools: [
-      {
-        name: "get_about",
-        title: "About",
-        description:
-          "His story, the principles he works by, what he is doing now, and how to reach him.",
-        status: "built",
-        mcp: "exposed",
-      },
-      {
-        name: "get_skills",
-        title: "Skills",
-        description: "His skills by area, each with a level and the projects that prove it.",
-        status: "built",
-        mcp: "exposed",
-      },
-      {
-        name: "get_projects",
-        title: "Projects",
-        description:
-          "His work, anonymised: where, his role, the year, what it did and its figures.",
-        status: "built",
-        mcp: "exposed",
-      },
-      {
-        name: "get_roles",
-        title: "Roles",
-        description:
-          "The roles he has held, with their years, scope and the projects that prove them.",
-        status: "built",
-        mcp: "exposed",
-      },
-      {
-        name: "get_lab",
-        title: "Lab",
-        description: "His side projects. Not built yet.",
-        status: "later",
-        mcp: "later",
-      },
-      {
-        name: "draft_contact",
-        title: "Contact",
-        description:
-          "Prepares a draft message to him for a person to review. It never sends: the visitor approves and sends it.",
-        status: "built",
-        mcp: "never",
-      },
-    ],
+    model,
+    tools,
     contextCards: [
       {
         id: "who",
@@ -82,13 +89,23 @@ const agentConfig: AgentConfig = parseOrThrow(
       {
         id: "question",
         title: "This question",
-        caption: "≤ 300 chars · no history",
+        caption: `≤ ${model.maxPromptChars} chars · no history`,
         shows: "prompt-chars",
       },
       { id: "rules", title: "Rules", caption: "only real items · cite ids", shows: "none" },
-      { id: "tools", title: "Tool list", caption: "6 tools · JSON schemas", shows: "tool-count" },
+      {
+        id: "tools",
+        title: "Tool list",
+        caption: `${modelToolCount} tools · JSON schemas`,
+        shows: "tool-count",
+      },
       { id: "format", title: "Answer format", caption: "cards · sources required", shows: "none" },
-      { id: "limits", title: "Limits", caption: "step 0 / 4 · 1,200 tokens out", shows: "step" },
+      {
+        id: "limits",
+        title: "Limits",
+        caption: `step 0 / ${model.maxSteps} · ${model.maxOutputTokens.toLocaleString("en-US")} tokens out`,
+        shows: "step",
+      },
     ],
     gate: {
       injectionPhrases: [
