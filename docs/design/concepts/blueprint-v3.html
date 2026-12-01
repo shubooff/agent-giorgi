@@ -1,0 +1,823 @@
+<meta charset="utf-8">
+<title>Agent Giorgi Blueprint v3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
+<style>
+/* Blueprint v3. Same design system, keynote-grade execution: one full-bleed stage,
+   few words on it, one caption that narrates, one inspector that explains. */
+:root {
+  color-scheme: dark;
+  --color-bg-canvas: #090a0c; --color-bg-surface: #111317; --color-bg-elevated: #181b21; --color-bg-sunken: #0d0e11;
+  --color-border-subtle: #232730; --color-border-active: #3b4252;
+  --color-text-primary: #f3f4f6; --color-text-muted: #8b949e; --color-text-faint: #5a626e;
+  --color-focus-ring: #8b949e;
+  --color-signal-agent: #f59e0b; --color-signal-memory: #38bdf8; --color-signal-tool: #a78bfa; --color-signal-eval: #10b981;
+  --color-signal-agent-dim: #6b5420; --color-signal-memory-dim: #1f4f68; --color-signal-tool-dim: #4a3f73; --color-signal-eval-dim: #135943;
+  --color-signal-error: #f43f5e;
+  /* NEW: the stage floor and the graphite the parts are made of */
+  --color-stage: #060709; --color-graphite: #14161b; --color-graphite-top: #1b1e24; --color-conduit: #1e222a;
+  --font-sans: Geist, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-card: 10px; --radius-chip: 8px; --radius-badge: 4px; --radius-pill: 999px;
+  --shadow-inset-top: inset 0 1px 0 rgba(255,255,255,0.05);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-fast: 120ms; --duration-status: 300ms; --duration-caption: 520ms;
+}
+html, body { height: 100%; margin: 0; }
+body { background: var(--color-stage); color: var(--color-text-primary); font: 400 15px/22px var(--font-sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.mono-badge { font: 600 10px/12px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+
+.stage { position: fixed; inset: 0; overflow: clip; touch-action: none; cursor: grab; background: var(--color-stage); }
+.stage[data-drag] { cursor: grabbing; }
+.canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lb { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform, opacity; transition: opacity 400ms var(--ease-standard); }
+
+/* top bar: quiet, glassless, just type */
+.top { position: absolute; left: 0; right: 0; top: 0; z-index: 40; display: flex; align-items: center; gap: 14px; height: 56px;
+  padding: 0 max(20px, env(safe-area-inset-right, 0px)) 0 max(20px, env(safe-area-inset-left, 0px)); pointer-events: none; }
+.top > * { pointer-events: auto; }
+.brand { font: 500 13px/16px var(--font-mono); color: var(--color-text-primary); }
+.brand span { color: var(--color-text-faint); }
+.phase { display: inline-flex; align-items: center; gap: 8px; margin-left: 8px; color: var(--color-text-muted); }
+.phase i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.phase[data-phase="PLANNING"], .phase[data-phase="ROUTING"], .phase[data-phase="SYNTHESIZING"] { color: var(--color-signal-agent); }
+.phase[data-phase="VERIFIED"] { color: var(--color-signal-eval); }
+.top .spacer { flex: 1; }
+.btn { height: 30px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-subtle); background: rgb(17 19 23 / 0.7);
+  color: var(--color-text-muted); cursor: pointer; white-space: nowrap; transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard); }
+.btn:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.btn--primary { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.badge { color: var(--color-text-faint); }
+
+/* the caption: one line of narration, set like a keynote super */
+.caption { position: absolute; left: 50%; bottom: 64px; z-index: 30; transform: translateX(-50%); text-align: center; pointer-events: none; width: min(760px, calc(100% - 40px)); }
+.caption__h { font: 600 30px/36px var(--font-sans); letter-spacing: -0.025em; text-wrap: balance; transition: opacity var(--duration-caption) var(--ease-standard), transform var(--duration-caption) var(--ease-standard); }
+.caption__s { margin-top: 8px; font: 400 13px/18px var(--font-mono); color: var(--color-text-muted); transition: opacity var(--duration-caption) var(--ease-standard) 80ms, transform var(--duration-caption) var(--ease-standard) 80ms; }
+.caption[data-out] .caption__h, .caption[data-out] .caption__s { opacity: 0; transform: translateY(8px); }
+.caption b { font-weight: 600; }
+.caption .k-memory { color: var(--color-signal-memory); } .caption .k-tool { color: var(--color-signal-tool); }
+.caption .k-eval { color: var(--color-signal-eval); } .caption .k-agent { color: var(--color-signal-agent); }
+
+/* names on the parts: small, set in the system face, nothing else */
+.nm { transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.nm__t { font: 500 12px/16px var(--font-sans); letter-spacing: -0.005em; color: var(--color-text-primary); text-shadow: 0 1px 2px rgba(0,0,0,0.9); }
+.nm__k { font: 500 9px/11px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-text-faint); }
+.nm__stem { width: 1px; height: 20px; background: var(--color-border-active); opacity: 0.7; }
+.nm[data-s="active"] .nm__k { color: var(--acc); }
+.nm[data-s="done"] .nm__k { color: var(--color-text-muted); }
+.nm[data-s="pass"] .nm__k { color: var(--color-signal-eval); }
+.nm--agent .nm__t { font: 600 15px/18px var(--font-sans); letter-spacing: -0.02em; }
+.nm--small { transform: translate(-50%, -50%); }
+.nm--small .nm__t { font: 500 10px/12px var(--font-mono); color: var(--color-text-muted); }
+.nm--small .nm__k, .nm--small .nm__stem { display: none; }
+.nm--small[data-s="active"] .nm__t, .nm--small[data-s="done"] .nm__t { color: var(--color-text-primary); }
+.nm--small[data-s="pass"] .nm__t { color: var(--color-text-primary); }
+.nm--small[data-s="pass"] .nm__t::after { content: " ✓"; color: var(--color-signal-eval); }
+.far .nm--small:not([data-s="active"]):not([data-s="done"]):not([data-s="pass"]) { opacity: 0; }
+
+/* the payload's ticket: a dark glass tab above the capsule */
+.tk { transform: translate(-50%, calc(-100% - 16px)); padding: 6px 10px 7px; border-radius: 8px; background: rgb(14 16 20 / 0.92);
+  border: 1px solid rgb(255 255 255 / 0.08); box-shadow: var(--shadow-inset-top), 0 8px 24px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 2px; }
+.tk__1 { display: flex; align-items: center; gap: 7px; font: 500 11px/14px var(--font-mono); color: var(--color-text-primary); }
+.tk__1 i { width: 6px; height: 6px; border-radius: 50%; background: var(--k); }
+.tk__1 em { font-style: normal; color: var(--color-text-faint); font-size: 10px; letter-spacing: 0.06em; }
+.tk__2 { font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+.tk--small { padding: 3px 7px; } .tk--small .tk__1 { font-size: 10px; }
+
+/* the inspector: the one place details live */
+.inspector { position: absolute; right: max(20px, env(safe-area-inset-right, 0px)); top: 72px; z-index: 30; width: 300px;
+  padding: 16px; border-radius: 14px; background: rgb(14 16 20 / 0.86); border: 1px solid rgb(255 255 255 / 0.07);
+  box-shadow: var(--shadow-inset-top), 0 24px 48px rgba(0,0,0,0.45); backdrop-filter: blur(14px);
+  display: flex; flex-direction: column; gap: 10px; transition: opacity var(--duration-caption) var(--ease-standard), transform var(--duration-caption) var(--ease-standard); }
+.inspector[data-out] { opacity: 0; transform: translateY(-6px); }
+.ins__k { display: flex; align-items: center; gap: 8px; color: var(--color-text-faint); }
+.ins__k i { width: 6px; height: 6px; border-radius: 50%; background: var(--acc, var(--color-text-faint)); }
+.ins__t { font: 600 18px/22px var(--font-sans); letter-spacing: -0.02em; }
+.ins__u { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); margin-top: -6px; }
+.ins__rows { display: grid; grid-template-columns: 52px 1fr; gap: 6px 10px; padding-top: 10px; border-top: 1px solid var(--color-border-subtle); }
+.ins__rows span:nth-child(odd) { font: 600 9px/14px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); }
+.ins__rows span:nth-child(even) { font: 400 11px/14px var(--font-mono); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.ins__m { font: 500 12px/16px var(--font-mono); color: var(--color-text-primary); padding-top: 10px; border-top: 1px solid var(--color-border-subtle); }
+.ins__rail { display: flex; gap: 4px; }
+.ins__rail span { flex: 1; text-align: center; padding: 4px 0; border-radius: 6px; border: 1px solid var(--color-border-subtle); font: 600 9px/12px var(--font-mono); letter-spacing: 0.08em; color: var(--color-text-faint);
+  transition: color var(--duration-status) var(--ease-standard), border-color var(--duration-status) var(--ease-standard); }
+.ins__rail span[data-s="done"] { color: var(--color-text-muted); border-color: var(--color-border-active); }
+.ins__rail span[data-s="active"] { color: var(--color-text-primary); border-color: var(--color-signal-agent); }
+
+/* the answer: rises from the bottom when the run lands */
+.answer { position: absolute; right: max(20px, env(safe-area-inset-right, 0px)); top: 72px; z-index: 31; width: min(380px, calc(100% - 40px)); transform: translateY(-8px); opacity: 0; pointer-events: none;
+  padding: 18px 20px; border-radius: 16px; background: var(--color-bg-surface); border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: var(--shadow-inset-top), 0 30px 60px rgba(0,0,0,0.55); transition: opacity 700ms var(--ease-standard), transform 700ms var(--ease-standard); }
+.answer[data-open] { opacity: 1; transform: translateY(0); }
+.answer__k { display: flex; justify-content: space-between; color: var(--color-text-faint); }
+.answer__h { margin-top: 10px; font: 600 22px/26px var(--font-sans); letter-spacing: -0.025em; }
+.answer__p { margin-top: 8px; font: 400 14px/21px var(--font-sans); color: var(--color-text-muted); }
+.answer__c { margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+.answer__c span { font: 500 10px/12px var(--font-mono); padding: 4px 7px; border-radius: 6px; background: var(--color-bg-elevated); color: var(--color-text-muted); }
+.answer__c span.ok { color: var(--color-signal-eval); }
+
+/* events: small and quiet in the corner */
+.log { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: 20px; z-index: 30; width: 360px; pointer-events: none; }
+.log ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.log li { display: grid; grid-template-columns: 52px 24px 88px 1fr; gap: 6px; font: 400 10px/14px var(--font-mono); color: var(--color-text-faint);
+  white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; }
+.log li span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.log li:last-child { color: var(--color-text-muted); }
+.ctl { position: absolute; right: max(20px, env(safe-area-inset-right, 0px)); bottom: 20px; z-index: 30; display: flex; gap: 6px; }
+.ctl .btn { min-width: 30px; padding: 0 10px; }
+.err { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-text-muted); padding: 24px; text-align: center; z-index: 50; }
+
+/* about: the notes live behind a button, the stage stays clean */
+.about { position: absolute; right: max(20px, env(safe-area-inset-right, 0px)); top: 72px; z-index: 45; width: 340px; max-height: calc(100% - 140px); overflow-y: auto;
+  padding: 18px; border-radius: 14px; background: var(--color-bg-surface); border: 1px solid var(--color-border-subtle); box-shadow: 0 24px 48px rgba(0,0,0,0.5); }
+.about h2 { margin: 0 0 8px; font: 600 18px/24px var(--font-sans); letter-spacing: -0.02em; }
+.about p, .about li { color: var(--color-text-muted); font-size: 13px; line-height: 20px; }
+.about ul { padding-left: 16px; margin: 8px 0; }
+
+@media (max-width: 860px) {
+  .inspector { display: none; }
+  .caption { bottom: 72px; } .caption__h { font-size: 22px; line-height: 28px; }
+  .log { display: none; }
+  .brand span { display: none; }
+  .answer { top: auto; bottom: 150px; right: 50%; transform: translate(50%, 8px); } .answer[data-open] { transform: translate(50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+
+<section class="stage" id="stage" aria-label="Agent system">
+  <canvas class="canvas" id="canvas"></canvas>
+  <div class="labels" id="labels"></div>
+
+  <header class="top">
+    <div class="brand">agent://giorgi-shubitidze <span>· blueprint v3</span></div>
+    <span class="phase mono-badge" id="phase" data-phase="IDLE"><i></i><span id="phase-text">IDLE</span></span>
+    <span class="spacer"></span>
+    <span class="badge mono-badge" title="A scripted run, not the live model">REPLAY</span>
+    <button class="btn mono-badge" id="about-btn" aria-expanded="false">About</button>
+    <button class="btn btn--primary mono-badge" id="play">Play run</button>
+  </header>
+
+  <aside class="inspector" id="inspector" data-out aria-live="polite"></aside>
+  <aside class="about" id="about" hidden>
+    <h2>Blueprint v3</h2>
+    <p>The same system and the same run as v2, built to the standard of a product launch film: bevelled graphite parts, soft shadows, light that pools under whatever is working, conduits that fill with light as a request travels, and one caption that narrates the run.</p>
+    <ul>
+      <li>Signal colour appears only on live things: an inlaid light strip, a conduit in flight, the capsule riding it.</li>
+      <li>Names sit on the parts; details live in the one inspector at the top right.</li>
+      <li>One call: the camera follows it. Parallel calls: it frames them and holds.</li>
+      <li>Drag to pan, scroll to zoom, ⟲ ⟳ to turn the view.</li>
+    </ul>
+    <p class="mono-badge" style="color:var(--color-text-faint)">A scripted replay. Numbers are sample fields.</p>
+  </aside>
+
+  <div class="caption" id="caption" data-out><div class="caption__h" id="cap-h"></div><div class="caption__s" id="cap-s"></div></div>
+  <div class="answer" id="answer">
+    <div class="answer__k mono-badge"><span>adr-card · adr-005</span><span>sample</span></div>
+    <div class="answer__h">Contracts at the seam</div>
+    <div class="answer__p">Giorgi puts a typed contract at each service seam first, then migrates behind it. The platform migration case shows it at scale.</div>
+    <div class="answer__c"><span>adr-005</span><span>case-platform</span><span class="ok">verified 4 / 4</span></div>
+  </div>
+  <div class="log" aria-live="polite"><ol id="log"></ol></div>
+  <div class="ctl">
+    <button class="btn mono-badge" id="rot-l" aria-label="Turn the view left">⟲</button>
+    <button class="btn mono-badge" id="rot-r" aria-label="Turn the view right">⟳</button>
+    <button class="btn mono-badge" id="zoom-out" aria-label="Zoom out">−</button>
+    <button class="btn mono-badge" id="zoom-in" aria-label="Zoom in">+</button>
+    <button class="btn mono-badge" id="overview">Overview</button>
+  </div>
+</section>
+
+<script>
+var THREE_BASE = window.THREE_BASE;
+
+/* ===================================================================
+   The model. World units; x to the right, z towards the viewer, y up.
+   Each node is a block: centre (x, z), footprint w × d, base y0, height h.
+   Heights carry meaning: the agent is the tower, the foundation is low.
+   =================================================================== */
+var SIG = { agent:'--color-signal-agent', memory:'--color-signal-memory', tool:'--color-signal-tool', eval:'--color-signal-eval', static:'--color-border-active' };
+function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+var N = [], BY = {};
+function node(slug, kind, sig, x, z, w, d, y0, h, t, u, m) {
+  var n = { slug:slug, kind:kind, sig:sig, x:x, z:z, w:w, d:d, y0:y0, h:h, t:t, u:u, m:m || '' };
+  n.top = y0 + h; N.push(n); BY[slug] = n; return n;
+}
+/* v2: each node also carries the rows its callout plate shows when you zoom in.
+   Every row is a field of the content registry or the tool's own contract. */
+node('agent', 'agent', 'agent', 0, 0, 140, 140, 0, 150, 'Giorgi Shubitidze', 'agent://giorgi-shubitidze', 'IDLE · MODEL: HAIKU · 4 TOOLS READY');
+BY.agent.rows = [['model', 'claude-haiku'], ['tools', '4 ready · 1 needs approval'], ['memory', '3 clusters · 10 items']];
+var CLUSTERS = [
+  ['mem_ecom', 'Enterprise e-commerce', 'memory://enterprise-ecommerce', -210, [['adr-001','Cache invalidation'],['adr-002','Idempotent orders'],['case-checkout','Checkout at peak']]],
+  ['mem_arch', 'Solutions architecture', 'memory://solutions-architecture', 0, [['adr-005','Contracts at the seam'],['case-platform','Platform migration'],['stack-pg','PostgreSQL']]],
+  ['mem_ai',   'AI harnesses', 'memory://ai-harnesses', 210, [['adr-003','Pure tool functions'],['adr-004','Human in the loop'],['case-harness','Scored agent harness'],['stack-aisdk','AI SDK + Claude']]]
+];
+function kindsOf(items) { var k = {}; items.forEach(function (it) { var t = it[0].split('-')[0]; k[t] = (k[t] || 0) + 1; });
+  return Object.keys(k).map(function (t) { return k[t] + ' ' + t; }).join(' · '); }
+/* a memory cluster is a stack; its items are thin tiles on its top, two by two */
+CLUSTERS.forEach(function (c) {
+  var cl = node(c[0], 'memory', 'memory', -400, c[3], 210, 160, 0, 44, c[1], c[2], c[4].length + ' items · idle');
+  cl.rows = [['items', kindsOf(c[4])], ['ids', c[4].map(function (it) { return it[0]; }).join(', ')]];
+  c[4].forEach(function (it, i) {
+    var tx = cl.x + (i % 2 ? 52 : -52), tz = cl.z + (i < 2 ? -24 : 42);
+    var ch = node('chip_' + it[0], 'chip', 'memory', tx, tz, 88, 50, cl.top, 5, it[0], it[1]); ch.itemKind = it[0].split('-')[0];
+  });
+});
+/* tools are machines: a body, a housing, an input port facing the agent and a status LED */
+[['tool_stack','Next.js stack','tool://nextjs-stack',-270,'get_stack','{ category?, depth? }','{ rows[], categories[], itemCount }','registry · no network'],
+ ['tool_adr','ADR retriever','tool://adr-retriever',-90,'search_adrs','{ query?, tag?, limit=3 }','{ adrs[], itemCount }','registry · substring match'],
+ ['tool_gh','GitHub inspector','tool://github-inspector',90,'inspect_github','{ repo? }','{ repos[], fetchedAt, itemCount }','network · token · cached'],
+ ['tool_contact','Contact dispatch','tool://contact-dispatch',270,'contact_dispatch','ContactDraft','{ draft, approvalId }','never sends · human approves']].forEach(function (t) {
+  var n = node(t[0], 'tool', 'tool', 400, t[3], 150, 120, 0, 62, t[1], t[2], t[4] + ' · ready');
+  n.rows = [['fn', t[4]], ['in', t[5]], ['out', t[6]], ['note', t[7]]];
+});
+node('eval', 'eval', 'eval', 0, 350, 330, 150, 0, 28, 'Engineering standards', 'eval://engineering-standards', '0 / 4 checks');
+BY.eval.rows = [['checks', 'schema · grounding · tool use · completion'], ['gate', 'all four must pass']];
+[['chk_schema','Schema'],['chk_ground','Grounding'],['chk_tool','Tool use'],['chk_done','Completion']].forEach(function (c, i) {
+  node(c[0], 'check', 'eval', -117 + i * 78, 372, 62, 62, 28, 4, c[1], 'check://' + c[1].toLowerCase().replace(' ', '-'));
+});
+node('output', 'output', 'agent', 760, 0, 200, 160, 42, 18, 'Answer', 'artifact://answer', 'waiting');
+BY.output.rows = [['blocks', 'adr-card · narrative · table · contact · trace'], ['stage', 'opens beside the graph']];
+node('registry', 'registry', 'static', -400, -560, 220, 100, 0, 14, 'Content registry', 'registry://content', '10 items · validated');
+BY.registry.rows = [['items', '5 adr · 3 case · 2 stack'], ['schema', 'zod · validated at build']];
+[['p_mcp','MCP server','/api/mcp','4 read tools · streamable http'],['p_llms','llms.txt','/llms.txt','identity · every id'],['p_md','Markdown view','Accept: text/markdown','Vary: Accept']].forEach(function (p, i) {
+  var n = node(p[0], 'protocol', 'static', -60 + i * 270, -560, 200, 100, 0, 14, p[1], p[2]); n.rows = [['serves', p[3]]];
+});
+/* faint ground tags, like the zone names on a drawing */
+var TAGS = [['memory://', -400, -310], ['tool://', 400, -370], ['eval://', -215, 455], ['artifact://', 760, 110], ['registry · protocols', 140, -680]];
+
+/* ===================================================================
+   Traces: orthogonal segments with rounded corners, routed like a circuit
+   board. A trace is a list of corner points at one elevation, sampled
+   into a polyline with cumulative lengths.
+   =================================================================== */
+var E = [], EBY = {};
+function sideTowards(a, b) {  /* the point on a's footprint edge facing b, and the axis */
+  var dx = b.x - a.x, dz = b.z - a.z;
+  if (Math.abs(dx) / ((a.w + b.w) / 2) >= Math.abs(dz) / ((a.d + b.d) / 2)) return 'x';
+  return 'z';
+}
+function autoRoute(a, b) {
+  var ax = sideTowards(a, b), s, e, f;
+  if (ax === 'x') {
+    var hd = b.x > a.x ? 1 : -1, dz = b.z - a.z;
+    s = [a.x + hd * a.w / 2, a.z + Math.max(-a.d / 2 + 14, Math.min(a.d / 2 - 14, dz * 0.25))];
+    e = [b.x - hd * b.w / 2, b.z];
+    f = Math.max(0.3, Math.min(0.7, 0.66 - Math.abs(e[1] - s[1]) / 1200));
+    var mx = s[0] + (e[0] - s[0]) * f;
+    return [s, [mx, s[1]], [mx, e[1]], e];
+  }
+  var vd = b.z > a.z ? 1 : -1, dx = b.x - a.x;
+  s = [a.x + Math.max(-a.w / 2 + 14, Math.min(a.w / 2 - 14, dx * 0.25)), a.z + vd * a.d / 2];
+  e = [b.x, b.z - vd * b.d / 2];
+  var mz = s[1] + (e[1] - s[1]) * 0.5;
+  return [s, [s[0], mz], [e[0], mz], e];
+}
+/* round each inner corner with a quarter arc, then sample */
+function sampleRoute(pts, y) {
+  var out = [], R = 14;
+  function push(x, z) { var l = out[out.length - 1]; if (l && Math.abs(l.x - x) < 0.01 && Math.abs(l.z - z) < 0.01) return; out.push({ x: x, y: y, z: z }); }
+  push(pts[0][0], pts[0][1]);
+  for (var i = 1; i < pts.length - 1; i++) {
+    var p = pts[i - 1], c = pts[i], n = pts[i + 1];
+    var l1 = Math.hypot(c[0] - p[0], c[1] - p[1]), l2 = Math.hypot(n[0] - c[0], n[1] - c[1]);
+    if (l1 < 0.01 || l2 < 0.01) continue;
+    var r = Math.min(R, l1 / 2, l2 / 2);
+    var ux = (c[0] - p[0]) / l1, uz = (c[1] - p[1]) / l1, vx = (n[0] - c[0]) / l2, vz = (n[1] - c[1]) / l2;
+    var a0x = c[0] - ux * r, a0z = c[1] - uz * r, a1x = c[0] + vx * r, a1z = c[1] + vz * r;
+    for (var k = 0; k <= 6; k++) { var t = k / 6, m = 1 - t;  /* quadratic through the corner: a clean fillet */
+      push(m * m * a0x + 2 * m * t * c[0] + t * t * a1x, m * m * a0z + 2 * m * t * c[1] + t * t * a1z); }
+  }
+  push(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+  var L = 0; out[0].s = 0;
+  for (var j = 1; j < out.length; j++) { L += Math.hypot(out[j].x - out[j - 1].x, out[j].z - out[j - 1].z); out[j].s = L; }
+  return { pts: out, len: L };
+}
+function edge(from, to, kind, route, y) {
+  var a = BY[from], b = BY[to], r = sampleRoute(route || autoRoute(a, b), y == null ? 2 : y);
+  var ed = { id: from + '>' + to, from: from, to: to, kind: kind, pts: r.pts, len: r.len };
+  E.push(ed); EBY[ed.id] = ed; return ed;
+}
+function E_(a, b) { return EBY[a + '>' + b]; }
+/* a point at fraction t of a trace, by length */
+function along(ed, t) {
+  var target = t * ed.len, p = ed.pts;
+  for (var i = 1; i < p.length; i++) if (p[i].s >= target || i === p.length - 1) {
+    var seg = p[i].s - p[i - 1].s, u = seg > 0 ? (target - p[i - 1].s) / seg : 0; u = Math.max(0, Math.min(1, u));
+    return { x: p[i - 1].x + (p[i].x - p[i - 1].x) * u, y: p[i].y, z: p[i - 1].z + (p[i].z - p[i - 1].z) * u, i: i };
+  }
+  return p[p.length - 1];
+}
+CLUSTERS.forEach(function (c, ci) {
+  var cl = BY[c[0]];
+  edge('agent', c[0], 'memory');
+  /* items: down the centre gutter of the stack's top, then into the tile's inner side */
+  c[4].forEach(function (it) { var ch = BY['chip_' + it[0]], hz = cl.z - cl.d / 2 + 8, ix = ch.x + (ch.x < cl.x ? ch.w / 2 : -ch.w / 2);
+    edge(c[0], 'chip_' + it[0], 'memory', [[cl.x, hz], [cl.x, ch.z], [ix, ch.z]], cl.top + 0.6); });
+  /* the registry feeds the stacks over one bus on their left */
+  var bx = -545 - ci * 8, rg = BY.registry;
+  edge('registry', c[0], 'static', [[rg.x - rg.w / 2, rg.z + 30 - ci * 30], [bx, rg.z + 30 - ci * 30], [bx, cl.z], [cl.x - cl.w / 2, cl.z]]);
+});
+['tool_stack','tool_adr','tool_gh','tool_contact'].forEach(function (t) { edge('agent', t, 'tool'); });
+edge('agent', 'eval', 'eval');
+['chk_schema','chk_ground','chk_tool','chk_done'].forEach(function (c) { var ev = BY.eval, ch = BY[c], hz = ev.z - ev.d / 2 + 16;
+  edge('eval', c, 'eval', [[ev.x, hz], [ch.x, hz], [ch.x, ch.z - ch.d / 2]], ev.top + 0.6); });
+edge('agent', 'output', 'agent');
+(function () { var rg = BY.registry, top = rg.z - rg.d / 2;
+  edge('registry', 'p_mcp', 'static');
+  edge('registry', 'p_llms', 'static', [[-360, top], [-360, top - 26], [BY.p_llms.x, top - 26], [BY.p_llms.x, top]]);
+  edge('registry', 'p_md', 'static', [[-400, top], [-400, top - 42], [BY.p_md.x, top - 42], [BY.p_md.x, top]]);
+})();
+
+/* ===================================================================
+   Run state, payloads and the camera. The scene only draws them.
+   =================================================================== */
+var STATE = { nodes: {}, dim: false, touched: {}, packets: [], trails: {}, rings: [], phase: 'IDLE', step: -1, answer: false };
+function resetState() {
+  STATE.packets.length = 0; STATE.trails = {}; STATE.rings.length = 0; STATE.dim = false; STATE.touched = {}; STATE.step = -1; STATE.answer = false;
+  N.forEach(function (n) { STATE.nodes[n.slug] = { s: 'idle', m: n.m }; });
+}
+resetState();
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+/* NEW token: duration.packet-travel scales with the trace's length, 800–1600 ms */
+function travelMs(ed) { return Math.max(800, Math.min(1600, ed.len * 2.4)); }
+function send(ed, o) {
+  return new Promise(function (done) {
+    STATE.packets.push({ ed: ed, dir: o.dir || 'out', label: o.label, arg: o.arg || '', l2: o.l2 || '', cid: o.cid || 0, kind: o.kind || ed.kind, small: !!o.small,
+      lead: !!o.lead, t0: performance.now() + (o.delay || 0), dur: REDUCED ? 1 : (o.dur || travelMs(ed)), t: 0, done: done, id: Math.random() });
+  });
+}
+function wait(ms) { return new Promise(function (r) { setTimeout(r, REDUCED ? Math.min(ms, 60) : ms); }); }
+function packetPos(p) { return along(p.ed, p.dir === 'out' ? ease(p.t) : 1 - ease(p.t)); }
+
+/* Isometric camera: a look point on the ground, a zoom (pixels per unit) and an
+   azimuth in 90° steps. All four ride critically damped springs. */
+var ISO_EL = 0.62;           /* 35.264°: a true isometric elevation */
+var CAM = { x: 0, y: 0, z: 0, zoom: 0.6, th: Math.PI / 4, v: [0, 0, 0, 0, 0],
+            tx: 0, ty: 0, tz: 0, tzoom: 0.6, tth: Math.PI / 4, mode: 'overview', manual: false, frameSlugs: null, hold: null };
+var VIEW = { W: 900, H: 700 };
+var HUD_OFF = 40;                                  /* the HUD and the log take more room below than above */
+function basis(th) { var sE = Math.sin(ISO_EL), cE = Math.cos(ISO_EL), s = Math.sin(th), c = Math.cos(th);
+  return { r: [c, 0, -s], u: [-sE * s, cE, -sE * c], d: [s * cE, sE, c * cE] }; }
+function dot(a, x, y, z) { return a[0] * x + a[1] * y + a[2] * z; }
+/* world point → screen pixel, for the HTML labels */
+function toScreen(x, y, z) {
+  var b = basis(CAM.th), dx = x - CAM.x, dy = y - CAM.y, dz = z - CAM.z;
+  return { x: VIEW.W / 2 + dot(b.r, dx, dy, dz) * CAM.zoom, y: VIEW.H / 2 - dot(b.u, dx, dy, dz) * CAM.zoom };
+}
+/* look point that puts world point C at the visual centre for a zoom, dropped onto the ground */
+function lookAt(C, zoom, th) {
+  var b = basis(th), k = HUD_OFF / zoom, kx = (VIEW.W > 860 ? 150 : 0) / zoom, L = [C.x - b.u[0] * k + b.r[0] * kx, C.y - b.u[1] * k + b.r[1] * kx, C.z - b.u[2] * k + b.r[2] * kx], t = L[1] / b.d[1];
+  return { x: L[0] - b.d[0] * t, y: 0, z: L[2] - b.d[2] * t };
+}
+function blockCorners(slugs) { var pts = [];
+  slugs.forEach(function (s) { var n = BY[s];
+    [-1, 1].forEach(function (i) { [-1, 1].forEach(function (j) { [n.y0, n.top].forEach(function (y) { pts.push([n.x + i * n.w / 2, y, n.z + j * n.d / 2]); }); }); }); });
+  return pts; }
+/* frame a set of world points: the zoom that fits them and the look point */
+function fitPoints(pts, th, padPx, maxZoom) {
+  var b = basis(th), x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  pts.forEach(function (p) { var sx = dot(b.r, p[0], p[1], p[2]), sy = dot(b.u, p[0], p[1], p[2]);
+    x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); });
+  var availW = Math.max(200, VIEW.W - 2 * padPx - (VIEW.W > 860 ? 320 : 0)), availH = Math.max(160, VIEW.H - 56 - 190 - padPx);
+  var zoom = Math.min(maxZoom || 2, availW / (x1 - x0), availH / (y1 - y0));
+  var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, C = { x: b.r[0] * cx + b.u[0] * cy, y: b.u[1] * cy, z: b.r[2] * cx + b.u[2] * cy };
+  var L = lookAt(C, zoom, th); L.zoom = zoom; return L;
+}
+var ALL = N.map(function (n) { return n.slug; });
+var FOLLOW_ZOOM = 1.25;
+function camLine(t) { CAM.line = t; }
+function setCam(mode, slugs, label) {
+  CAM.mode = mode; CAM.frameSlugs = slugs || null; CAM.manual = false;
+  if (label) return camLine(label);
+  camLine({ overview: 'CAMERA · OVERVIEW', follow: 'CAMERA · FOLLOWS THE REQUEST',
+            frame: 'CAMERA · FRAMES ' + (slugs ? slugs.length - 1 : 0) + ' PARALLEL CALLS · HOLDS' }[mode]);
+}
+function manual(what) { CAM.manual = true; camLine('CAMERA · YOURS (' + what + ') · OVERVIEW TO RETURN'); }
+function camTargets() {
+  if (CAM.manual) return;
+  var L = null;
+  if (CAM.mode === 'overview') L = fitPoints(blockCorners(ALL), CAM.tth, 24, 1.2);
+  else if (CAM.mode === 'frame') L = fitPoints(blockCorners(CAM.frameSlugs), CAM.tth, 70, 1.15);
+  else if (CAM.mode === 'follow') {
+    var lead = null; STATE.packets.forEach(function (p) { if (p.lead && p.t > 0) lead = p; });
+    var C = lead ? packetPos(lead) : CAM.hold;
+    if (C) { L = lookAt(C, FOLLOW_ZOOM, CAM.tth); L.zoom = FOLLOW_ZOOM; }
+  }
+  if (L) { CAM.tx = L.x; CAM.ty = L.y; CAM.tz = L.z; CAM.tzoom = L.zoom; }
+}
+/* critically damped: no overshoot. Position settles in about 1.6 s, zoom a little slower,
+   so a follow reads as a glide, never a jump. */
+function stepCam(dt) {
+  if (REDUCED) { CAM.x = CAM.tx; CAM.y = CAM.ty; CAM.z = CAM.tz; CAM.zoom = CAM.tzoom; CAM.th = CAM.tth; return; }
+  var keys = [['x', 'tx', 8], ['y', 'ty', 8], ['z', 'tz', 8], ['zoom', 'tzoom', 6], ['th', 'tth', 14]];
+  keys.forEach(function (k, i) { var K = k[2], C = 2 * Math.sqrt(K), a = K * (CAM[k[1]] - CAM[k[0]]) - C * CAM.v[i];
+    CAM.v[i] += a * dt; CAM[k[0]] += CAM.v[i] * dt; });
+}
+
+/* ---- the HUD ---- */
+var T0 = 0;
+function phase(p) { STATE.phase = p; STATE.step = { PLANNING: 0, ROUTING: 1, SYNTHESIZING: 2, VERIFIED: 3 }[p]; if (STATE.step == null) STATE.step = -1;
+  var el = document.getElementById('phase'); el.dataset.phase = p; document.getElementById('phase-text').textContent = p; if (SCENE) SCENE.node('agent'); inspect(INSPECTING); }
+function log(ev, payload) {
+  var ol = document.getElementById('log'), li = document.createElement('li'), t = Math.round(performance.now() - T0);
+  li.innerHTML = '<span>' + t + 'ms</span><span class="cid"></span><b>' + ev + '</b><span></span>'; li.lastChild.textContent = payload || ''; li.children[1].textContent = log.cid ? '#' + log.cid : ''; log.cid = 0;
+  ol.appendChild(li); while (ol.children.length > 5) ol.removeChild(ol.firstChild);
+}
+var SCENE = null;
+function setNode(slug, s, m) { STATE.nodes[slug].s = s; if (m != null) STATE.nodes[slug].m = m; STATE.touched[slug] = true; if (SCENE) SCENE.node(slug);
+  var n = BY[slug]; if (n.kind !== 'chip' && n.kind !== 'check' && (s === 'active' || slug === INSPECTING)) inspect(slug); }
+/* ---- the caption: one line of narration, set like a keynote super ---- */
+var capTimer = 0;
+function caption(h, sub) {
+  var c = document.getElementById('caption'); c.setAttribute('data-out', ''); clearTimeout(capTimer);
+  capTimer = setTimeout(function () { if (h == null) return; document.getElementById('cap-h').innerHTML = h; document.getElementById('cap-s').textContent = sub || ''; c.removeAttribute('data-out'); }, REDUCED ? 0 : 260);
+}
+/* ---- the inspector: the one place details live ---- */
+var INSPECTING = null, KIND_LABEL = { agent: 'Agent', memory: 'Memory cluster', tool: 'Tool', eval: 'Evaluator', output: 'Artifact', registry: 'Registry', protocol: 'Protocol' };
+function inspect(slug) {
+  var box = document.getElementById('inspector'); INSPECTING = slug;
+  if (!slug) { box.setAttribute('data-out', ''); return; }
+  var n = BY[slug], st = STATE.nodes[slug], h = '';
+  h += '<div class="ins__k mono-badge"><i></i><span></span></div><div class="ins__t"></div><div class="ins__u"></div>';
+  if (n.kind === 'agent') h += '<div class="ins__rail">' + ['PLAN', 'ROUTE', 'SYNTH'].map(function (x, i) { return '<span data-s="' + (STATE.step > i ? 'done' : STATE.step === i ? 'active' : 'idle') + '">' + x + '</span>'; }).join('') + '</div>';
+  if (n.rows) h += '<div class="ins__rows">' + n.rows.map(function () { return '<span></span><span></span>'; }).join('') + '</div>';
+  h += '<div class="ins__m"></div>';
+  box.innerHTML = h; box.style.setProperty('--acc', 'var(' + SIG[st.s === 'pass' ? 'eval' : n.sig] + ')');
+  box.querySelector('.ins__k span').textContent = KIND_LABEL[n.kind] + (st.s === 'idle' ? '' : ' · ' + (st.s === 'pass' ? 'verified' : st.s === 'done' ? 'done' : 'live'));
+  box.querySelector('.ins__t').textContent = n.t; box.querySelector('.ins__u').textContent = n.u;
+  if (n.rows) { var cells = box.querySelectorAll('.ins__rows span'); n.rows.forEach(function (r, i) { cells[i * 2].textContent = r[0]; cells[i * 2 + 1].textContent = r[1]; }); }
+  box.querySelector('.ins__m').textContent = st.m;
+  box.removeAttribute('data-out');
+}
+
+/* ===================================================================
+   The run. One featured question, written as the events a real trace
+   would carry. Every label on a payload is a field of its event.
+   One call at a time: the camera follows it. Calls in parallel: the
+   camera frames all of them and holds.
+   =================================================================== */
+var RUNNING = false, RUN_ID = 0;
+function call(cid, ev, payload) { log.cid = cid; log(ev, payload); }
+async function run() {
+  var id = ++RUN_ID; RUNNING = true; document.getElementById('play').textContent = 'Restart run';
+  resetState(); document.getElementById('log').innerHTML = ''; T0 = performance.now(); CAM.hold = null; document.getElementById('answer').removeAttribute('data-open'); inspect(null);
+  function live() { return id === RUN_ID; }
+  STATE.dim = true; setNode('agent', 'active', 'PLANNING · MODEL: HAIKU'); if (SCENE) SCENE.all();
+  phase('PLANNING'); log('run-start', 'q: "How does Giorgi design service seams?"'); setCam('overview');
+  caption('How does Giorgi design service seams?', 'A question arrives. The agent plans.');
+  await wait(1000); if (!live()) return;
+
+  /* 1 · sequential: one memory recall. The camera rides the payload out and back. */
+  phase('ROUTING'); setNode('agent', 'active', 'ROUTING · 1 call in flight'); setCam('follow');
+  call(1, 'tool-call', 'memory.recall { cluster: "solutions-architecture" }');
+  caption('First, it <b class="k-memory">recalls</b> what it knows.', 'memory.recall · solutions-architecture');
+  await send(E_('agent', 'mem_arch'), { cid: 1, label: 'memory.recall', l2: '{ cluster: "solutions-architecture" }', lead: true }); if (!live()) return;
+  setNode('mem_arch', 'active', 'reading · 3 items match'); await wait(420); if (!live()) return;
+  var chips = ['chip_adr-005', 'chip_case-platform', 'chip_stack-pg'];
+  await Promise.all(chips.map(function (c, i) { return send(E_('mem_arch', c), { label: c.slice(5), small: true, delay: i * 130, dur: 640 })
+    .then(function () { setNode(c, 'active'); }); })); if (!live()) return;
+  call(1, 'tool-result', 'memory.recall → 3 items · 14ms');
+  caption('Three items. 14 ms.', 'adr-005 · case-platform · stack-pg');
+  setNode('mem_arch', 'done', 'returned 3 items · 14ms'); chips.forEach(function (c) { setNode(c, 'done'); });
+  await send(E_('agent', 'mem_arch'), { cid: 1, dir: 'back', label: '3 items · 14ms', l2: 'adr-005 · case-platform · stack-pg', lead: true }); if (!live()) return;
+
+  /* 2 · parallel fan-out: two tools at once. The camera frames both and holds still. */
+  setNode('agent', 'active', 'ROUTING · 2 calls in flight');
+  setCam('frame', ['agent', 'tool_adr', 'tool_stack']);
+  call(2, 'tool-call', 'search_adrs { query: "seam" }'); call(3, 'tool-call', 'get_stack { category: "data" }');
+  caption('Then two <b class="k-tool">tools</b>, at the same time.', 'search_adrs · get_stack');
+  await wait(700); if (!live()) return;
+  var a = send(E_('agent', 'tool_adr'), { cid: 2, label: 'search_adrs', l2: '{ query: "seam", limit: 3 }' })
+    .then(function () { setNode('tool_adr', 'active', 'running · search_adrs'); return wait(700); })
+    .then(function () { call(2, 'tool-result', 'search_adrs → 2 adrs · 9ms'); setNode('tool_adr', 'done', 'returned 2 adrs · 9ms');
+      return send(E_('agent', 'tool_adr'), { cid: 2, dir: 'back', label: '2 adrs · 9ms', l2: 'adr-005 · adr-003' }); });
+  var b = send(E_('agent', 'tool_stack'), { cid: 3, label: 'get_stack', l2: '{ category: "data" }', delay: 160 })
+    .then(function () { setNode('tool_stack', 'active', 'running · get_stack'); return wait(420); })
+    .then(function () { call(3, 'tool-result', 'get_stack → 6 rows · 4ms'); setNode('tool_stack', 'done', 'returned 6 rows · 4ms');
+      return send(E_('agent', 'tool_stack'), { cid: 3, dir: 'back', label: '6 rows · 4ms', l2: 'PostgreSQL · Redis · +4' }); });
+  await Promise.all([a, b]); if (!live()) return;
+  caption('Two ADRs. Six stack rows.', '9 ms · 4 ms · in parallel');
+  CAM.hold = { x: BY.agent.x, y: BY.agent.top, z: BY.agent.z };
+
+  /* 3 · sequential again: the evaluator. Follow resumes. */
+  phase('SYNTHESIZING'); setNode('agent', 'active', 'SYNTHESIZING · drafting the answer'); setCam('follow');
+  call(4, 'eval-start', 'eval://engineering-standards · 4 checks');
+  caption('The draft is held to <b class="k-eval">four standards</b>.', 'schema · grounding · tool use · completion');
+  await send(E_('agent', 'eval'), { cid: 4, label: 'evaluate', l2: 'draft cites adr-005, case-platform', lead: true }); if (!live()) return;
+  setNode('eval', 'active', 'checking · 0 / 4');
+  var checks = ['chk_schema', 'chk_ground', 'chk_tool', 'chk_done'];
+  for (var i = 0; i < checks.length; i++) {
+    await send(E_('eval', checks[i]), { label: BY[checks[i]].t.toLowerCase(), small: true, dur: 560 }); if (!live()) return;
+    setNode(checks[i], 'pass', '✓ pass'); setNode('eval', 'active', 'checking · ' + (i + 1) + ' / 4');
+  }
+  call(4, 'eval-result', 'verified · 4/4 · grounding cites adr-005, case-platform');
+  setNode('eval', 'pass', 'verified · 4 / 4 pass');
+  caption('Verified. Every claim is grounded.', 'cites adr-005 · case-platform');
+  await send(E_('agent', 'eval'), { cid: 4, dir: 'back', label: 'verified · 4/4', l2: 'schema ✓ grounding ✓ tool use ✓ completion ✓', lead: true }); if (!live()) return;
+
+  /* 4 · the answer leaves for the stage */
+  call(5, 'block', 'adr-card { id: "adr-005" } + narrative');
+  await send(E_('agent', 'output'), { cid: 5, label: 'adr-card', l2: '{ id: "adr-005" } + narrative', lead: true }); if (!live()) return;
+  setNode('output', 'done', 'adr-card · narrative'); STATE.answer = true; if (SCENE) SCENE.node('output');
+  document.getElementById('answer').setAttribute('data-open', ''); caption(null); inspect(null);
+  setNode('agent', 'done', 'VERIFIED · 2,140ms · 1,912 tok · 6 steps');
+  phase('VERIFIED'); log('run-finish', '2,140ms · 1,912 tokens · 6 steps');
+  await wait(1600); if (!live()) return;
+  setCam('frame', ['agent', 'output', 'eval'], 'CAMERA · FRAMES THE ANSWER'); await wait(2200); if (!live()) return;
+  caption('2,140 ms. Six steps. One answer.', 'replay of a recorded run · press Play run to watch it again');
+  setCam('overview'); STATE.dim = false; if (SCENE) SCENE.all(); RUNNING = false;
+  document.getElementById('play').textContent = 'Play run';
+}
+
+/* ===================================================================
+   The scene. Physically based graphite with bevelled edges, a soft key
+   light that casts real shadows, a room environment for reflections, and
+   one rule for colour: signal colour lives only in inlaid light strips,
+   lit conduits and the capsules that ride them, and only while live.
+   =================================================================== */
+function makeScene() {
+  var stage = document.getElementById('stage'), canvas = document.getElementById('canvas'), labels = document.getElementById('labels');
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { return null; }
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+  function col(v) { return new THREE.Color(cssv(v)).convertSRGBToLinear(); }
+  function el(tag, cls, parent) { var e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
+  var STAGE = col('--color-stage'), GRAPHITE = col('--color-graphite'), TOP = col('--color-graphite-top');
+  renderer.setClearColor(new THREE.Color(cssv('--color-stage')));
+  var scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 10, 30000);
+  scene.fog = new THREE.Fog(new THREE.Color(cssv('--color-stage')), 3000, 7000);
+  var pmrem = new THREE.PMREMGenerator(renderer); scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
+  scene.add(new THREE.HemisphereLight(0x8d99b0, 0x020203, 0.12));
+  var key = new THREE.DirectionalLight(0xfff6ec, 1.55); key.position.set(-700, 1300, 650); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 7; key.shadow.blurSamples = 16; key.shadow.bias = -0.0004;
+  var sc = key.shadow.camera; sc.left = -1100; sc.right = 1300; sc.top = 1000; sc.bottom = -1000; sc.near = 200; sc.far = 3500;
+  key.target.position.set(150, 0, -80); scene.add(key); scene.add(key.target);
+  var rim = new THREE.DirectionalLight(0x9fb4d6, 0.9); rim.position.set(900, 500, -1200); scene.add(rim);
+  /* the floor, and the system's own dot grid on it */
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000), new THREE.MeshStandardMaterial({ color: STAGE.clone().multiplyScalar(0.7), roughness: 1, metalness: 0, envMapIntensity: 0 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+  (function () { var pts = []; for (var x = -1500; x <= 1800; x += 30) for (var z = -1300; z <= 1100; z += 30) pts.push(x, 0.6, z);
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x1a1e26, size: 2.2, sizeAttenuation: true }))); })();
+
+  function graphite(c) { return new THREE.MeshPhysicalMaterial({ color: (c || GRAPHITE).clone(), roughness: 0.42, metalness: 0.6, clearcoat: 0.6, clearcoatRoughness: 0.22, envMapIntensity: 0.5 }); }
+  function inlayMat() { return new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.3, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 0 }); }
+  var OBJ = {};
+  /* a part: role body (graphite), inlay (a light strip), lift (rises when returned or passed) */
+  function part(o, w, h, d, x, y, z, role, extra) {
+    var r = Math.max(0.6, Math.min(role === 'inlay' ? 1 : 6, h / 2.4, w / 6, d / 6));
+    var geo = new THREE.RoundedBoxGeometry(w, h, d, role === 'inlay' ? 2 : 4, r);
+    var mat = role === 'inlay' ? inlayMat() : graphite(extra && extra.shade);
+    var mesh = new THREE.Mesh(geo, mat); mesh.position.set(x, y + h / 2, z); mesh.castShadow = role !== 'inlay'; mesh.receiveShadow = true; scene.add(mesh);
+    var pt = { mesh: mesh, role: role || 'body', y: y + h / 2, base: mat.color.clone() };
+    if (extra) for (var k in extra) pt[k] = extra[k];
+    o.parts.push(pt); return pt;
+  }
+  var NAME_Y = { agent: 52, memory: 14, tool: 34, eval: 22, output: 18, registry: 12, protocol: 12 };
+  N.forEach(function (n) {
+    var o = OBJ[n.slug] = { n: n, parts: [], sig: col(SIG[n.sig]), act: 0, lit: 0, dim: 0, lift: 0, flash: 0, anchor: { x: n.x, y: n.top, z: n.z } };
+    var top = n.top, F = n.z + n.d / 2;
+    if (n.kind === 'memory') {
+      for (var i = 0; i < 3; i++) part(o, n.w, 12, n.d, n.x, i * 16, n.z);
+      part(o, n.w - 30, 2.4, 2.4, n.x, 37, F + 0.4, 'inlay');
+      part(o, 2.4, 2.4, n.d - 30, n.x - n.w / 2 - 0.4, 37, n.z, 'inlay');
+    } else if (n.kind === 'chip') {
+      var shade = GRAPHITE.clone().lerp(new THREE.Color(0x9aa3b2).convertSRGBToLinear(), { adr: 0.16, case: 0.09, stack: 0.03 }[n.itemKind] || 0.08);
+      part(o, n.w, 6, n.d, n.x, n.y0, n.z, 'lift', { rise: 10, shade: shade });
+      var nn = { adr: 1, case: 2, stack: 3 }[n.itemKind] || 1;
+      for (var q = 0; q < nn; q++) part(o, 8, 1.6, 2.2, n.x - n.w / 2 + 12 + q * 11, n.y0 + 6, n.z + n.d / 2 - 7, 'inlay', { rise: 10 });
+    } else if (n.kind === 'tool') {
+      part(o, n.w, n.h, n.d, n.x, 0, n.z);
+      part(o, 74, 20, 54, n.x - 20, top, n.z - 20, 'body', { shade: TOP });
+      part(o, 44, 3, 2.4, n.x - 20, top + 9, n.z + 7.4, 'inlay', { led: true });
+      part(o, 2.4, 6, n.d - 40, n.x - n.w / 2 - 0.4, 28, n.z, 'inlay');
+      for (var v = 0; v < 4; v++) part(o, 44, 1.2, 3, n.x + 36, top - 0.4, n.z + 16 + v * 10, 'body', { shade: STAGE });
+      top += 20;
+    } else if (n.kind === 'output') {
+      part(o, n.w - 80, n.y0, n.d - 70, n.x, 0, n.z);
+      part(o, n.w, n.h, n.d, n.x, n.y0, n.z, 'body', { shade: TOP });
+      part(o, n.w - 24, 2.4, 2.4, n.x, n.y0 + 8, n.z + n.d / 2 + 0.4, 'inlay');
+      part(o, 124, 8, 86, n.x, n.top - 8, n.z, 'lift', { rise: 30, answer: true, shade: TOP });
+      part(o, 110, 2.2, 2.2, n.x, n.top - 3, n.z + 43.6, 'inlay', { rise: 30, answer: true });
+    } else if (n.kind === 'agent') {
+      part(o, n.w, n.h, n.d, n.x, 0, n.z);
+      [40, 78, 116].forEach(function (y, k) {
+        part(o, n.w + 1.2, 3, 2.4, n.x, y, n.z + n.d / 2, 'inlay', { band: k });
+        part(o, 2.4, 3, n.d + 1.2, n.x - n.w / 2, y, n.z, 'inlay', { band: k });
+        part(o, 2.4, 3, n.d + 1.2, n.x + n.w / 2, y, n.z, 'inlay', { band: k });
+        part(o, n.w + 1.2, 3, 2.4, n.x, y, n.z - n.d / 2, 'inlay', { band: k }); });
+      part(o, 78, 12, 78, n.x, top, n.z, 'body', { shade: TOP });
+      part(o, 22, 5, 22, n.x, top + 12, n.z, 'inlay', { beacon: true });
+      top += 17;
+    } else if (n.kind === 'check') {
+      part(o, n.w, 5, n.d, n.x, n.y0, n.z, 'lift', { rise: 8, shade: TOP });
+      part(o, n.w - 22, 1.6, 2.2, n.x, n.y0 + 5, n.z + n.d / 2 - 6, 'inlay', { rise: 8 });
+    } else if (n.kind === 'eval') {
+      part(o, n.w, n.h, n.d, n.x, n.y0, n.z);
+      part(o, n.w - 30, 2.4, 2.4, n.x, 12, n.z + n.d / 2 + 0.4, 'inlay');
+    } else if (n.kind === 'registry') {
+      part(o, n.w, n.h, n.d, n.x, n.y0, n.z);
+      for (var t = 0; t < 10; t++) part(o, 9, 2, 26, n.x - 81 + t * 18, n.top, n.z + 8, 'inlay');
+    } else {
+      part(o, n.w, n.h, n.d, n.x, n.y0, n.z);
+      part(o, 60, 2.4, 2.4, n.x, 6, n.z + n.d / 2 + 0.4, 'inlay');
+    }
+    o.anchor.y = top + (NAME_Y[n.kind] || 2);
+    var small = n.kind === 'chip' || n.kind === 'check';
+    var lb = el('div', 'lb', labels), nm = el('div', 'nm nm--' + n.kind + (small ? ' nm--small' : ''), lb);
+    nm.style.setProperty('--acc', 'var(' + SIG[n.sig] + ')');
+    el('div', 'nm__t', nm).textContent = small ? n.t : n.t;
+    if (!small) { el('div', 'nm__k', nm).textContent = n.kind === 'output' ? 'artifact' : n.kind; el('div', 'nm__stem', nm); }
+    o.lb = lb; o.nm = nm;
+  });
+  /* conduits: a dark recessed tube, and a lit tube on the same path that fills behind the payload */
+  var TR = {};
+  E.forEach(function (ed) {
+    var pts = ed.pts.map(function (p) { return new THREE.Vector3(p.x, p.y + 1.6, p.z); });
+    if (pts.length < 2) return;
+    var curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), seg = Math.max(24, Math.ceil(ed.len / 6)), rad = 6;
+    var small = ed.pts[0].y > 3;
+    var base = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, small ? 0.9 : 1.5, rad, false), new THREE.MeshStandardMaterial({ color: col('--color-conduit'), roughness: 0.45, metalness: 0.5, transparent: true }));
+    base.receiveShadow = true; scene.add(base);
+    var lit = new THREE.Mesh(new THREE.TubeGeometry(curve, seg, small ? 1.1 : 1.8, rad, false), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: col(SIG[ed.kind]), emissiveIntensity: 0, transparent: true }));
+    lit.visible = false; scene.add(lit);
+    TR[ed.id] = { base: base, lit: lit, seg: seg, rad: rad };
+  });
+  var LIGHTS = [];
+  for (var li = 0; li < 5; li++) { var pl = new THREE.PointLight(0xffffff, 0, 420, 2); scene.add(pl); LIGHTS.push({ l: pl, i: 0 }); }
+  return { renderer: renderer, scene: scene, camera: camera, stage: stage, labels: labels, OBJ: OBJ, TR: TR, LIGHTS: LIGHTS, PK: {}, col: col, el: el, STAGE: STAGE };
+}
+
+function sceneApi(S) {
+  var W = 0, H = 0, far = null, PASS = S.col('--color-signal-eval'), AGENT = S.col('--color-signal-agent'), v = new THREE.Vector3();
+  function node(slug) { var o = S.OBJ[slug]; if (!o) return; o.nm.dataset.s = STATE.nodes[slug].s; }
+  function all() { N.forEach(function (n) { node(n.slug); }); }
+  function proj(x, y, z) { v.set(x, y, z).project(S.camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, ok: v.z < 1 }; }
+  function place(lb, x, y, z) { var q = proj(x, y, z); lb.style.transform = 'translate(' + q.x.toFixed(1) + 'px,' + q.y.toFixed(1) + 'px)'; lb.style.visibility = q.ok ? '' : 'hidden'; }
+  function capsule(p) {
+    var r = p.small ? 2 : 3.4, len = p.small ? 5 : 12, g = new THREE.Group();
+    var m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), new THREE.MeshStandardMaterial({ color: 0x0c0d10, emissive: S.col(SIG[p.kind]), emissiveIntensity: 2.4, roughness: 0.2 }));
+    m.rotation.z = Math.PI / 2; m.position.y = r + 1.5; g.add(m); S.scene.add(g); return g;
+  }
+  function draw(dt) {
+    var w = S.stage.clientWidth, h = S.stage.clientHeight, now = performance.now();
+    if (w !== W || h !== H) { W = w; H = h; S.renderer.setSize(W, H, false); S.camera.aspect = W / H; S.camera.updateProjectionMatrix(); }
+    VIEW.W = W; VIEW.H = H;
+    var b = basis(CAM.th), dist = H / (2 * Math.tan(S.camera.fov * Math.PI / 360) * CAM.zoom);
+    S.camera.position.set(CAM.x + b.d[0] * dist, CAM.y + b.d[1] * dist, CAM.z + b.d[2] * dist); S.camera.lookAt(CAM.x, CAM.y, CAM.z);
+    S.scene.fog.near = dist * 0.9; S.scene.fog.far = dist * 2.1;
+    var isFar = CAM.zoom < 0.84; if (isFar !== far) { S.labels.classList.toggle('far', isFar); far = isFar; }
+    var k = REDUCED ? 1 : 1 - Math.exp(-dt * 8), kl = REDUCED ? 1 : 1 - Math.exp(-dt * 5);
+    var breathe = REDUCED ? 1 : 0.78 + 0.22 * Math.sin(now / 260);
+    var actives = [];
+    /* a payload landing makes its port's strip flare once */
+    while (STATE.rings.length) { var R = STATE.rings.pop(), ro = S.OBJ[R.slug]; if (ro) ro.flash = 1; }
+    N.forEach(function (n) {
+      var o = S.OBJ[n.slug], st = STATE.nodes[n.slug];
+      var tAct = st.s === 'active' ? 1 : 0, tLit = st.s === 'idle' ? 0 : 1, tDim = STATE.dim && !STATE.touched[n.slug] ? 1 : 0;
+      o.act += (tAct - o.act) * k; o.lit += (tLit - o.lit) * k; o.dim += (tDim - o.dim) * k;
+      o.lift += ((n.kind === 'output' ? (STATE.answer ? 1 : 0) : tLit) - o.lift) * kl; o.flash *= REDUCED ? 0 : Math.exp(-dt * 3.5);
+      var sig = st.s === 'pass' ? PASS : o.sig;
+      o.parts.forEach(function (p) {
+        var m = p.mesh.material;
+        if (p.role === 'inlay') {
+          var e;
+          if (p.band != null) e = STATE.step > p.band ? 0.55 : STATE.step === p.band && STATE.phase !== 'VERIFIED' ? 2.2 * breathe : 0;
+          else if (p.beacon) e = STATE.phase === 'IDLE' ? 0.12 : 1.8;
+          else if (p.led) e = o.act > 0.5 ? 2.4 * breathe : 0.6 * o.lit;
+          else if (p.answer) e = 2 * o.lift;
+          else e = 0.5 * o.lit + 1.8 * o.act + 2.2 * o.flash;
+          m.emissive.copy(p.band != null || p.beacon ? (STATE.phase === 'VERIFIED' ? PASS : AGENT) : sig);
+          m.emissiveIntensity = e * (1 - 0.8 * o.dim);
+        } else {
+          m.color.copy(p.base).lerp(S.STAGE, o.dim * 0.55);
+        }
+        if (p.rise) p.mesh.position.y = p.y + p.rise * o.lift;
+        if (p.answer) p.mesh.visible = o.lift > 0.01;
+      });
+      o.lb.style.opacity = (1 - o.dim * 0.7).toFixed(3);
+      place(o.lb, o.anchor.x, o.anchor.y + (n.kind === 'chip' ? 10 : n.kind === 'check' ? 8 : 0) * o.lift, o.anchor.z);
+      if (o.act > 0.02 || o.flash > 0.05) actives.push(o);
+    });
+    actives.sort(function (a, c) { return (c.act + c.flash) - (a.act + a.flash); });
+    S.LIGHTS.forEach(function (L, i) {
+      var target = 0;
+      if (i < 4 && actives[i]) { var o = actives[i]; L.l.color.copy(STATE.nodes[o.n.slug].s === 'pass' ? PASS : o.sig);
+        L.l.position.set(o.n.x, o.n.top + 90, o.n.z + 30); target = 3.2 * Math.max(o.act, o.flash * 0.7); }
+      if (i === 4) { var p = null; STATE.packets.forEach(function (q) { if (!p && q.t > 0 && !q.small) p = q; });
+        if (p) { var pp = packetPos(p); L.l.color.copy(S.col(SIG[p.kind])); L.l.position.set(pp.x, pp.y + 34, pp.z); target = 2.6; } }
+      L.i += (target - L.i) * k; L.l.intensity = L.i;
+    });
+    /* conduits fill with light behind the payload, then keep a low glow as the trail */
+    var active = {}; STATE.packets.forEach(function (p) { if (p.t > 0) active[p.ed.id] = p; });
+    E.forEach(function (ed) {
+      var t = S.TR[ed.id]; if (!t) return; var a = active[ed.id], m = t.lit.material;
+      if (a) { t.lit.visible = true; m.emissiveIntensity = 2.2; m.opacity = 1;
+        var prog = a.dir === 'out' ? ease(a.t) : 1 - ease(a.t), from = a.dir === 'out' ? 0 : Math.floor(prog * t.seg);
+        var to = a.dir === 'out' ? Math.max(1, Math.ceil(prog * t.seg)) : t.seg;
+        t.lit.geometry.setDrawRange(from * t.rad * 6, (to - from) * t.rad * 6); }
+      else if (STATE.trails[ed.id]) { t.lit.visible = true; m.emissiveIntensity += (0.45 - m.emissiveIntensity) * k; t.lit.geometry.setDrawRange(0, t.seg * t.rad * 6); }
+      else t.lit.visible = false;
+      t.base.material.opacity = STATE.dim && !(STATE.touched[ed.from] && STATE.touched[ed.to]) ? 0.35 : 1;
+    });
+    /* payloads: a glowing capsule in the conduit, and its ticket */
+    var seen = {}, lane = 0;
+    STATE.packets.forEach(function (p) {
+      if (p.t <= 0) return; seen[p.id] = 1; var e = S.PK[p.id]; var myLane = p.small ? 0 : lane++;
+      if (!e) {
+        var lb = S.el('div', 'lb', S.labels), c = S.el('div', 'tk' + (p.small ? ' tk--small' : ''), lb), l1 = S.el('div', 'tk__1', c);
+        if (p.small) lb.style.display = 'none';  /* a small transfer is only light; the tile it lands on names it */
+        c.style.setProperty('--k', 'var(' + SIG[p.kind] + ')'); S.el('i', '', l1);
+        if (!p.small && p.cid) S.el('em', '', l1).textContent = '#' + p.cid + (p.dir === 'back' ? ' RESULT' : ' CALL');
+        S.el('span', '', l1).textContent = p.label;
+        if (p.l2 && !p.small) S.el('div', 'tk__2', c).textContent = p.l2;
+        e = S.PK[p.id] = { g: capsule(p), lb: lb };
+      }
+      var tt = p.dir === 'out' ? ease(p.t) : 1 - ease(p.t), q = along(p.ed, tt), q2 = along(p.ed, Math.min(1, tt + 0.01)), q1 = along(p.ed, Math.max(0, tt - 0.01));
+      e.g.position.set(q.x, q.y, q.z); var dx = q2.x - q1.x, dz = q2.z - q1.z; if (dx || dz) e.g.rotation.y = Math.atan2(-dz, dx);
+      place(e.lb, q.x, q.y + 6, q.z); e.lb.firstChild.style.marginTop = (-myLane * 48) + 'px';  /* concurrent tickets stack apart, never on top of each other */
+    });
+    Object.keys(S.PK).forEach(function (id) { if (!seen[id]) { var e = S.PK[id]; S.scene.remove(e.g); e.lb.remove(); delete S.PK[id]; } });
+    S.renderer.render(S.scene, S.camera);
+  }
+  return { node: node, all: all, draw: draw };
+}
+
+/* ===================================================================
+   Loop, input and boot
+   =================================================================== */
+var last = performance.now();
+function frame(now) {
+  var dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (var i = STATE.packets.length - 1; i >= 0; i--) {
+    var p = STATE.packets[i];
+    p.t = Math.max(0, Math.min(1, (now - p.t0) / p.dur));
+    if (p.t >= 1) {
+      STATE.trails[p.ed.id] = p.kind; STATE.packets.splice(i, 1);
+      STATE.rings.push({ slug: p.dir === 'out' ? p.ed.to : p.ed.from });
+      if (p.lead) { var n = BY[p.dir === 'out' ? p.ed.to : p.ed.from]; CAM.hold = { x: n.x, y: n.top, z: n.z }; }
+      p.done();
+    }
+  }
+  if (SCENE) { camTargets(); stepCam(dt); SCENE.draw(dt); }
+  requestAnimationFrame(frame);
+}
+function snapCam() { camTargets(); CAM.x = CAM.tx; CAM.y = CAM.ty; CAM.z = CAM.tz; CAM.zoom = CAM.tzoom; CAM.th = CAM.tth; CAM.v = [0, 0, 0, 0, 0]; }
+function zoomBy(f) { manual('zoom'); CAM.tzoom = Math.max(0.3, Math.min(2.6, CAM.tzoom * f)); }
+function rotateBy(dir) { manual('rotate'); CAM.tth += dir * Math.PI / 2; }
+function panBy(dx, dy) {
+  manual('pan'); var b = basis(CAM.th), z = CAM.zoom;
+  var x = CAM.tx - b.r[0] * dx / z + b.u[0] * dy / z, y = CAM.ty + b.u[1] * dy / z, zz = CAM.tz - b.r[2] * dx / z + b.u[2] * dy / z, t = y / b.d[1];
+  CAM.tx = x - b.d[0] * t; CAM.ty = 0; CAM.tz = zz - b.d[2] * t;
+  CAM.x = CAM.tx; CAM.y = CAM.ty; CAM.z = CAM.tz; CAM.v[0] = CAM.v[1] = CAM.v[2] = 0;
+}
+function bindInput() {
+  var stage = document.getElementById('stage'), drag = null;
+  stage.addEventListener('pointerdown', function (e) { if (e.target.closest('button, .about, .inspector')) return; drag = { x: e.clientX, y: e.clientY, moved: false }; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', function (e) {
+    if (!drag) return; var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+    drag.moved = true; stage.dataset.drag = '1'; drag.x = e.clientX; drag.y = e.clientY; panBy(dx, dy);
+  });
+  function end() { drag = null; delete stage.dataset.drag; }
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+  stage.addEventListener('wheel', function (e) { if (e.target.closest('.about')) return; e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  document.getElementById('zoom-in').onclick = function () { zoomBy(1.25); };
+  document.getElementById('zoom-out').onclick = function () { zoomBy(0.8); };
+  document.getElementById('rot-l').onclick = function () { rotateBy(-1); };
+  document.getElementById('rot-r').onclick = function () { rotateBy(1); };
+  document.getElementById('overview').onclick = function () { setCam('overview'); };
+  document.getElementById('play').onclick = function () { run(); };
+  var ab = document.getElementById('about-btn'), about = document.getElementById('about');
+  ab.onclick = function () { about.hidden = !about.hidden; ab.setAttribute('aria-expanded', String(!about.hidden)); };
+}
+function fail(msg) { var d = document.createElement('div'); d.className = 'err'; d.textContent = msg; document.getElementById('stage').appendChild(d); }
+function boot() {
+  var api = makeScene();
+  if (!api) return fail('WebGL is not available in this browser, so the scene cannot draw here.');
+  var stage = document.getElementById('stage'); VIEW.W = stage.clientWidth || 900; VIEW.H = stage.clientHeight || 700;
+  SCENE = sceneApi(api); SCENE.all();
+  setCam('overview'); snapCam();
+  bindInput(); requestAnimationFrame(frame);
+  caption('agent://giorgi-shubitidze', 'a career, running as an agent');
+  setTimeout(function () { if (!RUNNING) run(); }, 2200);
+}
+/* three.js and the three add-ons this scene uses, in order */
+(function load() {
+  var base = THREE_BASE || 'https://cdn.jsdelivr.net/npm/three@0.147.0/';
+  var files = ['build/three.min.js', 'examples/js/geometries/RoundedBoxGeometry.js', 'examples/js/environments/RoomEnvironment.js'], i = 0;
+  (function next() {
+    if (i >= files.length) { try { boot(); } catch (e) { fail('The scene failed to start: ' + e.message); } return; }
+    var s = document.createElement('script'); s.src = base + files[i++]; s.onload = next;
+    s.onerror = function () { fail('The 3D library (three.js) could not load, so the scene cannot draw here.'); };
+    document.head.appendChild(s);
+  })();
+})();
+</script>
