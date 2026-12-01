@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { registry } from "@/lib/content/registry";
 import "./globals.css";
 
-// The title and description move to the registry with B-4: rule 15 keeps the agent's URI in the
-// config, so the scaffold names the site plainly until there is a config to read it from.
+// Read from the registry, which also puts it in every route's module graph: a bad config or
+// content file fails `pnpm build` (rule 20).
 export const metadata: Metadata = {
-  title: "Giorgi Shubitidze",
-  description: "An agent-native engineering portfolio.",
+  title: registry.config.identity.name,
+  description: registry.config.identity.summary,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {

@@ -97,7 +97,7 @@ The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On t
 - `check` — `lint` + `format:check` + `typecheck` + `test`, in that order. Run it before opening a pull request.
 - `check:rules` — the rules script of spec 00 §4, over `src/`, `agent.config.ts`, `content/`, `docs/log/`.
 - `check:routes` — rule 19's build half over a build made without `NEXT_PUBLIC_E2E`; `--build` makes that build first.
-- `check:content` — validates content, config and traces and fails on any `sample: true` item (D-016). Release only; it fails until B-4 implements it.
+- `check:content` — validates content, config and traces (with the registry's cross-references and the registry-aware trace checks) and fails on any `sample: true` item, naming each (D-016). Release only: it fails by design until W-6 replaces the samples. `--allow-samples` validates without the gate; an unknown argument exits 2.
 - `check:secrets` — gitleaks, pinned by checksum; `--range <a>..<b>` scans only that range. Pre-push, and in CI over the full history.
 - `design:source` — `--record` (the default) pins the design source's sha256 into `design/source/source.json`; `--check` fails on drift.
 - `design:tokens` — regenerates the token files from the pinned design source; `--check` fails on a difference. A stub until U-1.
