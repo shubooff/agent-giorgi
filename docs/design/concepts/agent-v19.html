@@ -1,0 +1,1316 @@
+<meta charset="utf-8">
+<title>Agent Giorgi v19</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23090a0c'/%3E%3Cpath d='M12.5 3.5H3.5v9h9V8H8' fill='none' stroke='%23f3f4f6' stroke-width='1.8' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
+<style>
+/* v19: v18 with the corrections of spec 02 §13 and spec 07 §7 (see README.md in this folder).
+   The agent board, centred, with the answer in a full-width drawer from the bottom.
+   Desktop from 1024 px (fluid columns), tablet 768-1023, phone below; desktop never scrolls.
+   Every colour, radius, shadow and duration below is a token of the v19 design system. */
+:root {
+  color-scheme: dark;
+  --color-bg-canvas: #090a0c; --color-bg-surface: #111317; --color-bg-elevated: #181b21; --color-bg-sunken: #0d0e11;
+  --color-border-subtle: #232730; --color-border-active: #3b4252;
+  --color-text-primary: #f3f4f6; --color-text-muted: #8b949e; --color-text-faint: #7d8590;   /* v18's raised faint: 4.5:1 claimed, axe confirms (spec 07 §1) */
+  --color-focus-ring: #8b949e;
+  --color-signal-agent: #f59e0b; --color-signal-context: #38bdf8; --color-signal-tool: #a78bfa; --color-signal-eval: #10b981; --color-signal-hitl: #f43f5e;
+  --color-signal-agent-dim: #6b5420; --color-signal-context-dim: #1f4f68; --color-signal-tool-dim: #4a3f73; --color-signal-eval-dim: #135943;
+  --color-signal-hitl-dim: #672432;   /* a literal, not a color-mix() (spec 07 §7.1) */
+  --font-sans: Geist, system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-node: 12px; --radius-card: 10px; --radius-chip: 8px; --radius-badge: 4px; --radius-pill: 999px; --radius-input: 14px;
+  --shadow-inset-top: inset 0 1px 0 rgba(255,255,255,0.05);
+  --shadow-drawer: 0 -18px 40px rgba(0,0,0,0.45); --shadow-drawer-open: 0 -24px 60px rgba(0,0,0,0.6);
+  --shadow-popover: 0 12px 28px rgba(0,0,0,0.5); --shadow-ticket: 0 6px 18px rgba(0,0,0,0.5);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); --ease-exit: cubic-bezier(0.4, 0, 1, 1); --ease-packet: cubic-bezier(0.35, 0, 0.65, 1);
+  --ease-blink: steps(2, jump-none); --ease-pulse: ease-in-out;
+  --duration-fast: 120ms; --duration-tip: 140ms; --duration-status: 300ms; --duration-dim: 400ms; --duration-drawer: 520ms;
+  --duration-assemble: 520ms; --duration-boot-bar: 260ms; --duration-boot-fade: 600ms; --duration-wire-draw: 900ms;
+  --duration-gate-scan: 900ms; --duration-tool-scan: 900ms; --duration-sweep: 1100ms; --duration-pulse: 1100ms; --duration-pulse-offset: 160ms;
+  --duration-blink: 700ms; --duration-card-land: 420ms; --duration-trail-fade: 600ms;
+  --opacity-quiet: 0.38; --opacity-behind-drawer: 0.5; --opacity-trail: 0.35;
+  --size-bar-h: 52px; --size-top-h: 56px;
+}
+html, body { height: 100%; margin: 0; }
+body { background: var(--color-bg-canvas); color: var(--color-text-primary); font: 400 15px/22px var(--font-sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.mono-badge { font: 600 10px/12px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* top bar */
+.top { height: var(--size-top-h); display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--color-border-subtle);
+  padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
+.brand { font: 500 13px/16px var(--font-mono); white-space: nowrap; background: none; border: 0; padding: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 9px; color: inherit; } .brand .mark { width: 14px; height: 14px; color: var(--color-text-primary); } .brand:hover { color: var(--color-text-primary); }   /* the mark is not amber: amber marks the agent working (spec 07 §7.1) */
+.who { color: var(--color-text-muted); font: 500 13px/18px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp { flex: 1; }
+/* version and source: the tag is set from the latest git tag at build time */
+.ver { flex: none; padding: 3px 7px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-badge); color: var(--color-text-muted); text-decoration: none; margin-left: -6px; transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.ver:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+.src { flex: none; display: inline-flex; align-items: center; gap: 7px; color: var(--color-text-muted); font: 500 12px/16px var(--font-mono); text-decoration: none; transition: color var(--duration-fast) var(--ease-standard); }
+.src:hover { color: var(--color-text-primary); } .gh { width: 15px; height: 15px; fill: currentColor; }
+.ver:focus-visible, .src:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
+.badge { color: var(--color-text-faint); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* visible at every width (spec 02 §13.11) */
+.state { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-muted); white-space: nowrap; }
+.state i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.state[data-s="busy"] { color: var(--color-signal-agent); } .state[data-s="done"] { color: var(--color-signal-eval); } .state[data-s="error"] { color: var(--color-signal-hitl); }
+.state[data-s="busy"] i { animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+
+/* ---------- the board: desktop ---------- */
+.board { position: relative; overflow: hidden; height: calc(100dvh - var(--size-top-h));
+  display: grid; grid-template-columns: clamp(196px, 17vw, 250px) minmax(0, 1fr) clamp(212px, 19vw, 272px); grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "ctx mid tools"; column-gap: clamp(36px, 5vw, 80px); row-gap: 22px; align-content: stretch; align-items: stretch;
+  padding: 28px max(24px, env(safe-area-inset-right, 0px)) calc(var(--size-bar-h) + 24px) max(24px, env(safe-area-inset-left, 0px)); }   /* no dot grid: it was a radial-gradient (spec 07 §7.1) */
+.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 0; }
+.board > .ctx, .board > .mid, .board > .tools { position: relative; z-index: 1; }
+.mid { grid-area: mid; display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.mid > .gate { align-self: stretch; }
+.fly { position: absolute; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.col-h { color: var(--color-text-faint); margin: 0 0 8px; display: flex; justify-content: space-between; }
+.wire { fill: none; stroke: var(--color-border-subtle); stroke-width: 1.25; }
+.wire--lit { stroke-width: 2; stroke-linecap: round; }
+.wire--draw { transition: stroke-dashoffset var(--duration-wire-draw) var(--ease-standard); }
+
+.node { background: var(--color-bg-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-node); box-shadow: var(--shadow-inset-top);
+  transition: border-color var(--duration-status) var(--ease-standard), opacity var(--duration-status) var(--ease-standard); position: relative; }
+.node[data-s="active"] { border-color: color-mix(in srgb, var(--acc) 60%, transparent); }
+.node[data-s="done"] { border-color: color-mix(in srgb, var(--acc) 30%, var(--color-border-subtle)); }
+.board[data-run] .node[data-quiet] { opacity: var(--opacity-quiet); }
+
+/* context */
+.ctx { grid-area: ctx; display: flex; flex-direction: column; gap: 10px; align-self: stretch; justify-content: space-between; }   /* desktop: spread over the same height as the tools */
+.cx { --acc: var(--color-signal-context); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.cx b { font: 500 13px/18px var(--font-sans); }
+.cx span { font: 400 11px/15px var(--font-mono); color: var(--color-text-muted); }
+.cx em { font-style: normal; }   /* "cache hit" is text-muted like the line, and shown only from a step-finish's cachedInputTokens (spec 02 §7.5) */
+
+/* ask */
+.ask { grid-area: ask; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ask form { display: flex; gap: 8px; }
+.ask input { flex: 1; min-width: 0; height: 60px; padding: 0 20px; border-radius: var(--radius-input); border: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken);
+  font-size: 17px; outline: none; transition: border-color var(--duration-fast) var(--ease-standard); }
+.ask input:focus { border-color: var(--color-border-active); }
+.ask button[type="submit"] { height: 60px; padding: 0 24px; border-radius: var(--radius-input); border: 1px solid var(--color-border-active); background: var(--color-bg-elevated); cursor: pointer; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { height: 30px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-subtle); background: transparent; color: var(--color-text-muted);
+  font: 500 12px/16px var(--font-sans); cursor: pointer; white-space: nowrap; transition: color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.chip:hover { color: var(--color-text-primary); border-color: var(--color-border-active); }
+/* the input gate: docked under the ask box; the question passes through it before the agent sees it */
+.gate { --acc: var(--color-signal-eval); position: relative; overflow: hidden; container-type: inline-size; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 14px; border-radius: var(--radius-card); margin-top: -10px; }
+.gate__post { flex: none; width: 2px; height: 18px; border-radius: 1px; background: var(--color-text-faint); transition: background-color var(--duration-status) var(--ease-standard); }
+.gate[data-s="active"] .gate__post, .gate[data-s="pass"] .gate__post { background: var(--color-signal-eval); }
+.gate[data-s="refuse"] .gate__post { background: var(--color-signal-hitl); }
+.gate[data-s="listen"] .gate__post { background: var(--color-text-primary); }   /* typing is UI state, not the run: no signal colour (spec 07 §7.1) */
+.gate b { flex: none; color: var(--color-text-muted); }
+.gate__checks { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; display: flex; justify-content: center; gap: 16px; white-space: nowrap; overflow: hidden; font: 400 11px/14px var(--font-mono); color: var(--color-text-faint); }
+.gate__checks li { display: inline-flex; align-items: center; gap: 6px; transition: color var(--duration-status) var(--ease-standard); }
+.gate__checks li::before { content: ""; width: 6px; height: 6px; border-radius: 2px; border: 1px solid var(--color-border-active); transition: background-color var(--duration-status) var(--ease-standard), border-color var(--duration-status) var(--ease-standard); }
+.gate__checks li[data-pass="true"] { color: var(--color-text-muted); }
+.gate__checks li[data-pass="true"]::before { background: var(--color-signal-eval); border-color: var(--color-signal-eval); }
+.gate__checks li[data-pass="false"] { color: var(--color-text-primary); }
+.gate__checks li[data-pass="false"]::before { background: var(--color-signal-hitl); border-color: var(--color-signal-hitl); }
+.gate__v { flex: none; color: var(--color-text-muted); transition: color var(--duration-status) var(--ease-standard); }
+.gate[data-s="pass"] .gate__v { color: var(--color-signal-eval); } .gate[data-s="refuse"] .gate__v { color: var(--color-signal-hitl); }
+.gate::after { content: ""; position: absolute; inset: 0; border-left: 1px solid var(--color-signal-eval); opacity: 0; pointer-events: none; }
+.gate[data-scan]::after { animation: gate-scan var(--duration-gate-scan) var(--ease-packet) forwards; }
+@keyframes gate-scan { 0% { transform: translateX(0); opacity: 1; } 92% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@container (max-width: 520px) { .gate b { display: none; } }
+@container (max-width: 380px) { .gate__checks { visibility: hidden; } .gate b { display: inline; } }
+
+/* run timeline: one clock for the whole run, drawn only from the trace events */
+.run { --acc: var(--color-signal-agent); display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 10px; margin-top: -10px; min-height: 132px; }
+.mid > .run { flex: 1 1 auto; }
+.run__h { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; }
+.run__h b { flex: none; color: var(--color-text-muted); } #run-meta { color: var(--color-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run__lanes { --rh: 22px; --rg: 8px; position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-auto-rows: var(--rh); align-content: start; row-gap: var(--rg); column-gap: 10px; overflow-x: hidden; overflow-y: auto; }   /* fixed rows in CSS; v18 computed them in script */
+.run__l { font: 400 10px/var(--rh, 22px) var(--font-mono); color: var(--color-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run__t { position: relative; height: var(--rh, 22px); border-radius: var(--radius-badge); background: var(--color-bg-sunken); }
+.seg { position: absolute; top: 3px; bottom: 3px; min-width: 3px; box-sizing: border-box; border-radius: 3px; background: var(--kd); color: var(--color-text-primary); padding: 0 6px; font: 500 10px/calc(var(--rh, 22px) - 6px) var(--font-mono); white-space: nowrap; overflow: hidden; }
+@media (max-height: 820px) and (min-width: 1024px) { .run__lanes { --rh: 16px; --rg: 4px; } .seg { top: 2px; bottom: 2px; } }
+.seg[data-live] { background: var(--k); color: var(--color-bg-canvas); }
+.run__now { position: absolute; top: 0; bottom: 0; left: calc(74px + (100% - 74px) * var(--f, 0)); width: 1px; background: var(--color-signal-agent); opacity: 0; pointer-events: none; }
+.run[data-live] .run__now { opacity: 0.8; }   /* at the last event's atMs, never the wall clock (spec 02 §8) */
+.run__grid { position: absolute; top: 0; bottom: 0; left: calc(74px + (100% - 74px) * var(--f)); width: 1px; background: var(--color-border-subtle); opacity: 0.6; pointer-events: none; }
+.run__t--ev { background: transparent; border-top: 1px dashed var(--color-border-subtle); border-radius: 0; }
+.tick { position: absolute; top: 25%; width: 2px; height: 50%; margin-left: -1px; border-radius: 1px; background: var(--kd); }
+.tick[data-live] { background: var(--k); }
+.run__axis { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 10px; font: 400 10px/12px var(--font-mono); color: var(--color-text-faint); }
+.run__axis div { display: flex; justify-content: space-between; border-top: 1px solid var(--color-border-subtle); padding-top: 4px; }
+.run__empty { grid-column: 1 / -1; grid-row: 1 / span 4; align-self: center; text-align: center; font: 400 12px/18px var(--font-sans); color: var(--color-text-faint); padding: 10px 12px; text-wrap: balance; }
+
+/* agent */
+.agent { grid-area: agent; --acc: var(--color-signal-agent); padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 14px; }
+.step { padding: 12px 12px !important; }
+.agent__h { display: flex; align-items: center; gap: 10px; }
+.agent__h b { font: 600 18px/22px var(--font-sans); letter-spacing: -0.02em; }
+.agent__h span { color: var(--color-text-faint); }
+.agent__h .round { margin-left: auto; color: var(--color-text-muted); }
+/* Giorgi's mark: a squared G drawn with the panel's own line. It is the agent core, the boot mark, the favicon. */
+.mark { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: square; stroke-linejoin: miter; }
+.core { width: 14px; height: 14px; color: var(--color-text-faint); transition: color var(--duration-status) var(--ease-standard); }
+.agent[data-s="active"] .core { color: var(--color-signal-agent); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+.agent[data-s="done"] .core { color: var(--color-signal-eval); }
+.agent[data-s="awaiting"] .core { color: var(--color-signal-hitl); animation: await var(--duration-status) var(--ease-standard) alternate infinite; }
+.agent[data-s="error"] .core { color: var(--color-signal-hitl); }
+.loop { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.step { position: relative; padding: 9px 10px; border-radius: var(--radius-chip); border: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken); overflow: hidden;
+  transition: border-color var(--duration-status) var(--ease-standard), background-color var(--duration-status) var(--ease-standard); }
+.step b { display: block; font: 600 10px/12px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-faint); transition: color var(--duration-status) var(--ease-standard); }
+.step span { display: block; margin-top: 3px; font: 400 12px/16px var(--font-sans); color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step[data-s="active"] { border-color: var(--color-signal-agent); background: color-mix(in srgb, var(--color-signal-agent) 8%, var(--color-bg-sunken)); }
+.step[data-s="active"] b { color: var(--color-signal-agent); }
+.step[data-s="active"]::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: var(--color-signal-agent); animation: sweep var(--duration-sweep) var(--ease-standard) infinite; }
+.step[data-s="done"] b { color: var(--color-text-muted); }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.agent__f { display: flex; justify-content: space-between; gap: 12px; color: var(--color-text-faint); align-items: center; }
+.think { color: var(--color-text-muted); font: 400 13px/18px var(--font-sans); min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.think::after { content: "▍"; color: var(--color-signal-agent); margin-left: 2px; opacity: 0; }
+.agent[data-s="active"] .think:not(:empty)::after { opacity: 1; animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+
+/* tools */
+.tools { grid-area: tools; display: flex; flex-direction: column; gap: 9px; align-self: stretch; justify-content: space-between; }
+.tool { --acc: var(--color-signal-tool); text-align: left; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.tool:not([data-s]):hover, .tool[data-s="idle"]:hover { border-color: var(--color-border-active); }   /* a hover never overrides a live status (spec 07 §1 rule 6) */
+.tool__h { display: flex; align-items: center; gap: 8px; }
+.tool__h code { font: 500 12px/16px var(--font-mono); }
+.tool__h i { margin-left: auto; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-faint); transition: background-color var(--duration-status) var(--ease-standard); }
+.tool[data-s="active"] .tool__h i { background: var(--acc); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+.tool[data-s="done"] .tool__h i { background: var(--acc); }
+.tool[data-s="error"] { border-color: var(--color-signal-hitl); } .tool[data-s="error"] .tool__h i { background: var(--color-signal-hitl); }
+.tool[data-s="awaiting"] { border-color: var(--color-signal-hitl); animation: await var(--duration-status) var(--ease-standard) alternate infinite; } .tool[data-s="awaiting"] .tool__h i { background: var(--color-signal-hitl); }
+.tool[data-s="sending"] .tool__h i { background: var(--color-signal-hitl); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+.tool[data-s="denied"] { border-color: var(--color-border-active); } .tool[data-s="denied"] b, .tool[data-s="denied"] code { color: var(--color-text-faint); }
+.tool__note { display: none; font: 400 12px/16px var(--font-sans); color: var(--color-text-muted); }
+.tool[data-note] > span:not(.tool__note) { display: none; } .tool[data-note] .tool__note { display: block; }
+@keyframes await { to { opacity: 0.6; } }
+.tool b { font: 500 14px/18px var(--font-sans); }
+.tool > span { font: 400 12px/16px var(--font-sans); color: var(--color-text-muted); }
+.tool--later { border-style: dashed; cursor: default; } .tool--later b, .tool--later code { color: var(--color-text-faint); }
+.tool--hitl { --acc: var(--color-signal-hitl); }
+.mcp-tag { font: 600 9px/12px var(--font-mono); letter-spacing: 0.08em; color: var(--color-text-faint); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-badge); padding: 1px 4px; }
+/* loading: the working tool scans and shows placeholder bars */
+.sk { display: none; flex-direction: column; gap: 5px; padding-top: 3px; }
+.sk i { display: block; height: 7px; border-radius: var(--radius-badge); background: var(--color-bg-elevated); animation: pulse var(--duration-pulse) var(--ease-pulse) infinite; }
+.sk i:nth-child(2) { width: 62%; animation-delay: var(--duration-pulse-offset); }
+.tool[data-s="active"] > span { display: none; } .tool[data-s="active"] .sk { display: flex; }
+.tool[data-s="active"]::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--acc); animation: scan var(--duration-tool-scan) linear infinite; }
+@keyframes scan { from { transform: translateY(0); opacity: 1; } to { transform: translateY(78px); opacity: 0; } }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@keyframes blink { 50% { opacity: 0.3; } }
+
+/* tooltip: a tool's contract on hover */
+.tip { position: absolute; z-index: 6; width: 250px; padding: 10px 12px; border-radius: var(--radius-card); background: var(--color-bg-elevated); border: 1px solid var(--color-border-active);
+  box-shadow: var(--shadow-popover); display: grid; grid-template-columns: 34px 1fr; gap: 4px 8px; pointer-events: none; opacity: 0; transition: opacity var(--duration-tip) var(--ease-standard); }
+.tip[data-on] { opacity: 1; }
+.tip span { font: 600 9px/15px var(--font-mono); letter-spacing: 0.08em; color: var(--color-text-faint); text-transform: uppercase; }
+.tip code { font: 400 11px/15px var(--font-mono); color: var(--color-text-primary); overflow-wrap: anywhere; }
+
+/* ---------- the drawer: answer, trace, MCP ---------- */
+/* the drawer keeps its open height and is translated down so that only the bar shows when closed (spec 03 §5.1) */
+.drawer { --drawer-h: var(--size-bar-h); position: absolute; bottom: 0; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 5; height: var(--drawer-h); display: flex; flex-direction: column; background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle); border-bottom: 0; border-radius: var(--radius-input) var(--radius-input) 0 0; box-shadow: var(--shadow-inset-top), var(--shadow-drawer);
+  transform: translateY(calc(var(--drawer-h) - var(--size-bar-h))); transition: transform var(--duration-drawer) var(--ease-standard); }
+.drawer[data-open] { transform: none; }
+.drawer__h { flex: none; height: var(--size-bar-h); display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; border-bottom: 1px solid transparent; }
+.dtabs { display: flex; align-items: center; gap: inherit; min-width: 0; }
+.drawer[data-open] .drawer__h { border-bottom-color: var(--color-border-subtle); }
+.dtab { height: 30px; padding: 0 12px; border-radius: var(--radius-chip); border: 1px solid transparent; background: transparent; color: var(--color-text-muted); cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard); }
+.dtab:hover { color: var(--color-text-primary); }
+.dtab[aria-selected="true"], .dtab[aria-pressed="true"] { color: var(--color-text-primary); border-color: var(--color-border-active); background: var(--color-bg-elevated); }
+.dstat { margin-left: auto; color: var(--color-text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dstat .ok { color: var(--color-signal-eval); } .dstat .bad { color: var(--color-signal-hitl); }
+.dtog { width: 32px; height: 32px; border-radius: var(--radius-chip); border: 1px solid var(--color-border-subtle); background: transparent; color: var(--color-text-muted); cursor: pointer; transition: transform var(--duration-status) var(--ease-standard); }
+.drawer[data-open] .dtog { transform: rotate(180deg); }
+.drawer__b { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(24px, 4vw) 28px; }
+.drawer__b .pane { max-width: 1180px; margin: 0 auto; }
+.drawer[data-open] { box-shadow: var(--shadow-inset-top), var(--shadow-drawer-open); }   /* switches with data-open, never transitions */
+.board[data-drawer] > .ctx, .board[data-drawer] > .tools, .board[data-drawer] > .mid { opacity: var(--opacity-behind-drawer); transition: opacity var(--duration-dim) var(--ease-standard); }
+.board > .ctx, .board > .tools, .board > .mid { transition: opacity var(--duration-dim) var(--ease-standard); }
+.pane { display: flex; flex-direction: column; gap: 12px; }
+.ans-t { margin: 0; font: 600 20px/26px var(--font-sans); letter-spacing: -0.02em; text-wrap: balance; }
+.ans-k { color: var(--color-text-faint); display: flex; justify-content: space-between; }
+.ans-line { margin: 0; font: 400 15px/24px var(--font-sans); max-width: 72ch; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.card { padding: 12px 14px; border-radius: var(--radius-card); background: var(--color-bg-elevated); border: 1px solid var(--color-border-subtle);
+  display: flex; flex-direction: column; gap: 6px; animation: land var(--duration-card-land) var(--ease-standard) both; }
+@keyframes land { from { opacity: 0; transform: translateY(6px); } }
+.card--sk { min-height: 120px; } .card--sk i { display: block; height: 9px; border-radius: var(--radius-badge); background: var(--color-bg-surface); animation: pulse var(--duration-pulse) var(--ease-pulse) infinite; }
+.card--sk i:nth-child(1) { width: 40%; height: 8px; } .card--sk i:nth-child(2) { width: 75%; height: 13px; } .card--sk i:nth-child(4) { width: 55%; }
+.card__k { display: flex; justify-content: space-between; gap: 8px; color: var(--color-text-faint); }
+.card__k code { font: 500 10px/12px var(--font-mono); color: var(--color-text-muted); }   /* a tool id is not a live state: not violet (spec 07 §7.1) */
+.sample { margin-left: auto; padding: 1px 5px; border-radius: var(--radius-badge); background: var(--color-bg-sunken); color: var(--color-text-muted); }
+.card h3 { margin: 0; font: 600 15px/20px var(--font-sans); letter-spacing: -0.01em; }
+.card p { margin: 0; font: 400 13px/19px var(--font-sans); color: var(--color-text-muted); }
+.figs { display: flex; gap: 16px; } .figs div { display: flex; flex-direction: column; } .figs b { font: 600 18px/22px var(--font-sans); } .figs span { font: 500 10px/12px var(--font-mono); color: var(--color-text-faint); text-transform: uppercase; letter-spacing: 0.06em; }
+.tags { display: flex; gap: 4px; flex-wrap: wrap; } .tags span { font: 500 10px/12px var(--font-mono); padding: 3px 6px; border-radius: var(--radius-badge); background: var(--color-bg-sunken); color: var(--color-text-muted); }
+.lvl { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font: 400 13px/18px var(--font-sans); }
+.lvl em { font-style: normal; font: 500 10px/18px var(--font-mono); color: var(--color-text-faint); text-transform: uppercase; letter-spacing: 0.06em; }
+/* every level the same colour: no green "expert" (spec 07 §7.1) */
+/* the contact draft: the visitor's own fields, Approve and send, and Deny (spec 03 §8.2) */
+.dform { display: flex; flex-direction: column; gap: 8px; }
+.dform label { display: flex; flex-direction: column; gap: 4px; font: 500 10px/12px var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-faint); }
+.dform input, .dform textarea { font: 400 13px/20px var(--font-sans); color: var(--color-text-primary); background: var(--color-bg-sunken); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-chip); padding: 8px 10px; letter-spacing: 0; text-transform: none; }
+.dform textarea { min-height: 96px; resize: vertical; }
+.dform input:focus, .dform textarea:focus { border-color: var(--color-border-active); outline: none; }
+.dform .err { font: 400 12px/16px var(--font-sans); color: var(--color-signal-hitl); letter-spacing: 0; text-transform: none; }
+.dnote { margin: 0; font: 400 13px/19px var(--font-sans); color: var(--color-text-muted); }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { height: 32px; padding: 0 14px; border-radius: var(--radius-chip); border: 1px solid var(--color-border-active); background: var(--color-bg-surface); color: var(--color-text-primary); cursor: pointer; font: 500 13px/18px var(--font-sans); }
+.btn--ok { border-color: var(--color-signal-eval); color: var(--color-signal-eval); }
+.btn:disabled { border-color: var(--color-border-subtle); color: var(--color-text-faint); cursor: default; }
+.sources { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--color-text-faint); }
+.sources code { font: 500 10px/12px var(--font-mono); padding: 3px 6px; border-radius: var(--radius-badge); border: 1px solid var(--color-border-subtle); color: var(--color-text-muted); }
+.follow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .follow > span { color: var(--color-text-faint); }
+.empty { margin: 0; color: var(--color-text-muted); font: 400 14px/21px var(--font-sans); }
+/* trace tab */
+.tview { display: flex; gap: 4px; }
+.tlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tlist li { display: grid; grid-template-columns: 64px 110px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--color-border-subtle); font: 400 11px/16px var(--font-mono); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.tlist li span:first-child { color: var(--color-text-faint); } .tlist li b { font-weight: 600; color: var(--color-text-primary); letter-spacing: 0.04em; } .tlist li p { margin: 0; overflow-wrap: anywhere; }
+.json { margin: 0; padding: 12px 14px; border-radius: var(--radius-card); background: var(--color-bg-sunken); font: 400 11px/18px var(--font-mono); color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.json .k { color: var(--color-text-muted); } .json .s { color: var(--color-text-primary); } .json .n { color: var(--color-text-muted); }   /* no signal colours in JSON (spec 07 §7.1) */
+.totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; font: 400 11px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.totals > * { padding: 6px 0; border-bottom: 1px solid var(--color-border-subtle); } .totals > :nth-child(-n+5) { color: var(--color-text-faint); } .totals > :nth-child(n+6) { color: var(--color-text-primary); }
+/* mcp tab */
+.snip { display: flex; gap: 8px; align-items: stretch; } .snip code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--radius-chip); background: var(--color-bg-sunken); font: 400 12px/18px var(--font-mono); overflow-x: auto; white-space: nowrap; }
+.mrows { display: grid; grid-template-columns: 140px 1fr auto; gap: 0 14px; } .mrows > * { padding: 8px 0; border-bottom: 1px solid var(--color-border-subtle); font: 400 12px/16px var(--font-mono); color: var(--color-text-muted); }
+.mrows { column-gap: 0; } .mrows > :not(:nth-child(3n+1)) { padding-left: 14px; }   /* "exposed" is text-muted like every row (spec 07 §7.1) */
+/* colophon */
+.col-rows { display: grid; grid-template-columns: 120px minmax(0, 1fr); } .col-rows > * { padding: 8px 0; border-bottom: 1px solid var(--color-border-subtle); font: 400 12px/18px var(--font-mono); }
+.col-rows > :nth-child(odd) { color: var(--color-text-faint); } .col-rows > :nth-child(even) { color: var(--color-text-primary); padding-left: 14px; }
+.rules { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; counter-reset: rule; }
+.rules li { counter-increment: rule; padding: 12px 14px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-card); background: var(--color-bg-sunken); font: 400 14px/21px var(--font-sans); }
+.rules li::before { content: counter(rule, decimal-leading-zero); display: block; margin-bottom: 4px; font: 600 10px/12px var(--font-mono); letter-spacing: 0.06em; color: var(--color-text-faint); }
+.sig { display: flex; align-items: center; gap: 10px; color: var(--color-text-muted); font: 400 12px/16px var(--font-mono); } .sig .mark { width: 16px; height: 16px; color: var(--color-text-muted); }
+.chip--cmd { font-family: var(--font-mono); } .chip--cmd em { font-style: normal; color: var(--color-text-faint); margin-left: 6px; } .mrows .n { color: var(--color-text-faint); }
+
+/* in flight */
+.tk { position: absolute; left: 0; top: 0; padding: 4px 9px 5px; border-radius: var(--radius-chip); white-space: nowrap; background: var(--color-bg-elevated); border: 1px solid var(--k);
+  box-shadow: var(--shadow-ticket); display: flex; flex-direction: column; gap: 1px; will-change: transform; }   /* v18's 7 px radius mapped to radius-chip */
+.tk__1 { font: 600 11px/14px var(--font-mono); } .tk__1 em { font-style: normal; color: var(--k); margin-right: 6px; }
+.tk__2 { font: 400 10px/13px var(--font-mono); color: var(--color-text-muted); }
+.tk[data-back] { background: color-mix(in srgb, var(--k) 14%, var(--color-bg-elevated)); }
+
+/* entrance: the board assembles after the boot */
+.enter { transition: opacity var(--duration-assemble) var(--ease-standard), transform var(--duration-assemble) var(--ease-standard), border-color var(--duration-status) var(--ease-standard); }
+html[data-boot] .enter:not(.on) { opacity: 0; transform: translateY(10px); }
+html[data-boot] .enter.from-l:not(.on) { transform: translateX(-16px); } html[data-boot] .enter.from-r:not(.on) { transform: translateX(16px); }
+
+/* boot */
+.boot { position: fixed; inset: 0; z-index: 100; background: var(--color-bg-canvas); display: grid; place-items: center; transition: opacity var(--duration-boot-fade) var(--ease-standard); cursor: pointer; }
+.boot[data-done] { opacity: 0; pointer-events: none; }
+.boot__in { width: min(520px, calc(100vw - 40px)); min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.boot__id { display: flex; align-items: center; gap: 10px; font: 500 14px/18px var(--font-mono); }
+.boot__id .mark { width: 16px; height: 16px; color: var(--color-text-primary); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+.boot ol { list-style: none; margin: 0; padding: 0; min-height: 190px; display: flex; flex-direction: column; gap: 4px; font: 400 12px/18px var(--font-mono); color: var(--color-text-muted); }
+.boot li { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; } .boot li .dots { flex: 1; overflow: hidden; color: var(--color-text-faint); }
+.boot li .r { color: var(--color-text-primary); }   /* a count or a name, never a claim, and not green or amber (spec 07 §7.1, spec 02 §12) */
+.boot__bar { height: 2px; background: var(--color-border-subtle); border-radius: 1px; overflow: hidden; } .boot__bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: var(--color-text-primary); transition: transform var(--duration-boot-bar) var(--ease-standard); }
+.boot__skip { color: var(--color-text-faint); } .t-hint { display: none; }
+@media (hover: none) and (pointer: coarse) { .k-hint { display: none; } .t-hint { display: inline; } }
+@media (max-width: 767px) { .board { overflow-x: clip; } }
+@media (max-width: 380px) { #state-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- tablet: tools right, context under the agent ---------- */
+@media (max-width: 1023px) {
+  .mid > .run { flex: none; height: 250px; } .tools { justify-content: flex-start; } .ctx .cx:last-child { grid-column: 1 / -1; }
+  .board { grid-template-columns: minmax(0, 1fr) 224px; grid-template-areas: "mid tools" "ctx tools"; grid-template-rows: auto auto; align-items: start; align-content: start;
+    column-gap: 44px; padding: 16px max(20px, env(safe-area-inset-right, 0px)) calc(var(--size-bar-h) + 18px) max(20px, env(safe-area-inset-left, 0px)); }
+  .ctx { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ctx .col-h { grid-column: 1 / -1; margin: 0; }
+  .who { display: none; }
+}
+/* short screens: tighten so desktop still never scrolls */
+@media (max-height: 820px) and (min-width: 768px) {
+  .board { row-gap: 14px; padding-top: 14px; } .tools { gap: 7px; } .tool { padding: 8px 11px; } .tool > span, .tool .sk { display: none !important; }
+  .cx { padding: 8px 11px; } .ctx { gap: 8px; } .agent { padding: 13px 16px 12px; gap: 10px; }
+}
+/* ---------- mobile: one column, no wires, drawer in the flow ---------- */
+@media (max-width: 767px) {
+  body { overflow: auto; }
+  .board { display: flex; flex-direction: column; height: auto; overflow: visible; gap: 14px; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+  .wires, .fly, .tip { display: none !important; }
+  .ctx { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; order: 3; } .ctx .col-h { grid-column: 1 / -1; margin: 0; }
+  .tools { flex-direction: row; overflow-x: auto; padding-bottom: 4px; order: 4; align-self: stretch; min-width: 0; } .ctx { align-self: stretch; } .dstat { display: none; } .dtab { white-space: nowrap; } .tools .col-h { display: none; } .tool { flex: 0 0 176px; }
+  html { scroll-behavior: smooth; } .mid { order: 1; gap: 12px; } .gate { margin-top: 0; height: 44px; } .drawer { order: 5; position: static; height: auto !important; border-bottom: 1px solid var(--color-border-subtle); border-radius: 14px; scroll-margin-top: 12px; }
+  .board[data-drawer] > * { opacity: 1 !important; } .drawer { transform: none !important; }
+  .drawer__b { max-height: none; } .dtog { display: none; }
+  .loop { grid-template-columns: repeat(2, 1fr); }
+  .who { display: none; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; }
+}
+
+/* ===================================================================
+   v10 polish: contrast, scrollbars, touch targets, and a type and
+   spacing scale tuned for each screen.
+   =================================================================== */
+/* color-text-faint: #7d8590 is set in :root (v18 raised it from the design system's #5a626e) */
+* { scrollbar-width: thin; scrollbar-color: var(--color-border-active) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border-subtle); border-radius: 8px; border: 2px solid var(--color-bg-canvas); } ::-webkit-scrollbar-thumb:hover { background: var(--color-border-active); }
+.chip:focus-visible, .dtab:focus-visible, .tool:focus-visible, .btn:focus-visible, .ask input:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }   /* the ask box gets the ring too (spec 07 §3.3) */
+.drawer__h .dstat { min-width: 0; }
+.tlist li b { white-space: nowrap; }
+.card h3 { text-wrap: balance; }
+.ans-line { text-wrap: pretty; }
+
+/* tablet: the same board, one step smaller */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .top { height: 52px; } .board { height: calc(100dvh - 52px); row-gap: 16px; } .mid { gap: 16px; }
+  .ask input, .ask button[type="submit"] { height: 52px; } .ask input { font-size: 16px; }
+  .chip { height: 28px; padding: 0 10px; font-size: 12px; }
+  .agent { padding: 16px 18px 14px; gap: 12px; } .agent__h b { font-size: 17px; }
+  .step { padding: 9px 10px !important; } .step span { font-size: 11px; }
+  .tool { padding: 9px 11px; } .tool b { font-size: 13px; } .tool > span { display: none; } .tool[data-s="active"] .sk { display: none; }
+  .cx { padding: 8px 10px; } .cx b { font-size: 12px; } .cx span { font-size: 10px; }
+  .drawer__b { padding: 16px 20px 22px; } .ans-t { font-size: 18px; line-height: 24px; } .ans-line { font-size: 14px; line-height: 22px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+}
+
+/* phone: one column, every row fits the screen; no sideways scroll, no scroll inside a scroll */
+@media (max-width: 767px) {
+  .top { height: 52px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .brand { font-size: 12px; padding: 12px 0; margin: -12px 0; flex: none; } .state { font-size: 10px; flex: none; }
+  /* v19: the REPLAY badge stays on phones (spec 02 §13.11), so the run state and the badge take a second row */
+  .top { gap: 8px; flex-wrap: wrap; height: auto; min-height: 52px; padding-top: 10px; padding-bottom: 10px; row-gap: 0; }
+  .brand { order: 1; } .ver { order: 2; } .src { order: 3; margin-left: auto !important; } .top .sp { order: 4; flex-basis: 100%; height: 8px; } .state { order: 5; } .badge { order: 6; margin-left: auto; }
+  .ver { margin: -6px 0 -6px -4px; padding: 11px 6px; min-width: 36px; box-sizing: border-box; text-align: center; border-color: transparent; }
+  .src span { display: none; } .src { padding: 11px; margin: -11px -4px; }
+  .board { gap: 12px; padding: 14px max(14px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+  .ask { gap: 8px; } .ask input { height: 52px; font-size: 16px; padding: 0 16px; } .ask button[type="submit"] { height: 52px; padding: 0 16px; }
+  .chips { flex-wrap: wrap; overflow: visible; gap: 6px; } .chip { height: 36px; padding: 0 12px; font-size: 13px; }
+  .chips .chip:nth-child(n+4) { display: none; } .chips .chip--cmd:nth-child(n+4) { display: inline-flex; } .chip--cmd em { display: none; }
+  .col-rows { grid-template-columns: 96px minmax(0, 1fr); }
+  .agent { padding: 14px 14px 12px; gap: 10px; } .agent__h { gap: 8px; } .agent__h b { font-size: 16px; } .agent__h span.mono-badge:not(.round) { display: none; }
+  .step { padding: 8px 10px !important; } .step b { font-size: 10px; } .step span { font-size: 12px; }
+  .think { font-size: 13px; white-space: normal; } #meter { display: none; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow: visible; padding: 0; } .tool { flex: none; padding: 10px 11px; min-height: 64px; }
+  .tool > span, .tool .sk, .mcp-tag { display: none !important; } .tool b { font-size: 14px; } .tool__h code { font-size: 11px; }
+  .ctx { gap: 6px; } .cx { padding: 8px 10px; } .cx b { font-size: 12px; line-height: 16px; } .cx span { font-size: 11px; line-height: 15px; }
+  .drawer { min-height: 0; } .drawer__h { height: 56px; padding: 0 8px; gap: 4px; } .dtabs { gap: 4px; } .dtab { height: 40px; padding: 0 14px; }
+  .drawer, .drawer__b, .pane, .snip { min-width: 0; max-width: 100%; } .drawer__b { max-height: none; overflow: visible; padding: 16px 14px 18px; } .drawer__b .pane { gap: 12px; }
+  .snip .btn, #panel-mcp .btn { height: 40px; } .snip code { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
+  .ans-t { font-size: 19px; line-height: 25px; } .ans-line { font-size: 15px; line-height: 23px; }
+  .cards { grid-template-columns: 1fr; gap: 10px; } .card { padding: 12px 13px; }
+  .tlist li { grid-template-columns: 56px 1fr; gap: 2px 8px; } .tlist li p { grid-column: 2; }
+  .snip { flex-direction: column; } .mrows { grid-template-columns: 1fr auto; } .mrows > span:nth-child(3n+2) { display: none; }
+  .follow .chip { height: 36px; }
+  .tools { order: 3; } .ctx { order: 4; } .drawer { order: 5; } .ctx .cx:last-child { grid-column: 1 / -1; } .mid > .run { flex: none; height: 250px; margin-top: 0; }
+  .board { align-items: stretch; }   /* v12's top alignment must not shrink phone items to their content */
+  /* phone: the drawer runs edge to edge and to the bottom of the page, like a sheet */
+  .drawer { max-width: none; margin: 6px calc(-1 * max(14px, env(safe-area-inset-right, 0px))) calc(-28px - env(safe-area-inset-bottom, 0px)) calc(-1 * max(14px, env(safe-area-inset-left, 0px)));
+    border-radius: var(--radius-input) var(--radius-input) 0 0; border-left: 0; border-right: 0; border-bottom: 0; }   /* v18's 16 px phone corners settled on radius-input */
+  .drawer__h { padding: 0 max(10px, env(safe-area-inset-left, 0px)); }
+  .drawer__b { padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+
+<div class="boot" id="boot" aria-hidden="true" hidden>
+  <div class="boot__in">
+    <div class="boot__id"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2.5H2.5v11h11V8H8"/></svg>agent://giorgi-shubitidze</div>
+    <ol id="boot-l"></ol>
+    <div class="boot__bar"><i id="boot-bar"></i></div>
+    <div class="boot__skip mono-badge"><span class="k-hint">Press any key to skip</span><span class="t-hint">Tap to skip</span></div>
+  </div>
+</div>
+
+<header class="top">
+  <button class="brand" id="replay" type="button" title="Replay the intro"><svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2.5H2.5v11h11V8H8"/></svg>agent://giorgi-shubitidze</button>
+  <a class="ver mono-badge" id="ver" href="https://github.com/shubooff/agent-giorgi/releases" target="_blank" rel="noopener" title="Release notes on GitHub">v1</a>
+  <div class="who">Giorgi Shubitidze · solutions architect</div>
+  <span class="sp"></span>
+  <a class="src" href="https://github.com/shubooff/agent-giorgi" target="_blank" rel="noopener" aria-label="Source on GitHub"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+  <span class="state mono-badge" id="state" data-s="idle"><i></i><span id="state-t">ready</span></span>
+  <span class="badge mono-badge" id="badge" title="Recorded runs until the live model launches">REPLAY</span>
+</header>
+
+<main class="board" id="board">
+  <svg class="wires" id="wires" aria-hidden="true"></svg>
+
+  <section class="ctx" aria-label="What the agent always knows">
+    <div class="col-h mono-badge enter"><span>Context</span><span>every turn</span></div>
+    <div class="node cx enter from-l" id="cx-who"><b>Who Giorgi is</b><span>identity · voice · third person</span></div>
+    <div class="node cx enter from-l" id="cx-profile"><b>Profile</b><span id="cx-profile-s">all sections</span></div>
+    <div class="node cx enter from-l" id="cx-q"><b>This question</b><span id="cx-q-s">≤ 300 chars · no history</span></div>
+    <div class="node cx enter from-l" id="cx-rules"><b>Rules</b><span>only real items · cite ids</span></div>
+    <div class="node cx enter from-l" id="cx-tools"><b>Tool list</b><span id="cx-tools-s">6 tools · JSON schemas</span></div>
+    <div class="node cx enter from-l" id="cx-format"><b>Answer format</b><span>cards · sources required</span></div>
+    <div class="node cx enter from-l" id="cx-limits"><b>Limits</b><span id="cx-limits-s">step 0 / 4 · 1,200 tokens out</span></div>
+  </section>
+
+  <div class="mid">
+  <section class="ask enter" aria-label="Ask">
+    <form id="ask-form"><input id="ask" maxlength="300" placeholder="Ask about Giorgi's work, or click a tool" aria-label="Ask Giorgi's agent" autocomplete="off"><button type="submit" class="mono-badge">Ask</button></form>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <div class="node gate enter" id="guard" role="group" aria-label="Input gate">
+    <span class="gate__post" aria-hidden="true"></span>
+    <b class="mono-badge">Input gate</b>
+    <ol class="gate__checks"><li data-check="length">length</li><li data-check="injection">injection</li><li data-check="on-topic">on topic</li><li data-check="personal-data">personal data</li></ol>
+    <span class="gate__v mono-badge" id="guard-t">armed</span>
+    <span class="gate__post" aria-hidden="true"></span>
+  </div>
+
+  <section class="node agent enter" id="agent" aria-label="The agent">
+    <div class="agent__h"><svg class="mark core" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2.5H2.5v11h11V8H8"/></svg><b>Giorgi agent</b><span class="mono-badge">claude-haiku-5-5</span><span class="round mono-badge" id="round">idle</span></div>
+    <div class="loop">
+      <div class="step" id="st-plan"><b>Plan</b><span>which tools?</span></div>
+      <div class="step" id="st-call"><b>Call</b><span>in parallel</span></div>
+      <div class="step" id="st-read"><b>Read</b><span>enough yet?</span></div>
+      <div class="step" id="st-answer"><b>Answer</b><span>cards + one line</span></div>
+    </div>
+    <div class="agent__f"><span class="think" id="think">Waiting for a question.</span><span class="mono-badge" id="meter"></span></div>
+  </section>
+
+  <section class="node run enter" id="run" aria-label="Run timeline">
+    <div class="run__h"><b class="mono-badge">Run timeline</b><span class="mono-badge" id="run-meta">no run yet</span></div>
+    <div class="run__lanes" id="run-lanes"></div>
+    <div class="run__axis" aria-hidden="true"><span></span><div><span id="ax-0">0 ms</span><span id="ax-1"></span><span id="ax-2"></span></div></div>
+  </section>
+  </div>
+
+  <section class="tools" aria-label="Tools: the portfolio">
+    <div class="col-h mono-badge enter"><span>Tools</span><span>also over MCP</span></div>
+    <button class="node tool enter from-r" id="t-about" data-run="about"><div class="tool__h"><code>get_about</code><span class="mcp-tag">MCP</span><i></i></div><b>About</b><span>story · how he works</span><div class="sk"><i></i><i></i></div></button>
+    <button class="node tool enter from-r" id="t-skills" data-run="skills"><div class="tool__h"><code>get_skills</code><span class="mcp-tag">MCP</span><i></i></div><b>Skills</b><span>by area, with proof</span><div class="sk"><i></i><i></i></div></button>
+    <button class="node tool enter from-r" id="t-projects" data-run="projects"><div class="tool__h"><code>get_projects</code><span class="mcp-tag">MCP</span><i></i></div><b>Projects</b><span>work, anonymised</span><div class="sk"><i></i><i></i></div></button>
+    <button class="node tool enter from-r" id="t-roles" data-run="roles"><div class="tool__h"><code>get_roles</code><span class="mcp-tag">MCP</span><i></i></div><b>Roles</b><span>what he can take on</span><div class="sk"><i></i><i></i></div></button>
+    <button class="node tool tool--later enter from-r" id="t-lab" data-run="lab" aria-disabled="true"><div class="tool__h"><code>get_lab</code><i></i></div><b>Lab</b><span>after launch</span><div class="sk"><i></i><i></i></div></button>
+    <button class="node tool tool--hitl enter from-r" id="t-contact" data-run="contact"><div class="tool__h"><code>draft_contact</code><i></i></div><b>Contact</b><span>drafts · you approve</span><div class="sk"><i></i><i></i></div></button>
+  </section>
+
+  <section class="drawer" id="drawer" aria-label="Answer, trace, MCP and colophon">
+    <div class="drawer__h">
+      <div class="dtabs" role="tablist" aria-label="Drawer">
+      <button class="dtab mono-badge" role="tab" id="tab-answer" data-tab="answer" aria-selected="true" aria-controls="panel-answer" tabindex="0">Answer</button>
+      <button class="dtab mono-badge" role="tab" id="tab-trace" data-tab="trace" aria-selected="false" aria-controls="panel-trace" tabindex="-1">Trace · <span id="trace-n">0</span></button>
+      <button class="dtab mono-badge" role="tab" id="tab-mcp" data-tab="mcp" aria-selected="false" aria-controls="panel-mcp" tabindex="-1">MCP</button>
+      <button class="dtab mono-badge" role="tab" id="tab-colophon" data-tab="colophon" aria-selected="false" aria-controls="panel-colophon" tabindex="-1">Colophon</button>
+      </div>
+      <span class="dstat mono-badge" id="dstat">ask anything, or click a tool</span>
+      <button class="dtog" id="dtog" type="button" aria-label="Open or close the drawer">▴</button>
+    </div>
+    <div class="drawer__b" id="drawer-b">
+      <div class="pane" id="panel-answer" role="tabpanel" aria-labelledby="tab-answer"></div>
+      <div class="pane" id="panel-trace" role="tabpanel" aria-labelledby="tab-trace" hidden>
+        <div class="tview"><button class="dtab mono-badge" type="button" data-tv="list" aria-pressed="true">Events</button><button class="dtab mono-badge" type="button" data-tv="json" aria-pressed="false">Raw JSON</button></div>
+        <ol class="tlist" id="tlist"></ol><pre class="json" id="tjson" hidden></pre>
+        <div class="totals" id="totals" hidden></div>
+        <p class="empty" id="t-empty">No run yet. Every event of the next run lands here: the same events the page animates.</p>
+      </div>
+      <div class="pane" id="panel-mcp" role="tabpanel" aria-labelledby="tab-mcp" hidden></div>
+      <div class="pane" id="panel-colophon" role="tabpanel" aria-labelledby="tab-colophon" hidden></div>
+    </div>
+  </section>
+
+  <div class="fly" id="fly" aria-hidden="true"></div>
+  <div class="tip" id="tip" aria-hidden="true"></div>
+</main>
+<div class="sr-only" id="live" aria-live="polite"></div>
+
+<script>
+/* ===================================================================
+   The portfolio: what the tools return. Sample content in the shape of
+   the real thing; every item has an id the answer can cite.
+   =================================================================== */
+var P = {
+  about: { id: 'about', story: 'Giorgi started as a developer, led the team behind a large e-commerce platform, and now works as a solutions architect. He designs systems around their seams and builds AI that has to show its sources.',
+    principles: [['p-contract', 'Agree on the contract before anyone writes the code.'], ['p-small', 'Ship the smallest thing that proves the idea.'], ['p-sources', 'If an answer cannot show its sources, it is not done.']],
+    now: 'Building this site · learning .NET Aspire' },
+  skills: [
+    { id: 's-arch', area: 'Architecture', items: [['System design', 'expert'], ['Service contracts', 'expert'], ['Migrations', 'strong']], proof: ['pr-migration', 'pr-checkout'] },
+    { id: 's-back', area: 'Backend', items: [['.NET / C#', 'expert'], ['Node.js', 'strong'], ['PostgreSQL', 'strong'], ['Redis', 'working']], proof: ['pr-checkout'] },
+    { id: 's-front', area: 'Frontend', items: [['Next.js / React', 'strong'], ['TypeScript', 'expert']], proof: ['pr-checkout'] },
+    { id: 's-ai', area: 'AI systems', items: [['Claude + tool use', 'strong'], ['Evals', 'working'], ['Agent UX', 'strong']], proof: ['pr-harness'] },
+    { id: 's-platform', area: 'Platform', items: [['Docker', 'strong'], ['Vercel', 'strong'], ['Aspire', 'learning']], proof: ['pr-migration'] }
+  ],
+  projects: [
+    { id: 'pr-checkout', title: 'Checkout rebuild', where: 'European retailer · e-commerce', role: 'tech lead', year: '2022', text: 'Checkout kept failing on sale days. He rebuilt order placement so a retry can never charge twice.',
+      figs: [['10×', 'peak load'], ['0', 'double orders']], tags: ['Next.js', '.NET', 'PostgreSQL', 'Redis'],
+      detail: 'Led 6 engineers. Idempotency keys per order attempt, a queue in front of payment, load-tested to 10× the previous peak.' },
+    { id: 'pr-migration', title: 'Platform migration', where: 'B2B marketplace · enterprise', role: 'solutions architect', year: '2024', text: 'Moved a monolith to services one seam at a time, with a contract agreed for every seam first.',
+      figs: [['14', 'services'], ['0', 'big-bang cutovers']], tags: ['.NET', 'contracts', 'Docker'],
+      detail: 'Ran the architecture board across 4 teams; every cutover was reversible.' },
+    { id: 'pr-harness', title: 'Scored agent harness', where: 'internal tooling · AI', role: 'architect + builder', year: '2025', text: 'An agent whose answers are checked before anyone sees them, and whose every write waits for a human.',
+      figs: [['4', 'checks per answer'], ['1', 'human gate']], tags: ['Claude', 'AI SDK', 'TypeScript'],
+      detail: 'Tool contracts validated at the boundary; every run recorded for replay.' }
+  ],
+  roles: [
+    { id: 'r-sa', title: 'Solutions architect', years: '2 yrs', where: 'enterprise platforms', proof: ['pr-migration'] },
+    { id: 'r-lead', title: 'Tech lead', years: '3 yrs', where: 'e-commerce, teams of 4–8', proof: ['pr-checkout'] },
+    { id: 'r-fs', title: 'Senior full-stack', years: '5 yrs', where: '.NET + React products', proof: ['pr-checkout'] },
+    { id: 'r-ai', title: 'AI engineer', years: '1 yr', where: 'agents, tool use, evals', proof: ['pr-harness'] }
+  ],
+  lab: [],
+  contact: { id: 'contact', email: 'hello@example.com', github: 'github.com/shubooff', linkedin: 'linkedin.com/in/…', availability: 'Open to senior architecture and lead roles · remote · EU time zones' }
+};
+function proj(id) { return P.projects.filter(function (p) { return p.id === id; })[0]; }
+function skill(id) { return P.skills.filter(function (s) { return s.id === id; })[0]; }
+function role(id) { return P.roles.filter(function (r) { return r.id === id; })[0]; }
+
+/* the build sets this from the latest git tag (git describe --tags), so a new tag updates every place it shows */
+var VERSION = 'v1', REPO = 'https://github.com/shubooff/agent-giorgi';
+var MODEL = 'claude-haiku-5-5', MAX_STEPS = 4, MAX_OUT = '1,200', PROMPT_MAX = 300;
+var TOOL_NAMES = { about: 'get_about', skills: 'get_skills', projects: 'get_projects', roles: 'get_roles', lab: 'get_lab', contact: 'draft_contact' };
+var TOOL_KEY = {}; Object.keys(TOOL_NAMES).forEach(function (k) { TOOL_KEY[TOOL_NAMES[k]] = k; });
+
+/* ===================================================================
+   Recorded runs. v19: each run is a trace of the event union (spec 01
+   §1.5) with its own recorded atMs. The page replays the events; every
+   number on screen is a field of one of them (rule 3). These traces are
+   hand-written samples, so the badge says so.
+   =================================================================== */
+var GATE_PASS = function (q) { return [
+  { name: 'length', pass: true, detail: q.length + ' of ' + PROMPT_MAX + ' characters' },
+  { name: 'injection', pass: true, detail: 'no instruction patterns' },
+  { name: 'on-topic', pass: true, detail: 'about Giorgi and his work' },
+  { name: 'personal-data', pass: true, detail: 'none found' }]; };
+var EVAL_OK = function (calls, cards) { return [
+  { name: 'schema', pass: true, detail: 'every card valid' },
+  { name: 'grounding', pass: true, detail: 'every cited id was returned by a tool' },
+  { name: 'tool-use', pass: true, detail: calls + (calls === 1 ? ' call' : ' calls') + ', all answered' },
+  { name: 'completion', pass: true, detail: 'text and ' + cards + (cards === 1 ? ' card' : ' cards') }]; };
+function usage(i, o, c) { return { inputTokens: i, outputTokens: o, cachedInputTokens: c }; }
+/* a card is built from a tool result by the card registry, never from the model's text (D-003) */
+function blk(kind, tool, id) { return { kind: kind, tool: tool, id: id, sample: true }; }
+
+/* a simple run: one step that calls one tool, a second step that composes */
+function simpleRun(key, qid, q, tool, input, summary, items, ids, text, blocks, follow) {
+  var t = TOOL_NAMES[tool];
+  return { queryId: qid, prompt: q, follow: follow, events: [
+    ['run-start', 0, { runId: qid + '-1', mode: 'replay', source: 'web', prompt: q, queryId: qid }],
+    ['gate-result', 820, { verdict: 'pass', checks: GATE_PASS(q) }],
+    ['context-ready', 1160, { promptChars: q.length, toolCount: 6 }],
+    ['step-start', 1180, { step: 1 }],
+    ['tool-call', 2140, { callId: 'c1', step: 1, tool: t, input: input }],
+    ['tool-result', 2470, { callId: 'c1', tool: t, summary: summary, durationMs: 330, itemCount: items, sourceIds: ids }],
+    ['step-finish', 2490, { step: 1, finishReason: 'tool-calls', usage: usage(2290, 41, 1840) }],
+    ['step-start', 2500, { step: 2 }],
+    ['text-delta', 3400, { text: text }]
+  ].concat(blocks.map(function (b, i) { return ['block', 3700 + i * 20, { block: b }]; })).concat([
+    ['step-finish', 3960, { step: 2, finishReason: 'stop', usage: usage(2860, 188, 2290) }],
+    ['eval-result', 3990, { checks: EVAL_OK(1, blocks.length), verdict: 'verified' }],
+    ['run-finish', 4010, { usage: { inputTokens: 5150, outputTokens: 229, steps: 2, finishReason: 'stop' }, totalMs: 4010 }]
+  ]) };
+}
+
+var RUNS = {
+  /* fit-run: the design's main run (spec 03 §9.1) */
+  fit: { queryId: 'fit', prompt: 'Is he a fit for a tech lead role?', follow: ['projects', 'contact'], events: [
+    ['run-start', 0, { runId: 'fit-1', mode: 'replay', source: 'web', prompt: 'Is he a fit for a tech lead role?', queryId: 'fit' }],
+    ['gate-result', 840, { verdict: 'pass', checks: GATE_PASS('Is he a fit for a tech lead role?') }],
+    ['context-ready', 1180, { promptChars: 33, toolCount: 6 }],
+    ['step-start', 1200, { step: 1 }],
+    ['text-delta', 2050, { text: 'Needs roles, matching skills and proof from projects.' }],
+    ['tool-call', 2400, { callId: 'c1', step: 1, tool: 'get_roles', input: { role: 'tech lead' } }],
+    ['tool-call', 2410, { callId: 'c2', step: 1, tool: 'get_skills', input: { for: 'tech lead' } }],
+    ['tool-call', 2420, { callId: 'c3', step: 1, tool: 'get_projects', input: { role: 'lead' } }],
+    ['tool-result', 2780, { callId: 'c1', tool: 'get_roles', summary: '1 role · 3 yrs', durationMs: 380, itemCount: 1, sourceIds: ['r-lead'] }],
+    ['tool-result', 2830, { callId: 'c3', tool: 'get_projects', summary: '1 project', durationMs: 410, itemCount: 1, sourceIds: ['pr-checkout'] }],
+    ['tool-result', 2930, { callId: 'c2', tool: 'get_skills', summary: '2 areas · 7 skills', durationMs: 520, itemCount: 2, sourceIds: ['s-arch', 's-back'] }],
+    ['step-finish', 2950, { step: 1, finishReason: 'tool-calls', usage: usage(2310, 96, 1840) }],
+    ['step-start', 2960, { step: 2 }],
+    ['text-delta', 3700, { text: 'One project found. Fetching its detail to check team size.' }],
+    ['tool-call', 3900, { callId: 'c4', step: 2, tool: 'get_projects', input: { id: 'pr-checkout', detail: true } }],
+    ['tool-result', 4160, { callId: 'c4', tool: 'get_projects', summary: '1 project · detail', durationMs: 260, itemCount: 1, sourceIds: ['pr-checkout'] }],
+    ['step-finish', 4180, { step: 2, finishReason: 'tool-calls', usage: usage(2980, 61, 2310) }],
+    ['step-start', 4190, { step: 3 }],
+    ['text-delta', 5300, { text: 'Three years leading e-commerce teams of 4–8, the system-design and delivery skills the role names, and a checkout rebuild that held 10× peak load.' }],
+    ['block', 5600, { block: blk('role', 'get_roles', 'r-lead') }],
+    ['block', 5620, { block: blk('skills', 'get_skills', 's-arch') }],
+    ['block', 5640, { block: blk('project-detail', 'get_projects', 'pr-checkout') }],
+    ['step-finish', 6020, { step: 3, finishReason: 'stop', usage: usage(3410, null, 2980) }],
+    ['eval-result', 6060, { checks: EVAL_OK(4, 3), verdict: 'verified' }],
+    ['run-finish', 6080, { usage: { inputTokens: 8700, outputTokens: null, steps: 3, finishReason: 'stop' }, totalMs: 6080 }]
+  ] },
+  projects: simpleRun('projects', 'projects', 'What has he built?', 'projects', {}, '3 projects', 3, ['pr-checkout', 'pr-migration', 'pr-harness'],
+    'Three projects, from checkout to AI. Anonymised client work: the industry, the scale and his role are real; the names are left out.',
+    P.projects.map(function (p) { return blk('project', 'get_projects', p.id); }), ['skills', 'fit']),
+  skills: simpleRun('skills', 'skills', 'What are his skills?', 'skills', {}, '5 areas · 15 skills', 5, P.skills.map(function (s) { return s.id; }),
+    'Five areas, each with proof: every skill links to the project where he used it.',
+    P.skills.map(function (s) { return blk('skills', 'get_skills', s.id); }), ['projects', 'roles']),
+  about: simpleRun('about', 'about', 'Who is Giorgi?', 'about', {}, 'story · 3 principles', 4, ['about', 'p-contract', 'p-small', 'p-sources'],
+    P.about.story, [blk('principles', 'get_about', 'about')], ['projects', 'contact']),
+  roles: simpleRun('roles', 'roles', 'What roles can he take?', 'roles', {}, '4 roles', 4, P.roles.map(function (r) { return r.id; }),
+    'Four roles he has done for real. Each role links to the work that proves it.',
+    P.roles.map(function (r) { return blk('role', 'get_roles', r.id); }), ['fit', 'skills']),
+  /* the contact run is scripted, not recorded: the message is the visitor's (spec 03 §8.1) */
+  contact: { queryId: 'contact', prompt: 'How do I contact him?', scripted: true, follow: [], events: [
+    ['run-start', 0, { runId: 'contact-1', mode: 'replay', source: 'web', prompt: 'How do I contact him?', queryId: 'contact' }],
+    ['gate-result', 1, { verdict: 'pass', checks: GATE_PASS('How do I contact him?') }],
+    ['context-ready', 1, { promptChars: 21, toolCount: 6 }],
+    ['step-start', 2, { step: 1 }],
+    ['tool-call', 2, { callId: 'c1', step: 1, tool: 'draft_contact', input: {} }],
+    ['approval-request', 3, { callId: 'c1', tool: 'draft_contact', draft: { intent: 'role', name: '', email: '', message: '' } }],
+    ['step-finish', 3, { step: 1, finishReason: 'stop', usage: usage(null, null, null) }],
+    ['eval-result', 4, { checks: [
+      { name: 'schema', pass: true, detail: 'the draft is valid' }, { name: 'grounding', pass: true, detail: 'nothing cited' },
+      { name: 'tool-use', pass: true, detail: '1 call, answered' }, { name: 'completion', pass: true, detail: 'a draft for you to approve' }], verdict: 'verified' }],
+    ['run-finish', 4, { usage: { inputTokens: null, outputTokens: null, steps: 1, finishReason: 'stop' }, totalMs: 4 }]
+  ] },
+  /* mcp-run: another agent called one tool over MCP; no model, no steps (D-030) */
+  mcp: { queryId: 'mcp-skills', prompt: '', source: 'mcp', follow: [], request: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_skills', arguments: { area: 'AI systems' } } }, events: [
+    ['run-start', 0, { runId: 'mcp-1', mode: 'replay', source: 'mcp', prompt: '', queryId: 'mcp-skills' }],
+    ['tool-call', 3, { callId: 'c1', step: null, tool: 'get_skills', input: { area: 'AI systems' } }],
+    ['tool-result', 44, { callId: 'c1', tool: 'get_skills', summary: '1 area · 3 skills', durationMs: 41, itemCount: 1, sourceIds: ['s-ai'] }],
+    ['run-finish', 46, { usage: { inputTokens: null, outputTokens: null, steps: 0, finishReason: null }, totalMs: 46 }]
+  ] }
+};
+RUNS.mcp.response = { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify({ area: 'AI systems', items: skill('s-ai').items.map(function (i) { return { skill: i[0], level: i[1] }; }), proof: skill('s-ai').proof }) }] } };
+/* each recorded event as the union has it: seq, atMs, type, fields */
+Object.keys(RUNS).forEach(function (k) { RUNS[k].events = RUNS[k].events.map(function (e, i) { return Object.assign({ seq: i, atMs: e[1], type: e[0] }, e[2]); }); });
+var CHIPS = ['fit', 'projects', 'skills', 'about', 'contact'];
+var TOOL_RUN = { about: 'about', skills: 'skills', projects: 'projects', roles: 'roles', contact: 'contact' };   /* get_lab plays nothing (D-029) */
+var SIGS = {
+  about: ['{ fields? }', '{ story, principles[], now, contact }', 'MCP: exposed'],
+  skills: ['{ area?, for? }', '{ areas[]: { items[], level, proof[] } }', 'MCP: exposed'],
+  projects: ['{ id?, role?, detail? }', '{ projects[]: { id, where, role, figs } }', 'MCP: exposed'],
+  roles: ['{ role? }', '{ roles[]: { title, years, proof[] } }', 'MCP: exposed'],
+  lab: ['{ }', '{ items[] } · after launch', 'MCP: later'],
+  contact: ['{ intent, message? }', '{ draft } · never sends itself', 'MCP: not exposed']
+};
+
+/* ---- the cards the answer is built from (a block names its kind and item) ---- */
+function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function cardShell(b, kind) { var c = h('article', 'card'), k = h('div', 'card__k mono-badge'); k.appendChild(h('span', '', kind)); k.appendChild(h('code', '', b.id));
+  if (b.sample) k.appendChild(h('span', 'sample mono-badge', 'sample')); c.appendChild(k); c.dataset.tool = b.tool; return c; }
+function lvl(items) { var l = h('div', 'lvl'); items.forEach(function (it) { l.appendChild(h('span', '', it[0])); l.appendChild(h('em', '', it[1])); }); return l; }
+function buildCard(b) {
+  var c;
+  if (b.kind === 'project' || b.kind === 'project-detail') { var p = proj(b.id); c = cardShell(b, p.where); c.appendChild(h('h3', '', p.title + ' · ' + p.role)); c.appendChild(h('p', '', b.kind === 'project-detail' ? p.detail : p.text));
+    var f = h('div', 'figs'); p.figs.forEach(function (x) { var d = h('div'); d.appendChild(h('b', '', x[0])); d.appendChild(h('span', '', x[1])); f.appendChild(d); }); c.appendChild(f);
+    var t = h('div', 'tags'); p.tags.forEach(function (x) { t.appendChild(h('span', '', x)); }); c.appendChild(t); return c; }
+  if (b.kind === 'skills') { var s = skill(b.id); c = cardShell(b, 'skills'); c.appendChild(h('h3', '', s.area)); c.appendChild(lvl(s.items));
+    c.appendChild(h('p', '', 'Proof: ' + s.proof.map(function (id) { return proj(id).title; }).join(', '))); return c; }
+  if (b.kind === 'role') { var r = role(b.id); c = cardShell(b, 'role'); c.appendChild(h('h3', '', r.title)); c.appendChild(h('p', '', r.years + ' · ' + r.where));
+    c.appendChild(h('p', '', 'Proof: ' + r.proof.map(function (id) { return proj(id).title; }).join(', '))); return c; }
+  if (b.kind === 'principles') { c = cardShell(b, 'how he works'); c.appendChild(h('h3', '', 'Three principles'));
+    P.about.principles.forEach(function (p) { c.appendChild(h('p', '', '“' + p[1] + '”')); }); return c; }
+  return h('article', 'card');
+}
+/* the contact draft: the visitor's own form, Approve and send, Deny (spec 03 §8.2) */
+function draftCard(draft, outcome) {
+  var c = h('article', 'card'), k = h('div', 'card__k mono-badge'); k.appendChild(h('span', '', 'draft · not sent')); k.appendChild(h('code', '', 'draft_contact')); c.appendChild(k);
+  c.appendChild(h('h3', '', 'A message to Giorgi'));
+  if (outcome) c.appendChild(h('p', 'dnote', outcome));
+  var f = h('form', 'dform'); f.noValidate = true;
+  function field(name, label, kind, val) { var l = h('label'), i = h(kind); i.name = name; i.id = 'd-' + name; i.value = val || ''; if (kind === 'input') i.type = name === 'email' ? 'email' : 'text';
+    var e = h('span', 'err'); e.id = 'd-' + name + '-err'; i.setAttribute('aria-describedby', e.id); l.appendChild(document.createTextNode(label)); l.appendChild(i); l.appendChild(e); f.appendChild(l); return i; }
+  var nm = field('name', 'Your name', 'input', draft.name), em = field('email', 'Your email', 'input', draft.email), ms = field('message', 'Message', 'textarea', draft.message);
+  var b = h('div', 'btns'), ok = h('button', 'btn btn--ok', 'Approve and send'), no = h('button', 'btn', 'Deny');
+  ok.type = no.type = 'button'; b.appendChild(ok); b.appendChild(no); f.appendChild(b); c.appendChild(f);
+  function valid() { var v = { name: nm.value.trim().length >= 1, email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em.value.trim()), message: ms.value.trim().length >= 10 };
+    return v; }
+  function check(show) { var v = valid(); ok.disabled = !(v.name && v.email && v.message) || !!outcome;
+    if (show) { $('d-name-err').textContent = v.name ? '' : 'Add your name.'; $('d-email-err').textContent = v.email ? '' : 'Add an email address.'; $('d-message-err').textContent = v.message ? '' : 'At least 10 characters.'; } return v; }
+  [nm, em, ms].forEach(function (i) { i.addEventListener('input', function () { check(true); }); });
+  ok.onclick = function () { if (ok.disabled) return; approve(true, { name: nm.value, email: em.value, message: ms.value }); };
+  no.onclick = function () { approve(false); };
+  if (outcome) { ok.disabled = true; no.disabled = true; nm.readOnly = em.readOnly = ms.readOnly = true; } else check(false);
+  c.firstEmpty = function () { var v = valid(); return !v.name ? nm : !v.email ? em : !v.message ? ms : ok; };
+  return c;
+}
+/* ===================================================================
+   Layout: three screens. Desktop and tablet draw wires between the real
+   positions of the nodes; mobile is a single column without them.
+   =================================================================== */
+var $ = function (id) { return document.getElementById(id); };
+var board = $('board'), svg = $('wires'), fly = $('fly'), drawer = $('drawer'), NS = 'http://www.w3.org/2000/svg';
+var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+var WIRES = {}, TRAILS = {}, BUSY = false, DRAWER_OPEN = false;
+var TOOLS = ['about', 'skills', 'projects', 'roles', 'lab', 'contact'], CTX = ['who', 'profile', 'q', 'rules', 'tools', 'format', 'limits'];
+function fitPlaceholder() { var a = document.getElementById('ask'); if (a) a.placeholder = innerWidth < 768 ? 'Ask, or type / for commands' : 'Ask about Giorgi\u2019s work, or type / for commands'; }
+fitPlaceholder(); addEventListener('resize', fitPlaceholder);
+function mode() { return innerWidth >= 1024 ? 'd' : innerWidth >= 768 ? 't' : 'm'; }
+function cssv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+var COL = { tool: '--color-signal-tool', ctx: '--color-signal-context', guard: '--color-signal-eval', answer: '--color-signal-agent', hitl: '--color-signal-hitl' };
+function box(el) { var b = board.getBoundingClientRect(), r = el.getBoundingClientRect(); return { l: r.left - b.left, t: r.top - b.top, r: r.right - b.left, b: r.bottom - b.top, w: r.width, h: r.height }; }
+function hpath(x1, y1, x2, y2) { var dx = Math.max(24, Math.abs(x2 - x1) * 0.5); return 'M' + x1 + ' ' + y1 + ' C' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 + ', ' + x2 + ' ' + y2; }
+/* the open drawer fits its content, up to 64% of the board */
+function drawerOpenH() {
+  var cap = Math.max(320, Math.round(board.clientHeight * 0.64)), hd = drawer.querySelector('.drawer__h'), bd = drawer.querySelector('.drawer__b');
+  return Math.min(cap, Math.max(260, hd.offsetHeight + bd.scrollHeight + 2));
+}
+function layout() {
+  if (mode() === 'm') { drawer.style.removeProperty('--drawer-h'); renderRun(); return; }
+  drawer.style.setProperty('--drawer-h', drawerOpenH() + 'px');   /* open or closed, the drawer keeps its open height; data-open moves it */
+  drawWires(); renderRun();
+}
+function drawWires() {
+  if (mode() === 'm') return;
+  var a = box($('agent')), defs = {};
+  if (mode() === 'd') CTX.forEach(function (k, i) { var c = box($('cx-' + k)); defs['ctx-' + k] = hpath(c.r, c.t + c.h / 2, a.l, a.t + a.h * (0.12 + i * 0.76 / (CTX.length - 1))); });
+  var g = box($('guard'));
+  defs.guard = 'M' + (g.l + g.w / 2) + ' ' + g.b + ' L' + (a.l + a.w / 2) + ' ' + a.t;
+  TOOLS.forEach(function (k, i) { var t = box($('t-' + k)); defs['tool-' + k] = hpath(a.r, a.t + a.h * (0.16 + i * 0.136), t.l, t.t + t.h / 2); });
+  var dTop = board.clientHeight - parseFloat(cssv('--size-bar-h'));
+  var rn = box($('run')); defs.answer = 'M' + (rn.l + rn.w / 2) + ' ' + rn.b + ' L' + (rn.l + rn.w / 2) + ' ' + dTop;
+  Object.keys(WIRES).forEach(function (k) { if (!defs[k]) { WIRES[k].remove(); delete WIRES[k]; } });
+  Object.keys(defs).forEach(function (k) {
+    var p = WIRES[k]; if (!p) { p = document.createElementNS(NS, 'path'); p.setAttribute('class', 'wire'); svg.appendChild(p); WIRES[k] = p; }
+    p.setAttribute('d', defs[k]); if (TRAILS[k]) TRAILS[k].setAttribute('d', defs[k]);
+  });
+}
+new ResizeObserver(layout).observe(board);
+var paneRO = new ResizeObserver(function () { if (mode() !== 'm') drawer.style.setProperty('--drawer-h', drawerOpenH() + 'px'); });
+document.querySelectorAll('.drawer__b .pane').forEach(function (p) { paneRO.observe(p); });
+
+/* ===================================================================
+   Requests in flight. Light fills the wire behind a dot; a ticket says
+   what it carries; the wire keeps a faint trail.
+   =================================================================== */
+function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+/* the ticket durations are the duration-ticket-* tokens; a ticket with no wire at this width waits duration-hold (spec 02 §10.2) */
+var TK = { short: 650, call: 950, result: 850, answer: 800, hold: 420, heartbeat: 1700 };
+function wait(ms) { return new Promise(function (r) { setTimeout(r, REDUCED ? 0 : ms); }); }
+var LANES = {};
+function travel(key, o) {
+  return new Promise(function (done) {
+    var path = WIRES[key];
+    if (!path || mode() === 'm' || REDUCED) { setTimeout(done, REDUCED ? 0 : (o.ghost ? 0 : TK.hold)); return; }
+    var color = cssv(COL[o.kind || 'tool']), back = !!o.back, dur = o.dur || TK.call, lit;
+    if (o.ghost) { lit = document.createElementNS(NS, 'path'); lit.setAttribute('class', 'wire wire--lit'); svg.appendChild(lit); }
+    else { lit = TRAILS[key]; if (!lit) { lit = document.createElementNS(NS, 'path'); lit.setAttribute('class', 'wire wire--lit'); svg.appendChild(lit); TRAILS[key] = lit; } }
+    lit.style.stroke = color; lit.style.transition = ''; lit.style.opacity = o.ghost ? 0.35 : 1;
+    var dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', o.small ? 3 : 4.5); dot.style.fill = color; if (o.ghost) dot.style.opacity = 0.6; svg.appendChild(dot);
+    var tk = null, lane = 0;
+    if (o.label) {
+      while (LANES[lane]) lane++; LANES[lane] = 1;
+      tk = h('div', 'tk'); tk.style.setProperty('--k', color); if (back) tk.setAttribute('data-back', '');
+      var l1 = h('div', 'tk__1'); if (o.tag) l1.appendChild(h('em', '', o.tag)); l1.appendChild(document.createTextNode(o.label)); tk.appendChild(l1);
+      if (o.sub) tk.appendChild(h('div', 'tk__2', o.sub)); fly.appendChild(tk);
+    }
+    var t0 = performance.now();
+    (function frame(now) {
+      var p = WIRES[key]; if (!p) { dot.remove(); if (tk) { tk.remove(); delete LANES[lane]; } if (o.ghost) lit.remove(); return done(); }
+      var L = p.getTotalLength(), u = Math.min(1, (now - t0) / dur), e = ease(u), at = back ? 1 - e : e;
+      lit.setAttribute('d', p.getAttribute('d'));
+      if (o.ghost) { var seg = L * 0.18; lit.style.strokeDasharray = seg + ' ' + L; lit.style.strokeDashoffset = -(L * at - seg); }
+      else { lit.style.strokeDasharray = L; lit.style.strokeDashoffset = back ? 0 : L * (1 - e); }
+      var pt = p.getPointAtLength(L * at); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
+      if (tk) tk.style.transform = 'translate(' + pt.x.toFixed(1) + 'px,' + (pt.y - lane * 44).toFixed(1) + 'px) translate(-50%, calc(-100% - 10px))';
+      if (u < 1) return requestAnimationFrame(frame);
+      dot.remove(); if (tk) { tk.remove(); delete LANES[lane]; }
+      if (o.ghost) lit.remove(); else { lit.style.transition = 'opacity var(--duration-trail-fade) var(--ease-standard)'; lit.style.opacity = 'var(--opacity-trail)'; }
+      done();
+    })(t0);
+  });
+}
+function trailOf(key, color) { var lit = TRAILS[key]; if (!lit) { lit = document.createElementNS(NS, 'path'); lit.setAttribute('class', 'wire wire--lit'); svg.appendChild(lit); TRAILS[key] = lit; }
+  lit.setAttribute('d', WIRES[key].getAttribute('d')); lit.style.stroke = color; lit.style.opacity = 'var(--opacity-trail)'; lit.style.strokeDasharray = ''; lit.style.strokeDashoffset = ''; return lit; }
+/* a request frozen part-way along its wire: for fixed states */
+function staticPacket(key, t, o) {
+  var p = WIRES[key]; if (!p) return; var color = cssv(COL[o.kind || 'tool']), L = p.getTotalLength(), lit = trailOf(key, color);
+  lit.style.opacity = 1; lit.style.strokeDasharray = L; lit.style.strokeDashoffset = L * (1 - t);
+  var pt = p.getPointAtLength(L * t), dot = document.createElementNS(NS, 'circle'); dot.setAttribute('r', 4.5); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y); dot.style.fill = color; svg.appendChild(dot);
+  var tk = h('div', 'tk'); tk.style.setProperty('--k', color); var l1 = h('div', 'tk__1'); l1.appendChild(h('em', '', o.tag)); l1.appendChild(document.createTextNode(o.label)); tk.appendChild(l1);
+  tk.appendChild(h('div', 'tk__2', o.sub)); tk.style.transform = 'translate(' + pt.x.toFixed(1) + 'px,' + (pt.y - (o.lane || 0) * 44).toFixed(1) + 'px) translate(-50%, calc(-100% - 10px))'; fly.appendChild(tk);
+}
+function clearTrails() { Object.keys(TRAILS).forEach(function (k) { TRAILS[k].remove(); delete TRAILS[k]; }); fly.innerHTML = ''; LANES = {}; }
+
+/* ===================================================================
+   Run state, derived from the events alone (spec 02 §7). Nothing below
+   is timed or canned: every word and number comes from an event field,
+   the config constants above, or the visitor's typing (UI state).
+   =================================================================== */
+var RS = { key: null, events: [], badge: 'REPLAY' };
+function of(t) { return RS.events.filter(function (e) { return e.type === t; }); }
+function last(t) { var a = of(t); return a[a.length - 1]; }
+function derive() {
+  var E = RS.events, d = { run: E.length ? 'running' : 'idle', source: E.length ? E[0].source : null, calls: {}, order: [], steps: [], gate: last('gate-result') || null,
+    ctx: last('context-ready') || null, finish: last('run-finish') || null, error: last('run-error') || null, evalr: last('eval-result') || null, text: {}, blocks: [] };
+  var cur = null;
+  E.forEach(function (e) {
+    if (e.type === 'step-start') { cur = { step: e.step, open: true, calls: 0, reason: null }; d.steps.push(cur); }
+    else if (e.type === 'step-finish') { if (cur) { cur.open = false; cur.reason = e.finishReason; cur.usage = e.usage; } }
+    else if (e.type === 'tool-call') { d.calls[e.callId] = { tool: e.tool, status: 'open', atMs: e.atMs, step: e.step, n: d.order.length + 1 }; d.order.push(e.callId); if (cur) cur.calls++; }
+    else if (e.type === 'tool-result') { d.calls[e.callId].status = 'done'; d.calls[e.callId].res = e; }
+    else if (e.type === 'tool-error') { d.calls[e.callId].status = 'error'; d.calls[e.callId].res = e; }
+    else if (e.type === 'approval-request') { d.calls[e.callId].status = 'awaiting'; d.draft = e.draft; d.approvalCall = e.callId; }
+    else if (e.type === 'approval-response') { d.calls[e.callId].status = e.approved ? 'sending' : 'denied'; }
+    else if (e.type === 'text-delta') { var s = cur ? cur.step : 0; d.text[s] = (d.text[s] || '') + e.text; }
+    else if (e.type === 'block') { d.blocks.push(e.block); }
+  });
+  if (d.finish) d.run = Object.keys(d.calls).some(function (k) { return d.calls[k].status === 'awaiting'; }) ? 'awaiting-approval' : 'finished';
+  if (d.error) d.run = 'error';
+  d.lastStep = d.steps[d.steps.length - 1] || null;
+  /* the loop phase, spec 02 §7.1 */
+  var open = d.order.some(function (k) { return d.calls[k].status === 'open'; }), L = d.lastStep;
+  d.phase = null;
+  if (open) d.phase = 'call';
+  else if (d.run !== 'running' || !L) d.phase = null;
+  else if (!L.open) d.phase = L.reason === 'tool-calls' ? 'read' : 'answer';
+  else if (L.calls === 0) d.phase = L.step === 1 ? 'plan' : 'answer';
+  else d.phase = 'call';
+  /* phases reached in this run, for done marks */
+  d.reached = {}; var steps = 0;
+  d.steps.forEach(function (s) { if (s.step === 1) d.reached.plan = 1; if (s.calls) d.reached.call = 1; if (s.step > 1) d.reached.read = 1; if (!s.open && s.reason !== 'tool-calls') d.reached.answer = 1; });
+  if (d.source === 'mcp' && d.order.length) d.reached = { call: 1 };
+  d.sources = []; d.order.forEach(function (k) { var c = d.calls[k]; if (c.status === 'done' && c.res.sourceIds) c.res.sourceIds.forEach(function (id) { if (d.sources.indexOf(id) < 0) d.sources.push(id); }); });
+  d.cached = 0; d.steps.forEach(function (s) { if (s.usage && s.usage.cachedInputTokens > 0) d.cached += s.usage.cachedInputTokens; });
+  return d;
+}
+function fmtMs(ms) { return ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(1) + ' s'; }
+function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+function setS(id, s) { var e = $(id); if (s) e.dataset.s = s; else delete e.dataset.s; }
+function quiet(el, on) { if (on) el.setAttribute('data-quiet', ''); else el.removeAttribute('data-quiet'); }
+var CTX_IDLE = { 'q': '≤ 300 chars · no history', profile: 'all sections', tools: '6 tools · JSON schemas', limits: 'step 0 / 4 · 1,200 tokens out' };
+var IDLE_THINK = 'Waiting for a question.', IDLE_STAT = 'ask anything, or click a tool';
+
+function renderAll() {
+  var d = derive(), web = d.source === 'web', mcp = d.source === 'mcp', running = d.run !== 'idle';
+  if (running) board.setAttribute('data-run', ''); else board.removeAttribute('data-run');
+  $('badge').textContent = RS.badge;
+  /* top bar run state, spec 02 §7.6 */
+  var st = 'idle', sw = 'ready';
+  if (d.run === 'running') { st = 'busy'; sw = mcp ? 'mcp call' : 'working'; }
+  else if (d.run === 'awaiting-approval') { st = 'busy'; sw = 'awaiting approval'; }
+  else if (d.run === 'error') { st = 'error'; sw = 'error'; }
+  else if (d.run === 'finished') {
+    var denied = d.order.some(function (k) { return d.calls[k].status === 'denied'; });
+    if (mcp) { st = 'done'; sw = 'returned'; } else if (d.gate && d.gate.verdict === 'refuse') { st = 'done'; sw = 'refused'; }
+    else if (denied || RS.notSent) { st = 'done'; sw = 'not sent'; } else if (d.evalr && d.evalr.verdict !== 'verified') { st = 'error'; sw = 'answered · ' + (d.evalr.verdict === 'ungrounded' ? 'ungrounded' : 'failed checks'); }
+    else { st = 'done'; sw = RS.sent ? 'sent' : 'answered'; } }
+  $('state').dataset.s = st; $('state-t').textContent = sw;
+  /* gate, spec 02 §7.3 */
+  var g = $('guard'), lis = g.querySelectorAll('.gate__checks li');
+  lis.forEach(function (li) { li.removeAttribute('data-pass'); });
+  quiet(g, mcp);
+  if (mcp) { setS('guard', 'quiet'); $('guard-t').textContent = 'not used · mcp'; }
+  else if (d.gate) { d.gate.checks.forEach(function (c) { var li = g.querySelector('[data-check="' + c.name + '"]'); if (li) li.setAttribute('data-pass', String(c.pass)); });
+    var fail = d.gate.checks.filter(function (c) { return !c.pass; })[0];
+    setS('guard', d.gate.verdict); $('guard-t').textContent = d.gate.verdict === 'pass' ? 'pass · ' + d.gate.checks.length + ' checks' : 'refused · ' + fail.name.replace('-', ' '); }
+  else if (running) { setS('guard', 'active'); $('guard-t').textContent = 'screening'; }
+  else { var n = $('ask').value.length; if (UI.unknownCmd) { setS('guard', null); $('guard-t').textContent = 'unknown · try /help'; }
+    else if (n) { setS('guard', 'listen'); $('guard-t').textContent = $('ask').value.charAt(0) === '/' ? 'command' : n + ' chars'; } else { setS('guard', null); $('guard-t').textContent = 'armed'; } }
+  /* context cards, spec 02 §7.5 */
+  CTX.forEach(function (k) { var el = $('cx-' + k), s = null;
+    if (mcp) s = null; else if (d.ctx) s = 'done'; else if (d.gate && d.gate.verdict === 'pass') s = 'active';
+    if (k === 'tools' && d.phase === 'plan') s = 'active';
+    if (k === 'limits' && d.ctx) s = d.lastStep && d.lastStep.open ? 'active' : 'done';
+    if (k === 'format' && d.ctx && !d.finish) s = d.phase === 'answer' ? 'active' : 'done';
+    setS('cx-' + k, s); quiet(el, mcp); });
+  $('cx-q-s').textContent = d.ctx ? d.ctx.promptChars + ' / 300 chars · no history' : CTX_IDLE.q;
+  $('cx-tools-s').textContent = d.ctx ? d.ctx.toolCount + ' tools · JSON schemas' : CTX_IDLE.tools;
+  $('cx-limits-s').textContent = d.lastStep ? 'step ' + d.lastStep.step + ' / ' + MAX_STEPS + ' · ' + MAX_OUT + ' tokens out' : CTX_IDLE.limits;
+  $('cx-profile-s').innerHTML = d.cached > 0 ? 'cache hit · ' + d.cached.toLocaleString('en') + ' tokens' : CTX_IDLE.profile;
+  /* agent: core, loop, counter, think line, meter (spec 02 §7.1, §7.2) */
+  setS('agent', d.run === 'running' ? 'active' : d.run === 'awaiting-approval' ? 'awaiting' : d.run === 'error' ? 'error' : d.run === 'finished' ? 'done' : null);
+  ['plan', 'call', 'read', 'answer'].forEach(function (k) { setS('st-' + k, d.phase === k ? 'active' : d.reached[k] ? 'done' : null); });
+  $('round').textContent = mcp ? 'mcp call' : d.finish ? plural(d.finish.usage.steps, 'step') : d.lastStep ? 'step ' + d.lastStep.step : 'idle';
+  $('think').textContent = !running ? IDLE_THINK : d.run === 'error' ? d.error.message : d.lastStep && d.lastStep.open ? (d.text[d.lastStep.step] || '') : '';
+  $('meter').textContent = d.finish ? plural(d.order.length, 'call') + ' · ' + fmtMs(d.finish.totalMs) : '';
+  /* tool cards, spec 02 §7.4 */
+  TOOLS.forEach(function (k) { var el = $('t-' + k), name = TOOL_NAMES[k], mine = d.order.filter(function (c) { return d.calls[c].tool === name; }).map(function (c) { return d.calls[c]; }), s = null, note = null;
+    if (k === 'lab') { setS('t-' + k, 'later'); quiet(el, false); return; }
+    var has = function (x) { return mine.some(function (c) { return c.status === x; }); };
+    if (has('awaiting')) { s = 'awaiting'; note = 'awaiting approval'; } else if (has('sending')) { s = 'sending'; note = 'sending'; }
+    else if (has('error') || (d.finish && has('open'))) { s = 'error'; var er = mine.filter(function (c) { return c.status === 'error'; })[0]; note = er ? er.res.message : 'no result'; }
+    else if (has('open')) s = 'active'; else if (has('denied')) { s = 'denied'; note = 'denied'; } else if (has('done')) s = 'done';
+    setS('t-' + k, s); quiet(el, running && !mine.length);
+    var nt = el.querySelector('.tool__note'); if (note) { if (!nt) { nt = h('span', 'tool__note'); el.insertBefore(nt, el.querySelector('.sk')); } nt.textContent = note; el.setAttribute('data-note', ''); } else { if (nt) nt.remove(); el.removeAttribute('data-note'); } });
+  /* drawer status line, spec 02 §7.6 */
+  var ds = IDLE_STAT;
+  if (d.run === 'error') ds = '<span class="bad">error</span> · ' + esc(d.error.message);
+  else if (mcp) ds = d.finish ? 'mcp · ' + plural(d.order.length, 'call') : 'mcp · working';
+  else if (d.gate && d.gate.verdict === 'refuse') { var f = d.gate.checks.filter(function (c) { return !c.pass; })[0]; ds = '<span class="bad">refused</span> · ' + esc(f.name + ': ' + f.detail); }
+  else if (d.evalr) { var bad = d.evalr.checks.filter(function (c) { return !c.pass; })[0];
+    ds = d.evalr.verdict === 'verified' ? '<span class="ok">verified</span> · ' + plural(d.sources.length, 'source') + ' · ' + plural(d.order.length, 'call')
+      : '<span class="bad">' + d.evalr.verdict + '</span> · ' + esc(bad.name + ': ' + bad.detail); }
+  else if (running) ds = 'working' + (d.lastStep ? ' · step ' + d.lastStep.step : '');
+  $('dstat').innerHTML = ds;
+  renderTrace(); renderRun(d);
+  return d;
+}
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+/* ---------- the run timeline: spec 02 §8, read from the events alone ---------- */
+var RUNK = { gate: '--color-signal-eval', context: '--color-signal-context', plan: '--color-signal-agent', read: '--color-signal-agent', compose: '--color-signal-agent', tool: '--color-signal-tool', hitl: '--color-signal-hitl' };
+function lanes(E) {
+  if (!E.length) return null;
+  var rows = [], at = function (t) { var e = E.filter(function (x) { return x.type === t; })[0]; return e ? e.atMs : null; };
+  var fin = E.filter(function (e) { return e.type === 'run-finish' || e.type === 'run-error'; })[0], cut = fin ? E.indexOf(fin) : E.length - 1;
+  E = E.slice(0, cut + 1);
+  var nowMs = E[E.length - 1].atMs, live = !fin, web = E[0].source === 'web';
+  var gr = E.filter(function (e) { return e.type === 'gate-result'; })[0], cr = E.filter(function (e) { return e.type === 'context-ready'; })[0];
+  if (web) rows.push({ label: 'gate', segs: [{ kind: 'gate', a: 0, b: gr ? gr.atMs : null, text: gr ? gr.verdict : 'screening' }] });
+  if (web && gr && gr.verdict === 'pass') rows.push({ label: 'context', segs: [{ kind: 'context', a: gr.atMs, b: cr ? cr.atMs : null, text: 'context' }] });
+  var agent = { label: 'agent', segs: [] }, prevFinish = null;
+  E.forEach(function (e, i) {
+    if (e.type !== 'step-start') return;
+    var rest = E.slice(i + 1), call = rest.filter(function (x) { return x.type === 'tool-call' && x.step === e.step; })[0], sf = rest.filter(function (x) { return x.type === 'step-finish' && x.step === e.step; })[0];
+    if (e.step === 1) agent.segs.push({ kind: 'plan', a: e.atMs, b: call ? call.atMs : sf ? sf.atMs : null, text: 'plan' });
+    else if (call) agent.segs.push({ kind: 'read', a: prevFinish, b: call.atMs, text: 'read' });
+    else agent.segs.push({ kind: 'compose', a: prevFinish, b: sf ? sf.atMs : null, text: 'compose' });
+    prevFinish = sf ? sf.atMs : prevFinish;
+  });
+  if (agent.segs.length) rows.push(agent);
+  var tl = [];
+  E.forEach(function (e) { if (e.type !== 'tool-call') return;
+    var end = E.filter(function (x) { return (x.type === 'tool-result' || x.type === 'tool-error' || x.type === 'approval-request') && x.callId === e.callId; })[0];
+    var b = end ? end.atMs : null, L = 0; while (tl[L] && (tl[L].end == null || tl[L].end > e.atMs)) L++;
+    if (!tl[L]) tl[L] = { label: L ? '' : 'tools', segs: [], end: 0 };
+    var n = E.filter(function (x) { return x.type === 'tool-call' && x.seq <= e.seq; }).length;
+    tl[L].segs.push({ kind: e.tool === 'draft_contact' ? 'hitl' : 'tool', a: e.atMs, b: b, text: '#' + n + ' ' + e.tool, err: end && end.type === 'tool-error' }); tl[L].end = b; });
+  rows = rows.concat(tl);
+  var axis = live ? Math.max(1500, nowMs * 1.12) : Math.max(1000, fin.totalMs != null ? fin.totalMs : nowMs);
+  return { rows: rows, ticks: E, nowMs: nowMs, axis: axis, live: live, calls: E.filter(function (e) { return e.type === 'tool-call'; }).length, totalMs: fin ? fin.totalMs : null };
+}
+function renderRun() {
+  var M = lanes(RS.events), el = $('run-lanes'), run = $('run'); if (!el) return;
+  el.textContent = '';
+  if (!M) {
+    el.appendChild(h('div', 'run__empty', 'Ask something and the run draws here on one clock: the gate, context, the agent’s steps and every tool call.'));
+    $('run-meta').textContent = 'no run yet'; $('ax-0').textContent = '0 ms'; $('ax-1').textContent = ''; $('ax-2').textContent = ''; run.removeAttribute('data-live'); return;
+  }
+  var rh = parseFloat(getComputedStyle(el).getPropertyValue('--rh')) || 22, trackW = Math.max(1, el.clientWidth - 74);
+  M.rows.forEach(function (row) {
+    el.appendChild(h('div', 'run__l', row.label));
+    var tr = h('div', 'run__t');
+    row.segs.forEach(function (sg) {
+      var open = sg.b == null, b = open ? M.nowMs : sg.b, w = Math.max(0, b - sg.a) / M.axis * 100, seg = h('div', 'seg');
+      seg.style.left = (sg.a / M.axis * 100).toFixed(3) + '%'; seg.style.width = w.toFixed(3) + '%';
+      var k = sg.err ? RUNK.hitl : RUNK[sg.kind]; seg.style.setProperty('--k', 'var(' + k + ')'); seg.style.setProperty('--kd', 'var(' + k + '-dim)');
+      if (open && M.live) seg.setAttribute('data-live', '');
+      seg.title = sg.text + ' · ' + (open ? 'open' : fmtMs(b - sg.a)) + ' (t ' + Math.round(sg.a) + '–' + Math.round(b) + ' ms)';
+      var px = w / 100 * trackW, fits = function (t) { return rh >= 16 && px >= t.length * 6.3 + 12; }, short = sg.text.split(' ')[0];
+      if (fits(sg.text)) seg.textContent = sg.text; else if (fits(short)) seg.textContent = short; seg.setAttribute('aria-label', seg.title); tr.appendChild(seg);
+    });
+    el.appendChild(tr);
+  });
+  el.appendChild(h('div', 'run__l', 'events'));
+  var evr = h('div', 'run__t run__t--ev'), lastI = M.ticks.length - 1;
+  M.ticks.forEach(function (e, i) {
+    var kind = { 'run-start': 'gate', 'gate-result': 'gate', 'context-ready': 'context', 'tool-call': 'tool', 'tool-result': 'tool', 'tool-error': 'hitl', 'approval-request': 'hitl' }[e.type] || 'plan';
+    var tk = h('div', 'tick'); tk.style.left = (e.atMs / M.axis * 100).toFixed(3) + '%'; tk.style.setProperty('--k', 'var(' + RUNK[kind] + ')'); tk.style.setProperty('--kd', 'var(' + RUNK[kind] + '-dim)');
+    if (M.live && i === lastI) tk.setAttribute('data-live', ''); tk.title = e.atMs + ' ms · ' + e.type; evr.appendChild(tk);
+  });
+  el.appendChild(evr);
+  [0.25, 0.5, 0.75].forEach(function (f) { var g = h('div', 'run__grid'); g.style.setProperty('--f', f); el.appendChild(g); });
+  var now = h('div', 'run__now'); now.style.setProperty('--f', Math.min(1, M.nowMs / M.axis).toFixed(4)); el.appendChild(now);
+  $('ax-0').textContent = '0 ms'; $('ax-1').textContent = fmtMs(M.axis / 2); $('ax-2').textContent = fmtMs(M.axis);
+  $('run-meta').textContent = M.live ? 'running · ' + fmtMs(M.nowMs) : plural(M.calls, 'call') + ' · ' + fmtMs(M.totalMs);
+  if (M.live) run.setAttribute('data-live', ''); else run.removeAttribute('data-live');
+}
+
+/* ---------- the Trace tab: every event, from its fields only (spec 03 §7.1) ---------- */
+function detail(e) {
+  switch (e.type) {
+    case 'run-start': return e.source === 'mcp' ? 'mcp · ' + e.queryId : '“' + e.prompt + '” · ' + e.queryId;
+    case 'gate-result': return e.verdict + ' · ' + e.checks.map(function (c) { return c.name + (c.pass ? ' ✓' : ' ✗'); }).join(' · ');
+    case 'context-ready': return e.promptChars + ' chars · ' + e.toolCount + ' tools';
+    case 'step-start': return 'step ' + e.step;
+    case 'tool-call': return e.callId + ' ' + e.tool + ' ' + JSON.stringify(e.input);
+    case 'tool-result': return e.callId + ' ' + e.tool + ' → ' + e.summary + ' · ' + e.itemCount + ' items · ' + e.durationMs + ' ms';
+    case 'tool-error': return e.callId + ' ' + e.tool + ' → ' + e.message + ' · ' + e.durationMs + ' ms';
+    case 'step-finish': return 'step ' + e.step + ' · ' + e.finishReason;
+    case 'approval-request': return e.callId + ' ' + e.tool + ' · draft for approval';
+    case 'approval-response': return e.callId + ' · ' + (e.approved ? 'approved' : 'denied');
+    case 'text-delta': return e.text;
+    case 'block': return e.block.kind + ' · ' + e.block.id;
+    case 'eval-result': return e.verdict + ' · ' + e.checks.map(function (c) { return c.name + (c.pass ? ' ✓' : ' ✗'); }).join(' · ');
+    case 'run-finish': return e.usage.steps + ' steps · ' + e.totalMs + ' ms';
+    case 'run-error': return e.message;
+  }
+  return '';
+}
+function renderTrace() {
+  var E = RS.events, list = $('tlist'); list.textContent = '';
+  E.forEach(function (e) { var li = h('li'); li.appendChild(h('span', '', e.atMs + 'ms')); li.appendChild(h('b', '', e.type)); li.appendChild(h('p', '', detail(e))); list.appendChild(li); });
+  $('trace-n').textContent = E.length; $('t-empty').hidden = E.length > 0;
+  $('tjson').innerHTML = E.map(function (e) { return colorJson(JSON.stringify(e)); }).join('\n');
+  var fin = E.filter(function (e) { return e.type === 'run-finish'; })[0], t = $('totals'); t.textContent = ''; t.hidden = !fin;
+  if (fin) { ['inputTokens', 'outputTokens', 'steps', 'finishReason', 'totalMs'].forEach(function (k) { t.appendChild(h('span', '', k)); });
+    [fin.usage.inputTokens, fin.usage.outputTokens, fin.usage.steps, fin.usage.finishReason, fin.totalMs].forEach(function (v) { t.appendChild(h('span', '', v == null ? '' : String(v))); }); }
+}
+function colorJson(s) { return esc(s).replace(/("(?:[^"\\]|\\.)*")(\s*:)?|(-?\d+(?:\.\d+)?)/g, function (m, str, colon, num) {
+  if (str) return colon ? '<span class="k">' + str + '</span>' + colon : '<span class="s">' + str + '</span>'; return '<span class="n">' + num + '</span>'; }); }
+
+/* ===================================================================
+   The drawer: four tabs with panels, arrow keys and a roving tabindex
+   (spec 03 §5.1). It opens and closes by transform (CSS above).
+   =================================================================== */
+var UI = { tab: 'answer', unknownCmd: false, opener: null };
+var TABS = ['answer', 'trace', 'mcp', 'colophon'];
+function setTab(t, focus) {
+  UI.tab = t;
+  document.querySelectorAll('.dtabs .dtab').forEach(function (b) { var on = b.dataset.tab === t; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+  TABS.forEach(function (k) { $('panel-' + k).hidden = k !== t; });
+  layout();
+}
+function openDrawer(t, focus) { if (t) setTab(t, focus); DRAWER_OPEN = true; drawer.setAttribute('data-open', ''); if (mode() !== 'm') board.setAttribute('data-drawer', ''); layout(); }
+function closeDrawer() { var inside = drawer.contains(document.activeElement); DRAWER_OPEN = false; drawer.removeAttribute('data-open'); board.removeAttribute('data-drawer'); layout();
+  if (inside && UI.opener && UI.opener.focus) UI.opener.focus(); }
+function follow(el, block) { if (mode() !== 'm' || !el || FIX) return; el.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: block || 'center', inline: 'center' }); }
+document.querySelectorAll('.dtabs .dtab').forEach(function (b) {
+  b.onclick = function () { UI.opener = document.activeElement; openDrawer(b.dataset.tab, true); };
+  b.onkeydown = function (e) { var i = TABS.indexOf(b.dataset.tab), j = null;
+    if (e.key === 'ArrowRight') j = (i + 1) % TABS.length; else if (e.key === 'ArrowLeft') j = (i + TABS.length - 1) % TABS.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = TABS.length - 1;
+    if (j != null) { e.preventDefault(); openDrawer(TABS[j], true); } };
+});
+$('dtog').onclick = function () { if (DRAWER_OPEN) closeDrawer(); else { UI.opener = $('dtog'); openDrawer(null); } };
+board.addEventListener('click', function (e) { if (DRAWER_OPEN && mode() !== 'm' && !drawer.contains(e.target) && !e.target.closest('button, input, form, a')) closeDrawer(); });
+document.querySelectorAll('[data-tv]').forEach(function (b) { b.onclick = function () {
+  document.querySelectorAll('[data-tv]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+  $('tlist').hidden = b.dataset.tv !== 'list'; $('tjson').hidden = b.dataset.tv !== 'json'; layout(); }; });
+function say(t) { $('live').textContent = t; }   /* the one live region (spec 03 §7.2) */
+
+/* ---------- the Answer tab ---------- */
+function skeleton() {
+  var p = $('panel-answer'); p.innerHTML = ''; p.appendChild(h('div', 'ans-k mono-badge', 'composing'));
+  var cs = h('div', 'cards'); for (var i = 0; i < 3; i++) { var c = h('div', 'card card--sk'); for (var j = 0; j < 4; j++) c.appendChild(h('i')); cs.appendChild(c); } p.appendChild(cs);
+}
+function renderAnswer(final) {
+  var d = derive(), R = RUNS[RS.key], p = $('panel-answer'); p.innerHTML = '';
+  if (d.source === 'mcp') { welcome(); return; }
+  if (d.gate && d.gate.verdict === 'refuse') { p.appendChild(h('div', 'ans-k mono-badge', 'refused')); p.appendChild(h('h2', 'ans-t', R.prompt));
+    d.gate.checks.filter(function (c) { return !c.pass; }).forEach(function (c) { p.appendChild(h('p', 'ans-line', c.name + ': ' + c.detail)); }); return; }
+  if (d.approvalCall) { p.appendChild(h('div', 'ans-k mono-badge', 'contact'));
+    p.appendChild(h('h2', 'ans-t', R.prompt)); p.appendChild(h('p', 'ans-line', P.contact.availability + '.'));
+    var dc = draftCard(RS.form || d.draft, RS.outcome); var cs0 = h('div', 'cards'); cs0.appendChild(dc); p.appendChild(cs0); RS.draftEl = dc;
+    if (RS.outcome) { var again = h('button', 'btn', 'Start again'); again.type = 'button'; again.onclick = function () { play('contact'); }; var bw = h('div', 'btns'); bw.appendChild(again); p.appendChild(bw); }
+    return; }
+  var stepsWithText = Object.keys(d.text).map(Number).sort(function (a, b) { return a - b; }), lastText = stepsWithText.length ? d.text[stepsWithText[stepsWithText.length - 1]] : '';
+  p.appendChild(h('div', 'ans-k mono-badge', 'answer'));
+  p.appendChild(h('h2', 'ans-t', R.prompt));   /* the heading is the run's prompt (spec 03 §6) */
+  if (d.blocks.length && lastText) p.appendChild(h('p', 'ans-line', lastText));
+  if (d.blocks.length) { var cs = h('div', 'cards'); d.blocks.forEach(function (b, i) { var c = buildCard(b); c.style.animationDelay = 'calc(' + i + ' * 90ms)'; cs.appendChild(c); }); p.appendChild(cs); }
+  if (d.sources.length && d.blocks.length) { var s = h('div', 'sources mono-badge'); s.appendChild(h('span', '', 'sources')); d.sources.forEach(function (id) { s.appendChild(h('code', '', id)); }); p.appendChild(s); }
+  if (d.finish && R.follow.length) { var fw = h('div', 'follow'); fw.appendChild(h('span', 'mono-badge', 'next')); R.follow.forEach(function (x) { var c = h('button', 'chip', RUNS[x].prompt); c.type = 'button'; c.onclick = function () { play(x); }; fw.appendChild(c); }); p.appendChild(fw); }
+}
+function welcome() {
+  var p = $('panel-answer'); p.innerHTML = '';
+  p.appendChild(h('div', 'ans-k mono-badge', 'hello'));
+  p.appendChild(h('h2', 'ans-t', 'Giorgi Shubitidze, solutions architect.'));
+  p.appendChild(h('p', 'ans-line', 'This page is his agent. Its tools are his portfolio: pick a question below and watch it plan, call the tools it needs and answer with real items, or click a tool to open that section directly.'));
+  var cs = h('div', 'cards'), facts = [['experience', 'Architect and tech lead', 'Enterprise e-commerce and platforms, now AI systems that show their sources.'],
+    ['open to', 'Senior architecture and lead roles', 'Remote, EU time zones.'], ['try', 'Ask “Is he a fit for a tech lead role?”', 'Three tools in parallel, then a second step.']];
+  facts.forEach(function (f, i) { var c = h('div', 'card'); var k = h('div', 'card__k mono-badge'); k.appendChild(h('span', '', f[0])); c.appendChild(k); c.appendChild(h('h3', '', f[1])); c.appendChild(h('p', '', f[2])); c.style.animationDelay = 'calc(' + i + ' * 90ms)'; cs.appendChild(c); });
+  p.appendChild(cs);
+  var fw = h('div', 'follow'); fw.appendChild(h('span', 'mono-badge', 'start')); ['fit', 'projects', 'skills'].forEach(function (x) { var c = h('button', 'chip', RUNS[x].prompt); c.type = 'button'; c.onclick = function () { play(x); }; fw.appendChild(c); }); p.appendChild(fw);
+}
+
+/* ---------- the MCP tab ---------- */
+(function () {
+  var p = $('panel-mcp');
+  p.appendChild(h('div', 'ans-k mono-badge', 'Model Context Protocol · /api/mcp'));
+  p.appendChild(h('h2', 'ans-t', 'Other agents can use the same tools.'));
+  p.appendChild(h('p', 'ans-line', 'Connect any MCP client, such as Claude Desktop or Claude Code, and ask about Giorgi from there. The read tools are exposed; contact is not, because only a person can approve a message.'));
+  var sn = h('div', 'snip'), code = h('code', '', 'claude mcp add --transport http agent-giorgi https://<site>/api/mcp'), cp = h('button', 'btn', 'Copy');
+  cp.type = 'button'; cp.onclick = function () { try { navigator.clipboard.writeText(code.textContent).then(function () { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy'; }, 1400); }, function () {}); } catch (e) {} };
+  sn.appendChild(code); sn.appendChild(cp); p.appendChild(sn);
+  var g = h('div', 'mrows');
+  [['get_about', 'story, principles, contact', 'exposed'], ['get_skills', 'areas, levels, proof', 'exposed'], ['get_projects', 'anonymised work', 'exposed'], ['get_roles', 'roles with proof', 'exposed'], ['get_lab', 'side projects', 'later'], ['draft_contact', 'needs a human', 'not exposed']].forEach(function (r) {
+    g.appendChild(h('span', '', r[0])); g.appendChild(h('span', '', r[1])); g.appendChild(h('span', '', r[2])); });
+  p.appendChild(g);
+  var rb = h('button', 'btn', 'Replay an MCP call'); rb.type = 'button'; rb.onclick = function () { play('mcp'); };
+  var bw = h('div', 'btns'); bw.appendChild(rb); p.appendChild(bw);
+  var out = h('pre', 'json'); out.id = 'mcp-out'; out.hidden = true; p.appendChild(out);
+})();
+function showMcp() { var o = $('mcp-out'), R = RUNS.mcp; o.hidden = false;
+  o.textContent = 'request\n' + JSON.stringify(R.request, null, 2) + '\n\nresponse\n' + JSON.stringify(R.response, null, 2); }
+
+/* ---------- the Colophon tab (spec 03 §5.5): no graph row ---------- */
+(function buildColophon() {
+  var p = $('panel-colophon');
+  p.appendChild(h('div', 'ans-k mono-badge', 'Colophon · how this site is built'));
+  p.appendChild(h('h2', 'ans-t', 'Built by hand, as a working agent.'));
+  p.appendChild(h('p', 'ans-line', 'Giorgi designed and built this page as a live agent runtime. One stream of events drives the cards, the run timeline and the trace, so what moves on screen is what the agent did. No template.'));
+  var g = h('div', 'col-rows');
+  [['version', VERSION + ' · from the latest git tag'], ['source', 'github.com/shubooff/agent-giorgi'], ['framework', 'Next.js 16 on Vercel'], ['agent', 'AI SDK 7 · Claude · tool use'], ['mcp', 'mcp-handler 2 · /api/mcp'], ['validation', 'Zod 4 on every boundary'],
+   ['state', 'Zustand 5, changed only by events'], ['motion', 'CSS and Web Animations · reduced motion honoured']]
+    .forEach(function (r) { g.appendChild(h('span', '', r[0])); g.appendChild(h('span', '', r[1])); });
+  p.appendChild(g);
+  var rh = h('div', 'ans-k mono-badge', 'House rules'); rh.id = 'rules-h'; rh.tabIndex = -1; p.appendChild(rh);
+  var ol = h('ol', 'rules'); ol.id = 'rules';
+  ['Nothing on screen is invented. Every number comes from an event.', 'A recorded run says REPLAY. It never pretends to be live.', 'Write actions need a person. Contact only ever drafts.',
+   'The agent speaks about Giorgi in the third person, and only from his own content.', 'Colour is signal. Amber, cyan, violet and green mark live states only.', 'Motion follows the tokens, and reduced motion is honoured everywhere.']
+    .forEach(function (t) { ol.appendChild(h('li', '', t)); });
+  p.appendChild(ol);
+  var sig = h('div', 'sig'); sig.innerHTML = '<svg class="mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 2.5H2.5v11h11V8H8"/></svg>'; sig.appendChild(document.createTextNode('Giorgi Shubitidze · ' + VERSION + ' · type /help in the ask box'));
+  p.appendChild(sig);
+})();
+
+/* ===================================================================
+   The player. Each recorded event is applied, the board re-derived from
+   the events, and its choreography played; then the pacer waits the
+   longer of that choreography and the recorded gap, capped at 1.2 s.
+   =================================================================== */
+var RUN = 0;
+function gateScan() { var g = $('guard'); g.removeAttribute('data-scan'); void g.offsetWidth; g.setAttribute('data-scan', ''); }
+function choreo(e, d) {   /* the animations one event drives; returns when they end */
+  var R = RUNS[RS.key], jobs = [];
+  if (e.type === 'gate-result') { gateScan(); if (e.verdict === 'pass') jobs.push(wait(900).then(function () { return travel('guard', { kind: 'guard', dur: TK.short, label: 'question', sub: R.prompt.length > 44 ? R.prompt.slice(0, 42) + '…' : R.prompt }); })); else jobs.push(wait(900)); }
+  else if (e.type === 'context-ready') jobs.push(Promise.all(CTX.map(function (k, i) { return wait(i * 90).then(function () { return travel('ctx-' + k, { kind: 'ctx', small: true, dur: TK.short }); }); })));
+  else if (e.type === 'tool-call') { var k = TOOL_KEY[e.tool], n = d.calls[e.callId].n; follow($('t-' + k)); jobs.push(travel('tool-' + k, { kind: e.tool === 'draft_contact' ? 'hitl' : 'tool', tag: '#' + n + ' CALL', label: e.tool, sub: JSON.stringify(e.input).replace(/"/g, ''), dur: TK.call })); }
+  else if (e.type === 'tool-result') { var k2 = TOOL_KEY[e.tool], n2 = d.calls[e.callId].n; jobs.push(travel('tool-' + k2, { kind: 'tool', back: true, tag: '#' + n2 + ' RESULT', label: e.summary, dur: TK.result })); }
+  else if (e.type === 'block' && d.blocks.length === 1) jobs.push(travel('answer', { kind: 'answer', label: 'answer', sub: R.prompt.length > 44 ? R.prompt.slice(0, 42) + '…' : R.prompt, dur: TK.answer }).then(function () { if (mode() !== 'm') openDrawer('answer'); }));
+  return Promise.all(jobs);
+}
+var PHASE_WORD = { plan: 'planning', call: 'calling tools', read: 'reading results', answer: 'answering' };
+async function play(key) {
+  if (key === 'lab' || !RUNS[key]) return;
+  var id = ++RUN, R = RUNS[key]; function live() { return id === RUN; }
+  RS = { key: key, events: [], badge: R.scripted ? 'REPLAY · scripted' : 'REPLAY · sample run' };
+  clearTrails(); closeDrawer(); setTab(R.source === 'mcp' ? 'mcp' : 'answer'); if (R.source === 'mcp') $('mcp-out').hidden = true; else skeleton();
+  var phase = null;
+  for (var i = 0; i < R.events.length; i++) {
+    var e = R.events[i]; RS.events.push(e);
+    var d = renderAll(); if (e.type === 'text-delta' || e.type === 'block') renderAnswer();
+    if (i === 0) { say('Run started: ' + (R.source === 'mcp' ? 'an MCP call' : R.prompt)); follow($('agent')); }
+    if (d.phase && d.phase !== phase) say(PHASE_WORD[d.phase]); phase = d.phase;
+    var t0 = performance.now(); await choreo(e, d); if (!live()) return;
+    var next = R.events[i + 1]; if (!next) break;
+    var gap = Math.min(1200, next.atMs - e.atMs), spent = performance.now() - t0; if (gap > spent) await wait(gap - spent); if (!live()) return;
+  }
+  finishRun();
+}
+function finishRun() {
+  var d = renderAll(), R = RUNS[RS.key];
+  if (R.source === 'mcp') { showMcp(); openDrawer('mcp'); say('MCP call returned.'); return; }
+  renderAnswer(true);
+  if (mode() !== 'm') openDrawer('answer'); else follow(drawer, 'start');
+  if (d.run === 'awaiting-approval') { say('A draft message is waiting for your approval.'); if (RS.draftEl && !FIX) setTimeout(function () { RS.draftEl.firstEmpty().focus(); }, 0); }
+  else say($('dstat').textContent);
+}
+/* approve or deny: the browser's own events after run-finish (spec 03 §8.3). Sending is the mock
+   until S-5: it makes no request and says nothing was sent. */
+function approve(ok, form) {
+  var d = derive(), c = d.approvalCall, t = (RS.events[RS.events.length - 1] || {}).atMs || 0, seq = RS.events.length;
+  RS.form = form || null;
+  RS.events.push({ seq: seq, atMs: t + 1, type: 'approval-response', callId: c, approved: ok });
+  if (!ok) { RS.notSent = true; RS.outcome = 'Not sent. Your text is kept below.'; renderAll(); renderAnswer(); say('Not sent.'); return; }
+  renderAll();
+  setTimeout(function () {
+    RS.events.push({ seq: seq + 1, atMs: t + 41, type: 'tool-error', callId: c, tool: 'draft_contact', message: 'Contact is not connected yet. Nothing was sent.', durationMs: 40 });
+    RS.notSent = true; RS.outcome = 'Not sent: contact is not connected yet. Nothing was sent.'; renderAll(); renderAnswer(); say('Not sent: contact is not connected yet.');
+  }, 400);
+}
+
+/* ===================================================================
+   Small life: the gate listens while you type (UI state), tools show
+   their contract on hover and on focus, heartbeats while idle.
+   =================================================================== */
+$('ask').addEventListener('input', function () { var v = $('ask').value; UI.unknownCmd = false;
+  if (v.charAt(0) === '/') renderCmds(v.split(' ')[0]); else if ($('chips').hasAttribute('data-cmd')) renderChips();
+  if (!RS.events.length) renderAll(); });
+var tip = $('tip');
+TOOLS.forEach(function (k) { var el = $('t-' + k);
+  function show() { if (mode() === 'm') return; var s = SIGS[k], b = box(el); tip.innerHTML = '';
+    [['in', s[0]], ['out', s[1]], ['', s[2]]].forEach(function (r) { tip.appendChild(h('span', '', r[0])); tip.appendChild(h('code', '', r[1])); });
+    tip.style.left = (b.l - 262) + 'px'; tip.style.top = b.t + 'px'; tip.setAttribute('data-on', ''); }
+  function hide() { tip.removeAttribute('data-on'); }
+  el.addEventListener('mouseenter', show); el.addEventListener('focus', show); el.addEventListener('mouseleave', hide); el.addEventListener('blur', hide); });
+setInterval(function () { if (RS.events.length || REDUCED || FIX || document.hidden || mode() !== 'd' || !document.body.classList.contains('ready')) return;
+  travel('ctx-' + CTX[Math.floor(Math.random() * CTX.length)], { kind: 'ctx', small: true, ghost: true, dur: TK.heartbeat }); }, 3400);
+
+/* ---- chips and slash commands (spec 03 §3.3) ---- */
+function renderChips() { var el = $('chips'); el.textContent = ''; el.removeAttribute('data-cmd');
+  CHIPS.forEach(function (k) { var c = h('button', 'chip', RUNS[k].prompt); c.type = 'button'; c.dataset.chipId = k; c.onclick = function () { play(k); }; el.appendChild(c); }); }
+var CMDS = [
+  ['/whoami', 'who Giorgi is', function () { play('about'); }],
+  ['/stack', 'how this site is built', function () { openDrawer('colophon', true); }],
+  ['/rules', 'the house rules', function () { openDrawer('colophon'); setTimeout(function () { var r = $('rules-h'); r.scrollIntoView({ block: 'nearest', behavior: REDUCED ? 'auto' : 'smooth' }); r.focus({ preventScroll: true }); }, 0); }],
+  ['/replay', 'replay the intro', function () { if (!running()) boot(true); }],
+  ['/help', 'list these commands', function () { renderCmds('/'); $('ask').focus(); }]];
+function running() { var d = derive(); return d.run === 'running'; }
+function matchCmds(v) { v = v.toLowerCase(); return CMDS.filter(function (c) { return c[0].indexOf(v) === 0; }); }
+function renderCmds(v) { var el = $('chips'); el.textContent = ''; el.setAttribute('data-cmd', '');
+  matchCmds(v).forEach(function (c) { var b = h('button', 'chip chip--cmd', c[0]); b.appendChild(h('em', '', c[1])); b.type = 'button'; b.dataset.command = c[0]; b.onclick = function () { runCmd(c[0]); }; el.appendChild(b); }); }
+function runCmd(v) { var w = v.split(' ')[0].toLowerCase(), exact = CMDS.filter(function (c) { return c[0] === w; })[0], m = exact ? [exact] : matchCmds(w);
+  if (m.length !== 1) { UI.unknownCmd = true; renderAll(); return; }
+  $('ask').value = ''; UI.unknownCmd = false; renderChips(); renderAll(); m[0][2](); }
+document.querySelectorAll('.tool').forEach(function (t) { t.onclick = function () { if (t.getAttribute('aria-disabled') === 'true') return; play(TOOL_RUN[t.dataset.run]); }; });
+/* live questions are off (D-031): a free question runs nothing and says why */
+$('ask-form').addEventListener('submit', function (e) { e.preventDefault(); var q = $('ask').value.trim(); if (!q) return;
+  if (q.charAt(0) === '/') { runCmd(q); return; }
+  $('dstat').textContent = 'live questions are off · type / for commands, or pick a chip'; say('Live questions are off. Type / for the commands, or pick a chip to play a recorded run.'); });
+addEventListener('keydown', function (e) {
+  var inField = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === '/' && !inField && !e.metaKey && !e.ctrlKey && !e.altKey) { $('ask').focus(); }   /* the slash arrives in the box (spec 03 §3.4) */
+  else if (e.key === 'Escape') { if (document.activeElement === $('ask')) $('ask').blur(); else if (derive().run === 'awaiting-approval') return; else if (DRAWER_OPEN && mode() !== 'm') closeDrawer(); }
+});
+
+/* ===================================================================
+   Boot: once per tab, any key or click skips it. Every line states a
+   count or a name known at build time, never a claim (spec 02 §12).
+   =================================================================== */
+var ITEMS = 1 + P.skills.length + P.projects.length + P.roles.length;
+var BOOT = [['identity', 'agent://giorgi-shubitidze'], ['content', ITEMS + ' items · ' + ITEMS + ' sample'], ['tools', '6'], ['  get_about · get_skills · get_projects', ''], ['  get_roles · get_lab · draft_contact', ''],
+  ['input gate', '4 checks'], ['mcp /api/mcp', '4 tools exposed'], ['model', MODEL], ['limits', PROMPT_MAX + ' chars · ' + MAX_STEPS + ' steps · ' + MAX_OUT + ' tokens'], ['release', VERSION]];
+function seen() { try { return sessionStorage.getItem('ag-boot') === '1'; } catch (e) { return false; } }
+function markSeen() { try { sessionStorage.setItem('ag-boot', '1'); } catch (e) {} }
+function bootLine(b, withResult) { var li = h('li'); if (!b[1]) li.style.paddingLeft = '14px'; li.appendChild(h('span', '', (b[1] ? '› ' : '') + b[0].trim()));
+  li.appendChild(h('span', 'dots', b[1] ? ' ' + '.'.repeat(60) : '')); var r = h('span', 'r', withResult ? b[1] : ''); li.appendChild(r); return { li: li, r: r }; }
+function assemble(fast) {
+  var els = [].slice.call(document.querySelectorAll('.enter'));
+  els.forEach(function (el, i) { setTimeout(function () { el.classList.add('on'); }, fast ? 0 : 60 + i * 55); });
+  setTimeout(function () {
+    document.documentElement.removeAttribute('data-boot'); layout(); document.body.classList.add('ready');
+    if (fast || REDUCED) return;
+    Object.keys(WIRES).forEach(function (k, i) { var p = WIRES[k], L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L;
+      requestAnimationFrame(function () { setTimeout(function () { p.classList.add('wire--draw'); p.style.strokeDashoffset = 0; }, i * 40); });
+      setTimeout(function () { p.classList.remove('wire--draw'); p.style.strokeDasharray = ''; p.style.strokeDashoffset = ''; }, 1400 + i * 40); });
+    if (!FIX) setTimeout(function () { if (!RS.events.length && mode() !== 'm') openDrawer('answer'); }, 200);
+  }, fast ? 0 : 60 + els.length * 55);
+}
+function boot(force) {
+  var el = $('boot'), ol = $('boot-l'), bar = $('boot-bar'), done = false, timers = [];
+  if (!force && (seen() || REDUCED)) { el.hidden = true; assemble(true); return; }
+  closeDrawer(); el.hidden = false; el.removeAttribute('data-done'); ol.innerHTML = ''; bar.style.transform = 'scaleX(0)';
+  document.documentElement.setAttribute('data-boot', ''); document.querySelectorAll('.enter').forEach(function (e) { e.classList.remove('on'); });
+  function finish() { if (done) return; done = true; timers.forEach(clearTimeout); removeEventListener('keydown', key); markSeen(); el.setAttribute('data-done', ''); setTimeout(function () { el.hidden = true; }, 700); assemble(false); }
+  function key() { finish(); }
+  el.onclick = finish; addEventListener('keydown', key);
+  BOOT.forEach(function (b, i) { timers.push(setTimeout(function () {
+    var l = bootLine(b, false); ol.appendChild(l.li);
+    if (b[1]) timers.push(setTimeout(function () { l.r.textContent = b[1]; }, 160));
+    bar.style.transform = 'scaleX(' + ((i + 1) / BOOT.length).toFixed(3) + ')';
+  }, 260 + i * 230)); });
+  timers.push(setTimeout(finish, 260 + BOOT.length * 230 + 650));
+}
+$('replay').onclick = function () { if (!running()) boot(true); };
+
+/* ===================================================================
+   Fixed states, for the design boards: #state=boot|idle|welcome|running|
+   answer|trace|mcp|colophon. Each is spec 03 §9.2's preset: a fixture,
+   a pause index and the drawer's tab; nothing runs on a timer.
+   =================================================================== */
+var FIX = (location.hash.match(/state=([a-z]+)/) || [])[1];
+function load(key, pause) { RS = { key: key, events: RUNS[key].events.slice(0, pause == null ? undefined : pause + 1), badge: 'REPLAY · fixture ' + (key === 'mcp' ? 'mcp-run' : 'fit-run') }; }
+function fixture(name) {
+  layout();
+  if (name === 'welcome') { openDrawer('answer'); return; }
+  if (name === 'colophon') { openDrawer('colophon'); return; }
+  if (name === 'idle') return;
+  if (name === 'running') {
+    load('fit', 7); renderAll(); skeleton();
+    if (mode() !== 'm') {
+      trailOf('guard', cssv(COL.guard)); if (mode() === 'd') CTX.forEach(function (k) { trailOf('ctx-' + k, cssv(COL.ctx)); });
+      staticPacket('tool-roles', 0.72, { tag: '#1 CALL', label: 'get_roles', sub: '{role:tech lead}', lane: 0 });
+      staticPacket('tool-skills', 0.5, { tag: '#2 CALL', label: 'get_skills', sub: '{for:tech lead}', lane: 1 });
+      staticPacket('tool-projects', 0.3, { tag: '#3 CALL', label: 'get_projects', sub: '{role:lead}', lane: 2 });
+    }
+    return;
+  }
+  if (name === 'mcp') { load('mcp'); renderAll(); showMcp(); openDrawer('mcp'); return; }
+  load('fit'); renderAll(); renderAnswer(true);
+  if (name === 'answer') openDrawer('answer');
+  if (name === 'trace') { openDrawer('trace'); document.querySelector('[data-tv=json]').click(); }
+}
+renderChips(); $('ver').textContent = VERSION; welcome(); renderAll();
+if (document.fonts) document.fonts.ready.then(layout);
+if (FIX === 'boot') {   /* the boot screen, held after its sixth line with the bar at 75% (spec 03 §9.2) */
+  $('boot').hidden = false; document.documentElement.setAttribute('data-boot', '');
+  BOOT.slice(0, 6).forEach(function (b) { $('boot-l').appendChild(bootLine(b, true).li); });
+  $('boot-bar').style.transform = 'scaleX(0.75)';
+} else if (FIX) { $('boot').hidden = true; assemble(true); setTimeout(function () { fixture(FIX); }, 250); }
+else boot(/(^|#)intro$/.test(location.hash));
+</script>

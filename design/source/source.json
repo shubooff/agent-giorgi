@@ -1,0 +1,62 @@
+{
+  "designSystem": {
+    "artifact": "https://claude.ai/artifact/D83pnsedzWnELbRa2oMk2o",
+    "title": "Agent Giorgi v19",
+    "version": "1796134891-c992",
+    "pulledAt": "2026-12-01"
+  },
+  "canvas": {
+    "artifact": "https://claude.ai/artifact/6CdDbV5VMsicxyYJfSFMA1",
+    "title": "Agent Giorgi v19 boards",
+    "version": "1796135073-ad7b",
+    "pulledAt": "2026-12-01",
+    "capturedFrom": "docs/design/concepts/agent-v19.html"
+  },
+  "pathMap": {
+    "project/<path>": "<folder>/<path>: both artifacts keep their files under project/, which is dropped when pinning",
+    "./support.js": "canvas/support.js: the canvas type's artifact-type/dc-runtime.js, which the canvas page serves to every board as support.js",
+    "/_blob/<id>": "canvas/_blob/<id>: an uploaded asset (the two Geist fonts) saved under its id with no extension, so a static server rooted at canvas/ serves the board's absolute path unchanged"
+  },
+  "files": {
+    "canvas/Desktop-boot.dc.html": "c09db596e93f34f310b8448a975189baa01e18d095087602835499aa7c5107cd",
+    "canvas/Desktop-colophon.dc.html": "81d08e5d48d608b687d64d30f35559c1a15914eaaac885c54d7740705a81fd17",
+    "canvas/Desktop-idle.dc.html": "1b3798a92d9a8096a84a916b09311bd6f54f6ff9a34f85e36c44aedaea7f3241",
+    "canvas/Desktop-mcp.dc.html": "95231a78d0fed30f799199382a549a95a58825b5a1fe4a1dc4fec61202b65dfb",
+    "canvas/Desktop-running.dc.html": "6e33613d6a351ed6b981c598ca847a9ac0df639804a178e4a73376d157834bef",
+    "canvas/Desktop-trace.dc.html": "7e9f6b1bee4c70a929f402ff982647f0770d9a1e851878235792d983f890f85f",
+    "canvas/Desktop-welcome.dc.html": "d630033e4f4610b3cd8811807cfee16f511dcc24b87d274df0b065ebb631f632",
+    "canvas/Main.dc.html": "f93086e08e363fbe25b07cb27d60baaa3ef3131ba7bd41f85ce56622cd0ba1d5",
+    "canvas/Phone-answer.dc.html": "eaa7f88bd55f3b104f51ae0c1536fc4239ea8a4f0879a1390be39ecd84442d6f",
+    "canvas/Phone-boot.dc.html": "71b96efc14b5cc8001f0a51f18575a7bfec4daf74e524aff3f1dcaf0ac4dc8c1",
+    "canvas/Phone-colophon.dc.html": "89147b16e1842e071250df7c4eb10047f95838f4e3457c865b6f3321dbef56d9",
+    "canvas/Phone-idle.dc.html": "bb0c18ba67f869d1c666e6aae57daf282e58724911aee48fc15110a0b5b9d133",
+    "canvas/Phone-mcp.dc.html": "206dfb34976933be70f347e1423327d8aa7487e0fe7e046bd49a342c69dcbd0a",
+    "canvas/Phone-running.dc.html": "c5e8b40f9b2859b83268f291c4d883069251eb6a2cdbccead516c49db46ca5cb",
+    "canvas/Phone-trace.dc.html": "dab81015e299f55952e2385a23ac503701c4e52274e06541903a671e341b1a2b",
+    "canvas/Phone-welcome.dc.html": "426f5d5371b43d9a82da346595effd10916a2ec22648892235d0b85482f8eaa8",
+    "canvas/Tablet-answer.dc.html": "1fb7713b1fc793f9ce06ca331ef2e1f6ae39f38e0b547047baa0b4434c8a013d",
+    "canvas/Tablet-boot.dc.html": "826de59c71f22ee632b1b8a961ce0bff6240e496314f50d4ef401221b95aecdc",
+    "canvas/Tablet-colophon.dc.html": "b6b4e29dda45bd912d2428776713d506ba4a2a42edc24748746084c9060b21f2",
+    "canvas/Tablet-idle.dc.html": "23703e6ca62f750855c7629f27c0f9918f090fa799c6ad81abba686e9eb404a8",
+    "canvas/Tablet-mcp.dc.html": "13fb407c3bca5f4c8a39d81fdb768be28936f70a3aeb54e35f797c880d3784f7",
+    "canvas/Tablet-running.dc.html": "ac14e5dd4b00db214101d56f39935dd6340631feaa50720f0dc0577c86a8c1e7",
+    "canvas/Tablet-trace.dc.html": "978ddbb148596a3b877eb59d262fbe3256019b01a8cb1ac3fc714df405cfef09",
+    "canvas/Tablet-welcome.dc.html": "b2382b69fe8a8d1dcf98e7d6b3c68874c9aaf804c07feb3beafc0c2c5faad804",
+    "canvas/_blob/516bbaa09d7c426e9f4987348339d61f": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
+    "canvas/_blob/a16b10aea273d876db796de84427137e": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
+    "canvas/assets/v19-1440.css": "c502af9515b342b597bb401f4c3764d3fc66c9444a95b374286eca747476f046",
+    "canvas/assets/v19-390.css": "b24768386aab7492c0c26d7bd7db688facf37c3e2bef160c8323dc0d22b2af8d",
+    "canvas/assets/v19-820.css": "26562d9ae7806edadd49852cb96fde899201ab01a8147311b192ff8ac23e154f",
+    "canvas/canvas.json": "2ad03aa848ba604084f27869bbbbe4bb79410bd175707d6959c459583e4f78c1",
+    "canvas/ds/agent-giorgi-v19/tokens.json": "407ee102b28acad31ba73325e52d01a88d08e21c390924e482cbe6f31e068305",
+    "canvas/support.js": "7b8f5628bd01794c11723b327302ac3fbb59b225ec44a6eb1e18b5c9c167f519",
+    "design-system/README.md": "beeb5efc7a387ef8b62c2323008d745e5124f73a75701c5387753ae71ee82a09",
+    "design-system/components/Cover/preview.html": "f0dfa360af47f1329e4db46e54869c059871cc8aff0168702e7792e1692b7867",
+    "design-system/design-system.json": "240979aabbe7842c27a52da47457e1d64d31caf29c35bab27a91e5b4ab5f6cec",
+    "design-system/fonts/Geist-Variable.woff2": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
+    "design-system/fonts/GeistMono-Variable.woff2": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
+    "design-system/fonts/OFL.txt": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
+    "design-system/motion.md": "f81b4eb7c9c42adb592fa6d8db5e312108d58c10e735c599349aec3ce566a35c",
+    "design-system/tokens.json": "407ee102b28acad31ba73325e52d01a88d08e21c390924e482cbe6f31e068305"
+  }
+}

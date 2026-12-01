@@ -10,7 +10,7 @@ Each heading is `D-NNN · date · status · who decided`.
 
 ## Index
 
-`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics), D-024 and D-034 by D-036 (Copilot on task pull requests).
 
 `docs/research/00-original-spec.md`, which the early entries cite as `spec §N`, was removed from the tree by D-033; it is in the history at commit `e371530`.
 
@@ -51,6 +51,8 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-033 | Restart in place, keeping only what the new plan uses | — | — |
 | D-034 | Short batches, no stacked pull requests, the exception only for `.github/` | amends D-025 | — |
 | D-035 | The version tag comes from the latest git tag at build time | — | — |
+| D-036 | Copilot also reviews each task pull request into a batch, once | amends D-024, D-034 | — |
+| D-037 | B-6's four design questions: the v19 boards stand as pinned | — | — |
 
 ---
 
@@ -499,3 +501,29 @@ Known limits: a short batch means more owner merges than one long one.
 Why: the design shows `v1` from a constant, which is an invented value. `process.env` stays in `src/env.ts` (rule 10), so the build writes a module rather than components reading the environment.
 
 Known limits: Vercel's build clones shallowly; the build script fetches tags when none are present, and says `untagged` if that fails.
+
+## D-036 · 2026-12-01 · Accepted · Owner
+
+**Copilot also reviews every task pull request into a batch branch, once, when it opens: not on each push, not on drafts. A second ruleset, "batch branches: Copilot review" (id 28507936), targets `refs/heads/batch/**` with only the `copilot_code_review` rule. Claude still reviews once per batch; the batch pull request into `main` is still reviewed by both. Amends D-024 (where Copilot reviews) and D-034 (task pull requests had CI only).**
+
+- The owner asked for it (2026-12-01: "Since this is open source in github, cant we use copilot auto review to all prs too?") and chose once per pull request over every push.
+- The ruleset holds no other rule, so it blocks nothing: a task pull request still merges into its batch on CI alone (spec 10 §1.1).
+- A finding on a task pull request is handled like a batch finding (spec 10 §5.4) before the task merges, or deferred with a reply.
+
+Why: a problem is caught before later tasks in the batch build on it, at no Actions cost.
+
+Known limits: each automatic review uses premium requests from the pull request author's Copilot quota, which is the owner's for every pull request here. That Copilot is in fact requested on a task pull request is not verified until the first one opens after the ruleset.
+
+## D-037 · 2026-12-01 · Accepted · Claude (delegated by the owner)
+
+**The four questions B-6 left for the owner are settled in favour of the v19 boards as pinned, so the design and the specs agree and nothing is re-pinned:**
+
+1. **On a phone the top bar wraps to two rows** so the REPLAY badge fits; the run state and the badge sit on the second row. Rule 4 wants the badge at every width, and a second row keeps it legible where shrinking it would not.
+2. **The four large shadows stay**, as tokens. They are elevation for the drawer and the overlays, not glow; rule 7 forbids glow blurs and gradients, not shadows.
+3. **Errors and refusals keep `signal-hitl`** (coral), the colour of the contact approval. No `signal-error`. The words and the icon (a hand for approval, a triangle for a refusal or an error) tell them apart, and one fewer signal colour keeps signal colour rare (rule 7).
+4. **`boot@390` is the 390 × 844 viewport**, not the whole scroll, because the boot overlay covers exactly the viewport; the other phone boards are the whole scroll.
+
+- The owner, asked these four questions, said (2026-12-01): "u can decide by default best what suits but design should be in sync with decision". The owner had the v19 boards canvas open at the time.
+- A later change to any of the four changes the design system or canvas, re-pins it (`pnpm design:source --record`) and amends this entry, in one pull request.
+
+Why: each choice is what the pinned boards already show and what spec 02, 07 and 08 already say, so keeping them needs no new design work and leaves no board and spec in disagreement.
