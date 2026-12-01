@@ -5,7 +5,7 @@ This spec fixes every shape that crosses a boundary: the primitives and derived 
 Serves: **B-3** contracts v2, **B-4** content registry and sample content, **B-5** tools and the answer-card registry (with spec 04), the trace half of **S-6** (with spec 04), **W-6** owner's real content.
 Relies on: **D-001** with **D-028** (one event union, gate, context and step events, derived run state), **D-003** with **D-029** (answer cards from tool results; six tools, five content kinds), **D-004** with **D-019** (the evaluator's four checks), **D-005** (recorded traces), **D-007** (single-turn runs and their limits), **D-016** (flagged samples), **D-018** with **D-029** (`draft_contact` drafts, `/api/contact` sends), **D-030** (the input gate), **D-031** (slash commands while live mode is off).
 
-Everything here lives in `src/lib/schema/` and `src/lib/content/`. Nothing else in the repository declares these shapes (spec 00, rule 12). Every object below is `z.strictObject` unless this spec says otherwise (rule 13). **Library facts**, read from the Zod 4 documentation on 2026-11-28 and not re-read for this rewrite: `z.discriminatedUnion`, `z.strictObject`, `z.literal`, `z.enum`, `z.iso.date()`, `z.infer`, `z.prettifyError`, `z.treeifyError`, `.readonly()`, `.superRefine`, and the top-level formats `z.email()` and `z.url()` (in Zod 4 these are not `z.string().email()` and `z.string().url()`, which are the deprecated spelling). **Not verified:** `z.record` with a value union (section 1.3, featured MCP queries); B-3 confirms it against the installed package.
+Everything here lives in `src/lib/schema/` and `src/lib/content/`. Nothing else in the repository declares these shapes (spec 00, rule 12). Every object below is `z.strictObject` unless this spec says otherwise (rule 13). **Library facts**, read from the Zod 4 documentation on 2026-11-28 and not re-read for this rewrite: `z.discriminatedUnion`, `z.strictObject`, `z.literal`, `z.enum`, `z.iso.date()`, `z.infer`, `z.prettifyError`, `z.treeifyError`, `.readonly()`, `.superRefine`, and the top-level formats `z.email()` and `z.url()` (in Zod 4 these are not `z.string().email()` and `z.string().url()`, which are the deprecated spelling). `z.record` with a value union (section 1.3, featured MCP queries) and a `.superRefine` on a member of `z.discriminatedUnion` (the gate and evaluator events, three cards) were run against the installed `zod@4.6.7` by B-3 on 2026-12-01, and `tests/unit/schema.test.ts` exercises both.
 
 ## 1. B-3 · Schemas
 
@@ -145,7 +145,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 3. `contextCards` names every `ContextCardId` exactly once.
 4. `featuredQueries` ids are unique; `mcp` is present exactly when `source` is `'mcp'`; an MCP query's tool is `built` and `exposed`; every `followUps` id names another featured query.
 5. `commands` names are unique, and a `replay` command's `queryId` names a featured query.
-6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them.
+6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them. This one is a `.max()` on each field rather than a `.superRefine`; it fails the same way.
 7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
 
 An MCP query's `input` is re-parsed by that tool's input schema when the registry is built (section 2), so a query that the tool would refuse fails the build rather than the recording.
@@ -302,7 +302,7 @@ Refinements on the variants: a `gate-result` and an `eval-result` name each of t
 | `StepUsage` and `RunUsage` token counts | the provider omitted a count, a refused gate, an MCP call | AI SDK 7 types `inputTokens` and `outputTokens` as `number \| undefined`; a missing count must not take the whole event with it. The adapter maps `undefined` to `null` |
 | `run-finish.usage.finishReason` | a refused gate or an MCP call | no model step ran, so there is no model finish reason; the events before it say why the run ended |
 
-**The `z.unknown()` carve-out, and its cap.** `tool-call.input` is the only `unknown` in the union. The trace must keep what the model actually sent, including a malformed value, and nothing reads it without parsing it through the tool's own input schema first, so rule 1 is satisfied at that parse and rule 13 names this field as its one exception. It is capped: `.refine(v => v === null || JSON.stringify(v).length <= 4096)`. The largest valid input, a `draft_contact` message of 1,200 characters, stays far inside it. A larger input is echoed as `null`, which no tool's input can be, and the trace view prints "input omitted: over 4,096 characters" for it (spec 04 §3.5). This cap and the 1,000-character cap on `text-delta` close a finding of the old runtime review (spec 04 §11, finding L2).
+**The `z.unknown()` carve-out, and its cap.** `tool-call.input` is the only `unknown` in the union. The trace must keep what the model actually sent, including a malformed value, and nothing reads it without parsing it through the tool's own input schema first, so rule 1 is satisfied at that parse and rule 13 names this field as its one exception. It is capped, as the named schema `ToolCallInputSchema` (the name rule 13's script knows): the value must serialise with `JSON.stringify` to at most 4,096 characters. A value that does not serialise — `undefined`, which also means a missing `input`, or a cycle — fails rather than throwing, because `JSON.stringify(undefined)` returns `undefined` and a bare `.length` on it throws inside the refinement (found by B-3). The largest valid input, a `draft_contact` message of 1,200 characters, stays far inside it. A larger input is echoed as `null`, which no tool's input can be, and the trace view prints "input omitted: over 4,096 characters" for it (spec 04 §3.5). This cap and the 1,000-character cap on `text-delta` close a finding of the old runtime review (spec 04 §11, finding L2).
 
 **Who emits what.** Every event up to and including `run-finish` or `run-error` comes from the run's source: the live handler and adapter on the server, the recorder for an MCP recording, or the replay player. Three events are emitted by the **browser**, only for a `draft_contact` call and only after `run-finish` (D-018): `approval-response`, then, after an approval, `tool-result` or `tool-error` for that call with the duration the browser measured for its request to `/api/contact`. A denial emits `approval-response` alone.
 
@@ -329,7 +329,7 @@ TraceSchema = z.strictObject({
 })
 ```
 
-`.superRefine`, everything section 1.5's order says, plus: `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`; no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
+`.superRefine`, everything section 1.5's order says, plus: `model` is null exactly when `run-start.source` is `'mcp'`; a web run that passed its gate ends `eval-result`, `run-finish`, and that `run-finish`'s `usage.steps` is the number of `step-finish` events (spec 04 §3.2); a refused gate's and an MCP run's `run-finish` has `steps: 0` and null token counts and finish reason; a call has at most one `tool-result`, `tool-error` or `approval-request`, so a `draft_contact` call with an `approval-request` has no recorded result (the result is the human's, D-018); a `block` follows its result, read from the card id's `<callId>-` prefix (for a `draft` card, its `callId` has an `approval-request`); `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`; no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
 
 **The badge.** `REPLAY · recorded <recordedAt>` is built from the envelope (rule 3). A trace with `sample: true` was written by hand and says `REPLAY · sample run` instead, because a date on a hand-written run would claim it happened. `pnpm trace:record` (spec 04 §9) never writes `sample`; hand-written traces live in `tests/fixtures/` and never ship (D-005), so `traces/` holds `sample: true` only while S-6 has not yet recorded a query.
 
@@ -341,8 +341,8 @@ One discriminated union on `card`. Each kind is derived from one of the v18 prot
 
 ```
 CardBase = {
-  id:        z.string().min(1).max(64),      // unique within a run: '<callId>-<n>'
-  sourceIds: z.array(IdSchema).readonly(),   // the content ids the card shows (D-003, rule 14)
+  id:        z.string().min(1).max(72),      // unique within a run: '<callId>-<n>'; a call id is up to 64
+  sourceIds: z.array(IdSchema).min(1).max(50).readonly(),   // the content ids the card shows (D-003, rule 14)
   sample:    z.boolean(),                    // true when any source item is a sample (D-016)
 }
 ```
@@ -362,7 +362,8 @@ CardBase = {
 `AnswerCardSchema = z.discriminatedUnion('card', [ the nine above ])`.
 
 - `sourceIds` is the item's own id plus every id the card names: a `skill` card's `sourceIds` are the skill and its proof projects, because the tool returned their titles.
-- `draft` always has empty `sourceIds` and `sample: false`: a visitor's draft is not a content item.
+- `sourceIds` names at least the card's own item, so a content card can never cite nothing. The `principles`, `skill` and `role` cards check by `.superRefine` that every id they name (a principle's or a proof's) is in their `sourceIds`.
+- `draft` always has empty `sourceIds` and `sample: false`, enforced by the schema (`.length(0)` and `z.literal(false)`): a visitor's draft is not a content item.
 - **The `draft` card has no state field.** Whether it is awaiting a human, sent, denied or failed is derived from `approval-response`, `tool-result` and `tool-error` (section 1.2), not stored on the card (rule 2).
 - **Not here:** `skillMatch`. It showed a match count and a gap that no content records, and a tool cannot return them (v18 notes, rule 3).
 
@@ -405,7 +406,7 @@ The browser parses every response it reads with these schemas, and each NDJSON l
 
 ### 1.9 Tool inputs and outputs
 
-In `src/lib/schema/tool.ts`, one `…InputSchema` and one `…OutputSchema` per tool, collected in `toolSchemas` keyed by `ToolName`. Every output carries `itemCount`, and every row a tool returns carries `sample` so the pure card builder can set the card's own flag (section 4).
+In `src/lib/schema/tool.ts`, one `…InputSchema` and one `…OutputSchema` per tool, collected in `toolSchemas` keyed by `ToolName`. Every read tool's output carries `itemCount`, checked by `.superRefine` against what came back, and every row a tool returns carries `sample` so the pure card builder can set the card's own flag (section 4). `draft_contact` returns a draft and no count.
 
 ```
 get_about

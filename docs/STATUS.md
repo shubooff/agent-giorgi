@@ -6,7 +6,9 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 **Restart on the agent-v18 design (D-027, 2026-12-01).** The graph build was paused on 2026-11-28 and is superseded. The design is `docs/design/concepts/agent-v18.html`: context cards, an input gate, the agent loop, a run timeline, the tool cards and a drawer. The decisions that settle it are D-027 to D-035; `docs/ARCHITECTURE.md` and the specs describe it.
 
-Milestone **B — Base**. B-1 (this restart's documents and the GitHub clean-up) went to `main` as a batch of one, because every later task builds on it. **The next batch is `batch/b-2`**: B-2, B-3, B-4 and B-5 in that order, each merged into the batch before the next starts, plus B-6 (design) beside them. Open it as a draft pull request into `main` when the branch is created (D-034).
+Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
+
+**Batch `batch/b-2` is in review** (pull request #135): B-2 (#95) and B-3 (#96). Its code diff passed spec 10's 1,500-line size rule, so it was marked ready with those two. **The next batch is `batch/b-3`**: B-6 (#99, design, branch `b-6-pin-v18-design` already pushed), then B-4 (#97) and B-5 (#98). B-4 needs B-3's schemas, so the batch branches from `main` after the owner merges b-2. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 What the old build left, and where:
 

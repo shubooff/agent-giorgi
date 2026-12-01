@@ -159,7 +159,7 @@ RunState = {
   callOrder: readonly string[]              // callIds in tool-call order
   approval: { callId: string; draft: ContactDraft; state: 'pending' | 'sending' | 'sent' | 'failed' | 'denied' } | null
   eval:     { checks: readonly EvalCheck[]; verdict: 'verified' | 'failed' | 'ungrounded' } | null
-  usage:    RunFinishUsage | null           // run-finish's usage, as carried
+  usage:    RunUsage | null                 // run-finish's usage, as carried
   totalMs:  number | null
   finishedAtMs: number | null               // run-finish's or run-error's atMs
   errorMessage: string | null

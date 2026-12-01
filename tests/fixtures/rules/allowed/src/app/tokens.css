@@ -1,0 +1,8 @@
+/* The control for rule 7's one carve-out: src/app/tokens.css is generated from the pinned design
+   source, so the colour literals and the stage shadow's radius here are the design system's own
+   values and `pnpm design:tokens --check` proves it. This file must produce no report. */
+:root {
+  --color-bg-canvas: #090a0c;
+  --shadow-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-stage: -1px 0 0 #232730, -24px 0 48px rgba(0, 0, 0, 0.45);
+}

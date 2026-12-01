@@ -1,0 +1,29 @@
+# pnpm 12 reads its settings here, not from package.json's "pnpm" field. `permissions` is the
+# setting the pinned pnpm honours — it arrived in 12.11.0 (its own CHANGELOG), supersedes
+# `allowBuilds` for the packages it names, and is the only one of the two that can express `skills`.
+# Only these two packages may run install scripts: lefthook installs the hook runner's binary,
+# agent-browser unpacks its platform binary. Everything else installs without running code.
+#
+# `skills: false` on agent-browser is deliberate. pnpm 12 links a dependency's own
+# `skills/<name>/SKILL.md` into `.claude/skills/` once approved; this project's skills are vendored
+# and pinned in `skills-lock.json` (docs/HARNESS.md section 3), so nothing may add one by install.
+#
+# **The allowlist is in force, and it does not fail open.** Both halves were measured on
+# pnpm 12.23.0 (docs/log/2026-11-28-review-m1-fixes.md), and either is a minute to repeat in a
+# throwaway directory holding this file and a dependency with an install script:
+#   - with the key as written, an unlisted build script is refused —
+#     `ERR_PNPM_IGNORED_BUILDS … Ignored build scripts: esbuild@0.25.0`, and the install fails;
+#   - with the key misspelled, pnpm 12 refuses the whole install with
+#     `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`, so a typo here is an error and never a silent pass.
+#
+# One cosmetic trap. A pnpm launcher older than 12.11.0 first on PATH — the Homebrew pnpm 11.25.0 on
+# the owner's machine — validates this file against its own schema and prints
+# `[WARN] … not recognized by this version of pnpm and were ignored: "permissions"` before it
+# self-switches to the pinned 12.23.0, which then reads the key and enforces it. The warning
+# describes the launcher, not the install that follows; `corepack pnpm` does not print it.
+permissions:
+  agent-browser:
+    build: true
+    skills: false
+  lefthook:
+    build: true

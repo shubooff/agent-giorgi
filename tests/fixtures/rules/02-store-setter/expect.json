@@ -1,0 +1,8 @@
+{
+  "rule": 2,
+  "reports": [
+    { "file": "src/components/ask/Chip.tsx", "rule": 2 },
+    { "file": "src/components/board/GateState.tsx", "rule": 2 },
+    { "file": "src/lib/ui/store.ts", "rule": 2 }
+  ]
+}

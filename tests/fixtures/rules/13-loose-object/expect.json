@@ -1,0 +1,11 @@
+{
+  "rule": 13,
+  "reports": [
+    { "file": "src/lib/agent/tools.ts", "rule": 13 },
+    { "file": "src/lib/schema/any.ts", "rule": 13 },
+    { "file": "src/lib/schema/catchall.ts", "rule": 13 },
+    { "file": "src/lib/schema/event.ts", "rule": 13 },
+    { "file": "src/lib/schema/passthrough.ts", "rule": 13 },
+    { "file": "src/lib/schema/plain-object.ts", "rule": 13 }
+  ]
+}

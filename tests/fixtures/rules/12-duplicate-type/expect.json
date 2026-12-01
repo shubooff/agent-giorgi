@@ -1,0 +1,7 @@
+{
+  "rule": 12,
+  "reports": [
+    { "file": "src/components/drawer/ThingCard.tsx", "rule": 12 },
+    { "file": "src/lib/run/other.ts", "rule": 12 }
+  ]
+}
