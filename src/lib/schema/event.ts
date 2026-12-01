@@ -1,0 +1,591 @@
+import * as z from "zod";
+import { AnswerCardSchema } from "./card";
+import { MAX_PROMPT_CHARS, MAX_STEPS } from "./config";
+import { ContactDraftSchema } from "./request";
+import {
+  CallIdSchema,
+  FinishReasonSchema,
+  IdSchema,
+  QueryIdSchema,
+  SampleSchema,
+  StepSchema,
+  TokenCountSchema,
+  ToolNameSchema,
+  VerdictSchema,
+} from "./shared";
+import type { ToolName } from "./shared";
+
+// seq is the event's position in the run and atMs its offset from run-start, both recorded when the
+// event was produced and never computed at play time (D-028, rule 3).
+const eventBase = {
+  seq: z.number().int().nonnegative(),
+  atMs: z.number().int().nonnegative(),
+};
+
+export const TOOL_CALL_INPUT_MAX_CHARS = 4096;
+
+function serialisedLength(value: unknown): number | null {
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? null : json.length;
+  } catch {
+    return null;
+  }
+}
+
+// The one unknown in the union and rule 13's one carve-out: the trace keeps what the model sent,
+// malformed or not, and the tool's own input schema re-parses it before anything reads it. An
+// input over the cap is echoed as null, which no tool's input can be (spec 04 §3.5).
+export const ToolCallInputSchema = z.unknown().refine(
+  (value) => {
+    const length = serialisedLength(value);
+    return length !== null && length <= TOOL_CALL_INPUT_MAX_CHARS;
+  },
+  {
+    message: `the input must serialise to JSON of at most ${TOOL_CALL_INPUT_MAX_CHARS} characters`,
+  },
+);
+
+export const GateCheckNameSchema = z.enum(["length", "injection", "on-topic", "personal-data"]);
+
+export const GateCheckSchema = z.strictObject({
+  name: GateCheckNameSchema,
+  pass: z.boolean(),
+  // What the check compared. Never echoes personal data (spec 04 §7).
+  detail: z.string().min(1).max(160),
+});
+
+export const EvalCheckNameSchema = z.enum(["schema", "grounding", "tool-use", "completion"]);
+
+export const EvalCheckSchema = z.strictObject({
+  name: EvalCheckNameSchema,
+  pass: z.boolean(),
+  detail: z.string().min(1).max(300),
+});
+
+export const StepUsageSchema = z.strictObject({
+  inputTokens: TokenCountSchema,
+  outputTokens: TokenCountSchema,
+  // Cache reads in this step's input, from the finish-step part's
+  // usage.inputTokenDetails.cacheReadTokens. Null when the provider reported none.
+  cachedInputTokens: TokenCountSchema,
+});
+
+export const RunUsageSchema = z.strictObject({
+  inputTokens: TokenCountSchema,
+  outputTokens: TokenCountSchema,
+  steps: z.number().int().min(0).max(MAX_STEPS),
+  // Null when no model step ran: a refused gate, an MCP call.
+  finishReason: FinishReasonSchema.nullable(),
+});
+
+function namesEachCheckOnce(
+  names: readonly string[],
+  expected: readonly string[],
+  ctx: z.RefinementCtx,
+): void {
+  for (const name of expected) {
+    const count = names.filter((candidate) => candidate === name).length;
+    if (count !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["checks"],
+        message: `check '${name}' must appear exactly once, found ${count}`,
+      });
+    }
+  }
+}
+
+export const RunStartEventSchema = z.strictObject({
+  type: z.literal("run-start"),
+  ...eventBase,
+  runId: z.string().min(1).max(64),
+  mode: z.enum(["replay", "live"]),
+  source: z.enum(["web", "mcp"]),
+  // May be empty or whitespace only: the gate's length check refuses such a prompt, and the run
+  // that refused it must be able to say what it was given (spec 04 §7.2).
+  prompt: z.string().max(MAX_PROMPT_CHARS),
+  queryId: QueryIdSchema.nullable(),
+});
+
+export const GateResultEventSchema = z
+  .strictObject({
+    type: z.literal("gate-result"),
+    ...eventBase,
+    verdict: z.enum(["pass", "refuse"]),
+    checks: z.array(GateCheckSchema).length(GateCheckNameSchema.options.length),
+  })
+  .superRefine((event, ctx) => {
+    namesEachCheckOnce(
+      event.checks.map((check) => check.name),
+      GateCheckNameSchema.options,
+      ctx,
+    );
+    const expected = event.checks.every((check) => check.pass) ? "pass" : "refuse";
+    if (event.verdict !== expected) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["verdict"],
+        message: `the checks give '${expected}', not '${event.verdict}'`,
+      });
+    }
+  });
+
+export const ContextReadyEventSchema = z.strictObject({
+  type: z.literal("context-ready"),
+  ...eventBase,
+  promptChars: z.number().int().min(0).max(MAX_PROMPT_CHARS),
+  toolCount: z.number().int().min(0).max(ToolNameSchema.options.length),
+});
+
+export const StepStartEventSchema = z.strictObject({
+  type: z.literal("step-start"),
+  ...eventBase,
+  step: StepSchema,
+});
+
+export const ToolCallEventSchema = z.strictObject({
+  type: z.literal("tool-call"),
+  ...eventBase,
+  callId: CallIdSchema,
+  // Null on an MCP call, which has no model and so no step.
+  step: StepSchema.nullable(),
+  tool: ToolNameSchema,
+  input: ToolCallInputSchema,
+});
+
+export const ToolResultEventSchema = z.strictObject({
+  type: z.literal("tool-result"),
+  ...eventBase,
+  callId: CallIdSchema,
+  tool: ToolNameSchema,
+  summary: z.string().min(1).max(160),
+  durationMs: z.number().int().nonnegative(),
+  itemCount: z.number().int().nonnegative(),
+  // Rule 14: the ids the tool returned, which the evaluator's grounding check compares with.
+  sourceIds: z.array(IdSchema).max(50).readonly(),
+});
+
+export const ToolErrorEventSchema = z.strictObject({
+  type: z.literal("tool-error"),
+  ...eventBase,
+  callId: CallIdSchema,
+  tool: ToolNameSchema,
+  message: z.string().min(1).max(300),
+  durationMs: z.number().int().nonnegative(),
+});
+
+export const StepFinishEventSchema = z.strictObject({
+  type: z.literal("step-finish"),
+  ...eventBase,
+  step: StepSchema,
+  finishReason: FinishReasonSchema,
+  usage: StepUsageSchema,
+});
+
+export const ApprovalRequestEventSchema = z.strictObject({
+  type: z.literal("approval-request"),
+  ...eventBase,
+  callId: CallIdSchema,
+  tool: z.literal("draft_contact"),
+  draft: ContactDraftSchema,
+});
+
+export const ApprovalResponseEventSchema = z.strictObject({
+  type: z.literal("approval-response"),
+  ...eventBase,
+  callId: CallIdSchema,
+  approved: z.boolean(),
+});
+
+export const TextDeltaEventSchema = z.strictObject({
+  type: z.literal("text-delta"),
+  ...eventBase,
+  text: z.string().min(1).max(1000),
+});
+
+export const BlockEventSchema = z.strictObject({
+  type: z.literal("block"),
+  ...eventBase,
+  block: AnswerCardSchema,
+});
+
+export const EvalResultEventSchema = z
+  .strictObject({
+    type: z.literal("eval-result"),
+    ...eventBase,
+    checks: z.array(EvalCheckSchema).length(EvalCheckNameSchema.options.length),
+    verdict: VerdictSchema,
+  })
+  .superRefine((event, ctx) => {
+    namesEachCheckOnce(
+      event.checks.map((check) => check.name),
+      EvalCheckNameSchema.options,
+      ctx,
+    );
+    const failed = (name: string): boolean =>
+      event.checks.some((check) => check.name === name && !check.pass);
+    const expected = failed("tool-use")
+      ? "ungrounded"
+      : event.checks.some((check) => !check.pass)
+        ? "failed"
+        : "verified";
+    if (event.verdict !== expected) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["verdict"],
+        message: `the checks give '${expected}', not '${event.verdict}'`,
+      });
+    }
+  });
+
+export const RunFinishEventSchema = z.strictObject({
+  type: z.literal("run-finish"),
+  ...eventBase,
+  usage: RunUsageSchema,
+  totalMs: z.number().int().nonnegative(),
+});
+
+export const RunErrorEventSchema = z.strictObject({
+  type: z.literal("run-error"),
+  ...eventBase,
+  message: z.string().min(1).max(300),
+});
+
+export const AgentEventSchema = z.discriminatedUnion("type", [
+  RunStartEventSchema,
+  GateResultEventSchema,
+  ContextReadyEventSchema,
+  StepStartEventSchema,
+  ToolCallEventSchema,
+  ToolResultEventSchema,
+  ToolErrorEventSchema,
+  StepFinishEventSchema,
+  ApprovalRequestEventSchema,
+  ApprovalResponseEventSchema,
+  TextDeltaEventSchema,
+  BlockEventSchema,
+  EvalResultEventSchema,
+  RunFinishEventSchema,
+  RunErrorEventSchema,
+]);
+
+export type GateCheckName = z.infer<typeof GateCheckNameSchema>;
+export type GateCheck = z.infer<typeof GateCheckSchema>;
+export type EvalCheckName = z.infer<typeof EvalCheckNameSchema>;
+export type EvalCheck = z.infer<typeof EvalCheckSchema>;
+export type StepUsage = z.infer<typeof StepUsageSchema>;
+export type RunUsage = z.infer<typeof RunUsageSchema>;
+export type RunStartEvent = z.infer<typeof RunStartEventSchema>;
+export type GateResultEvent = z.infer<typeof GateResultEventSchema>;
+export type ContextReadyEvent = z.infer<typeof ContextReadyEventSchema>;
+export type StepStartEvent = z.infer<typeof StepStartEventSchema>;
+export type ToolCallEvent = z.infer<typeof ToolCallEventSchema>;
+export type ToolResultEvent = z.infer<typeof ToolResultEventSchema>;
+export type ToolErrorEvent = z.infer<typeof ToolErrorEventSchema>;
+export type StepFinishEvent = z.infer<typeof StepFinishEventSchema>;
+export type ApprovalRequestEvent = z.infer<typeof ApprovalRequestEventSchema>;
+export type ApprovalResponseEvent = z.infer<typeof ApprovalResponseEventSchema>;
+export type TextDeltaEvent = z.infer<typeof TextDeltaEventSchema>;
+export type BlockEvent = z.infer<typeof BlockEventSchema>;
+export type EvalResultEvent = z.infer<typeof EvalResultEventSchema>;
+export type RunFinishEvent = z.infer<typeof RunFinishEventSchema>;
+export type RunErrorEvent = z.infer<typeof RunErrorEventSchema>;
+export type AgentEvent = z.infer<typeof AgentEventSchema>;
+export type AgentEventType = AgentEvent["type"];
+
+// Spec 01 section 1.6: one recorded run, stored as traces/<queryId>.json.
+type Issue = {
+  readonly index: number;
+  readonly path?: readonly PropertyKey[];
+  readonly message: string;
+};
+
+interface CallRecord {
+  readonly tool: ToolName;
+  settled: boolean;
+  approval: boolean;
+}
+
+function isTerminal(event: AgentEvent): boolean {
+  return event.type === "run-finish" || event.type === "run-error";
+}
+
+function checkNoModelRan(event: RunFinishEvent, why: string, issues: Issue[], index: number): void {
+  const { usage } = event;
+  if (
+    usage.steps !== 0 ||
+    usage.inputTokens !== null ||
+    usage.outputTokens !== null ||
+    usage.finishReason !== null
+  ) {
+    issues.push({
+      index,
+      path: ["usage"],
+      message: `${why}: run-finish needs steps 0 and null token counts and finish reason`,
+    });
+  }
+}
+
+function mcpOrder(events: readonly AgentEvent[], issues: Issue[]): void {
+  const expected = ["run-start", "tool-call", "tool-result|tool-error", "run-finish"];
+  if (events.length !== expected.length) {
+    issues.push({
+      index: 0,
+      message: `an MCP run is exactly ${expected.join(", ")}; found ${events.length} events`,
+    });
+  }
+  const [, call, result, finish] = events;
+  if (call?.type !== "tool-call") {
+    issues.push({ index: 1, path: ["type"], message: "an MCP run's second event is tool-call" });
+  } else if (call.step !== null) {
+    issues.push({
+      index: 1,
+      path: ["step"],
+      message: "an MCP call has no step: step must be null",
+    });
+  }
+  if (result?.type !== "tool-result" && result?.type !== "tool-error") {
+    issues.push({
+      index: 2,
+      path: ["type"],
+      message: "an MCP run's third event is tool-result or tool-error",
+    });
+  } else if (
+    call?.type === "tool-call" &&
+    (result.callId !== call.callId || result.tool !== call.tool)
+  ) {
+    issues.push({
+      index: 2,
+      path: ["callId"],
+      message: "the result must answer the MCP run's call",
+    });
+  }
+  if (finish?.type !== "run-finish") {
+    issues.push({ index: 3, path: ["type"], message: "an MCP run's last event is run-finish" });
+  } else {
+    checkNoModelRan(finish, "an MCP run has no model", issues, 3);
+  }
+}
+
+type Phase = "gate" | "refused" | "context" | "between" | "step" | "evaluated" | "over";
+
+const WHERE: Record<Phase, string> = {
+  gate: "before gate-result",
+  refused: "after a refused gate",
+  context: "before context-ready",
+  between: "between steps",
+  step: "inside a step",
+  evaluated: "between eval-result and run-finish",
+  over: "after the terminal event",
+};
+
+function webOrder(events: readonly AgentEvent[], issues: Issue[]): void {
+  let phase: Phase = "gate";
+  let lastStep = 0;
+  let stepFinishes = 0;
+  const calls = new Map<string, CallRecord>();
+  const answered = new Set<string>();
+
+  events.forEach((event, index) => {
+    if (index === 0) return;
+    const fail = (message: string, path: readonly PropertyKey[] = ["type"]): void => {
+      issues.push({ index, path, message });
+    };
+
+    // Reported once, for the whole trace, by TraceSchema itself.
+    if (event.type === "approval-response") return;
+    if (event.type === "run-error") {
+      phase = "over";
+      return;
+    }
+
+    switch (event.type) {
+      case "gate-result":
+        if (phase !== "gate") fail("gate-result comes once, next after run-start");
+        else phase = event.verdict === "pass" ? "context" : "refused";
+        return;
+      case "context-ready":
+        if (phase !== "context") fail("context-ready comes once, next after a passed gate");
+        else phase = "between";
+        return;
+      case "step-start":
+        if (phase !== "between") fail("step-start must follow context-ready or a closed step");
+        else if (event.step !== lastStep + 1) {
+          fail(`steps count up by one: expected step ${lastStep + 1}`, ["step"]);
+        } else {
+          lastStep = event.step;
+          phase = "step";
+        }
+        return;
+      case "step-finish":
+        if (phase !== "step" || event.step !== lastStep) {
+          fail("step-finish must close the open step");
+        } else {
+          stepFinishes += 1;
+          phase = "between";
+        }
+        return;
+      case "eval-result":
+        if (phase !== "between" || lastStep === 0) {
+          fail("eval-result comes after the last step-finish");
+        } else phase = "evaluated";
+        return;
+      case "run-finish":
+        if (phase === "refused") {
+          checkNoModelRan(event, "a refused gate runs no model", issues, index);
+        } else if (phase !== "evaluated") {
+          fail("run-finish must follow eval-result, or a refused gate");
+        } else if (event.usage.steps !== stepFinishes) {
+          fail(`usage.steps is ${event.usage.steps} but ${stepFinishes} steps finished`, [
+            "usage",
+            "steps",
+          ]);
+        }
+        phase = "over";
+        return;
+      default:
+        break;
+    }
+
+    if (phase !== "step" && phase !== "between") {
+      fail(`'${event.type}' cannot come ${WHERE[phase]}`);
+      return;
+    }
+
+    switch (event.type) {
+      case "tool-call":
+        if (phase !== "step") fail("a tool-call belongs to an open step");
+        else if (event.step !== lastStep)
+          fail(`the call's step must be the open step, ${lastStep}`, ["step"]);
+        if (calls.has(event.callId)) fail(`callId '${event.callId}' is used twice`, ["callId"]);
+        else calls.set(event.callId, { tool: event.tool, settled: false, approval: false });
+        return;
+      case "tool-result":
+      case "tool-error":
+      case "approval-request": {
+        const call = calls.get(event.callId);
+        if (call === undefined) {
+          fail(`callId '${event.callId}' has no earlier tool-call`, ["callId"]);
+          return;
+        }
+        if (call.tool !== event.tool) {
+          fail(`the call was '${call.tool}', not '${event.tool}'`, ["tool"]);
+          return;
+        }
+        if (call.settled || call.approval) {
+          // A draft's result is the human's and is emitted by the browser, never recorded (D-018).
+          fail(`call '${event.callId}' already has its result`, ["callId"]);
+          return;
+        }
+        if (event.type === "approval-request") call.approval = true;
+        else call.settled = true;
+        if (event.type !== "tool-error") answered.add(event.callId);
+        return;
+      }
+      case "block": {
+        const { block } = event;
+        const from =
+          block.card === "draft"
+            ? answered.has(block.callId) && calls.get(block.callId)?.approval === true
+            : [...answered].some((callId) => block.id.startsWith(`${callId}-`));
+        if (!from) fail("a block follows the result it was built from", ["block", "id"]);
+        return;
+      }
+      default:
+        return;
+    }
+  });
+}
+
+export const TraceSchema = z
+  .strictObject({
+    queryId: QueryIdSchema,
+    recordedAt: z.iso.date(),
+    // The config's model id; null for an MCP recording, where no model ran.
+    model: z.string().min(1).nullable(),
+    prompt: z.string().max(MAX_PROMPT_CHARS),
+    // True: written by hand, not recorded. The badge then says `REPLAY · sample run`, because a
+    // date on a hand-written run would claim it happened.
+    sample: SampleSchema.optional(),
+    events: z.array(AgentEventSchema).min(3),
+  })
+  .superRefine((trace, ctx) => {
+    const { events } = trace;
+    const issues: Issue[] = [];
+
+    events.forEach((event, index) => {
+      if (event.seq !== index) {
+        issues.push({ index, path: ["seq"], message: `seq must be ${index}, found ${event.seq}` });
+      }
+      const previous = events[index - 1];
+      if (previous !== undefined && event.atMs < previous.atMs) {
+        issues.push({
+          index,
+          path: ["atMs"],
+          message: `atMs must not decrease: ${event.atMs} follows ${previous.atMs}`,
+        });
+      }
+      if (event.type === "approval-response") {
+        issues.push({
+          index,
+          path: ["type"],
+          message: "approval-response is the human's, added after run-finish, and never recorded",
+        });
+      }
+      if (isTerminal(event) && index !== events.length - 1) {
+        issues.push({ index, path: ["type"], message: `nothing follows '${event.type}'` });
+      }
+    });
+
+    const first = events[0];
+    const last = events.at(-1);
+    if (last !== undefined && !isTerminal(last)) {
+      issues.push({
+        index: events.length - 1,
+        path: ["type"],
+        message: `the last event must be 'run-finish' or 'run-error', found '${last.type}'`,
+      });
+    }
+
+    if (first?.type !== "run-start") {
+      issues.push({ index: 0, path: ["type"], message: "the first event must be 'run-start'" });
+    } else {
+      if (first.mode !== "replay") {
+        issues.push({ index: 0, path: ["mode"], message: "a trace's run-start has mode 'replay'" });
+      }
+      if (first.prompt !== trace.prompt) {
+        issues.push({
+          index: 0,
+          path: ["prompt"],
+          message: "run-start's prompt must equal the trace's",
+        });
+      }
+      if (first.queryId !== trace.queryId) {
+        issues.push({
+          index: 0,
+          path: ["queryId"],
+          message: "run-start's queryId must equal the trace's",
+        });
+      }
+      if ((first.source === "mcp") !== (trace.model === null)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["model"],
+          message: "model is null exactly for an MCP recording",
+        });
+      }
+      if (first.source === "mcp") mcpOrder(events, issues);
+      else webOrder(events, issues);
+    }
+
+    for (const issue of issues) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["events", issue.index, ...(issue.path ?? [])],
+        message: issue.message,
+      });
+    }
+  });
+
+export type Trace = z.infer<typeof TraceSchema>;

@@ -180,7 +180,7 @@ Each scripted or linted rule names a **fixture**: a deliberately wrong file unde
 | 19 | The hook module and the fixture folder are renamed for `?state=` (`fixture-states.ts`, `19-state-leak/`); `check-no-test-routes.mjs` gains the `/?state=answer` assertion. |
 | 24 | New, enforced by tests, not by the script: no script change, but the tests named in the table arrive with S-3 (evaluator) and S-4 (gate). |
 
-The parser-backed parts — rules 1, 3, 4, 5, 8, 12, 13, 17 and 18, and the island list of rule 9 — arrive with the code each one guards, together with their fixtures, and the script's success line names which rules it enforces, so the fixture test knows. A rule whose check has not arrived is enforced by review until it does, and the batch review says so.
+The parser-backed parts — rules 1, 3, 4, 5, 8, 12, 13, 17 and 18, and the island list of rule 9 — arrive with the code each one guards. Rules 12 and 13 arrived with the schemas (B-3), read from the text with comments removed, with fixtures `12-duplicate-type/` and `13-loose-object/`; `oxc-parser` is not yet a dependency, so the forms only a parser sees (a schema imported under another name, or built from a variable object) stay review items until it is. Rule 1 arrives with the first route handler. Each comes with its fixtures, and the script's success line names which rules it enforces, so the fixture test knows. A rule whose check has not arrived is enforced by review until it does, and the batch review says so.
 
 ## 5. Naming
 
@@ -188,7 +188,7 @@ The parser-backed parts — rules 1, 3, 4, 5, 8, 12, 13, 17 and 18, and the isla
 - **Schemas**: `ThingSchema` exported from `src/lib/schema/`, with `export type Thing = z.infer<typeof ThingSchema>` beside it. Nothing else declares `Thing`.
 - **Events**: the `type` field is `kebab-case` (`tool-call`, `gate-result`), matching spec 01 exactly.
 - **Tools**: the tool's name is `snake_case` (`get_projects`, `draft_contact`), because AI SDK and MCP tool names must be plain identifiers; it is what the `ToolName` enum holds and what is registered with both. The exported function is that name in camel case (`getProjects`), with input type `GetProjectsInput` and output `GetProjectsOutput`.
-- **Content ids**: `<kind>-<nnn>` as spec 01 fixes them (`project-002`), which is the form the model cites.
+- **Content ids**: `<kind>-<slug>` as spec 01 §1.1 fixes them (`project-checkout`), which is the form the model cites.
 - **Board ids**: `<state>@<width>` (`answer@1440`), the eight states of D-032 at 1440, 820 and 390.
 - **Tests**: `tests/unit/<subject>.test.ts`, `tests/e2e/<flow>.spec.ts`.
 - **CSS custom properties**: `--<group>-<name>`, for example `--color-signal-agent`. The group prefixes are not ours to invent: spec 07 generates them from the pinned design system. Tokens only; components use them, never define them.
