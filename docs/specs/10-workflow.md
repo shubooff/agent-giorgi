@@ -2,7 +2,7 @@
 
 This spec is how work moves from an issue to `main`: branches, batches, what a pull request says, what CI runs on each push, the review, what to do when something fails, and the owner's steps. One rule holds it together: **nothing reaches `main` without one review by sessions and reviewers that did not write it, and only the owner merges into `main`.** Tasks are grouped into short batches so that one review covers three to five of them.
 
-Decisions: **D-034** (short batches opened as a draft pull request into `main` at creation; no stacked task pull requests; only `.github/` skips the batch; the runtime and contact batch also gets `/security-review`), which amends **D-025** (tasks merge into a batch on CI alone; one review per batch); **D-023** (the repository is public and CI is the gate); **D-024** (a ruleset protects `main`; Copilot reviews alongside Claude); **D-022** as amended by **D-032** (the author runs the touched boards; the reviewer re-runs them); **D-033** (the restart in place).
+Decisions: **D-034** (short batches opened as a draft pull request into `main` at creation; no stacked task pull requests; only `.github/` skips the batch; the runtime and contact batch also gets `/security-review`), which amends **D-025** (tasks merge into a batch on CI alone; one review per batch); **D-023** (the repository is public and CI is the gate); **D-024** (a ruleset protects `main`; Copilot reviews alongside Claude) as amended by **D-036** (Copilot also reviews each task pull request into a batch, once); **D-022** as amended by **D-032** (the author runs the touched boards; the reviewer re-runs them); **D-033** (the restart in place).
 Roadmap tasks: B-1 (this rewrite), B-2 (the scaffold and the hooks reach `main`), B-7 (owner: the project's workflows), issue #73 (the CI tidy, a `.github/` task), and the milestone deep passes (spec 09).
 Sections 4 and 5 describe `.github/workflows/ci.yml`, `.github/workflows/claude-code-review.yml` and `.github/actions/setup/action.yml` exactly as they are; `ruby .github/check-workflows.rb` checks the files against them. A change to either side changes both, in a `.github/` pull request (section 1.3).
 
@@ -16,7 +16,7 @@ Sections 4 and 5 describe `.github/workflows/ci.yml`, `.github/workflows/claude-
 6. **Log.** Add `docs/log/YYYY-MM-DD-<slug>.md` in the format of `docs/log/README.md`: what was done, how it was verified. One file per session, never an edit to another entry.
 7. **Push and open the pull request** into the batch branch (`--base batch/<name>`). The title is the issue title (`<ID> · <title>`). The body starts with `Refs #<n>` and follows section 3. It is `Refs`, not `Closes`: GitHub ignores closing keywords in a pull request whose base is not the default branch, so the issue is closed by the batch pull request.
 8. **Set the status** to `In review`: `python3 tools/project_item.py <n> --status "In review"`.
-9. **Merge into the batch** when CI is green (section 1.1). No review happens here. The issue stays open and `In review` until the batch reaches `main`.
+9. **Merge into the batch** when CI is green (section 1.1). Copilot reviews the task pull request once when it opens (section 5.2, D-036); answer or fix its findings before merging, as in section 5.4. No other review happens here. The issue stays open and `In review` until the batch reaches `main`.
 10. **The batch is reviewed and the owner merges it** into `main` (section 5). `Done` follows from the project's workflows (section 9) and is never set by hand or by a script.
 
 A session that cannot finish a task says so in the pull request and leaves the issue open. It does not merge, and it does not close the issue.
@@ -134,7 +134,7 @@ Shape:
 
 **`/security-review`.** The runtime and contact batch (section 1.2) gets the workflow's review and, in addition, `/security-review` run by a fresh session that did not write the batch, on a checkout of the batch branch. The session posts its findings as one comment on the batch pull request. The workflow does not run it; the orchestrating session starts it when it marks the batch ready, and the batch description names it under "How it was verified".
 
-**Copilot.** GitHub Copilot also reviews pull requests into `main`, requested automatically by the ruleset (section 9, D-024) when a pull request opens, not on each push and not on drafts. It is a second, independent reviewer on a different model, and it costs no Actions minutes.
+**Copilot.** GitHub Copilot also reviews pull requests into `main`, requested automatically by the ruleset (section 9, D-024) when a pull request opens, not on each push and not on drafts. A second ruleset does the same for every task pull request into a `batch/**` branch (D-036), so each task gets one Copilot review before it merges into its batch; it holds no other rule and blocks nothing. It is a second, independent reviewer on a different model, and it costs no Actions minutes.
 
 - It comments only, and is not a required approval.
 - Its findings are handled exactly like Claude's (section 5.4).
@@ -203,6 +203,7 @@ Per batch the review is one pass at `high` over the batch's diff, plus `/securit
    - a Copilot code review is requested automatically when a pull request opens (not on each push, not on drafts).
 
    Add `browser` as a required check once it has passed on `main` with real steps. Changing the ruleset is the owner's call.
+8. **The ruleset on batch branches** (D-036), which exists (id 28507936, created 2026-12-01 by a session on the owner's yes): it targets `refs/heads/batch/**` and holds only the Copilot code review rule, once when a pull request opens (not on each push, not on drafts).
 
 ## 10. How this is verified
 
