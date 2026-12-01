@@ -1,6 +1,6 @@
 ---
 name: design-check
-description: Compare one region of the running app with its design board. Use when a task says it must match a board, when a pull request changes anything visual, or when the owner asks whether the implementation matches the design. Covers reaching a board's state through the fixture URL, comparing boxes and computed styles, checking motion against the tokens, re-running under reduced motion, and recording a clip when motion is in question.
+description: Compare one region of the running app with its design board. Use when a task says it must match a board, when a pull request changes anything visual, or when the owner asks whether the implementation matches the design. Covers reaching a board's state through the state URL, comparing boxes and computed styles, checking motion against the tokens, re-running under reduced motion, and recording a clip when motion is in question.
 ---
 
 # design-check
@@ -8,24 +8,29 @@ description: Compare one region of the running app with its design board. Use wh
 Compare **one region** of the running app with the board that defines it, in under two minutes.
 
 This is the session-level check while you work. It is a judgement, not the gate. The gate is
-`pnpm test:design --board <id>` (spec 08 section 5) — see "What this skill does not do".
+`pnpm test:design --board <id>` (spec 08 §5) — see "What this skill does not do".
 
-> **Untested.** The application does not exist yet, and neither do the design artifacts. Every
-> command below was checked against `agent-browser --help` and `agent-browser skills get core
-> --full` for version 0.39.1, but the procedure as a whole has never been run against a real page or
-> a real board. The first session that runs it fixes what is wrong here and records the real timing
-> in its session log (spec 08, "How this is verified").
+> **Not runnable yet.** It needs the pinned boards and manifest (B-6) and the state route
+> `/?state=` (U-4). Until both exist there is nothing to compare. The `agent-browser` commands were
+> checked against version 0.39.1's help for the graph build and have not been run against a v18
+> page or board. The first session that runs this fixes what is wrong here and records the real
+> timing in its session log (spec 08, "How this is verified").
 
 ## Before you start
 
-- Read `design/manifest.ts` and find the board and the region. You need its `id`, `board` (the file
-  name), `width`, `height`, `viewport`, `route`, `boardSelector` and `pageSelector`.
-- **Run the app as a local production build with the fixture hook on**, which is the only place the
-  fixture URLs exist (spec 03 §7, ruling R6):
+- Read `design/manifest.ts` and find the board and the region. A board id is `<state>@<width>`
+  (`answer@1440`): the eight states `boot`, `idle`, `welcome`, `running`, `answer`, `trace`, `mcp`,
+  `colophon` at 1440, 820 and 390. You need its `board` (the file name), `width`, `height`,
+  `viewport`, `route`, and the region's `boardSelector` and `pageSelector`.
+- The regions are v18's: `top-bar`, `context`, `ask`, `gate`, `agent`, `timeline`, `tools`, `drawer`,
+  `boot` (spec 08 §4.2). On the page each is `[data-region="<name>"]`; on the board it is v18's own
+  id or label, because the boards are captured v18 markup.
+- **Run the app as a local production build with the test flag**, the only place `/?state=` exists
+  (spec 03 §9, rule 19):
   ```bash
-  NEXT_PUBLIC_E2E=1 pnpm build && NEXT_PUBLIC_E2E=1 pnpm start
+  NEXT_PUBLIC_E2E=1 corepack pnpm build && NEXT_PUBLIC_E2E=1 corepack pnpm start
   ```
-  A preview deployment never has the hook. Never point a board check at one.
+  A preview deployment never has the route. Never point a board check at one.
 - Always use `pnpm exec agent-browser`. The global install is older than the project's pin.
 - Never use the default (unnamed) session: it is shared with every other agent on the machine.
 
@@ -37,176 +42,161 @@ Every command below then uses that session without repeating a flag.
 
 ## 1. Serve the boards
 
-The boards are plain HTML files pinned under `design/source/canvas/`. Serve that directory; nothing
-is installed.
+The boards are HTML files pinned under `design/source/canvas/`, with the runtime files they load
+(spec 08 §2). Serve that directory; nothing is installed.
 
 ```bash
 python3 -m http.server 4173 --directory design/source/canvas >/dev/null 2>&1 &
 ```
 
-Stop it when you are done (`kill %1`). If a board fails to load because it asks for a runtime file
-that is not in `design/source/canvas/`, that file was not pulled: say so and stop. Do not fetch it
-from the network.
+Stop it when you are done (`kill %1`). If a board fails to load because it asks for a file that is
+not in `design/source/canvas/`, or reaches for the network, that is a pinning problem: say so and
+stop. Do not fetch it. If B-6 recorded a path mapping for the boards' absolute `/_blob/` stylesheet,
+use the server it names instead of the line above.
 
 Board file names are in `canvas.json` and in the manifest's `board` field.
 
 ## 2. Open the board at its exact size
 
-The size comes from the manifest, never from a guess. A board at the wrong width compares against
-nothing.
+The size comes from the manifest, never from a guess: 1440 × 900, 820 × 1180, or 390 × the phone
+board's whole scroll. A board at the wrong size compares against nothing.
 
 ```bash
 pnpm exec agent-browser batch --bail \
   "set viewport 1440 900" \
   "set media dark" \
-  "open http://localhost:4173/D2-desktop-run-in-progress.html" \
-  "get box [data-region=\"dock\"] --json" \
-  "get styles [data-region=\"dock\"] --json"
+  "open http://localhost:4173/Main.dc.html" \
+  "get box \"#guard\" --json" \
+  "get styles \"#guard\" --json"
 ```
 
-Save that output. It is the board's side of the comparison.
+(`Main.dc.html` is `answer@1440`; `#guard` is the gate on the board.) Save that output. It is the
+board's side of the comparison.
 
 `set media dark` matters: the product is dark only, and a board rendered in the light scheme would
 differ everywhere for the wrong reason.
 
 ## 3. Open the page in the board's state
 
-The state is reached from the manifest's `route`. There are exactly two test-only routes, both
-spec 03's: `/?fixture=<name>&pause=<index|last>` and `/e2e/states`. Fixture names are spec 03 §7's
-and only those: `adr-run`, `stack-run`, `harness-run`, `contact-run`, `eval-fail-run`,
-`tool-error-run`.
+The state is reached from the manifest's `route`, which is always `/?state=<state>` (spec 03 §9.2).
+Each state is a preset: a fixture, a pause index and the drawer's tab. `&pause=<index|last>`
+overrides the index; `&fixture=<name>` swaps the fixture (spec 03 §9.1's names: `fit-run`,
+`mcp-run`, `gate-<check>-run`, `eval-<check>-run`, `tool-error-run`).
 
 ```bash
 pnpm exec agent-browser batch --bail \
   "set viewport 1440 900" \
   "set media dark" \
-  "open 'http://localhost:3000/?fixture=adr-run&pause=4'" \
-  "wait [data-region=\"dock\"]" \
-  "get box [data-region=\"dock\"] --json" \
-  "get styles [data-region=\"dock\"] --json"
+  "open 'http://localhost:3000/?state=answer'" \
+  "wait [data-region=\"gate\"]" \
+  "get box [data-region=\"gate\"] --json" \
+  "get styles [data-region=\"gate\"] --json"
 ```
 
-Quote the URL: the shell eats `&`.
+Quote the URL when it holds `&`: the shell eats it.
 
-Boards whose route is plain `/` are reached **by interaction**, as the manifest's `interactions`
-say — click the `Agent trace` tab for D6, the `MCP` tab for D7, press `Cmd+K` for D8. There are no
-`?mode=` or `?focus=` parameters.
+A state renders the same every time: under the route the pacer's waits are zero and tickets still in
+flight are held (spec 03 §9.2). If the page does not reach the state — an unknown name renders
+`idle` with an error in the drawer's status line — stop and check the URL, not the design.
 
-If the page does not reach the state, stop and check the fixture, not the design. A board compared
-against the wrong state wastes the whole check.
-
-**Before comparing a `node-*` region, check the graph's scale is 1:**
-
-```bash
-pnpm exec agent-browser eval "getComputedStyle(document.querySelector('[data-region=\"graph\"]')).getPropertyValue('--graph-scale')"
-```
-
-The graph layer is scaled by one transform, so at any other scale a node's box is the design box
-times the scale while its padding and border stay at design size, and nothing will match. Use the
-manifest's pinned `viewport`.
+There is no scale to check first: v18 has no scaled layer. The viewport is the only thing that sets
+the layout, and the manifest pins it.
 
 ## 4. Compare
 
 Read the two `get box` outputs and the two `get styles` outputs against each other.
 
-- **Containers and controls:** size and position within ±1 px, position relative to the region's own
-  origin.
+- **Containers and controls:** size and position within ±1 px, relative to the region's own origin.
 - **Text:** compare the computed font family, size, weight, line height, letter spacing and colour —
-  **not** its width or height. Text boxes follow font shaping and platform rounding and are not the
-  same on macOS and in CI.
-- **Colour:** within an OKLab distance of 0.004. Alpha is compared exactly.
+  **not** its width or height. Text boxes follow font shaping and platform rounding.
+- **Text from the run** (a duration, a count, a summary, an item's title — `textFromRun` in the
+  manifest): compare its style, not its characters. The boards were captured from v18's sample run.
+- **Colour:** within an OKLab distance of 0.004. Alpha exactly.
 - **Resolve before comparing:** `letter-spacing: normal` and `line-height: normal` against the
   computed font, `gap: normal` as `0px`, lengths rounded to 0.5 px, `font-family` as the first
-  available family rather than the whole stack.
-- Write each difference as one line, board value first: `button "Approve" height 32 → 36`.
+  available family, a `color-mix()` as the colour it computes to.
+- Write each difference as one line, board value first: `button "get_roles" height 64 → 66`.
 
 For the elements inside the region, take an accessibility snapshot of each side and compare them.
-Elements match by role and accessible name, and by `data-part` where a role takes no name (the
-telemetry line, the caption, the verdict line). A mismatch in a role or a name is itself the
-finding, and a wholesale mismatch on the board side means the board does not follow the anatomy
-contract in `docs/design/BRIEF.md` §7.3 — a design fix, not a code fix.
+Elements match by role and accessible name; where a role takes no name, by spec 02 §2's
+`data-part` (`card-line`, `gate-verdict`, `round`, `think`, `meter`, `run-meta`, `drawer-status`,
+`run-state`, `replay-badge`, `version`) and by `data-context`, `data-tool`, `data-step` and
+`data-check` on the page, against the board selector the manifest maps each one to (v18 ids such as
+`#guard-t`, `#think`, `#run-meta`, `#dstat`, `#t-skills`, `#st-plan`). A mismatch in a role or a name
+is itself the finding; a wholesale mismatch on the board side means the board's markup does not
+match the page's anatomy — a design fix or a manifest mapping, not a code fix.
 
 ```bash
-pnpm exec agent-browser snapshot -i -s "[data-region=\"dock\"]"
+pnpm exec agent-browser snapshot -i -s "[data-region=\"gate\"]"
 ```
 
-`diff url` compares two pages in one command, which is quicker when you want the whole region's tree
-rather than one element:
+`diff url` compares two pages in one command, quicker when you want the region's whole tree. The
+selectors differ on the two sides, so diff the whole page and read the region's part:
 
 ```bash
 pnpm exec agent-browser diff url \
-  "http://localhost:4173/D2-desktop-run-in-progress.html" \
-  "http://localhost:3000/?fixture=adr-run&pause=4" \
-  -s "[data-region=\"dock\"]"
+  "http://localhost:4173/Main.dc.html" \
+  "http://localhost:3000/?state=answer"
 ```
 
 Add `--screenshot` only when you want to look at pixels. **A pixel difference is never a verdict
 here**: this is macOS and the references are rendered on Linux (spec 08 §5.2). Use it to see *where*
 something differs, then prove it with a box or a style.
 
-To look at pixels against a saved image:
-
 ```bash
-pnpm exec agent-browser screenshot "[data-region=\"dock\"]" /tmp/page-dock.png
-pnpm exec agent-browser diff screenshot --baseline /tmp/board-dock.png -s "[data-region=\"dock\"]" -t 0.1
+pnpm exec agent-browser screenshot "[data-region=\"gate\"]" /tmp/page-gate.png
+pnpm exec agent-browser diff screenshot --baseline /tmp/board-gate.png -s "[data-region=\"gate\"]" -t 0.1
 ```
 
 ## 5. Check motion against the tokens
 
-Only when the region has an interaction. **Install the collector before the action, never read
-afterwards** (ruling R21): a transition exists only while it is running, so a single read after the
-action is a race — a short one has finished, one that needs a frame has not started, and the check
-passes or fails at random.
+Only when the region has an interaction (spec 09 §7.2). **Do not use a paused state for this**: the
+state route zeroes the pacer and holds tickets. Open `/?state=idle`, install the collector, then act
+as a visitor does. **Install the collector before the action, never read afterwards** (R21): a
+transition exists only while it runs, so one read after the action is a race.
 
 ```bash
-# 1. install the collector, then reload so it is in place before anything animates
+# 1. open idle and install the collector
+pnpm exec agent-browser open "http://localhost:3000/?state=idle"
 pnpm exec agent-browser eval "
   window.__motion = [];
-  const rec = a => { const t = a.effect?.getComputedTiming?.() ?? {};
+  const rec = a => { const t = a.effect?.getComputedTiming?.() ?? {}; const d = a.effect?.target?.dataset ?? {};
     window.__motion.push({
-      part: a.effect?.target?.dataset?.part ?? a.effect?.target?.dataset?.region
-         ?? a.effect?.target?.dataset?.status ?? a.effect?.target?.tagName,
-      name: a.transitionProperty ?? a.animationName,
+      at: d.part ?? d.region ?? d.tool ?? d.context ?? d.step ?? d.seg ?? a.effect?.target?.tagName,
+      s: d.s, name: a.transitionProperty ?? a.animationName ?? a.id,
       duration: t.duration, delay: t.delay, easing: t.easing,
-      iterations: t.iterations,
+      iterations: t.iterations, active: t.activeDuration,
       props: a.effect?.getKeyframes?.().flatMap(k => Object.keys(k)) ?? []
     }); };
-  document.addEventListener('transitionrun', e => requestAnimationFrame(() =>
-    document.getAnimations().forEach(rec)), true);
-  document.addEventListener('animationstart', e => requestAnimationFrame(() =>
-    document.getAnimations().forEach(rec)), true);
+  const seen = new Set();
+  (function tick() { document.getAnimations().forEach(a => { if (!seen.has(a)) { seen.add(a); rec(a); } });
+    requestAnimationFrame(tick); })();
   'installed'"
 
-# 2. perform the interaction (click a chip, press a key, …)
+# 2. act: play the run by its chip, or press a key, or click a tab
+pnpm exec agent-browser click "[data-chip-id=\"<query id>\"]"
 
 # 3. read what was collected
 pnpm exec agent-browser eval "window.__motion"
 ```
 
+The per-frame walk catches the tickets too: they are Web Animations API objects (spec 07 §3.8).
+
 Four things to read in that output:
 
 1. **It is not empty** where spec 07 §4 says something animates. "Nothing animated" must never pass
    as "nothing forbidden animated".
-2. Every `duration`, `delay` and `easing` equals the token spec 07 §4 gives that step. A delay equals
-   the duration of the step it follows.
-3. No `props` entry contains `width`, `height`, `top`, `left`, `filter`, `backdropFilter`,
-   `strokeDashoffset` or `clipPath`, and no transition property is `all`.
+2. Every `duration`, `delay` and `easing` equals the token spec 07 §4 gives that step, from
+   `src/lib/motion/tokens.ts`. A delay equals the duration of the step it follows; a staggered item's
+   delay is the stagger token times its index.
+3. Every `props` entry is `transform`, `opacity`, `offsetDistance`, `strokeDashoffset` or a colour
+   property — never `width`, `height`, `top`, `left`, `filter`, `backdropFilter`, `boxShadow` or
+   `clipPath` — and no transition property is `all`.
 4. Nothing inside the region is animating that has no row in spec 07 §4. Ignore animations outside
-   the region: a font swap, a development overlay or the idle heartbeat firing elsewhere is not this
-   region's failure.
+   the region: a font swap or a heartbeat on another wire is not this region's failure.
 
-The **artifact stage's spring** is exempt by name — the animation whose target is the stage root.
-`motion` compiles a spring into a `linear()` easing with a computed duration, so it normally does
-appear and its duration matches no token. Assert instead that it **is** present, that its end
-transform equals board D3's, and that it settles inside `motion.duration.stage-settle-cap` by
-reading the computed transform until it stops changing:
-
-```bash
-pnpm exec agent-browser eval "getComputedStyle(document.querySelector('[data-region=\"stage\"]')).transform"
-```
-
-Never judge settling by the animation list becoming empty: that is also true when `motion` falls
-back to the main thread and the animation was never in the list at all.
+There is no exemption: no spring and no camera. If something animates without a token, it is a
+finding.
 
 ## 6. Re-run under reduced motion
 
@@ -215,27 +205,29 @@ identical and nothing may animate.
 
 ```bash
 pnpm exec agent-browser set media dark reduced-motion
-# reinstall the collector, perform the interaction again, then:
-pnpm exec agent-browser eval "window.__motion.map(m => [m.name, m.duration, m.iterations])"
-pnpm exec agent-browser get styles "[data-region=\"graph\"]" --json
+# reopen /?state=idle, reinstall the collector, act again, then:
+pnpm exec agent-browser eval "window.__motion.map(m => [m.at, m.name, m.duration, m.active])"
+pnpm exec agent-browser eval "[...document.querySelectorAll('[data-s]')].map(e => [e.dataset.region ?? e.dataset.tool ?? e.dataset.context ?? e.dataset.step ?? e.dataset.part, e.dataset.s])"
 ```
 
-Expected: nothing collected has a duration above zero, **and nothing collected has infinite
-iterations** — a heartbeat zeroed to `0s` but still looping would otherwise pass. The project
-switches those off with `animation: none` rather than a zeroed duration, so there should be no
-object at all. Every node's `data-status` and `data-phase` must match the first run.
+Expected: nothing collected has a duration above zero, **nothing has an infinite `active`
+duration** (no blink, sweep, scan or pulse left looping), **no ticket exists**, and the wires are present but static (no draw-in; a phone has no wires at
+all) — the CSS rule does not reach the Web Animations API, so the ticket code must have read the
+media query itself. Every
+`data-s`, the counters and the timeline's segments must match the first run.
 
 ## 7. Accessibility
 
-One axe run per state, scoped to the regions you are checking — not one run per element. A run takes
-0.5–3 s and axe is built to run once per page state.
+One axe run per state, scoped to the regions you are checking. A run takes 0.5–3 s and axe is built
+to run once per page state.
 
 ```bash
-pnpm exec agent-browser a11y --selector "[data-region=\"dock\"]" --json
+pnpm exec agent-browser a11y --selector "[data-region=\"gate\"]" --json
 ```
 
 No serious or critical violation. A violation that waits for an issue goes in the manifest as
-`expected-fail` with that issue, not into a comment.
+`expected-fail` with that issue, not into a comment. Contrast is where `color-text-faint`'s 4.5:1
+claim (spec 07 §1) is actually tested.
 
 ## 8. Record a clip, only when motion is in question
 
@@ -243,13 +235,14 @@ Use this when the numbers pass but the motion still looks wrong, or when a pull 
 show the owner what a sequence does. Needs `ffmpeg` on `PATH`.
 
 ```bash
+pnpm exec agent-browser open "http://localhost:3000/?state=idle"
 pnpm exec agent-browser record start /tmp/run.webm --fps 60
-# perform the interaction
+pnpm exec agent-browser click "[data-chip-id=\"<query id>\"]"
 pnpm exec agent-browser record stop
 ```
 
-Record 60 fps for a short motion-heavy take. The command captures the active page as it is, so
-hydration and the first animations are not re-run cold.
+`record start` captures the page already open, so open it first and start recording before the
+action.
 
 ## 9. Finish
 
@@ -259,17 +252,17 @@ kill %1   # the board server
 ```
 
 Then write what you found: one line per difference, board value first, and which cause it is
-(spec 08 §6) — a wrong token, a wrong board, a wrong page, a board that breaks the anatomy contract,
-or a region that cannot pass in this pull request.
+(spec 08 §6) — a wrong token, a wrong board, a wrong page, a board whose markup does not match, or a
+region that cannot pass in this pull request.
 
 ## What this skill does not do
 
 - **It is not the pull request gate.** At the pull request level, run
-  `pnpm test:design --board <id>` for every board whose regions the diff touches and report the
-  result in the pull request description. The reviewing session re-runs those boards whenever a
-  region's status changes to `enforced`, because the author's own report is not evidence. The whole
+  `pnpm test:design --board <state>@<width>` for every board whose regions the diff touches and
+  report the result in the pull request description. The batch review re-runs those boards whenever
+  a region's status changed to `enforced`, because the author's own report is not evidence. The whole
   suite runs at the milestone level.
 - It does not decide that a board is wrong. That is an open question for the owner.
 - It does not update a baseline image. References are rendered in CI on Linux only.
 - It does not widen a tolerance. Tolerances change only by a decision entry.
-- It never checks a fixture state on a preview deployment. The hook does not exist there.
+- It never checks a state on a preview deployment. The route does not exist there.

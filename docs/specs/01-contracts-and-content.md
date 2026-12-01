@@ -1,420 +1,559 @@
 # 01 — Contracts and content
 
-Serves: **C-1** schemas, **C-2** config and content registry, **C-3** sample content, **C-4** tools and block registry (with spec 04), **C-5** launch gate, **P-7** owner's real content.
-Relies on: **D-001** (one event union), **D-002** (memory reads are tool calls), **D-003** (blocks from tool results), **D-004** with **D-019** (the evaluator's four checks), **D-005** (recorded traces), **D-016** (flagged samples), **D-018** (contact is draft, then approve).
+This spec fixes every shape that crosses a boundary: the primitives and derived statuses, `agent.config.ts`, the five content kinds, the `AgentEvent` union v2, the trace file, the answer cards, the request bodies and the six tools' inputs and outputs. It also specifies the content registry that reads them, the sample content, the release gate that refuses to ship samples, and the owner's real content. Every other spec uses these names and declares no shape of its own.
 
-Everything in this spec lives in `src/lib/schema/` and `src/lib/content/`. Nothing else in the repository declares these shapes (spec 00, rule 12). Every object below is `z.strictObject` unless this spec says otherwise (rule 13). Library facts, read from the Zod 4 documentation on 2026-11-28: `z.discriminatedUnion` (including the nested form), `z.strictObject`, `z.literal`, `z.enum`, `z.iso.date()`, `z.infer`, `z.output`, `z.treeifyError`, `.readonly()`, and the **top-level** string formats `z.email()` and `z.url()` — in Zod 4 these are not `z.string().email()` and `z.string().url()`, which are the deprecated spelling.
+Serves: **B-3** contracts v2, **B-4** content registry and sample content, **B-5** tools and the answer-card registry (with spec 04), the trace half of **S-6** (with spec 04), **W-6** owner's real content.
+Relies on: **D-001** with **D-028** (one event union, gate, context and step events, derived run state), **D-003** with **D-029** (answer cards from tool results; six tools, five content kinds), **D-004** with **D-019** (the evaluator's four checks), **D-005** (recorded traces), **D-007** (single-turn runs and their limits), **D-016** (flagged samples), **D-018** with **D-029** (`draft_contact` drafts, `/api/contact` sends), **D-030** (the input gate), **D-031** (slash commands while live mode is off).
 
-## 1. C-1 · Schemas
+Everything here lives in `src/lib/schema/` and `src/lib/content/`. Nothing else in the repository declares these shapes (spec 00, rule 12). Every object below is `z.strictObject` unless this spec says otherwise (rule 13). **Library facts**, read from the Zod 4 documentation on 2026-11-28 and not re-read for this rewrite: `z.discriminatedUnion`, `z.strictObject`, `z.literal`, `z.enum`, `z.iso.date()`, `z.infer`, `z.prettifyError`, `z.treeifyError`, `.readonly()`, `.superRefine`, and the top-level formats `z.email()` and `z.url()` (in Zod 4 these are not `z.string().email()` and `z.string().url()`, which are the deprecated spelling). **Not verified:** `z.record` with a value union (section 1.3, featured MCP queries); B-3 confirms it against the installed package.
 
-Files: `src/lib/schema/{config,content,event,block,tool}.ts`, plus `index.ts` re-exporting them. Unit tests in `tests/unit/schema.test.ts` with a valid and an invalid case for every schema.
+## 1. B-3 · Schemas
 
-### 1.1 Shared pieces
+Files: `src/lib/schema/{shared,config,content,event,card,request,tool}.ts` and `index.ts` re-exporting them. `shared.ts` holds sections 1.1 and 1.2, which every other file imports. The trace envelope (section 1.6) lives in `event.ts` beside the union it wraps. Unit tests in `tests/unit/schema.test.ts`: a valid and an invalid case for every schema, and a failing case for every cross-field check.
 
-```
-IdSchema        = z.string().regex(/^[a-z][a-z0-9-]*$/)        // content ids, kebab-case
-SlugSchema      = z.string().regex(/^[a-z][a-z0-9_]*$/)        // code and tool names, snake_case
-UriSchema       = z.string().regex(/^(agent|memory|tool|eval):\/\/[a-z][a-z0-9-]*$/)
-NodeKindSchema  = z.enum(['agent', 'memory', 'tool', 'evaluator'])
-SampleSchema    = z.boolean()                                   // D-016, required on every content item
-```
-
-### 1.1.1 Statuses and phases
-
-Defined here once. Spec 02's reducer uses them, specs 07 and 09 follow, and no other value is legal. A status that is not in a kind's list is a type error, not a styling gap.
+### 1.1 Primitives
 
 ```
-MemoryStatusSchema    = z.enum(['idle', 'active', 'done', 'error'])
-ToolStatusSchema      = z.enum(['idle', 'active', 'done', 'error', 'awaiting-approval', 'denied'])
-EvaluatorStatusSchema = z.enum(['idle', 'verified', 'failed', 'ungrounded'])
-AgentPhaseSchema      = z.enum(['IDLE', 'PLANNING', 'ROUTING', 'SYNTHESIZING',
-                                'AWAITING_APPROVAL', 'VERIFIED', 'FAILED', 'ERROR'])
+IdSchema          = z.string().min(1).max(64).regex(/^[a-z][a-z0-9-]*$/)   // content ids, kebab-case
+QueryIdSchema     = IdSchema                                               // featured query ids
+CallIdSchema      = z.string().min(1).max(64)                              // a tool call's id, from the SDK or the recorder
+ToolNameSchema    = z.enum(['get_about', 'get_skills', 'get_projects', 'get_roles', 'get_lab', 'draft_contact'])
+UriSchema         = z.string().regex(/^(agent|eval):\/\/[a-z][a-z0-9-]*$/) // shown on screen; config only (rule 15)
+StepSchema        = z.number().int().min(1).max(4)                         // D-007: at most four steps
+TokenCountSchema  = z.number().int().nonnegative().nullable()              // see section 1.5
+FinishReasonSchema = z.enum(['stop', 'length', 'content-filter', 'tool-calls', 'error', 'other'])
+DraftIntentSchema = z.enum(['role', 'project', 'question', 'other'])
+SampleSchema      = z.boolean()                                            // D-016, required on every content item
+ContextCardIdSchema = z.enum(['who', 'profile', 'question', 'rules', 'tools', 'format', 'limits'])
 ```
 
-The agent node has a phase, not a status. The evaluator's three non-idle values are its verdict, which is why `verified` and `failed` are evaluator **statuses** here and also phase values on the agent — the same words on two different nodes, each with its own enum. Only the tool kind has `awaiting-approval` and `denied`, and in practice only the contact tool reaches them (D-018).
+**Ids carry their kind.** Each content kind's id has a fixed prefix, checked by that kind's schema: the one about item is `about`, its principles `principle-<slug>`, its contact block `contact`, then `skill-<slug>`, `project-<slug>`, `role-<slug>` and `lab-<slug>`. A citation such as `[project-checkout]` therefore says what it points at, and two kinds cannot collide on an id. The v18 prototype's `pr-checkout`, `s-arch` and `r-lead` become `project-checkout`, `skill-architecture` and `role-tech-lead`.
 
-### 1.2 Config — `agent.config.ts`
+`FinishReasonSchema` holds the six values AI SDK 7 documents (read from Context7, `/vercel/ai` at `ai@7.0.0`, on 2026-12-01). The adapter maps any other value the SDK might send to `other` rather than failing the event (spec 04 §3.2).
+
+### 1.2 Derived statuses
+
+Defined here once. **None is stored and none is carried by an event**: spec 02's selectors derive each from run state, and no other value is legal (D-028). A status outside its list is a type error, not a styling gap.
+
+```
+RunStatusSchema         = z.enum(['idle', 'working', 'done', 'awaiting-approval', 'error'])   // top bar
+GateStatusSchema        = z.enum(['idle', 'checking', 'pass', 'refuse'])
+ContextCardStatusSchema = z.enum(['idle', 'active', 'done'])
+LoopStepSchema          = z.enum(['plan', 'call', 'read', 'answer'])
+LoopStepStatusSchema    = z.enum(['idle', 'active', 'done'])
+ToolCardStatusSchema    = z.enum(['idle', 'busy', 'done', 'error', 'awaiting-approval', 'denied', 'later'])
+VerdictSchema           = z.enum(['verified', 'failed', 'ungrounded'])
+```
+
+- `later` comes from the config, not from an event: a tool whose `status` is `later` (section 1.3) shows it at all times, and the reducer never moves it.
+- Only `draft_contact` reaches `awaiting-approval` and `denied` (D-018). `busy` is a call open between its `tool-call` and its result.
+- The loop steps are derived exactly as ARCHITECTURE §4 says: Plan from step 1's `step-start` to its first `tool-call`; Call from a `tool-call` to its result; Read from a `step-finish` whose reason is `tool-calls` to the next `step-start`; Answer from the last step's start to `run-finish`. An MCP replay has no `step-start`, so only Call is ever active.
+- `VerdictSchema` is the evaluator's verdict and also the `eval-result` event's field (section 1.5); it is the one value here that an event carries.
+
+### 1.3 Config — `agent.config.ts`
 
 ```
 AgentConfigSchema = z.strictObject({
   identity: z.strictObject({
-    uri:       UriSchema,                 // 'agent://giorgi-shubitidze'
-    name:      z.string().min(1),
-    role:      z.string().min(1),         // 'Senior Solutions Architect'
-    summary:   z.string().min(1).max(280),
-    location:  z.string().min(1),
-    sample:    SampleSchema,
+    uri:      UriSchema,                     // 'agent://giorgi-shubitidze'
+    name:     z.string().min(1).max(60),
+    role:     z.string().min(1).max(60),     // 'Solutions architect'
+    summary:  z.string().min(1).max(280),
+    location: z.string().min(1).max(60),
+    sample:   SampleSchema,
   }),
+  evaluator: z.strictObject({
+    uri:   UriSchema,                        // 'eval://engineering-standards'
+    label: z.string().min(1).max(40),
+  }),
+  repository: z.url(),                       // the top bar's source link; the version tag links to its releases (D-035)
   links: z.array(z.strictObject({
-    label: z.string().min(1),
+    label: z.string().min(1).max(40),
     href:  z.url(),
     kind:  z.enum(['github', 'linkedin', 'email', 'other']),
   })).min(1),
   model: z.strictObject({
-    id:              z.string().min(1),   // e.g. 'claude-haiku-5-5'
-    maxOutputTokens: z.number().int().positive(),
-    maxSteps:        z.number().int().positive(),
-    maxPromptChars:  z.number().int().positive(),
+    id:              z.string().min(1),      // 'claude-haiku-5-5' (ARCHITECTURE §6)
+    maxOutputTokens: z.number().int().positive(),   // 1200
+    maxSteps:        z.number().int().positive(),   // 4
+    maxPromptChars:  z.number().int().positive(),   // 300
   }),
-  graph: z.strictObject({
-    nodes: z.array(GraphNodeSchema).min(1),
-    edges: z.array(GraphEdgeSchema).min(1),
+  tools:           z.array(ToolConfigSchema).length(6),
+  contextCards:    z.array(ContextCardSchema).length(7),
+  gate: z.strictObject({
+    injectionPhrases: z.array(z.string().min(4).max(80)).min(1),
+    topicKeywords:    z.array(z.string().min(2).max(40)).min(1),
   }),
   featuredQueries: z.array(FeaturedQuerySchema).min(1),
+  commands:        z.array(CommandSchema).min(1),
   features: z.strictObject({
-    livePrompts:  z.boolean(),            // D-013: false until M6
-    mcp:          z.boolean(),
-    githubTool:   z.boolean(),
-    idleHeartbeat: z.boolean(),
+    livePrompts:   z.boolean(),              // D-013, D-031: false until Y-4
+    mcp:           z.boolean(),              // the MCP route serves tools
+    idleHeartbeat: z.boolean(),              // the idle pulse on the agent card (spec 02)
   }),
 })
 
-GraphNodeSchema = z.strictObject({
-  uri:      UriSchema,
-  slug:     SlugSchema,                   // the id used in code and in events
-  kind:     NodeKindSchema,
-  label:    z.string().min(1),            // shown on the node
-  caption:  z.string().min(1),            // the second line; says what it is, not what it claims
-  cluster:  IdSchema.optional(),          // memory nodes only: the read_memory cluster argument (D-002)
-  tool:     SlugSchema.optional(),        // tool nodes only: the tool name that lights it up
-  order:    z.number().int().nonnegative(), // position within its ring; layout.ts reads it (spec 02)
+ToolConfigSchema = z.strictObject({
+  name:        ToolNameSchema,
+  title:       z.string().min(1).max(32),    // the card's title
+  description: z.string().min(1).max(240),   // the card's line, the model's tool description and MCP's
+  status:      z.enum(['built', 'later']),   // 'later': no implementation yet; the card shows "later" (D-029)
+  mcp:         z.enum(['exposed', 'later', 'never']),
 })
 
-GraphEdgeSchema = z.strictObject({
-  id:   SlugSchema,
-  from: SlugSchema,                       // node slugs
-  to:   SlugSchema,
+ContextCardSchema = z.strictObject({
+  id:      ContextCardIdSchema,
+  title:   z.string().min(1).max(32),        // 'This question'
+  caption: z.string().min(1).max(60),        // the idle line, '≤ 300 chars · no history'
+  shows:   z.enum(['none', 'prompt-chars', 'tool-count', 'step']),  // which event field replaces the caption during a run
 })
 
 FeaturedQuerySchema = z.strictObject({
-  id:     IdSchema,
-  chip:   z.string().min(1).max(48),      // the dock chip's label
-  prompt: z.string().min(1).max(300),
-  kind:   z.enum(['trace', 'contact']),   // 'contact' plays the scripted sequence, spec 03
+  id:        QueryIdSchema,
+  chip:      z.string().min(1).max(48),      // the suggestion chip's label
+  prompt:    z.string().min(1).max(300),     // for an MCP query, the line shown as the request, 'tools/call get_skills'
+  source:    z.enum(['web', 'mcp']),
+  mcp:       z.strictObject({                // present exactly when source is 'mcp': the one call the recorder makes
+    tool:  ToolNameSchema,
+    input: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])),
+  }).optional(),
+  followUps: z.array(QueryIdSchema).max(3),  // the "next" chips after this run's answer
+})
+
+CommandSchema = z.strictObject({
+  name:        z.string().regex(/^[a-z]{2,16}$/),   // typed after '/'
+  description: z.string().min(1).max(60),
+  action: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('replay'), queryId: QueryIdSchema }),
+    z.strictObject({ kind: z.literal('tab'), tab: z.enum(['answer', 'trace', 'mcp', 'colophon']), anchor: IdSchema.nullable() }),
+    z.strictObject({ kind: z.literal('boot') }),
+    z.strictObject({ kind: z.literal('help') }),
+  ]),
 })
 ```
+
+There is no graph, no layout and no node list (D-027). The order of `tools`, `contextCards` and `featuredQueries` is the order on screen.
+
+The config ships, at B-4: the six tools with `get_lab` as `status: 'later', mcp: 'later'` and `draft_contact` as `mcp: 'never'`; the seven context cards in the v18 order (who, profile, question, rules, tools, format, limits), with `question` showing `prompt-chars`, `tools` showing `tool-count` and `limits` showing `step`; the five commands of D-031 (`whoami` → replay of the about query, `stack` → the Colophon tab, `rules` → the Colophon tab at its rules anchor, `replay` → boot, `help` → help); the gate lists proposed in spec 04 §7.3; and the featured queries of section 3.
+
+**`livePrompts` is content, not an environment variable**: switching it travels with a pull request and a review (spec 06 §8). The ask box reads it; `LIVE_AGENT` (spec 06 §1) is the server's switch, and both must be on for a visitor's free question to run.
 
 Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 
-1. Exactly one node of kind `agent` and exactly one of kind `evaluator`.
-2. Node `slug` and `uri` are both unique across nodes.
-3. Every memory node has `cluster`; no other node has it. Every tool node has `tool`; no other node has it. **`cluster` is unique across nodes, and so is `tool`** — `registry.nodeForTool('read_memory', { cluster })` looks a node up by cluster, so a duplicate would make that lookup non-deterministic and D-002's guarantee ("a memory node lighting up is real") rests on it.
-4. Every edge's `from` and `to` name an existing node slug; no self-edges; edge ids unique.
-5. Every `featuredQueries` entry with `kind: 'contact'` exists at most once.
-6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007).
+1. `tools` names every `ToolName` exactly once.
+2. `draft_contact` has `mcp: 'never'` (D-029: MCP never exposes it). A tool with `status: 'later'` has `mcp: 'later'`, so a tool with no implementation cannot be served.
+3. `contextCards` names every `ContextCardId` exactly once.
+4. `featuredQueries` ids are unique; `mcp` is present exactly when `source` is `'mcp'`; an MCP query's tool is `built` and `exposed`; every `followUps` id names another featured query.
+5. `commands` names are unique, and a `replay` command's `queryId` names a featured query.
+6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them.
+7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
 
-### 1.3 Content items
+An MCP query's `input` is re-parsed by that tool's input schema when the registry is built (section 2), so a query that the tool would refuse fails the build rather than the recording.
 
-Three kinds, one file each under `content/adr/`, `content/case-study/`, `content/stack/`. Every item has `id`, `sample`, and a `kind` discriminator so one union can parse a directory.
+### 1.4 Content kinds
+
+Five kinds (D-029), one module per item under `content/about.ts`, `content/skills/`, `content/projects/`, `content/roles/` and `content/lab/`. Each module default-exports one object with a `kind` discriminator, so one union parses the whole directory.
 
 ```
-AdrSchema = z.strictObject({
-  kind:     z.literal('adr'),
-  id:       IdSchema,
-  title:    z.string().min(1),
-  date:     z.iso.date(),
-  status:   z.enum(['accepted', 'superseded', 'proposed']),
-  supersedes: z.array(IdSchema).default([]),
-  context:  z.string().min(1),
-  naive:      AdrVariantSchema,           // the obvious answer
-  enterprise: AdrVariantSchema,           // the answer that survives scale
-  consequences: z.array(z.string().min(1)).min(1),
-  clusterIds: z.array(IdSchema).min(1),   // which memory clusters return it
-  tags:     z.array(z.string().min(1)).default([]),
-  sample:   SampleSchema,
+AboutSchema = z.strictObject({
+  kind:       z.literal('about'),
+  id:         z.literal('about'),
+  story:      z.string().min(1).max(600),
+  principles: z.array(z.strictObject({
+    id:   IdSchema.regex(/^principle-/),
+    text: z.string().min(1).max(140),
+  })).min(1).max(5),
+  now:        z.string().min(1).max(140),    // what he is working on this month
+  contact:    z.strictObject({
+    id:           z.literal('contact'),
+    email:        z.email().max(160).nullable(),  // null: the contact card shows no address, only the form
+    availability: z.string().min(1).max(160),
+  }),
+  sample:     SampleSchema,
 })
 
-AdrVariantSchema = z.strictObject({
-  label:    z.string().min(1),            // 'Naive' / 'Enterprise', from the content so it can be renamed
-  summary:  z.string().min(1).max(400),
-  bullets:  z.array(z.string().min(1)).min(1).max(6),
-  cost:     z.string().min(1),            // what this choice costs, in words, not a number
+SkillSchema = z.strictObject({
+  kind:   z.literal('skill'),
+  id:     IdSchema.regex(/^skill-/),
+  area:   z.string().min(1).max(40),         // 'Architecture'
+  items:  z.array(z.strictObject({
+    name:  z.string().min(1).max(40),
+    level: z.enum(['expert', 'strong', 'working', 'learning']),
+  })).min(1).max(8),
+  proof:  z.array(IdSchema.regex(/^project-/)).max(4),
+  sample: SampleSchema,
 })
 
-CaseStudySchema = z.strictObject({
-  kind:     z.literal('case-study'),
-  id:       IdSchema,
-  title:    z.string().min(1),
-  period:   z.strictObject({ from: z.iso.date(), to: z.iso.date().nullable() }),
-  role:     z.string().min(1),
-  client:   z.string().min(1).nullable(),  // null unless the owner marked it publishable
-  problem:  z.string().min(1),
-  approach: z.array(z.string().min(1)).min(1),
-  outcome:  z.array(z.strictObject({
-    label: z.string().min(1),
-    value: z.string().min(1),              // a string: no number is shown unless the content states it
-  })).default([]),
-  stackIds:   z.array(IdSchema).default([]),
-  clusterIds: z.array(IdSchema).min(1),
-  sample:   SampleSchema,
+ProjectSchema = z.strictObject({
+  kind:    z.literal('project'),
+  id:      IdSchema.regex(/^project-/),
+  title:   z.string().min(1).max(60),
+  where:   z.string().min(1).max(80),        // industry and scale, anonymised: 'European retailer · e-commerce'
+  client:  z.string().min(1).max(60).nullable(),  // null unless the owner marked it publishable
+  role:    z.string().min(1).max(60),
+  year:    z.string().regex(/^\d{4}$/),
+  summary: z.string().min(1).max(280),
+  detail:  z.string().min(1).max(400),
+  figures: z.array(z.strictObject({
+    value: z.string().min(1).max(12),        // a string: no number is shown unless the content states it
+    label: z.string().min(1).max(40),
+  })).max(3),
+  tags:    z.array(z.string().min(1).max(24)).max(8),
+  sample:  SampleSchema,
 })
 
-StackEntrySchema = z.strictObject({
-  kind:     z.literal('stack'),
-  id:       IdSchema,
-  name:     z.string().min(1),
-  category: z.enum(['framework', 'platform', 'commerce', 'data', 'ai', 'tooling', 'language']),
-  depth:    z.enum(['production', 'working', 'familiar']),
-  since:    z.string().regex(/^\d{4}$/),
-  note:     z.string().min(1).max(200),
-  clusterIds: z.array(IdSchema).min(1),
-  sample:   SampleSchema,
+RoleSchema = z.strictObject({
+  kind:   z.literal('role'),
+  id:     IdSchema.regex(/^role-/),
+  title:  z.string().min(1).max(60),
+  period: z.strictObject({ from: z.string().regex(/^\d{4}$/), to: z.string().regex(/^\d{4}$/).nullable() }),
+  scope:  z.string().min(1).max(80),         // 'e-commerce, teams of 4–8'
+  proof:  z.array(IdSchema.regex(/^project-/)).max(4),
+  sample: SampleSchema,
 })
 
-ContentItemSchema = z.discriminatedUnion('kind', [AdrSchema, CaseStudySchema, StackEntrySchema])
+LabSchema = z.strictObject({
+  kind:    z.literal('lab'),
+  id:      IdSchema.regex(/^lab-/),
+  title:   z.string().min(1).max(60),
+  summary: z.string().min(1).max(280),
+  status:  z.enum(['idea', 'building', 'shipped']),
+  href:    z.url().nullable(),
+  sample:  SampleSchema,
+})
+
+ContentItemSchema = z.discriminatedUnion('kind', [AboutSchema, SkillSchema, ProjectSchema, RoleSchema, LabSchema])
 ```
 
-`clusterIds` on every item is what makes `read_memory` real: a cluster's content is every item that names it (D-002).
+Notes on the shapes:
 
-### 1.4 `AgentEvent`
+- **About is one item with nested ids.** The principles and the contact block have ids of their own because the answer cards cite them separately (`principles` and `contact`, section 1.7), and the grounding check reads ids (D-019). The registry indexes them with the top-level ids (section 2).
+- **The contact links are not content.** GitHub and LinkedIn are `config.links`; the about item holds only the e-mail address and the availability line. `get_about` combines them (section 1.9).
+- **A skill's level and a project's figures are the content's words.** The v18 prototype's `skillMatch` card ("6 of 7 the role asks for", a gap no content records) has no schema here and cannot be built (v18 notes, rule 3).
+- **A role's period is two years**, not "3 yrs": the card prints the years as written (spec 02 owns the format), so nothing on screen is computed from a date.
+- **Lab** exists as a kind at launch with no items; `get_lab` is `later` (D-029).
 
-One discriminated union on `type`, matching `docs/ARCHITECTURE.md` section 4 exactly. Every variant carries the base fields, so the replay player can pace a trace and the trace view can show an index.
+### 1.5 `AgentEvent` — the union v2
+
+One discriminated union on `type`, matching ARCHITECTURE §4. Every variant carries the base:
 
 ```
 EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonnegative() }
 ```
 
-`seq` is the position in the run, `atMs` the offset in milliseconds from `run-start`. Both are recorded, never computed at play time.
+`seq` is the event's position in the run, `atMs` its offset in milliseconds from `run-start`, measured when the event was produced. Both are recorded and never computed at play time, so the timeline's axis is measured run time even when a replay is paced (D-028, rule 3).
 
 | `type` | Fields beyond the base |
 |---|---|
-| `run-start` | `runId: z.string().min(1)`, `mode: z.enum(['replay','live'])`, `prompt: z.string().min(1).max(300)`, `queryId: IdSchema.nullable()` |
-| `tool-call` | `callId: z.string().min(1)`, `nodeSlug: SlugSchema`, `tool: SlugSchema`, `input: z.unknown()` — the one `unknown` in the union; it is re-parsed by the tool's own input schema before use, and the trace view prints it as JSON |
-| `tool-result` | `callId`, `nodeSlug`, `summary: z.string().min(1)`, `durationMs: z.number().int().nonnegative()`, `itemCount: z.number().int().nonnegative()`, `sourceIds: z.array(IdSchema)` |
-| `tool-error` | `callId`, `nodeSlug`, `message: z.string().min(1)` |
-| `approval-request` | `callId`, `nodeSlug`, `approvalId: z.string().min(1)`, `draft: ContactDraftSchema` — the draft the `contact_dispatch` tool validated and returned, which the human may then edit (D-018) |
-| `approval-response` | `callId`, `approvalId`, `approved: z.boolean()` — emitted by the client, after `run-finish` |
-| `synthesis-start` | — |
-| `text-delta` | `text: z.string()` |
-| `block` | `block: UiBlockSchema` |
-| `eval-result` | `checks: z.array(EvalCheckSchema).length(4)`, `verdict: z.enum(['verified','failed','ungrounded'])` |
-| `run-finish` | `usage: UsageSchema`, `totalMs: z.number().int().nonnegative()` |
-| `run-error` | `message: z.string().min(1)` |
+| `run-start` | `runId: z.string().min(1).max(64)`, `mode: z.enum(['replay','live'])`, `source: z.enum(['web','mcp'])`, `prompt: z.string().max(300)` — may be empty or whitespace only, because the gate's `length` check, not the schema, refuses such a prompt and the run that refused it must be able to say what it was given (spec 04 §7.2), `queryId: QueryIdSchema.nullable()` |
+| `gate-result` | `verdict: z.enum(['pass','refuse'])`, `checks: z.array(GateCheckSchema).length(4)` |
+| `context-ready` | `promptChars: z.number().int().min(0).max(300)`, `toolCount: z.number().int().min(0).max(6)` |
+| `step-start` | `step: StepSchema` |
+| `tool-call` | `callId: CallIdSchema`, `step: StepSchema.nullable()` — null on an MCP call, which has no model and so no step; a number there would claim a step that never ran, `tool: ToolNameSchema`, `input: z.unknown()` — the one `unknown` in the union, capped below |
+| `tool-result` | `callId`, `tool: ToolNameSchema`, `summary: z.string().min(1).max(160)`, `durationMs: z.number().int().nonnegative()`, `itemCount: z.number().int().nonnegative()`, `sourceIds: z.array(IdSchema).max(50)` |
+| `tool-error` | `callId`, `tool: ToolNameSchema`, `message: z.string().min(1).max(300)`, `durationMs: z.number().int().nonnegative()` |
+| `step-finish` | `step: StepSchema`, `finishReason: FinishReasonSchema`, `usage: StepUsageSchema` |
+| `approval-request` | `callId`, `tool: z.literal('draft_contact')`, `draft: ContactDraftSchema` |
+| `approval-response` | `callId`, `approved: z.boolean()` |
+| `text-delta` | `text: z.string().min(1).max(1000)` |
+| `block` | `block: AnswerCardSchema` |
+| `eval-result` | `checks: z.array(EvalCheckSchema).length(4)`, `verdict: VerdictSchema` |
+| `run-finish` | `usage: RunUsageSchema`, `totalMs: z.number().int().nonnegative()` |
+| `run-error` | `message: z.string().min(1).max(300)` |
 
 ```
-EvalCheckSchema = z.strictObject({
-  name:   z.enum(['schema', 'grounding', 'tool-use', 'completion']),   // D-019
+GateCheckSchema = z.strictObject({
+  name:   z.enum(['length', 'injection', 'on-topic', 'personal-data']),   // D-030
   pass:   z.boolean(),
-  detail: z.string().min(1),              // what it compared; shown on the evaluator node
+  detail: z.string().min(1).max(160),        // what it compared; never echoes personal data (spec 04 §7)
 })
 
-UsageSchema = z.strictObject({
-  inputTokens:  z.number().int().nonnegative().nullable(),
-  outputTokens: z.number().int().nonnegative().nullable(),
-  steps:        z.number().int().nonnegative(),
-  finishReason: z.string().min(1),
+EvalCheckSchema = z.strictObject({
+  name:   z.enum(['schema', 'grounding', 'tool-use', 'completion']),      // D-019
+  pass:   z.boolean(),
+  detail: z.string().min(1).max(300),
 })
 
-AgentEventSchema = z.discriminatedUnion('type', [ ...the twelve above... ])
+StepUsageSchema = z.strictObject({
+  inputTokens:       TokenCountSchema,
+  outputTokens:      TokenCountSchema,
+  cachedInputTokens: TokenCountSchema,      // cache reads in this step's input; the context cards' only cache signal
+})
+
+RunUsageSchema = z.strictObject({
+  inputTokens:  TokenCountSchema,
+  outputTokens: TokenCountSchema,
+  steps:        z.number().int().min(0).max(4),
+  finishReason: FinishReasonSchema.nullable(),   // null when no model step ran: a refused gate, an MCP call
+})
+
+AgentEventSchema = z.discriminatedUnion('type', [ ...the fifteen above... ])
 ```
 
-`inputTokens` and `outputTokens` are **nullable** because AI SDK 7's `LanguageModelUsage` types both as `number | undefined`, and a provider response that omits a count would otherwise throw and take the whole `run-finish` event with it. The adapter maps `undefined` to `null`; the trace view prints an empty cell for `null`, never a zero (rule 3), and the evaluator's `completion` check says in its `detail` that the count was missing.
+Refinements on the variants: a `gate-result` and an `eval-result` name each of their four checks exactly once; a `gate-result`'s verdict is `refuse` exactly when a check fails; an `eval-result`'s verdict is `ungrounded` when `tool-use` fails, otherwise `failed` when any check fails, otherwise `verified` (spec 04 §6).
 
-`steps` is **not** in the SDK's usage at any level: the adapter counts `finish-step` parts and puts that number here (spec 04, section 3.1). `finishReason` comes from the `finish` part and is what the `completion` check reads (D-019).
+**Which fields are nullable, and why.** Each `null` means "nothing measured this", and the interface shows an empty cell for it, never a zero (rule 3).
 
-`input` on `tool-call` is the only `z.unknown()` in the union. It is allowed because the trace must keep what the model actually sent, including a malformed value; nothing reads it without parsing it through the tool's input schema first. Rule 1's "every boundary is Zod-validated" is satisfied at that parse, not at the event, and rule 13 carves this one field out by name.
+| Field | Null when | Why not required |
+|---|---|---|
+| `run-start.queryId` | a visitor's own question (live mode, milestone Y) | only featured queries have ids |
+| `step-finish.usage.cachedInputTokens` | the provider reported no cache figure for that step | it is read from the `finish-step` part's `usage.inputTokenDetails.cacheReadTokens`, which AI SDK 7 documents as "number of cached input tokens read", typed `number \| undefined` (Context7, `ai@7.0.0`, 2026-12-01). It lives on the step, not on `context-ready`, because the figure only exists once a step has finished. The context card shows it only when it is a number; never "cache hit" without one (the v18 prototype's invented value) |
+| `tool-call.step` | an MCP call | an MCP run has no model and no steps (D-030); a step number there would claim one |
+| `StepUsage` and `RunUsage` token counts | the provider omitted a count, a refused gate, an MCP call | AI SDK 7 types `inputTokens` and `outputTokens` as `number \| undefined`; a missing count must not take the whole event with it. The adapter maps `undefined` to `null` |
+| `run-finish.usage.finishReason` | a refused gate or an MCP call | no model step ran, so there is no model finish reason; the events before it say why the run ended |
 
-**Who emits what.** Every event up to and including `run-finish` comes from the run's source — the replay player, or the live adapter on the server. Three events are emitted by the **client**, and only in a contact run, after `run-finish` (D-018): `approval-response`, then either `tool-result` or `tool-error` for the contact call, carrying the duration the browser measured for its request to `/api/contact`. A contact run is therefore the one run whose last event is not `run-finish`.
+**The `z.unknown()` carve-out, and its cap.** `tool-call.input` is the only `unknown` in the union. The trace must keep what the model actually sent, including a malformed value, and nothing reads it without parsing it through the tool's own input schema first, so rule 1 is satisfied at that parse and rule 13 names this field as its one exception. It is capped: `.refine(v => v === null || JSON.stringify(v).length <= 4096)`. The largest valid input, a `draft_contact` message of 1,200 characters, stays far inside it. A larger input is echoed as `null`, which no tool's input can be, and the trace view prints "input omitted: over 4,096 characters" for it (spec 04 §3.5). This cap and the 1,000-character cap on `text-delta` close a finding of the old runtime review (spec 04 §11, finding L2).
 
-**No event carries the agent's phase.** The reducer derives it (spec 02, section 4.2), which is why `run-finish` can end a run in `AWAITING_APPROVAL`: a node is still `awaiting-approval` at that moment.
+**Who emits what.** Every event up to and including `run-finish` or `run-error` comes from the run's source: the live handler and adapter on the server, the recorder for an MCP recording, or the replay player. Three events are emitted by the **browser**, only for a `draft_contact` call and only after `run-finish` (D-018): `approval-response`, then, after an approval, `tool-result` or `tool-error` for that call with the duration the browser measured for its request to `/api/contact`. A denial emits `approval-response` alone.
 
-### 1.5 Trace envelope
+**Order.** The reducer counts and drops events that break this order (spec 02); the trace schema rejects them (section 1.6):
+
+- `run-start` is first. `run-finish` or `run-error` is the source's last event; nothing from the source follows it.
+- A `web` run: `gate-result` once, next after `run-start`. A refused gate is followed only by `run-finish` with `steps: 0`. A passed gate is followed by `context-ready` once, then steps.
+- Steps start at 1 and count up by one; each `step-start` is closed by its `step-finish` before the next opens. A `tool-call`'s `step` is the open step. `eval-result` comes after the last `step-finish` and immediately before `run-finish`.
+- An `mcp` run is exactly `run-start`, `tool-call` (`step: null`), `tool-result` or `tool-error`, `run-finish` (`steps: 0`, token counts and finish reason null).
+- A `tool-result`, `tool-error` or `approval-request` names a `callId` from an earlier `tool-call`, with the same `tool`. `block` events follow the result they were built from.
+
+### 1.6 Traces
+
+A trace is one recorded run, stored as `traces/<queryId>.json`: formatted JSON, two-space indent, trailing newline, so a re-recording is a readable diff (D-005).
 
 ```
 TraceSchema = z.strictObject({
-  queryId:    IdSchema,
+  queryId:    QueryIdSchema,
   recordedAt: z.iso.date(),
-  model:      z.string().min(1),
-  prompt:     z.string().min(1).max(300),
-  events:     z.array(AgentEventSchema).min(2),
+  model:      z.string().min(1).nullable(),  // the config's model id; null for an MCP recording, where no model ran
+  prompt:     z.string().max(300),           // as run-start's: a fixture of a refused-length run holds a whitespace-only prompt
+  sample:     SampleSchema.optional(),       // true: written by hand, not recorded
+  events:     z.array(AgentEventSchema).min(3),
 })
 ```
 
-`.superRefine`: `events[0].type === 'run-start'`; the last event is `run-finish` or `run-error`; `seq` is 0,1,2,… with no gaps; `atMs` never decreases; every `callId` in a `tool-result`, `tool-error` or `approval-*` event appeared in an earlier `tool-call`; every `nodeSlug` is a node in the config.
+`.superRefine`, everything section 1.5's order says, plus: `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`; no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
 
-A trace file always ends at `run-finish`, because the events a contact run adds afterwards are the human's and are never recorded (D-018). The contact chip plays a scripted sequence from code, not a trace file (spec 03, section 5), so no `Trace` in `traces/` or `tests/fixtures/` holds an `approval-response`.
+**The badge.** `REPLAY · recorded <recordedAt>` is built from the envelope (rule 3). A trace with `sample: true` was written by hand and says `REPLAY · sample run` instead, because a date on a hand-written run would claim it happened. `pnpm trace:record` (spec 04 §9) never writes `sample`; hand-written traces live in `tests/fixtures/` and never ship (D-005), so `traces/` holds `sample: true` only while S-6 has not yet recorded a query.
 
-The badge text `REPLAY · recorded <date>` is built from `recordedAt` (rule 3).
+**Registry-aware checks**, which `TraceSchema` cannot make because `src/lib/schema/` must not import the config: the trace's `queryId` names a featured query; every tool in it is configured; every id in a `sourceIds` names an item in the current registry. The last one catches a trace gone stale after a content change. They run in `tests/unit/traces.test.ts` (so CI's `test` job runs them on every push, D-005) and in `pnpm check:content` (section 5).
 
-### 1.6 UI blocks
+### 1.7 Answer cards
 
-One discriminated union on `block`. The base is shared and carries the grounding (rule 14).
+One discriminated union on `card`. Each kind is derived from one of the v18 prototype's card builders, keeps only what a tool returns, and carries where it came from (rule 14):
 
 ```
-BlockBase = {
-  id:        z.string().min(1),           // unique within a run
-  sourceIds: z.array(IdSchema).readonly(), // D-003, rule 14
-  sample:    z.boolean(),                  // true when any source item is a sample (D-016)
+CardBase = {
+  id:        z.string().min(1).max(64),      // unique within a run: '<callId>-<n>'
+  sourceIds: z.array(IdSchema).readonly(),   // the content ids the card shows (D-003, rule 14)
+  sample:    z.boolean(),                    // true when any source item is a sample (D-016)
 }
 ```
 
-| `block` | Fields | Built from |
-|---|---|---|
-| `adr-card` | `adrs: z.array(z.strictObject({ id: IdSchema, title, date, status, context, naive: AdrVariantSchema, enterprise: AdrVariantSchema, consequences: z.array(z.string()) })).min(1)`, `defaultVariant: z.enum(['naive','enterprise'])` | `search_adrs` |
-| `stack-matrix` | `rows: z.array(z.strictObject({ id, name, category, depth, since, note })).min(1)`, `categories: z.array(z.string()).min(1)` | `get_stack` |
-| `topology-card` | `cluster: z.strictObject({ id, label, caption })`, `items: z.array(z.strictObject({ id, kind: z.enum(['adr','case-study','stack']), title })).min(1)`, `durationMs: z.number().int().nonnegative()` | `read_memory` |
-| `repo-card` | `repos: z.array(z.strictObject({ name, description: z.string().nullable(), language: z.string().nullable(), stars: z.number().int().nonnegative(), pushedAt: z.iso.date(), url: z.url() })).min(1)`, `fetchedAt: z.iso.date()` | `inspect_github` |
-| `contact-card` | `state: z.enum(['form','awaiting-approval','sent','denied','failed'])`, `draft: ContactDraftSchema.nullable()`, `message: z.string().min(1).nullable()` | `contact_dispatch` produces the `'form'` state; the client produces the rest (D-018) |
+| `card` | Fields | Built from | v18 origin |
+|---|---|---|---|
+| `story` | `story` | `get_about` with `story` | the about answer's line, which the prototype hard-coded as prose |
+| `principles` | `principles: [{ id, text }]` (1–5) | `get_about` with `principles` | `principlesCard` |
+| `now` | `now` | `get_about` with `now` | `nowCard` |
+| `contact` | `email` (nullable), `availability`, `links: [{ label, href, kind }]` | `get_about` with `contact` | `contactCard` |
+| `skill` | `area`, `items: [{ name, level }]`, `proof: [{ id, title }]` | `get_skills`, one card per area | `skillCard` |
+| `project` | `title`, `where`, `role`, `year`, `text`, `figures`, `tags` | `get_projects`, one card per project | `projectCard`; `text` is the detail when the call asked for it |
+| `role` | `title`, `period`, `scope`, `proof: [{ id, title }]` | `get_roles`, one card per role | `roleCard` |
+| `lab` | `title`, `summary`, `status`, `href` | `get_lab`, one per item, once built | — |
+| `draft` | `callId`, `draft: ContactDraftSchema` (visitor fields empty) | `draft_contact` | `draftCard`, without its pre-written message (spec 04 §5) |
 
-`UiBlockSchema = z.discriminatedUnion('block', [ the five above ])`
+`AnswerCardSchema = z.discriminatedUnion('card', [ the nine above ])`.
 
-There are **five** UI blocks: ADR card, topology card, stack matrix, contact card and `repo-card`, which is the set `docs/ARCHITECTURE.md` section 6 names.
+- `sourceIds` is the item's own id plus every id the card names: a `skill` card's `sourceIds` are the skill and its proof projects, because the tool returned their titles.
+- `draft` always has empty `sourceIds` and `sample: false`: a visitor's draft is not a content item.
+- **The `draft` card has no state field.** Whether it is awaiting a human, sent, denied or failed is derived from `approval-response`, `tool-result` and `tool-error` (section 1.2), not stored on the card (rule 2).
+- **Not here:** `skillMatch`. It showed a match count and a gap that no content records, and a tool cannot return them (v18 notes, rule 3).
+
+### 1.8 Request and response bodies
 
 ```
-ContactDraftSchema = z.strictObject({
-  name:    z.string().min(1).max(80),
+AgentRequestSchema = z.strictObject({ prompt: z.string().max(300) })   // the whole body of POST /api/agent (D-018); emptiness is the gate's to decide
+
+AgentRefusalSchema = z.strictObject({                                         // a non-stream answer from /api/agent
+  error:   z.enum(['live-off', 'bad-json', 'bad-request', 'resting', 'rate-limited']),
+  field:   z.string().max(40).optional(),
+  message: z.string().min(1).max(200),
+})
+
+ContactDraftSchema = z.strictObject({        // the draft as proposed: what draft_contact returns and approval-request carries
+  intent:  DraftIntentSchema,
+  name:    z.string().max(80),               // the visitor fields may all be empty, and are on every draft the tool makes:
+  email:   z.string().max(160),              //   not validated as an address here, because nobody has typed one yet
+  message: z.string().max(1200),             //   the message is the visitor's (spec 04 §5)
+})
+
+ContactRequestSchema = z.strictObject({      // the form as the human sent it: the whole body of POST /api/contact, validated strictly
+  name:    z.string().trim().min(1).max(80),
   email:   z.email().max(160),
-  message: z.string().min(10).max(1200),
-  context: z.string().max(200).optional(),   // which query the visitor came from
+  message: z.string().trim().min(10).max(1200),
+  intent:  DraftIntentSchema.nullable(),
+})
+
+ContactResponseSchema = z.strictObject({
+  state:   z.enum(['sent', 'mocked', 'refused']),
+  message: z.string().min(1).max(200),
 })
 ```
 
-The recipient is **not** in this schema. It comes from server configuration only (D-006, rule 5).
+**Two schemas for one message, on purpose.** `ContactDraftSchema` is the draft as proposed, on the replay path and the live path alike: its visitor fields — name, address, message — may be empty, and `draft_contact` always leaves name and address empty, because the model cannot know the visitor's identity and the gate refuses a prompt that holds an address (D-030). `ContactRequestSchema` is what `/api/contact` accepts: every visitor field required and capped, the address a real address. The form starts from the first and must satisfy the second before `APPROVE` is enabled (spec 03).
 
-## 2. C-2 · Config and content registry
+**The recipient is in neither.** It is server configuration only (D-006, rule 5), and a strict schema rejects a body that carries a `to` field.
 
-`src/lib/content/registry.ts`. One import gives everything, already validated.
+The browser parses every response it reads with these schemas, and each NDJSON line of the agent stream with `AgentEventSchema` (spec 04 §3.6).
+
+### 1.9 Tool inputs and outputs
+
+In `src/lib/schema/tool.ts`, one `…InputSchema` and one `…OutputSchema` per tool, collected in `toolSchemas` keyed by `ToolName`. Every output carries `itemCount`, and every row a tool returns carries `sample` so the pure card builder can set the card's own flag (section 4).
+
+```
+get_about
+  input  { fields: z.array(z.enum(['story', 'principles', 'now', 'contact'])).min(1).max(4).optional() }   // absent: all four
+  output { story: string | null, principles: [{ id, text }] | null, now: string | null,
+           contact: { email: string | null, availability, links: [{ label, href, kind }] } | null,
+           sample, itemCount }                                    // null: not asked for
+
+get_skills
+  input  { area: z.string().min(1).max(40).optional() }          // case-insensitive exact match on the area
+  output { skills: [{ id, area, items, proof: [{ id, title }], sample }], itemCount }
+
+get_projects
+  input  { id: IdSchema.regex(/^project-/).optional(), role: z.string().min(2).max(40).optional(), detail: z.boolean().default(false) }
+  output { projects: [{ id, title, where, role, year, text, figures, tags, sample }], itemCount }
+
+get_roles
+  input  { role: z.string().min(2).max(40).optional() }          // case-insensitive substring of the title
+  output { roles: [{ id, title, period, scope, proof: [{ id, title }], sample }], itemCount }
+
+get_lab                                                           // declared; no implementation while 'later' (D-029)
+  input  {}
+  output { items: [{ id, title, summary, status, href, sample }], itemCount }
+
+draft_contact
+  input  { intent: DraftIntentSchema, message: z.string().min(1).max(1200).optional() }
+  output { draft: ContactDraftSchema }                            // never sends (D-018)
+```
+
+There is no `for` filter on `get_skills`: matching skills to a role the content never mentions is what the prototype's `skillMatch` invented. `itemCount` for `get_about` is the number of sections returned; for the others, the number of rows.
+
+## 2. B-4 · Config and content registry
+
+`src/lib/content/registry.ts`. One import gives everything, already validated:
 
 ```
 export const registry: {
-  config:   AgentConfig
-  nodes:    readonly GraphNode[]
-  nodeBySlug: (slug: string) => GraphNode | undefined
-  nodeByUri:  (uri: string) => GraphNode | undefined
-  nodeForTool: (tool: string, input: unknown) => GraphNode | undefined
-  items:    readonly ContentItem[]
-  byId:     (id: string) => ContentItem | undefined
-  byCluster:(clusterId: string) => readonly ContentItem[]
-  adrs:     readonly Adr[]
-  caseStudies: readonly CaseStudy[]
-  stack:    readonly StackEntry[]
-  clusters: readonly { id: string; label: string; caption: string; slug: string }[]
-  featured: readonly FeaturedQuery[]
-  hasSamples: boolean
+  config:        AgentConfig
+  about:         About
+  skills:        readonly Skill[]
+  projects:      readonly Project[]
+  roles:         readonly Role[]
+  lab:           readonly Lab[]
+  items:         readonly ContentItem[]              // stable order, below
+  byId:          (id: string) => ContentEntry | undefined   // top-level items, principles and the contact block
+  tools:         readonly ToolConfig[]               // config order
+  modelTools:    readonly ToolName[]                 // status 'built': what the live model is given (spec 04 §4)
+  mcpTools:      readonly ToolName[]                 // built, exposed, and features.mcp on (spec 05 §1)
+  featured:      readonly FeaturedQuery[]
+  commands:      readonly Command[]
+  topicKeywords: readonly string[]                   // the gate's list: config plus derived (spec 04 §7.3)
+  hasSamples:    boolean
 }
 ```
 
-- **Loading.** `content/**/*.ts` modules each default-export one object. The loader imports them with a static glob so the bundler can see them, parses each through `ContentItemSchema`, and throws on the first failure with the file path and `z.treeifyError(result.error)` printed. The registry is a module-level constant, so a bad file fails `pnpm build` (rule 20).
-- **Uniqueness.** Ids are unique across all three kinds. Every `clusterIds` entry names a memory node's `cluster`. Every `stackIds` entry on a case study names a stack item. A dangling reference is a load error, not a silent empty list.
-- **The slug ↔ URI map.** `GraphNode` already carries both, so the map is the node list indexed twice. `nodeByUri` is for display and for MCP resource names; `nodeBySlug` is for events and tools. `nodeForTool(tool, input)` is the one place the architecture's D-002 rule is implemented: for `read_memory` it parses `input` with `ReadMemoryInputSchema` and looks the node up by `cluster`; for every other tool it looks the node up by its `tool` field. Nothing else derives a node from a tool call.
-- **Ordering.** `items` is sorted by `kind`, then `date` descending where there is a date, then `id`. The order is stable so `/llms.txt`, `/resume` and the Markdown view are byte-identical across builds.
+- **Files**, as in the archived registry (`archive/batch-m1`): `load.ts` (`parseOrThrow`, `parseContentEntries`, both pure), `modules.ts` (the glob, and nothing else), `build.ts` (`buildRegistry`, pure over a config and a list of entries) and `registry.ts`, which puts them together and re-exports `buildRegistry`. `buildRegistry` has its own file because `scripts/check-content.mjs` runs it under plain Node, which has no `import.meta.glob`.
+- **Loading.** `import.meta.glob('/content/**/*.ts', { eager: true })`; the loader reads each module's `default`, parses it with `ContentItemSchema` and throws on the first failure with the file path and `z.prettifyError` output. The registry is a module-level constant, so a bad file fails `pnpm build` (rule 20). Carried from the archived loader: the glob's `{ import: 'default' }` option returned `undefined` for every key under Turbopack 16.4.6, which is why the namespace is globbed; B-4 re-checks it against the installed version.
+- **Cross-references**, each a load error naming the file, never a silent empty list: ids are unique across every kind, the principles and the contact block included; there is exactly one about item; every `proof` id names a project; every featured MCP query's `input` parses against its tool's input schema.
+- **Order.** `items` is sorted by kind (about, skill, project, role, lab), then projects by `year` descending, roles by `period.from` descending, then by `id`. The order is stable so `/llms.txt`, `/resume` and the Markdown view are byte-identical across builds (spec 05).
+- **Topic keywords** are `config.gate.topicKeywords` plus words derived from the content: each skill's area and item names, each project's title and tags, each role's title, lower-cased and split on anything that is not a letter or digit, keeping words of three characters or more. A content edit therefore widens the on-topic check without a config change, and the owner reviews only the hand-written base list (spec 04 §7.3).
+- **`hasSamples`** is true when `config.identity.sample` is true or any item is a sample, so one flag answers "is anything here a sample" for the release gate and the `SAMPLE` tag.
 
-The nine nodes and their mapping, as `agent.config.ts` ships them:
+URIs (`agent://`, `eval://`) appear only in `agent.config.ts` and the registry (rule 15). Code uses tool names and content ids.
 
-| URI | slug | kind | cluster / tool |
-|---|---|---|---|
-| `agent://giorgi-shubitidze` | `agent` | agent | — |
-| `memory://enterprise-ecommerce` | `memory_enterprise_ecommerce` | memory | cluster `enterprise-ecommerce` |
-| `memory://solutions-architecture` | `memory_solutions_architecture` | memory | cluster `solutions-architecture` |
-| `memory://ai-harnesses` | `memory_ai_harnesses` | memory | cluster `ai-harnesses` |
-| `tool://nextjs-stack` | `tool_nextjs_stack` | tool | tool `get_stack` |
-| `tool://adr-retriever` | `tool_adr_retriever` | tool | tool `search_adrs` |
-| `tool://github-inspector` | `tool_github_inspector` | tool | tool `inspect_github` |
-| `tool://contact-dispatch` | `tool_contact_dispatch` | tool | tool `contact_dispatch` |
-| `eval://engineering-standards` | `eval_engineering_standards` | evaluator | — |
+## 3. B-4 · Sample content
 
-Edges: `agent` to each memory node, `agent` to each tool node, `agent` to `eval_engineering_standards`. Eight edges. `read_memory` has no tool node of its own: it lights the memory node named by its `cluster` argument.
+Every item `sample: true` (D-016), reworded from the v18 prototype's placeholder profile, with the ids renamed to section 1.1's prefixes:
 
-## 3. C-3 · Sample content
+| Kind | Items |
+|---|---|
+| about | one: story, three principles (`principle-contract`, `principle-small`, `principle-sources`), now, contact with `hello@example.com` and the availability line |
+| skill | five areas: `skill-architecture`, `skill-backend`, `skill-frontend`, `skill-ai-systems`, `skill-platform`, each with proof projects |
+| project | three: `project-checkout`, `project-migration`, `project-harness` |
+| role | four: `role-solutions-architect`, `role-tech-lead`, `role-full-stack`, `role-ai-engineer` |
+| lab | none: `get_lab` is `later` |
 
-Three ADRs, two case studies and the stack matrix, every item `sample: true` (D-016).
+The featured queries the config ships with, each recorded by S-6: `fit` ("Is he a fit for a tech lead role?"), `projects`, `skills`, `about`, `roles`, `contact` ("How do I contact him?") and one MCP query, `mcp-skills` (`get_skills` with `{ area: 'AI systems' }`). The chips show them in that order (spec 02 decides how many fit at each width).
 
-- **ADRs** need a naive and an enterprise variant that are both genuinely defensible, because the toggle is the point. Each names at least one `clusterIds` entry and lists consequences that follow from the enterprise choice.
-- **Case studies** have `client: null` unless the owner says otherwise, and `outcome` values are strings taken from the content, never computed.
-- **The stack matrix** covers every `category` value with at least one entry, so the `StackMatrix` block has a row group per column it renders.
-- Items are reworded from the owner's own decisions in the `M2 Next.js` project, so P-7 is an edit rather than a rewrite (D-016). Whether that source may be used is still open for the owner.
-- Every surface that shows an item shows the `SAMPLE` tag: `/`, `/resume`, `/api/markdown`, `/llms.txt`, and the MCP tool output. The tag text is a token-styled label, not a sentence.
+- Project figures such as `10×` are content strings and are shown only because the content states them; they are `SAMPLE` like the rest.
+- Every surface that shows an item shows the `SAMPLE` tag: `/`, `/resume`, `/api/markdown`, `/llms.txt` and the MCP tool output (D-016).
+- Whether the samples may draw on the owner's `M2 Next.js` decisions is still open (ARCHITECTURE §14, question 1).
 
-Edge cases: an item with `sample: false` mixed in among samples is allowed and shows no tag; the launch gate (C-5) counts only the `true` ones. A cluster whose every item is a sample still returns them, and the `topology-card` block's `sample` is then `true`.
+Edge cases: an item with `sample: false` among samples is allowed and shows no tag; the release gate counts only the true ones. A card built from a mix sets `sample: true`.
 
-## 4. C-4 · Tools and the block registry
+## 4. B-5 · Tools and the answer-card registry
 
-The read tools are pure functions over the registry, with no model and no network except `inspect_github`. Spec 04 wires them into the live endpoint and spec 05 into MCP; this section fixes their types.
+The read tools are pure functions over the registry: no model, no network, no clock. Spec 04 §4 wires them into the live endpoint and spec 05 §1 into MCP.
+
+- `src/lib/agent/tools.ts` exports `getAbout`, `getSkills`, `getProjects`, `getRoles` and `draftContact`, each `(input: ToolInput<K>) => Promise<ToolOutput<K>>`. The output is parsed with its schema before it is returned, so no tool leaks an unvalidated shape (rule 1). `get_lab` has a schema and no function until it is built (D-029); the snake_case name is what the SDK and MCP see, the camelCase function is the code's.
+- `src/lib/agent/results.ts` exports `resultFacts(tool, output) → { summary, itemCount, sourceIds }`, the one place a tool output becomes the fields of a `tool-result` event. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. Ported from `archive/a-agent-runtime`.
+- `src/lib/agent/cards.ts` exports `cardsFor`:
 
 ```
-read_memory
-  input  { cluster: IdSchema }
-  output { cluster: { id, label, caption }, items: [{ id, kind, title }], itemCount: number }
+export interface CardContext { readonly callId: string }
 
-get_stack
-  input  { category: StackEntrySchema.shape.category.optional(), depth: StackEntrySchema.shape.depth.optional() }
-  output { rows: [{ id, name, category, depth, since, note }], itemCount: number, categories: string[] }
-
-search_adrs
-  input  { query: z.string().min(2).max(120).optional(), tag: z.string().optional(), limit: z.number().int().min(1).max(5).default(3) }
-  output { adrs: [ the adr-card row shape ], itemCount: number }
-
-inspect_github
-  input  { repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).optional() }
-  output { repos: [{ name, description, language, stars, pushedAt, url }], fetchedAt: string, itemCount: number }
-
-contact_dispatch
-  input  ContactDraftSchema
-  output { draft: ContactDraftSchema, approvalId: string }
+export function cardsFor<K extends ToolName>(tool: K, output: ToolOutput<K>, context: CardContext): readonly AnswerCard[]
 ```
 
-Every input has a `…InputSchema` and every output a `…OutputSchema` in `src/lib/schema/tool.ts`; the function signature is `(input: z.infer<typeof InputSchema>) => Promise<z.infer<typeof OutputSchema>>` and the output is parsed before it is returned, so a tool cannot leak an unvalidated shape (rule 1).
+The card's `id` is `<callId>-<n>`, unique within a run because call ids are. Rules the builders keep:
+
+- A builder is pure: it reads only its arguments, never the registry, so a card cannot contain anything the tool did not return (D-003).
+- `sourceIds` are exactly ids that `resultFacts` reports for the same output, so a card can never cite what the `tool-result` event did not carry.
+- An empty result produces no card. The evaluator's `tool-use` check still passes, and `grounding` does not require a citation when nothing came back (spec 04 §6).
+- `sample` is true when any row the card shows has `sample: true`.
+- Adding a tool means adding a builder, or deciding in review that it has none.
 
 Behaviour and edge cases:
 
-- `read_memory` with an unknown cluster returns `itemCount: 0` and an empty `items`, not an error. The node then shows `0 items`, which is honest; and because the run returned no items, the evaluator's `grounding` check does not require a citation (D-019).
-- `search_adrs` with no `query` and no `tag` returns the most recent `limit` ADRs. Matching is a case-insensitive substring over `title`, `context` and `tags`; there is no ranking model and the spec does not claim one.
-- `get_stack` with both filters applies both. An empty result is `itemCount: 0`.
-- `inspect_github` is specified in spec 04 section 7, because it is the only tool with a network call, a token and a cache.
-- `contact_dispatch` **never sends** (D-018). It validates the draft the model produced, returns it with a fresh `approvalId`, and stops. Sending is always `POST /api/contact`, called by the browser when a human presses `APPROVE`, with the form as the human left it — which is why the tool's output is a draft and not an outcome. It is the one tool that is not exposed over MCP (spec 05, section 1).
+- `get_about` with no `fields` returns all four sections. `principles` returns every principle; there is no filter.
+- `get_skills` with an unknown area returns no skills and `itemCount: 0`; it is not an error.
+- `get_projects` with `id` returns that project or nothing; `role` is a case-insensitive substring of the project's role; both given, both apply. `detail: true` puts the detail in `text`, otherwise the summary.
+- `get_roles` with no `role` returns every role.
+- `draft_contact` **never sends** (D-018). It parses its input, returns `{ draft: { intent, name: '', email: '', message: message ?? '' } }` and touches nothing else. It has no recipient to set, and its input has no name or address field to fill. It is never exposed over MCP (spec 05 §1).
 
-### The block registry
+Unit tests (`tests/unit/tools.test.ts`, `tests/unit/cards.test.ts`): each tool with a valid input returns an output that parses and cards that parse against `AnswerCardSchema`; each input schema rejects an invalid input; every card's `sourceIds` is a subset of `resultFacts(…).sourceIds`; an empty result gives no card; `draftContact` returns a draft and imports nothing from `dispatch.ts`.
 
-`src/lib/agent/blocks.ts`. One map, tool name to builder:
+## 5. Release gate for sample content
 
-```
-export const blockFor: {
-  [K in ToolName]?: (output: ToolOutput<K>, input: ToolInput<K>) => UiBlock
-}
-```
+`scripts/check-content.mjs`, run as `pnpm check:content`. Carried from the archived script with the new kinds.
 
-| Tool | Block | Notes |
-|---|---|---|
-| `read_memory` | `topology-card` | `sourceIds` is every returned item's id; `durationMs` is passed in by the caller from the measured wrapper, not by the tool |
-| `get_stack` | `stack-matrix` | `categories` is the distinct categories of the returned rows, in the schema's enum order |
-| `search_adrs` | `adr-card` | `defaultVariant` is `'naive'`, so the toggle starts on the obvious answer |
-| `inspect_github` | `repo-card` | — |
-| `contact_dispatch` | `contact-card` | `state: 'form'` with the validated draft, so the stage opens on a filled form the human can edit. The `'awaiting-approval'`, `'sent'`, `'denied'` and `'failed'` states are produced by the client as the human decides (spec 03, section 5), never by the tool (D-018) |
+1. Parse `agent.config.ts`, every `content/**/*.ts` and every file in `traces/`, and make the registry-aware trace checks of section 1.6. Print the file path and `z.prettifyError` output on failure.
+2. Count items with `sample: true`, and `config.identity.sample`. Above zero, print each id and exit non-zero.
+3. Check the cross-references by calling `buildRegistry` itself rather than restating them (rule 12).
 
-Rules the registry keeps:
+`--allow-samples` runs steps 1 and 3 only. An unknown argument exits 2, so a mistyped flag cannot look like a pass. The script imports the TypeScript modules directly: Node 24 strips the types, and a `module.registerHooks` resolve hook maps the extensionless and `@/` specifiers to files, which is what lets it use the real schemas rather than a copy.
 
-- A builder is a pure function. It reads only its arguments, never the registry, so the block cannot contain anything the tool did not return.
-- `sourceIds` is always the ids the tool returned. An empty result produces no block: the builder returns `undefined` and the caller emits no `block` event. A stage with no blocks shows the prose and the evaluator's `tool-use` check still passes.
-- `sample` is `true` when any source item has `sample: true`. The builder looks that up by id in the tool output, which carries it.
-- Adding a tool means adding a block or deciding it has none. A tool with no entry in the map produces no block and is a **review** item in its pull request.
+It runs at release (W-7, W-8), not on each push, because it is designed to fail until W-6 (D-016). It is in no composed script and no CI job; `tests/unit/content-gate.test.ts` asserts both that it fails today, naming every sample id, and that `package.json` keeps it out of `check`.
 
-Unit tests (`tests/unit/tools.test.ts`): call each tool with a valid input and assert the returned block parses against `UiBlockSchema`; call each with an invalid input and assert the input schema rejects it; assert `sourceIds` equals the ids in the output.
+## 6. W-6 · Owner: real content
 
-## 5. C-5 · Launch gate for sample content
-
-`scripts/check-content.mjs`, run as `pnpm check:content`.
-
-1. Parse `agent.config.ts`, every file under `content/`, and every file in `traces/`. Print `z.treeifyError` output and the file path on failure.
-2. Count items with `sample: true` and `config.identity.sample === true`. If the count is above zero, print each id and exit non-zero.
-3. Check the cross-references the registry checks, so a content error is caught without a build.
-
-It runs in the release checklist and in the launch issue (P-9), **not** on each push: it is designed to fail for the whole of M1 to M5 (D-016). The fast part of the pull request level runs steps 1 and 3 only, through a `--allow-samples` flag.
-
-## 6. P-7 · Owner: real content
-
-The owner replaces each sample item in place: same `id` where the subject is the same, `sample: false`, real dates, `client` filled only where publishable. Nothing else changes, because every other surface reads the registry. Done when `pnpm check:content` passes with no flag.
+The owner replaces each sample in place: same `id` where the subject is the same, `sample: false`, real years, `client` only where publishable, `identity.sample: false`. Nothing else changes, because every surface reads the registry. A changed id or removed item makes the traces that cite it stale, which `tests/unit/traces.test.ts` reports; S-6's recorder re-records them (spec 04 §9). Done when `pnpm check:content` passes with no flag.
 
 ## 7. How this is verified
 
 | Claim | How |
 |---|---|
-| Every schema accepts a valid value and rejects an invalid one | `tests/unit/schema.test.ts`, one pair per schema, including each `AgentEvent` variant and each UI block. |
-| The config's cross-field checks fire | `tests/unit/schema.test.ts`: two agent nodes, a memory node without `cluster`, **two memory nodes sharing a cluster**, an edge to an unknown slug, `maxSteps: 5` — each a failing case. |
-| A status outside its kind's enum does not compile | `tests/unit/schema.test.ts` has a `@ts-expect-error` case assigning `awaiting-approval` to a memory node and `done` to the evaluator (section 1.1.1). |
-| A missing token count does not break `run-finish` | the same suite parses a `run-finish` whose `inputTokens` and `outputTokens` are `null` and asserts it validates. |
-| A bad content file fails the build with its path and field | `tests/unit/registry.test.ts` loads a fixture directory containing one broken item and asserts the error message contains the path and the field name. F-5 confirms `pnpm build` fails for the same fixture. |
-| The slug ↔ URI map is the only place a tool maps to a node | Rule 15 (`check:rules`) keeps URI literals out of the rest of `src/`; `tests/unit/registry.test.ts` asserts `nodeForTool('read_memory', { cluster })` returns the matching memory node for each cluster and `undefined` for an unknown one. |
-| Each tool returns a block that validates | `tests/unit/tools.test.ts` (C-4's "done when"). |
-| A trace file is a valid trace | `pnpm check:content` parses `traces/` with `TraceSchema`; CI runs it (D-005). `tests/unit/schema.test.ts` has a trace with a `seq` gap and one whose `tool-result` has no matching `tool-call`, both failing. |
-| The launch gate fails today | `pnpm check:content` exits non-zero while any sample exists; `tests/unit/content-gate.test.ts` asserts it does. |
-| `SAMPLE` is visible wherever an item is shown | `tests/e2e/sample-tag.spec.ts` checks `/`, `/resume` and `/api/markdown`; the MCP output is checked in spec 05's test. |
+| Every schema accepts a valid value and rejects an invalid one | `tests/unit/schema.test.ts`, one pair per schema, each event variant and each card kind included. |
+| The config's cross-field checks fire | the same suite: a missing tool, `draft_contact` exposed over MCP, a `later` tool exposed, a duplicate context card, an MCP query without `mcp`, an unknown follow-up, a replay command naming no query, `maxSteps: 5`, an upper-case gate phrase — each a failing case. |
+| Ids carry their kind | the same suite: a skill with id `project-x` and a principle without the prefix both fail. |
+| The gate and evaluator verdicts agree with their checks | the same suite: a `gate-result` with a failing check and verdict `pass`, and an `eval-result` with `tool-use` failing and verdict `failed`, are both rejected. |
+| A missing count does not break an event | the same suite parses a `step-finish` and a `run-finish` with null counts, and a `run-finish` with a null finish reason. |
+| An empty prompt reaches the gate; a draft may be empty, a contact request may not | the same suite: `AgentRequestSchema` and `run-start` accept `''` and `'   '`; `ContactDraftSchema` accepts empty name, address and message; `ContactRequestSchema` rejects each of them empty and rejects an invalid address. |
+| The size caps hold | the same suite: a 1,001-character `text-delta` and a `tool-call` whose input serialises to 4,097 characters are rejected; `input: null` is accepted. |
+| A trace that breaks the order is rejected | the same suite: a `seq` gap, a `tool-result` without its `tool-call`, an event after `run-finish`, a refused gate followed by `context-ready`, an MCP run with a `step-start`, an `approval-response` in a file. |
+| A status outside its list does not compile | a `@ts-expect-error` case assigning `busy` to a context card and `later` to the run status. |
+| A bad content file fails the build with its path and field | `tests/unit/registry.test.ts` loads a fixture directory with one broken item and asserts the message; B-4 confirms `pnpm build` fails for it. |
+| Cross-references are enforced | `tests/unit/registry.test.ts`: a duplicate id across kinds, a proof naming no project, two about items. |
+| Each tool returns cards that validate and cite only what it returned | `tests/unit/tools.test.ts` and `tests/unit/cards.test.ts` (B-5's "done when"). |
+| Every trace in `traces/` is valid and current | `tests/unit/traces.test.ts` in CI's `test` job, with the registry-aware checks; `pnpm check:content` at release. |
+| The release gate fails today | `pnpm check:content` exits non-zero while any sample exists; `tests/unit/content-gate.test.ts` asserts it. |
+| `SAMPLE` is visible wherever an item is shown | `tests/e2e/sample-tag.spec.ts` on `/`, `/resume` and `/api/markdown`; spec 05's tests cover `/llms.txt` and MCP. |

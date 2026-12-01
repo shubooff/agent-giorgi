@@ -6,352 +6,298 @@ Format, read by the sync script: a `## ` heading is a milestone; a `### <ID> · 
 
 Kinds: Task, Design, Owner (only the owner can do it), Chore, Bug. Areas: App, Agent, Design, Content, Docs, CI, Hosting.
 
-## M0 — Foundations
+**Task IDs use the letters B, U, S, W and Y only** (D-033). The sync script matches issues by ID in any state, open or closed, and the letters F, C, G, R, A, P and L belong to the superseded graph plan, whose issues are closed.
 
-### F-1 · Docs and specs for development
+A port task copies a module from an archive tag (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`), adapts it to the current spec and brings its tests. Nothing is merged from those tags as a whole.
+
+## B — Base
+
+### B-1 · Restart: decisions, architecture and specs for v18
 Kind: Task · Area: Docs · Spec: — · After: —
 
-Write the documents sessions work from: `docs/STATUS.md`, `docs/DECISIONS.md` (D-001 to D-017 from `docs/ARCHITECTURE.md` section 14, in the fixed entry format), `docs/log/README.md`, and specs `00-conventions` (rules table with what enforces each rule), `01-contracts-and-content`, `02-graph-and-shell`, `03-replay-and-stage`, `04-agent-runtime`, `05-machine-protocols`, `06-hosting-and-protection`.
+Decisions D-027 to D-035; `docs/ARCHITECTURE.md`, every spec, `AGENTS.md`, this roadmap and `docs/STATUS.md` rewritten for the agent-v18 layout; what the new plan does not use removed from the tree; the restart on GitHub (old issues and pull requests closed as superseded, archive tags, new milestones and issues).
 
-Done when: every task in M1 to M6 names a spec section that says what to build and how it is verified, and no spec contradicts `docs/ARCHITECTURE.md`.
+Done when: no document in `docs/` describes the graph, the world or the camera, every task below names a spec section that says what to build and how it is verified, and the project holds only the new plan's open issues.
 
-### F-2 · Design brief, design specs and comparison tooling
-Kind: Design · Area: Design · Spec: 07, 08 · After: —
+### B-2 · Port the scaffold, tooling and hooks to main
+Kind: Task · Area: CI · Spec: 00, 10 · After: B-1
 
-Write `docs/design/BRIEF.md` (the prompt and constraints for Claude Design: design system with tokens and motion values as data, and the list of boards), `docs/specs/07-design-system.md` (tokens, type, node blueprints, every state, motion and choreography in detail), `docs/specs/08-design-to-code.md` (how the design is pinned into `design/`, the board manifest with expected-fail regions, and how a session compares implementation to board), and the `design-check` skill.
+From `archive/batch-m1`: `package.json` and the lockfile, Next.js 16.4 with React Compiler, TypeScript, Tailwind CSS 4, oxlint and oxfmt with their configs, Vitest, Playwright, `agent-browser`, lefthook, `vercel.json` (only `main` and `batch/**` deploy), `next.config.ts`, `.env.example`, `src/env.ts` (with `CONTACT_TO` optional for routes that send no mail, validated as an address), `src/app/layout.tsx`, an empty page, and every script of spec 00 §2. `scripts/check-rules.mjs` gets the rule changes spec 00 §4 lists (rule 2's paths, rule 9, rule 15, rule 19's route, new rule 24) and its fixtures. No graph code comes over.
 
-Done when: the owner can paste the brief into Claude Design and get boards that cover every state, and a session can follow spec 08 to compare one region of the running app with its board in under two minutes.
+Done when: `pnpm check` and `pnpm build` pass locally and in CI, a commit runs the lefthook hooks from this clone without `LEFTHOOK=0`, and `AGENTS.md` lists the commands.
 
-### F-3 · QA plan
-Kind: Task · Area: Docs · Spec: 09 · After: —
+### B-3 · Contracts v2
+Kind: Task · Area: App · Spec: 01 · After: B-2
 
-Write `docs/specs/09-quality-and-testing.md`: the three check levels (commit, pull request, milestone) with a time budget for each, what each test type covers, how interactive behaviour is checked (state machine, animation timing against tokens, reduced motion, keyboard, approval flow), and the playbook for the deep QA session, as the `qa-pass` skill.
+Zod schemas for the config, the five content kinds, the event union v2, the answer cards and the request bodies, with unit tests for valid and invalid cases. Ported from `archive/batch-m1` `src/lib/schema/` and adapted: `tool` replaces `nodeSlug`, the gate, context and step events are added, the graph's config and URIs are removed.
 
-Done when: for every rule in `AGENTS.md` and every board state there is a named check and a level it runs at, and the pull request level fits in five minutes.
+Done when: every type used elsewhere is inferred from these schemas and nothing else defines them.
 
-### F-4 · Development rules, CI and the review workflow
-Kind: Task · Area: CI · Spec: 10 · After: —
+### B-4 · Content registry and sample content
+Kind: Task · Area: Content · Spec: 01 · After: B-3
 
-Write `docs/specs/10-workflow.md` (branch and pull request rules, issue and project statuses, what a pull request description must say, when the Claude review runs, who merges), `.github/workflows/ci.yml` (fast level per push), `.github/workflows/claude-code-review.yml` (one review when a pull request is opened, reopened or marked ready), the pull request template, and the matching sections of `AGENTS.md`.
+`agent.config.ts`, the loader for `content/`, the registry, and sample items in the five kinds (about, skills, projects, roles, lab), every one `sample: true`. The release gate `pnpm check:content` fails while any sample remains (D-016). A bad config or content file fails the build with the path and the field.
 
-Done when: a pull request opened by a session gets CI and one Claude review without the owner doing anything, and the rules say what happens when Actions minutes run out.
+Done when: one import gives validated identity, tools, context cards, gate lists, chips and content by id.
 
-### F-5 · Scaffold the application
-Kind: Task · Area: App · Spec: 00 · After: F-1, F-4
+### B-5 · Tools and the answer-card registry
+Kind: Task · Area: Agent · Spec: 01, 04 · After: B-4
 
-Next.js 16.4 (App Router, React Compiler, strict TypeScript), Tailwind CSS 4, Geist fonts, lint and format, lefthook, Vitest, Playwright, `agent-browser` as a dev dependency, `src/env.ts`, every script spec 00 names, the secret scan (`pnpm check:secrets`, gitleaks pinned by checksum) with its pre-push hook, Lighthouse pinned as a dev dependency, and `qa/` in `.gitignore`. An empty page that builds.
+`get_about`, `get_skills`, `get_projects`, `get_roles` as pure functions with typed input and output over the registry, `draft_contact` as a validator that returns a draft and never sends, and the registry that maps each tool output to an answer card carrying its `sourceIds`. `get_lab` is declared in the config as "later" and has no implementation (D-029).
 
-Done when: every script passes locally, the `static`, `test` and `browser` jobs pass in CI on the pull request, and `AGENTS.md` lists the commands.
+Done when: unit tests call each tool and get a card that validates.
 
-### F-6 · Owner: accounts and secrets
-Kind: Owner · Area: Hosting · Spec: 06 · After: —
+### B-6 · Pin the v18 design system and the 24 boards
+Kind: Design · Area: Design · Spec: 07, 08 · After: B-1
 
-Link the repository to a Vercel project with preview deployments; save `CLAUDE_CODE_OAUTH_TOKEN` as a repository secret (`claude setup-token` in iTerm); create a Resend account and add its key to Vercel and `.env.local`.
+Correct the v18 design where spec 02's rulings and spec 07's rule-7 rulings say it breaks the rules (invented values, the REPLAY badge on phones, static signal colours, a Deny button, token mismatches); capture the missing boards so all eight states exist at 1440, 820 and 390 px; pin the design system and the boards into `design/` with their sha256 and fill the manifest with every region marked expected-fail. Rewrite the `design-check` skill's paths if the pinning changed them.
 
-Done when: a pull request gets a preview URL and a Claude review, and a local test message arrives in the owner's inbox.
+Done when: `design/` holds the pinned sources and a manifest entry for each of the 24 boards, and the owner has looked at the corrected boards.
 
-### F-7 · Design system and boards in Claude Design
-Kind: Design · Area: Design · Spec: 07, 08 · After: F-2
+### B-7 · Owner: project workflows, design merge, mail
+Kind: Owner · Area: Hosting · Spec: 10 · After: —
 
-Run the brief in Claude Design, review with the owner, then pin the approved design system and boards into `design/` and fill the board manifest.
+Merge pull request #93 (the design concepts). In the project's Workflows page switch on "Item closed" and "Pull request merged" (both set Done; they cannot be set through the API). Confirm the Resend key sends a local test message once S-5 exists, and add `CONTACT_TO` to Vercel. Optionally switch on "Automatically delete head branches" in the repository settings.
 
-Done when: `design/` holds the pinned sources and a manifest entry for every board, with every region marked expected-fail.
+Done when: closing an issue moves its project item to Done without anyone setting it.
 
-## M1 — Contracts and content
+## U — The board on replay
 
-### C-1 · Schemas
-Kind: Task · Area: App · Spec: 01 · After: F-5
+### U-1 · Tokens and global styles
+Kind: Task · Area: Design · Spec: 07 · After: B-2, B-6
 
-Zod schemas for the config, content items, `AgentEvent`, and UI blocks, with unit tests for valid and invalid cases.
+Colour, type, space, radius and motion tokens generated from the pinned v18 design system into `src/app/tokens.css` and `src/lib/motion/tokens.ts` (the generator is ported from `archive/batch-m1`); `globals.css`; reduced-motion handling.
 
-Done when: the types used everywhere else are inferred from these schemas and nothing else defines them.
+Done when: no component holds a raw colour, duration or easing, and `pnpm design:tokens --check` proves the tokens match the design source.
 
-### C-2 · Config and content registry
-Kind: Task · Area: App · Spec: 01 · After: C-1
+### U-2 · The board, server-rendered at three breakpoints
+Kind: Task · Area: App · Spec: 02 · After: U-1, B-4
 
-`agent.config.ts`, the loader for `content/`, and the registry with the slug ↔ URI map. A bad config or content file fails the build with the path and the field.
+`/` as a static Server Component: top bar, the seven context cards, the ask box, the gate card, the agent card with its loop, an empty run timeline, the six tool cards and the drawer with its four tabs and the welcome answer, all from the config and the registry. Layout by CSS grid at ≥ 1024, 768–1023 and < 768 px.
 
-Done when: one import gives validated identity, graph nodes, featured queries and content by id.
+Done when: the page is complete in the HTML with JavaScript disabled at all three widths and matches the `idle` and `welcome` boards.
 
-### C-3 · Sample content
-Kind: Task · Area: Content · Spec: 01 · After: C-2
+### U-3 · Run reducer, store, selectors and lanes
+Kind: Task · Area: App · Spec: 02 · After: B-3
 
-Three ADRs (each with a naive and an enterprise variant), two case studies and the stack matrix, every item flagged `sample: true` and shown with a `SAMPLE` tag.
+The pure run reducer over the event union v2 with its total transition table, the Zustand run store, the selectors (loop phase, card statuses, counters, status line) and `lanes(events)`. Ported from `archive/batch-m1` `src/lib/graph/` with the topology removed. Unit tests replay whole event sequences, including a refused gate, a tool error, approval and denial.
 
-Done when: the registry returns them and the tag is visible wherever an item is shown.
+Done when: every event in the contract has a tested transition, `text-delta` and `block` change nothing, and the lanes of each fixture match a committed snapshot.
 
-### C-4 · Tools and block registry
-Kind: Task · Area: Agent · Spec: 01, 04 · After: C-2
+### U-4 · Replay player, pacer and named states
+Kind: Task · Area: App · Spec: 02, 03 · After: U-3
 
-The read tools as pure functions with typed input and output (`read_memory`, `get_stack`, `search_adrs`), and the registry that maps each tool output to a UI block.
+The replay player and the pacer ported from `archive/batch-m1` with v18's costs, the fixtures rewritten for the event union v2, and the test-only `/?state=<name>&pause=<index|last>` route for the eight design states (D-032), present only with `NEXT_PUBLIC_E2E=1`.
 
-Done when: unit tests call each tool and get a block that validates.
+Done when: each of the eight states opens from its URL in a test build, and `pnpm check:routes` proves the route is absent from a normal build.
 
-### C-5 · Launch gate for sample content
-Kind: Task · Area: CI · Spec: 01 · After: C-3
+### U-5 · Gate, loop and card states
+Kind: Task · Area: App · Spec: 02, 07 · After: U-2, U-4
 
-A check that fails when any `sample: true` item exists, run only for a release.
+The client islands that set `data-s` on the gate card, the agent loop and step counter, the seven context cards and the six tool cards from the run store's selectors, with every status styled.
 
-Done when: the check fails today and is wired into the launch checklist, not into per-push CI.
+Done when: each card's states on `/e2e/states` match their board regions, and the `running` and `answer` states match their boards at all three widths.
 
-## M2 — Graph and shell
+### U-6 · Run timeline
+Kind: Task · Area: App · Spec: 02 · After: U-5
 
-### G-1 · Tokens and global styles
-Kind: Task · Area: Design · Spec: 07 · After: F-5, F-7
+The timeline drawn from `lanes()`: gate, context and agent lanes, one lane per concurrent tool call, event ticks, and the axis in measured run time, live while a run plays and final after it.
 
-Colour, type, spacing and motion tokens generated from the pinned design system; `globals.css`; reduced-motion handling.
+Done when: the drawn bars equal the recorded `atMs` and `durationMs` of the fixture, under reduced motion too.
 
-Done when: no component holds a raw colour, duration or easing, and a check proves the tokens match the design source.
+### U-7 · Drawer and the Answer tab
+Kind: Task · Area: App · Spec: 03 · After: U-5, B-5
 
-### G-2 · Layout
-Kind: Task · Area: App · Spec: 02 · After: C-2
+The drawer (open, close and heights on desktop and tablet; in the page flow and always open on phones) and its tablist with panels and arrow keys; the Answer tab: welcome pane, composing skeleton, cards from `block` events, sources, follow-up chips, and the status line from `eval-result`.
 
-`layout.ts`: node positions, edge paths and the bounding box from the config, with no browser APIs, and unit tests.
+Done when: the `welcome` and `answer` boards match, and the tabs pass the keyboard and axe checks.
 
-Done when: the same input always gives the same output, and adding a node to the config needs no layout edit.
+### U-8 · Trace tab and the accessible run log
+Kind: Task · Area: App · Spec: 03 · After: U-7
 
-### G-3 · Graph reducer and store
-Kind: Task · Area: App · Spec: 02 · After: C-1
+The Trace tab's event list and raw JSON, the event count, and the single `aria-live="polite"` region that announces phases, the answer and an approval request.
 
-The pure reducer over `AgentEvent` and the Zustand store with per-node selectors. Unit tests replay whole event sequences, including approval, denial and errors.
+Done when: the `trace` board matches, and a screen-reader pass of a replay hears each phase once.
 
-Done when: every event in the contract has a tested transition and `text-delta` and `block` change nothing.
+### U-9 · Ask box, chips and slash commands
+Kind: Task · Area: App · Spec: 03 · After: U-7
 
-### G-4 · Graph view
-Kind: Task · Area: App · Spec: 02 · After: G-1, G-2
+The ask box (300 characters, the character count as UI state), the suggestion and follow-up chips that play recorded runs, the slash commands `/whoami`, `/stack`, `/rules`, `/replay`, `/help` with unique-prefix matching, and with live mode off the message that live questions are off (D-031). `/` focuses the box without swallowing the character.
 
-`GraphView`: nodes and edges rendered on the server, scaled to fit the container, with the dot grid and crosshairs. First task to run a design board for real, so it also records how long the design checks take.
+Done when: a chip plays a fixture end to end by keyboard, every slash command does what spec 03 says, and a free question with live mode off starts no run.
 
-Done when: the graph is complete in the HTML with JavaScript disabled and matches the idle board, and the measured duration of one board and of the layout check is written into spec 08.
+### U-10 · Wires and tickets
+Kind: Task · Area: App · Spec: 02, 07 · After: U-6
 
-### G-5 · Node components
-Kind: Task · Area: App · Spec: 02, 07 · After: G-3, G-4
+The SVG wires measured from the rendered cards after hydration, and the tickets that travel them with the Web Animations API when an event names that edge. `aria-hidden`; no wires on phones; static wires and no tickets under reduced motion.
 
-Agent, memory, tool and evaluator nodes with every status styled from `data-status`, and the telemetry line. Adds the test-only page `/e2e/states`, which later tasks extend with their own states.
+Done when: the interaction tests read every ticket's duration and easing from the page and they equal the tokens, and under reduced motion the wires are static with no tickets.
 
-Done when: each node state on `/e2e/states` matches its board region, and the page does not exist in a normal build.
+### U-11 · Boot sequence and version tag
+Kind: Task · Area: App · Spec: 02 · After: U-2
 
-### G-6 · Run choreography
-Kind: Task · Area: App · Spec: 02, 07 · After: G-5
+The signed boot overlay (once per tab, skippable by any key or click, off under reduced motion, every line a true statement) and the version tag from the latest git tag written at build time (D-035).
 
-Dimming and focus on run start, signal packets out on `tool-call` and back on `tool-result`, the agent's phase pill, and the reduced-motion variant.
+Done when: the `boot` board matches, the tag equals `git describe --tags --abbrev=0` or reads `untagged`, and `/replay` and the mark replay the boot.
 
-Done when: the interaction tests read every animation's duration and easing from the page and they equal the tokens, and reduced motion ends in the same state with no animation.
+### U-12 · MCP and Colophon tabs
+Kind: Task · Area: App · Spec: 03, 05 · After: U-7
 
-### G-7 · Top strip
-Kind: Task · Area: App · Spec: 02 · After: G-1
+The MCP tab (install snippet with copy, which tools are exposed, from the config; "Replay an MCP call" plays a recorded MCP trace labelled `REPLAY`) and the Colophon tab (stack rows from the config and build constants, the house rules).
 
-Identity and status, the mode switcher (`HUMAN UI`, `AGENT TRACE`, `MCP`), links, and the runtime label read from the environment.
+Done when: the `mcp` and `colophon` boards match.
 
-Done when: it matches its board and the label is never a hard-coded string.
+### U-13 · Contact draft, approve and deny
+Kind: Task · Area: App · Spec: 03 · After: U-7
 
-### G-8 · Command dock
-Kind: Task · Area: App · Spec: 02 · After: G-1
+The contact run's draft card with the visitor's form, `APPROVE` and `DENY`, the focus rules, and the browser's `approval-response` and `tool-result` or `tool-error` after the request, against a mock endpoint until S-5. Salvaged from `archive/r-4-contact-card-and-approval` (`lib/contact/approval.ts`, `endpoint.ts`).
 
-Prompt input (disabled with an explanation while live prompts are off), featured query chips, `Cmd+K` focus.
+Done when: approve and deny both end in the states spec 03 gives, by keyboard, and `Esc` does nothing while an approval is pending.
 
-Done when: every chip is reachable by keyboard and starts its run.
+### U-14 · Milestone QA pass: the board on replay
+Kind: Task · Area: Docs · Spec: 09 · After: U-1, U-2, U-3, U-4, U-5, U-6, U-7, U-8, U-9, U-10, U-11, U-12, U-13
 
-### G-9 · Mobile timeline
-Kind: Task · Area: App · Spec: 02 · After: G-3, G-1
+The deep pass of spec 09 over the milestone: every board, keyboard, reduced motion and accessibility on the local test build, and performance and an exploratory session on a preview deployment. Every finding is an issue.
 
-The vertical execution timeline below 768px, rendered on the server, driven by the same store.
+Done when: the pass is logged and every finding is fixed or filed.
 
-Done when: a run on a phone viewport shows every step in order and matches the mobile boards.
+## S — Agent runtime and contact
 
-### G-10 · Idle heartbeat
-Kind: Task · Area: App · Spec: 02, 07 · After: G-6
+These tasks touch `/api/agent` and `/api/contact` and form their own batch, reviewed with `/code-review high` and `/security-review` (D-034).
 
-The faint pulse from the agent to a random node while idle; off under reduced motion and during a run.
+### S-1 · Live endpoint and adapter
+Kind: Task · Area: Agent · Spec: 04 · After: B-5, U-3
 
-Done when: a test sees it start when idle and stop on run start.
+`POST /api/agent` behind `LIVE_AGENT`, `streamText` with the config's model and limits, and the adapter from AI SDK 7 stream parts to the event union v2, ported from `archive/a-agent-runtime` with `tool` in place of graph nodes and the step events added.
 
-## M3 — Replay and stage
+Done when: a local live run streams events that validate and that the board plays like a replay.
 
-### R-1 · Replay player
-Kind: Task · Area: App · Spec: 03 · After: G-3
+### S-2 · Security fixes from the runtime review
+Kind: Task · Area: Agent · Spec: 04, 06 · After: S-1
 
-Plays an `AgentEvent[]` with recorded pacing, capped gaps, cancel and restart, and the `REPLAY` badge. Fixture traces in `tests/fixtures/` for development.
+The required and lesser findings of the old runtime's security review that spec 04 lists: the module-graph test that proves `/api/agent` cannot reach the mail function, a missing `CONTACT_TO` not failing the agent route, size caps on streamed text and echoed input, no events after `run-finish`, a dropped call not desynchronising durations, and `eval-result` and `run-finish` always last. Until Y-1, `LIVE_AGENT=on` is refused on any Vercel deployment, so the switch alone can never open the endpoint to visitors.
 
-Done when: a chip plays a fixture trace through the store and a second click restarts cleanly.
+Done when: each finding has a test that fails without its fix.
 
-### R-2 · Artifact stage
-Kind: Task · Area: App · Spec: 03, 07 · After: R-1
+### S-3 · Evaluator
+Kind: Task · Area: Agent · Spec: 04 · After: S-1
 
-The drawer on desktop and the bottom sheet on mobile, the graph's shift when it opens, `Esc` to close, focus handling.
+The four checks of D-019, each able to fail, ported from `archive/a-agent-runtime` with the completion check fixed to judge each step against the per-step token limit.
 
-Done when: it opens on `run-finish`, the agent node stays centred in the remaining space, and focus returns to the trigger on close.
+Done when: a fixture for each failing check produces its verdict on the board.
 
-### R-3 · Content blocks
-Kind: Task · Area: App · Spec: 01, 03 · After: C-4, R-2
+### S-4 · Input gate
+Kind: Task · Area: Agent · Spec: 04 · After: S-1
 
-`ADRCard` with the naive and enterprise toggle, `TopologyCard`, `StackMatrix`.
+The deterministic gate of D-030 with its four checks and the owner-reviewed lists, emitting `gate-result` before any model call; a refused gate ends the run without calling the model.
 
-Done when: each renders its sample content and matches its board.
+Done when: a fixture for each failing check refuses its run, and the owner has approved the lists.
 
-### R-4 · Contact card and approval
-Kind: Task · Area: App · Spec: 03 · After: R-2, G-5
+### S-5 · Contact dispatch and the contact endpoint
+Kind: Task · Area: Agent · Spec: 04, 06 · After: S-1
 
-The contact form in the stage, the approval state on the contact node with `APPROVE` and `DENY`, focus moving to the buttons, and both outcomes.
+`dispatchContact()`, `POST /api/contact` with BotID, Zod caps and the fixed recipient, Resend's test sender or a labelled mock, ported from `archive/a-agent-runtime`; the board's contact card switches from the mock to the endpoint.
 
-Done when: the flow works by keyboard alone, with dispatch mocked.
+Done when: a local approve delivers to the owner's inbox, and nothing but `/api/contact` can reach the send function.
 
-### R-5 · Agent trace view
-Kind: Task · Area: App · Spec: 03 · After: R-1
+### S-6 · Recorded traces
+Kind: Task · Area: Agent · Spec: 01, 04 · After: S-3, S-4, S-5
 
-`AGENT TRACE` mode: the raw events of the current run with durations and token counts.
+`pnpm trace:record` for each featured query against the local live endpoint, saved to `traces/` with real durations and token counts; the chips play them instead of the fixtures.
 
-Done when: every value shown is a field of an event in the run.
+Done when: every chip plays a recorded trace labelled `REPLAY · recorded <date>`, and CI validates every trace.
 
-### R-6 · Accessible run log
-Kind: Task · Area: App · Spec: 03 · After: G-9
+### S-7 · Milestone QA and security review
+Kind: Task · Area: Docs · Spec: 09 · After: S-1, S-2, S-3, S-4, S-5, S-6
 
-The ordered run log for screen readers on desktop and the `aria-live` announcements for phase changes and approval requests.
+The deep pass over the milestone plus `/security-review` of the live endpoint and the contact path, including the areas the old review did not cover (live prompt injection, the production switch, secrets in the client bundle, killing the stream mid-run, the recorder refusing a non-local host).
 
-Done when: axe reports no serious issue in any run state and a screen-reader pass is recorded in the session log.
+Done when: the pass is logged and every finding is fixed or filed.
 
-## M4 — Agent runtime and contact
+## W — Machine protocols and launch
 
-### A-1 · Live endpoint
-Kind: Task · Area: Agent · Spec: 04 · After: C-4
+### W-1 · MCP server
+Kind: Task · Area: Agent · Spec: 05 · After: B-5
 
-`POST /api/agent` with AI SDK 7 `streamText`, the tools, the input, step and token limits, the third-person system prompt, and the `LIVE_AGENT` switch (off in production).
+`/api/mcp` with `mcp-handler` 2, read-only tools generated from the registry, `draft_contact` never exposed.
 
-Done when: a local run with the owner's key answers a featured prompt using tools, and production returns "live mode is off".
+Done when: `claude mcp add` against a local build lists the exposed tools and a call returns content that validates.
 
-### A-2 · Live adapter
-Kind: Task · Area: Agent · Spec: 04 · After: A-1, G-3
+### W-2 · llms.txt and Markdown
+Kind: Task · Area: App · Spec: 05 · After: B-4
 
-Stream parts to `AgentEvent`, with tool durations measured on the server. Unit tests feed recorded stream parts through it.
+`/llms.txt` from the registry, and Markdown negotiation by a `rewrites()` entry to `/api/markdown` with `Vary: Accept` (D-009).
 
-Done when: a live run drives the graph with no component changed since replay.
+Done when: `curl -H 'Accept: text/markdown' /` returns Markdown and the HTML page stays static.
 
-### A-3 · Evaluator
-Kind: Task · Area: Agent · Spec: 04 · After: C-4
+### W-3 · Résumé page, JSON-LD and the OG image
+Kind: Task · Area: App · Spec: 05 · After: B-4
 
-The deterministic checks (schema, grounding by cited ids, tool use, completion) and the `eval-result` event, with unit tests for a pass and for each failure (D-019).
+The plain, static `/resume` page from the registry, linked from the top bar; JSON-LD; the OG image of spec 05.
 
-Done when: a run whose text cites an id no tool returned shows a failed evaluator in the interface.
+Done when: `/resume` is complete without JavaScript and validates as HTML, and the OG image renders.
 
-### A-4 · Contact draft on the live path
-Kind: Task · Area: Agent · Spec: 04 · After: A-2, R-4
+### W-4 · Performance budgets
+Kind: Task · Area: App · Spec: 09 · After: U-14
 
-The live `contact_dispatch` tool validates the model's draft and returns it; the adapter emits `approval-request`; the run ends awaiting approval with the contact card filled with the draft. Sending stays with `/api/contact` (D-018).
+Lab mobile LCP ≤ 2.0 s and CLS ≤ 0.05 on a preview deployment, and a JavaScript byte budget for `/` set from the first measurement.
 
-Done when: a browser test with the model mocked shows approve and deny both ending in the right state, and a unit test shows the agent endpoint has no code path to `dispatchContact()`.
+Done when: the budgets are measured, written into spec 09, and checked at the milestone level.
 
-### A-5 · Contact dispatch
-Kind: Task · Area: Agent · Spec: 04, 06 · After: R-4
+### W-5 · README
+Kind: Task · Area: Docs · Spec: — · After: W-1
 
-`dispatchContact()` and `POST /api/contact`, the only caller: Zod validation, length caps, fixed recipient, Resend through the test sender with the visitor in `Reply-To`, BotID Basic, and the labelled mock when no key is set.
+A README that says what the site is, how to run it, and where the specs and decisions are.
 
-Done when: a message sent from a preview deployment arrives in the owner's inbox, and a request with a different recipient is refused.
+Done when: a reader can clone and run the site from the README alone.
 
-### A-6 · Recorded traces
-Kind: Task · Area: Agent · Spec: 03, 04 · After: A-2, A-3
+### W-6 · Owner: real content
+Kind: Owner · Area: Content · Spec: 01 · After: B-4
 
-`pnpm trace:record`, the three recorded featured traces in `traces/`, and their schema validation in CI. The fixtures stop being used by the site.
+Replace every sample item with the owner's own content, in the five kinds.
 
-Done when: the chips play runs recorded from the model, with real durations and token counts, labelled with the recording date.
+Done when: `pnpm check:content` passes without `--allow-samples`.
 
-### A-7 · GitHub inspector tool
-Kind: Task · Area: Agent · Spec: 04 · After: C-4
+### W-7 · Deep QA pass and the qa-pass skill
+Kind: Task · Area: Docs · Spec: 09 · After: W-1, W-2, W-3, W-4, W-5, W-6
 
-`inspect_github`: a cached, server-side read of the owner's public repositories, with a block for it.
+Bring the `qa-pass` skill in line with the final board, then run the launch pass: every board, accessibility, performance on a preview deployment, an exploratory session, and a full code review.
 
-Done when: it works without a token in a fork (lower limits) and never runs more than once an hour per repository.
+Done when: the pass is logged and every finding is fixed or filed.
 
-## M5 — Machine protocols and launch
+### W-8 · Owner: launch
+Kind: Owner · Area: Hosting · Spec: 06 · After: W-7
 
-### P-1 · MCP server
-Kind: Task · Area: Agent · Spec: 05 · After: C-4
+Point the domain or keep `agent-giorgi.vercel.app`, set the production environment, confirm `LIVE_AGENT=off`, and tag the first release so the version tag reads it.
 
-`/api/mcp` with `mcp-handler` 2, exposing the read tools from the registry. No contact tool.
+Done when: the site is public with recorded runs and contact.
 
-Done when: Claude Code connects to a preview deployment and calls each tool.
+## Y — Public live prompts
 
-### P-2 · llms.txt and Markdown
-Kind: Task · Area: App · Spec: 05 · After: C-2
+### Y-1 · Shared limits
+Kind: Task · Area: Agent · Spec: 06 · After: W-8
 
-`/llms.txt` as a static route and Markdown for `/` by an `Accept` rewrite in `next.config.ts`, with `Vary: Accept`.
+A per-IP limit and a global daily token budget on `/api/agent` in a shared store, BotID on the route, and a spend cap on the Anthropic key.
 
-Done when: `curl -H "Accept: text/markdown"` gets Markdown, a browser gets the static HTML, and both are cacheable.
+Done when: a spent budget puts the ask box into the resting state and the chips still play.
 
-### P-3 · Résumé page and metadata
-Kind: Task · Area: App · Spec: 05 · After: C-3
+### Y-2 · Live mode in the ask box
+Kind: Task · Area: App · Spec: 03 · After: Y-1
 
-`/resume` as plain static HTML from the registry, JSON-LD on `/`, and the Open Graph image.
+With live mode on, the ask box accepts a free question and runs it live through the gate; the REPLAY badge is absent on a live run.
 
-Done when: the page reads well with JavaScript disabled and a link preview shows the image.
+Done when: a live question plays on the board with the same events as a replay.
 
-### P-4 · MCP mode panel
-Kind: Task · Area: App · Spec: 05 · After: P-1, G-7
+### Y-3 · Abuse pass
+Kind: Task · Area: Agent · Spec: 06, 09 · After: Y-2
 
-The `MCP` mode: the endpoint, and copyable connection snippets for Claude Code and Cursor.
+An adversarial session against the live endpoint: prompt injection, cost, the gate's lists, the limits.
 
-Done when: the snippets work as pasted.
+Done when: every finding is fixed or filed.
 
-### P-5 · Performance budgets
-Kind: Task · Area: CI · Spec: 09 · After: R-3
+### Y-4 · Owner: switch live prompts on
+Kind: Owner · Area: Hosting · Spec: 06 · After: Y-3
 
-The JavaScript byte budget for `/`, and lab LCP and CLS checks at the milestone level.
+Set `LIVE_AGENT=on` in production.
 
-Done when: the budgets are set from a measured build and a check fails when one is exceeded.
-
-### P-6 · README and open-source polish
-Kind: Task · Area: Docs · Spec: — · After: P-1, P-2
-
-README with what the project is, how to run it, how to connect over MCP, and how to deploy a fork; the licence; the final `ARCHITECTURE.md`; and the decision on the vendored skills that state no licence (`.claude/skills/SOURCES.md`).
-
-Done when: someone can fork, edit `agent.config.ts` and deploy by following the README alone.
-
-### P-7 · Owner: real content
-Kind: Owner · Area: Content · Spec: 01 · After: C-3
-
-Replace every sample ADR, case study and stack entry with real, publishable ones.
-
-Done when: the launch gate (C-5) passes.
-
-### P-8 · Deep QA and review pass
-Kind: Task · Area: CI · Spec: 09 · After: P-1, P-2, P-3, P-4, P-5
-
-The milestone-level pass from spec 09: every board and interaction, accessibility, performance on a preview deployment, an exploratory session, and a full code review. Each finding becomes an issue.
-
-Done when: the pass report is in the session log, no finding marked blocking is open, and the owner has created the tag `m5-done`.
-
-### P-9 · Owner: launch
-Kind: Owner · Area: Hosting · Spec: 06 · After: P-7, P-8
-
-Add the WAF rate-limit rule on `/api/contact`, point the production domain or alias, and re-record the traces against the final content. The repository is already public (D-023).
-
-Done when: the site is live and a real message sent from it arrives.
-
-## M6 — Public live prompts
-
-### L-1 · Shared limits
-Kind: Task · Area: Agent · Spec: 04, 06 · After: A-1
-
-A shared store for the per-IP limit on `/api/agent` and the global daily token budget.
-
-Done when: a test exhausts the budget and the endpoint answers "resting" until the next day.
-
-### L-2 · Live mode in the interface
-Kind: Task · Area: App · Spec: 02, 06 · After: L-1
-
-The prompt input enabled, the `LIVE` badge, and the "live mode is resting" state.
-
-Done when: a visitor's prompt runs live and the resting state shows when the budget is spent.
-
-### L-3 · Abuse pass
-Kind: Task · Area: Agent · Spec: 04, 06 · After: L-2
-
-A red-team session against the system prompt and the limits: off-topic prompts, attempts to speak as the owner, attempts to reach the contact tool with forged approval, cost amplification.
-
-Done when: each attempt is recorded with its result and every failure has a fix or an accepted-risk decision.
-
-### L-4 · Owner: switch live prompts on
-Kind: Owner · Area: Hosting · Spec: 06 · After: L-3
-
-Create the store, set a spend cap on the Anthropic key, add the key to production, and set `LIVE_AGENT=on`.
-
-Done when: a prompt from a phone on mobile data gets a live answer.
+Done when: visitors can ask their own question.

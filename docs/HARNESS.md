@@ -16,8 +16,8 @@ The harness has one job: a session that opens this repository cold should be abl
 | Preview pane | The owner watches the same dev server the session uses | `.claude/launch.json` | Drafted |
 | Vercel skills | React and Next.js performance rules, composition patterns, web interface guidelines, BotID, CDN caching | Vendored into `.claude/skills/`, pinned in `skills-lock.json`, provenance in `.claude/skills/SOURCES.md` (section 3) | Done |
 | Vercel platform | Deployments, logs, environment variables | Vercel CLI as `pnpm dlx vercel` after the owner's `vercel login`; the GitHub integration builds previews | Waiting on owner |
-| Project skills | `design-check`, `qa-pass` | `.claude/skills/`, written in steps 5 and 6 | Later |
-| Git hooks | Format, lint and type-check staged files in about 15 seconds | `lefthook.yml` | After scaffold |
+| Project skills | `design-check` (compare a region with its board), `qa-pass` (the milestone deep pass) | `.claude/skills/`. Both were written for the graph design and are being rewritten for v18: `design-check` in B-6, with the 24 boards, and `qa-pass` in W-7. Until then neither is followed as written | Being rewritten |
+| Git hooks | Format and lint staged files on commit; type-check and secret scan on push (spec 00 §1) | `lefthook.yml`, installed by `prepare`; never install from a temporary worktree (spec 10 §2) | After B-2 |
 | `.claude/settings.json` | Deny rules only: sessions cannot read `.env`, `.env.local`, `.env.*.local` | Repository | Drafted |
 
 ## 2. Which tool answers which question
@@ -65,7 +65,7 @@ Borrowed, because they were cheap and held up:
 
 Left behind, because they caused the cost:
 
-- Ninety-two boards with a byte-exact reference export and a 0.1 % pixel gate. This project has about a dozen boards, and compares layout and computed styles first (those do not differ between macOS and Linux).
+- Ninety-two boards with a byte-exact reference export and a 0.1 % pixel gate. This project has twenty-four boards (eight states at three widths, D-032), and compares layout and computed styles first (those do not differ between macOS and Linux).
 - A Docker browser pinned by digest for every local run. Pixel comparison here runs only in CI, where the browser is always the same Linux Chromium.
 - Local checks standing in for CI as the normal case. This repository is public (D-023), where GitHub Actions minutes on standard runners are not metered, so CI is the gate and local runs are for speed. If Actions cannot run, the fallback is the local check plus `/code-review` in a separate session.
 - A 38 KB `CLAUDE.md`. Here it stays short and points to `docs/`.
