@@ -10,7 +10,9 @@ Each heading is `D-NNN · date · status · who decided`.
 
 ## Index
 
-`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics).
+
+`docs/research/00-original-spec.md`, which the early entries cite as `spec §N`, was removed from the tree by D-033; it is in the history at commit `e371530`.
 
 | Entry | Subject | Supersedes | Superseded by |
 |---|---|---|---|
@@ -39,6 +41,16 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-023 | The repository is public and CI is the gate | D-017 | — |
 | D-024 | A ruleset protects `main`; Copilot reviews alongside Claude | — | — |
 | D-025 | Tasks merge into a batch branch on CI alone; one review per batch | amends D-022 (when the reviewer re-runs boards) | — |
+| D-026 | A larger world with a camera that follows the request | amends D-010, D-012 and D-020 | D-027 |
+| D-027 | Restart on the agent-v18 layout: no graph, no world, no camera | D-002, D-012, D-020, D-026; amends D-001, D-003, D-010 | — |
+| D-028 | Event union v2: gate, context and step events; the loop and the timeline are derived | amends D-001 | — |
+| D-029 | Six tools and five content kinds; no GitHub tool; `get_lab` after launch | amends D-003, D-006, D-018 | — |
+| D-030 | The input gate is a deterministic server check that can fail | — | — |
+| D-031 | With live mode off, the ask box takes only slash commands | amends D-013 | — |
+| D-032 | Named fixture states; the boards are states at three widths | amends D-021, D-022 | — |
+| D-033 | Restart in place, keeping only what the new plan uses | — | — |
+| D-034 | Short batches, no stacked pull requests, the exception only for `.github/` | amends D-025 | — |
+| D-035 | The version tag comes from the latest git tag at build time | — | — |
 
 ---
 
@@ -358,3 +370,132 @@ Why: reviews cost plan usage and waiting time, and most tasks in a dependency gr
 
 Known limits: a problem is found after later tasks in the batch have built on it. A reviewer reads a large diff less carefully than a small one. An issue stays open until its batch reaches `main`, so "In review" can last days.
 
+## D-026 · 2026-11-28 · Accepted · Owner
+
+**A larger world with a camera that follows the request, an explorable graph, three more blocks, an opening sequence, a command palette and a reading view. The graph becomes a world of twenty-eight nodes in seven zones, and one camera — a translate and a scale on the single layer D-020 already defined — keeps whatever the request is touching on screen. This amends D-012 (pan and zoom now exist; it is still our own HTML and SVG view and still no graph library), D-020 (that single scaled layer is now the camera's layer, and the stage's "graph shift" is a camera move rather than a transform of its own) and D-010 (the camera is a second exception, after the stage spring, to "all choreography is CSS or the Web Animations API"). It supersedes spec 02's nine-node radial layout.**
+
+The owner's words, after seeing the first design: **"more complex in general, and canvas style where the view follows the request from the agent to nodes and back"**; then, after trying the prototypes of the result: **"camera jumps right and left, should be smoother"**, and **"the camera moves left and right and also crazy fast and it's kinda hard to follow"**.
+
+**The owner asked for a view that follows the request, three versions were built, each was found hard to follow, and the thing that follows the request now is the run itself** — the packet travelling the edge, the dimming of everything untouched, the chips and the checks lighting in the order the events named them. The camera stopped following and the world shrank until it did not have to.
+
+Six things, settled by the owner's choice of four additions and by the orchestrator's rulings on the prototype:
+
+1. **The world.** Twenty-eight nodes: the agent with a three-step rail, three memory clusters and the ten item chips derived from the content registry, four tools with an IN/OUT strip, the evaluator with the four check nodes derived from its own check list, the output node, the content registry and three protocol nodes. Seven zones, each computed from the nodes in it. **The coordinates live in `layout.ts` and nowhere else** — not in the spec: the world is laid out to satisfy the camera's constraint (a whole featured run in view at zoom 0.8 on 1440 × 900) and the type's (no text under about 9 px), and spec 11 section 2.2 fixes those constraints instead of numbers that the layout will keep adjusting.
+2. **The camera, which does not follow anything.** The owner asked for a view that follows the request from the agent to the nodes and back. Three versions of that were built — a frame that shuttled out and back, an expanding frame, then an agent-anchored zoom — and each was harder to follow than the last: "camera jumps right and left", then "the camera moves left and right and also crazy fast and it's kinda hard to follow". **So what follows the request is the run itself**: the packet travelling the edge, the dimming of everything untouched, the chips and the checks lighting in the order the events named them. The camera only has to keep those on screen, and the world is laid out small enough — 1600 × 1050 design units — that it already does. Concretely: the agent's centre is **pinned** to the centre of the free canvas area; every automatic target is derived from one number, the zoom, so nothing slides; **there is no automatic camera move during a run at all**; the one automatic move is the stage opening, where the pin and the zoom retarget together (0.834 → 0.766 at 1440 × 900) on a soft critically damped spring settling in about 1.65 s, reversed on close. There is **no mode toggle**. The visitor keeps manual pan and zoom, double-click to frame, RECENTER and the minimap. Under reduced motion the stage shift is instant. Phones: no camera, the timeline.
+3. **A pacer** between the event source and the reducer releases each event no sooner than the previous event's choreography has finished, so a featured run reads as one gesture over roughly eight to twelve seconds. It changes when things are shown, never what is shown.
+4. **An explorable graph.** Every node is a control: click or Enter inspects it on the stage, which is the same drawer in inspect mode; double-click frames it. A hover shows a one-line peek, after a delay, that is never the only way to learn something.
+5. **Three more blocks** — a sequence diagram and a code comparison from an ADR's own fields, and the run waterfall from the run's own event offsets — **an opening sequence** once per tab, **a command palette** on `⌘K` (which replaces "`⌘K` focuses the dock" and contains the prompt input's action), and **a reading view** for one decision at length.
+6. **`overflow: clip`, never `hidden`,** on the shell and the canvas: a panel parked off-screen by a transform otherwise makes the shell scrollable when focus moves into it.
+
+Spec 11 is the whole design. Specs 02, 03, 07, 08 and 09 are amended in the same pull request, and what version 1 said that is now false was removed rather than left beside it.
+
+Why: the first design was honest and dense and read, in the owner's words, as not complex enough — a nine-node diagram that said what the system is but not what it does. A larger world turns the same graph into a narration: the visitor watches the agent reach for a cluster, sees exactly which items it found, and ends on the answer. The additions are all of the same kind — they show more of what is already true rather than claiming anything new, which is why none of them weakens rule 3.
+
+And why the camera ended up nearly still: because each attempt to make the view do the narrating made it worse. A frame that shuttled out and back jumped; an expanding frame that rode the packet was fast and hard to follow. What narrates a run is the run — the packet on the edge, the dimming, the chips lighting in the order the result named them. The camera's only job is to make sure those things are on screen, and the cheapest way to do that is to lay the world out so they already are. Three verdicts from the owner to arrive at "move less", which in hindsight is the same answer as every other part of this project: show the thing, do not point at it.
+
+Known limits:
+
+- **Build time against a two-day target.** This is six new surfaces and four new node kinds in the middle of a build the owner wants finished in two days. The six roadmap tasks it adds (G-11 to G-14, R-7, R-8) are the mitigation and the admission: each is separately shippable, and the site is complete and honest without any of them. The world, the inspector and the three blocks are static and cheap; the camera, the pacer and the opening sequence are the expensive ones and are the first to be cut if the days run out.
+- **Motion sickness, which three attempts at a following camera walked straight into.** The answer in the end was to remove the mechanism: the camera makes **one** automatic move in a session, when the stage opens, on a spring soft enough to take 1.65 s. Nothing moves it during a run. That also removes the thing each rejected version had in common, and it is why the check for it (spec 09, check 4) is one assertion — every sample of a run byte-equal — rather than a list of bounds on a movement. Whether even the stage shift reads well is still a human judgement for the milestone pass: three versions of this looked fine as a specification and wrong on screen.
+- **The world had to shrink to make that possible, and it is now a constraint rather than a canvas.** 1600 × 1050 design units, with the idle zoom at 0.834 on 1440 × 900 and the 11 px telemetry line rendering at 9.18 px. There is no room left: one more column of nodes, or one taller node, and either the text drops below 9 px or the camera has to start moving again. Spec 11 §2.2 writes that down as a constraint with a test, because the next person to add a node needs to know what they are spending.
+- **A bigger DOM.** Twenty-eight nodes and twenty-nine edges instead of nine and eight, all in the first HTML, plus a minimap that mirrors every node. That is roughly three times the server-rendered graph, against a page whose point is that the graph is complete before any JavaScript runs. It is still static markup with no client cost per node, but P-5's byte and LCP budgets are now set against this page and not the old one, and the camera adds one `requestAnimationFrame` loop that runs only while a move is in flight.
+- **Two exceptions to D-010 instead of one.** The stage spring was the exception; the camera is the second. Both are sprung, both are therefore unreadable as a duration and an easing, and both are verified by end state and settle time instead. A third would mean the rule has stopped describing the project.
+
+## D-027 · 2026-12-01 · Accepted · Owner
+
+**The product is rebuilt on the agent-v18 layout (`docs/design/concepts/agent-v18.html`). The page is the agent's anatomy: context cards on the left, the ask box, the input gate, the agent loop (Plan, Call, Read, Answer) and the run timeline in the centre, the tool cards on the right, and a full-width drawer with Answer, Trace, MCP and Colophon tabs. There is no graph, no world, no camera, no stage and no layout module. This supersedes D-002, D-012, D-020 and D-026 and amends D-001 (the reducer holds run state, not graph state), D-003 (blocks become the answer's cards, still built from tool results) and D-010 (the camera exception is gone; packets along the wires are still the Web Animations API).**
+
+- The owner, after ten design versions: the layout and the concept are settled; the content is placeholder.
+- What carries over is the backend and the discipline: one event union, a pure reducer, replay and live emitting the same events, the evaluator, draft-then-approve contact behind one dispatch function, the content registry and the third-person rule.
+- Breakpoints: desktop from 1024 px, tablet 768 to 1023 px, phone below 768 px, where the drawer is a full-width sheet. Layout is CSS; no JavaScript decides it.
+- `/` renders on the server from the config and the content and is complete without JavaScript. Client code runs and animates the run.
+
+Why: the graph versions were hard to follow ("crazy fast and it's kinda hard to follow"), and the flat layout shows what an agent actually does — context in, a gate, a loop of tool calls, an answer — in the order it happens, with nothing to navigate.
+
+Known limits: the wires between cards are measured from the rendered boxes on the client, so they appear after hydration and are decoration (`aria-hidden`); the run timeline and the trace carry the same information as text.
+
+## D-028 · 2026-12-01 · Accepted (draft) · Claude
+
+**The `AgentEvent` union gains `gate-result`, `context-ready`, `step-start` and `step-finish`. The four tool events name the `tool` instead of a graph `nodeSlug`, and `tool-error` carries `durationMs`. The loop phase, every card's status, the counters and the timeline's lanes are derived from the events by pure functions; none is stored or timed. Amends D-001.**
+
+- Plan runs from `step-start` of step 1 to its first `tool-call`; Call from a `tool-call` to its result; Read from a `step-finish` whose reason is tool calls to the next `step-start`; Answer is the last step until `run-finish`.
+- The timeline is `lanes(events)` over the recorded `atMs`. Its axis is measured run time, never playback time, so a paced replay or reduced motion does not change a number on it.
+- On the live path the new events come from AI SDK 7 stream parts: `start-step` and `finish-step` (which carries the step's `usage`), read from Context7 for `ai@7.0.0` on 2026-12-01.
+- A "thinking" line shows only text the model wrote in that step; the design's canned phrases are not used.
+
+Why: the design shows a gate, a context lane and four loop phases, and rule 3 allows them only if an event says so. The prototype set them from timers.
+
+Known limits: a model that writes no text before its first call has an empty Plan line, which is shown as empty rather than filled.
+
+## D-029 · 2026-12-01 · Accepted · Owner
+
+**The agent's tools are `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab` and `draft_contact`, over five content kinds: about, skill, project, role and lab. `get_lab` is not in launch scope; its card shows "later" until it is built. There is no GitHub tool. MCP exposes the read tools that exist and never `draft_contact`. Amends D-003 (the blocks are the answer's cards), D-006 and D-018 (`contact_dispatch` is renamed `draft_contact`; it still only drafts, and `/api/contact` is still the one sender).**
+
+- The owner: `get_lab` is not needed for launch.
+- Each tool is a pure function over the content registry with Zod input and output; each output maps to an answer card through one registry, and every card carries the ids of the items it shows.
+
+Why: the tool cards are the design's right-hand column, and the model can only be grounded in what its tools return.
+
+Known limits: the old `inspect_github` tool and its token are dropped; a lab tool that reads GitHub can bring them back later as a decision of its own.
+
+## D-030 · 2026-12-01 · Accepted · Owner
+
+**The input gate is a deterministic server function with four checks, each able to fail: `length` (1 to 300 characters), `injection` (a fixed list of known prompt-injection phrases), `on-topic` (a keyword list about the owner's work) and `personal-data` (patterns for e-mail addresses, phone numbers and card-like numbers). Its result is the `gate-result` event. A failed gate ends the run before any model call. The card's labels say what each check does, so they claim no more.**
+
+- The owner chose real simple checks over renaming or removing the card.
+- A replay shows the gate result recorded with that run.
+- An MCP run has no gate card step and no model phases: it is one tool call, shown as Call only.
+
+Why: the prototype ticked three checks on a timer, which is exactly the invented state rule 3 forbids.
+
+Known limits: pattern lists catch the obvious and miss the clever. The gate is a filter and a display of what was checked, not a security control; the step and token limits and the server's own validation are the protection.
+
+## D-031 · 2026-12-01 · Accepted · Owner
+
+**While live mode is off, the ask box accepts slash commands only (`/whoami`, `/stack`, `/rules`, `/replay`, `/help`) and says that live questions are off. The suggestion chips play recorded runs, labelled `REPLAY`. A free question is never answered from a "closest" recorded run. Amends D-013, which left the ask box's behaviour at launch open.**
+
+- The owner: "if its off then it should be disabled input"; then, offered the choice, that it takes only slash commands.
+- Slash commands need no model: `/whoami` plays the recorded about run, `/stack` and `/rules` open the Colophon tab, `/replay` replays the boot sequence, `/help` lists the commands.
+
+Why: answering a typed question with a different recorded question would show the visitor's words over a run that never saw them.
+
+Known limits: until live prompts open (milestone Y), a visitor cannot ask their own question.
+
+## D-032 · 2026-12-01 · Accepted (draft) · Claude
+
+**The test-only state route is `/?state=<name>&pause=<index|last>` for the design's eight states — `boot`, `idle`, `welcome`, `running`, `answer`, `trace`, `mcp`, `colophon` — and exists only in builds with `NEXT_PUBLIC_E2E=1`. A state is a preset: a fixture trace, a pause index and the drawer's tab. The design boards are those eight states at 1440, 820 and 390 px wide. `/e2e/states` (every component state on one page) is kept for component sheets. Amends D-021 (named states replace `?fixture=`) and D-022 (the boards are the new twenty-four).**
+
+Why: the prototype already opens into these states by `#state=`, and the canvas boards were captured from them, so the names are shared between design and code.
+
+Known limits: a local production build with the flag is not the deployed artefact, as D-021 said.
+
+## D-033 · 2026-12-01 · Accepted · Owner
+
+**The restart happens in this repository, and only what the new plan uses is kept. Superseded documents are removed from the tree rather than kept beside the new ones. Old issues and pull requests are closed with a comment and the `superseded` label. Code the new plan ports is kept under archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`); every other old branch is deleted. Port tasks copy a module from a tag, adapt it and bring its tests; `batch/m1` is never merged. New roadmap task IDs use letters the old roadmap never used (B, U, S, W, Y), because the sync tool matches issues by ID in any state.**
+
+- The owner: "same repo but history is not needed. only save whats necessary for new plan too".
+- Removed from the tree: the graph specs (02, 11), `docs/research/`, the design brief, the design versions before v18, and the session logs of the graph build. Git keeps them.
+- Kept in place: CI, the ruleset on `main`, the review secret and the Vercel project, none of which depends on the design.
+
+Why: a new repository would have cost a new ruleset, secret and Vercel link for no gain, and merging `batch/m1` would have brought about five thousand lines of graph code and an unfinished review into `main`.
+
+Known limits: issue numbers continue from the old plan, so the first new issue is not #1.
+
+## D-034 · 2026-12-01 · Accepted · Owner
+
+**Batches stay (D-025) with three changes. A batch is three to five tasks and is opened as a draft pull request into `main` when its branch is created, so it has CI from the first push, and it reaches `main` within a day or two of its last task. A task depends only on what is already in its batch branch: no task pull request is stacked on another. Only `.github/` changes skip the batch; `/api/agent` and `/api/contact` form a batch of their own, reviewed with `/code-review high` and `/security-review`. Amends D-025.**
+
+- The owner chose groups of three to five over one pull request per task.
+- Per pull request: CI (`static`, `test`) and the touched boards. Per batch: one review. Per milestone: the deep pass.
+
+Why: at the pause, `batch/m1` was three days old and unreviewed, three stacked pull requests conflicted and so had no CI, and the runtime's "alone into `main`" exception had to stack on the unmerged batch until it contained all of it.
+
+Known limits: a short batch means more owner merges than one long one.
+
+## D-035 · 2026-12-01 · Accepted (draft) · Claude
+
+**The version tag in the top bar and the Colophon is the latest git tag (`git describe --tags --abbrev=0`), written at build time into a generated module that components import. Without a tag it reads `untagged`. It links to that tag's release page.**
+
+Why: the design shows `v1` from a constant, which is an invented value. `process.env` stays in `src/env.ts` (rule 10), so the build writes a module rather than components reading the environment.
+
+Known limits: Vercel's build clones shallowly; the build script fetches tags when none are present, and says `untagged` if that fails.

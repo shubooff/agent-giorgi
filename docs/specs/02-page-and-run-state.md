@@ -1,0 +1,557 @@
+# 02 — Page and run state
+
+Scope: the page at `/` — its regions, the attributes tests read, the layout at the three breakpoints and what renders where — and the run state behind it: the reducer and its total table, the derived selectors, the run timeline's model `lanes()`, the two stores, the pacer, the wires and tickets, and the boot sequence. Spec 03 owns what the visitor does with the page (the run sources, the ask box, the drawer's tabs, contact and the fixture states). Spec 01 owns the event schema; spec 07 owns every token value.
+
+Serves: **U-2** the board server-rendered at three breakpoints, **U-3** run reducer, store, selectors and `lanes()`, **U-4** the pacer (with spec 03's player), **U-5** gate, loop and card states, **U-6** run timeline, **U-10** wires and tickets, **U-11** boot sequence and version tag.
+
+Relies on: **D-001** as amended by **D-027** and **D-028** (one union, a pure reducer over run state; the loop, card statuses, counters and lanes are derived), **D-007** (one prompt, one run), **D-010** as amended by **D-027** (CSS and the Web Animations API, no camera exception), **D-018** as amended by **D-029** (contact is draft, then approve; the events after `run-finish`), **D-019** (the evaluator's checks can fail), **D-027** (the v18 layout; CSS breakpoints; wires after hydration), **D-029** (six tools, `get_lab` later), **D-030** (the gate), **D-031** (slash commands only while live is off), **D-032** (named fixture states), **D-035** (the version tag).
+
+Every duration and easing is named here by its token and never by a bare number (rules 7 and 8). Where a value is quoted it is v18's (`docs/design/concepts/agent-v18.html`), attributed as such; spec 07 owns the values that ship. The old specs 02 (graph and shell) and 11 (world and camera) are gone (D-033); what survives of them is here — the attribute list, the reducer's total table, idempotency and drop counting, the pacer's formula, bars from `atMs` and the opening sequence's once-per-tab rules.
+
+## 1. The page
+
+`src/app/page.tsx` is a static Server Component. Every region below is in the first HTML with its idle content from `agent.config.ts` and the content registry (rule 9).
+
+```
+<body>
+  <header class="top" data-region="top-bar">                      server; two islands
+  <main class="board" data-region="board" data-run="idle">
+    <svg class="wires" aria-hidden="true">                         client: Wires (section 11)
+    <section data-region="context" aria-label="…">                 7 context cards
+    <div class="mid">
+      <section data-region="ask" aria-label="Ask">                  spec 03 §3
+      <div data-region="gate" role="group" aria-label="Input gate">
+      <section data-region="agent" aria-label="The agent">
+      <section data-region="timeline" aria-label="Run timeline">
+    <section data-region="tools" aria-label="Tools">               6 tool cards
+    <section data-region="drawer" data-drawer="closed">            frame here, tabs in spec 03 §5
+    <div class="tickets" aria-hidden="true">                       client: Wires' tickets
+    <div data-part="live-region" aria-live="polite">               spec 03 §7.2
+  </main>
+  <div data-region="boot" aria-hidden="true" hidden>               client: BootOverlay (section 12)
+</body>
+```
+
+| Region | Element | At idle, from the server | Live parts |
+|---|---|---|---|
+| **Top bar** | `<header>` | the squared-G mark and `config.identity.uri` as a button that replays the boot (section 12); the version tag from `src/lib/version.ts` (D-035), a link to that tag's release page, `untagged` without a tag; the owner's name and role from the config; the repository link from `config.links`; the run state (`data-part="run-state"`, `data-s="idle"`, text from section 7.6); the REPLAY badge (`data-part="replay-badge"`) | `RunStateLabel`, `ReplayBadge` |
+| **Context cards** | `<section>`, seven `<div data-context="…">` | keys `who`, `profile`, `question`, `rules`, `tools`, `format`, `limits`, in that order, each with its title and idle line from `config.contextCards`; the question card's idle line names the prompt cap and "no history" from `config.model`; the limits card's names `step 0 / <maxSteps>` and `<maxOutputTokens> tokens out` | `ContextCardState` |
+| **Ask box** | `<section>` with a `<form>` | spec 03 §3 | `AskBox` |
+| **Gate card** | `<div role="group">` | the label, the check names in `config.gate.checks` order (four: `length`, `injection`, `on-topic`, `personal-data`, each with the label the config gives it), the verdict slot reading `armed` | `GateState` |
+| **Agent card** | `<section>` | the core mark, the agent's name and model line from the config, the step counter slot (`data-part="round"`, `idle`), the loop as four `<div data-step>` (`plan`, `call`, `read`, `answer`) with their config captions, the think line (`data-part="think"`, the config's idle sentence) and the meter (`data-part="meter"`, empty) | `LoopState` |
+| **Run timeline** | `<section>` with a `<figure>` | the header (`Run timeline`, `data-part="run-meta"` reading `no run yet`), the empty-state sentence from the config, the axis reading `0 ms` | `RunTimeline` |
+| **Tool cards** | `<section>`, six `<button data-tool="…">` | one per `config.tools` entry in config order: the code name, the `MCP` tag where `config.tools[n].mcp` is `exposed`, the status dot, title and description; `get_lab` carries `data-s="later"`, `aria-disabled="true"` and the word `later` (D-029); `draft_contact` carries the human-in-the-loop accent | `ToolCardState` |
+| **Drawer** | `<section data-drawer>` | the tab bar and four panels (spec 03 §5); the status line (`data-part="drawer-status"`) with the config's idle sentence; the Answer panel holds the welcome pane | `DrawerTabs`, `AnswerPane`, `TracePane` |
+| **Boot overlay** | `<div>` | nothing visible: `hidden` in the HTML (section 12) | `BootOverlay` |
+| **Wires layer** | `<svg>` and a ticket layer | empty in the HTML (section 11) | `Wires` |
+
+- **The tool card's contract** (input, output, MCP exposure, from `config.tools[n].contract`) appears on hover **and** on focus, beside the card, after `motion.duration.fast`. It is never the only place the contract is stated: the MCP tab lists the same rows (spec 03 §5.4). It is off on phones.
+- **Nothing in a region is a literal in a component.** Titles, captions, check labels, chip texts, the URIs and the tool names come from the config or the registry (rule 15).
+- **The REPLAY badge is visible at every width** (rule 4). Before any run it reads `REPLAY`; spec 03 §2 gives its words during a run.
+
+## 2. Attributes tests may read
+
+This section is the single definition. Specs 03, 07, 08 and 09 and both project skills use exactly these names and values; nothing invents another.
+
+| Attribute | Where | Values |
+|---|---|---|
+| `data-region` | each design region | `top-bar`, `board`, `context`, `ask`, `gate`, `agent`, `timeline`, `tools`, `drawer`, `boot` (spec 08 matches board regions by it) |
+| `data-part` | a named element inside a region that has no accessible name of its own | `run-state`, `replay-badge`, `version`, `round`, `think`, `meter`, `run-meta`, `gate-verdict`, `drawer-status`, `live-region`, `card-line` (a context card's line), `ticket` |
+| `data-run` | `main.board` | `idle`, `running`, `awaiting-approval`, `finished`, `error` — the run status of section 5, written by one island |
+| `data-s` | the run state, the gate, each loop step, each context card, each tool card | per element, section 7: run state `idle`, `busy`, `done`, `error`; gate `idle`, `listen`, `active`, `pass`, `refuse`, `quiet`; loop step `idle`, `active`, `done`; context card `idle`, `active`, `done`, `quiet`; tool card `idle`, `quiet`, `active`, `done`, `error`, `awaiting`, `sending`, `denied`, `later` |
+| `data-context` | each context card | `who`, `profile`, `question`, `rules`, `tools`, `format`, `limits` |
+| `data-tool` | each tool card | the tool's name, for example `get_skills` |
+| `data-step` | each loop step | `plan`, `call`, `read`, `answer` |
+| `data-check` | each gate check | the check's name, for example `on-topic`; carries `data-pass` (`true` or `false`) once `gate-result` names it |
+| `data-drawer` | the drawer root | `closed`, `open` |
+| `data-tab` | each drawer tab, and its panel's `id` is `panel-<tab>` | `answer`, `trace`, `mcp`, `colophon` |
+| `data-chip-id` | each suggestion or follow-up chip | the featured query's id |
+| `data-command` | each command chip | the command, for example `/whoami` |
+| `data-lane` | each timeline row | `gate`, `context`, `agent`, `tools-<n>`, `events` |
+| `data-seg` | each timeline segment | `gate`, `context`, `plan`, `read`, `compose`, `tool`, `hitl`; an open one carries `data-open` |
+
+There is no `data-source` or `data-mode` on the root: only the badge knows whether a run is a replay (rule 4).
+
+## 3. Layout
+
+**Layout is CSS only** (D-027, rule 9). No JavaScript decides which layout applies; the server's HTML is the same at every width. Spec 07 owns the token values; the figures below are v18's and are attributed so.
+
+### 3.1 Desktop, 1024 px and wider
+
+- `main.board` is a grid with the areas `"ctx mid tools"`. v18's columns are `clamp(196px, 17vw, 250px) minmax(0, 1fr) clamp(212px, 19vw, 272px)` with a column gap of `clamp(36px, 5vw, 80px)`.
+- The board's height is the viewport less the top bar (`100dvh`), and **the board never scrolls**. The context cards and the tool cards spread over the full height; inside `.mid` the ask box, gate, agent card and timeline stack, and the timeline takes the remaining height.
+- The drawer is positioned at the bottom of the board, over it, inset from both sides; closed, it is the tab bar alone (`size.bar-h`, 52 px in v18). The board reserves that bar's height in its bottom padding, so nothing is ever laid under the closed drawer.
+- All wires are drawn (section 11) and the idle heartbeat runs.
+- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' descriptions are hidden, so the board still does not scroll. The descriptions are still in the accessible name of each card (section 1).
+
+### 3.2 Tablet, 768 to 1023 px
+
+- Areas `"mid tools" / "ctx tools"`: the tools column on the right (224 px in v18), the context cards as a two-column grid under the centre column, the last card spanning both.
+- The timeline has a fixed height (250 px in v18). The owner's name in the top bar and the tool descriptions are hidden.
+- Wires: the gate, tool and answer wires only; the context cards' wires are not drawn and there is no heartbeat.
+- The drawer is positioned as on desktop.
+
+### 3.3 Phone, below 768 px
+
+- One column in this order: ask box, gate, agent, timeline (250 px in v18), tool cards (two-column grid), context cards (two-column grid), drawer. The page scrolls; it never scrolls sideways (`overflow-x: clip` on the board).
+- No wires, no tickets, no heartbeat, no tool contracts (the `Wires` island renders nothing).
+- The loop is a two-by-two grid. Hidden: the owner's name, the meter, the `MCP` tags and the tool descriptions. **The REPLAY badge stays** (rule 4; v18 hides it, section 13).
+- The drawer is in the page flow at the end of the column, full width and edge to edge, always expanded, with no toggle (v18; spec 03 §5.1). Safe-area insets pad the board and the drawer.
+- Controls are at least 44 px tall where v18 makes them so (the chips, the tabs, the top bar's links).
+
+### 3.4 The gate's container queries
+
+The gate card is a size container (`container-type: inline-size`). Below 520 px of its own width the label is hidden; below 380 px the checks are hidden and the label returns. The verdict slot is always shown. The checks remain in the accessible tree at every width (visually hidden, not `display: none`), because they are what the card claims to have checked.
+
+### 3.5 What needs `matchMedia` after hydration
+
+Two phone behaviours, and nothing else, read the viewport in JavaScript, each in an effect after hydration and each re-reading on change:
+
+1. **Follow the working card.** Below 768 px, when a card becomes active (the agent on `step-start`, a tool card on its `tool-call`, the drawer on `run-finish`), the page scrolls it into view: `behavior: 'smooth'`, or `'auto'` under reduced motion. Never during a fixture state (spec 03 §9).
+2. **Packets off.** Below 768 px the `Wires` island draws nothing and starts no ticket, and the pacer uses the phone cost table (section 10.2).
+
+## 4. What renders where
+
+### 4.1 Server
+
+`page.tsx` and every region component are Server Components that read the config and the registry. They render the idle state of section 1 with the idle `data-s` values, so a test of the HTML without JavaScript sees every region complete.
+
+### 4.2 Client islands
+
+Each island subscribes to one slice through one selector hook (section 9) and writes `data-s` or text on its own region. It reaches its element from its own ref, never with a document query. The look of each status is CSS.
+
+| Island | Subscribes to | Writes |
+|---|---|---|
+| `RunAttributes` | `useRunStatus()` | `data-run` on the board |
+| `RunStateLabel` | `useRunStateLabel()` | the top bar's run state: `data-s` and its text |
+| `ReplayBadge` | `useRunMode()` and the trace envelope (spec 03 §2) | the badge text; the only reader of the mode (rule 4) |
+| `ContextCardState` | `useContextCard(key)` | one card's `data-s` and line |
+| `GateState` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
+| `LoopState` | `useLoop()`, `useStepCounter()`, `useMeter()`, the answer accumulator's current step text | the four steps' `data-s`, the counter, the think line, the meter |
+| `ToolCardState` | `useToolCard(tool)` | one card's `data-s` |
+| `RunTimeline` | `useLanes()` | the rows, segments, ticks, axis and meta |
+| `AnswerPane`, `TracePane` | spec 03 §6 and §7 | their panels |
+| `AskBox`, `DrawerTabs` | the UI store; spec 03 | the ask box, the drawer's state |
+| `BootOverlay` | the UI store's `bootSeen` | section 12 |
+| `Wires` | `useTicketEvents()` and the rendered boxes | section 11 |
+| `RunPlayer` | — (renders nothing) | runs sources through the pacer into `apply` (spec 03 §1) |
+
+### 4.3 Without JavaScript
+
+The page is complete (rule 9): every card at rest with its config text, the timeline's empty sentence, the drawer showing its four panels. A `<noscript><style>` block in the document head opens the drawer and shows all four panels one after another under their tab names as headings, because a tablist cannot switch without script. The ask box says that it needs JavaScript and links to `/resume`. The boot overlay never appears.
+
+## 5. Run state
+
+`src/lib/run/state.ts`. Every field is set from an event field and from nothing else (rule 3). Field names of the events are spec 01's.
+
+```
+RunState = {
+  runId:    string | null
+  mode:     'replay' | 'live' | null        // read by the REPLAY badge only (rule 4)
+  source:   'web' | 'mcp' | null
+  prompt:   string | null
+  queryId:  string | null
+  status:   'idle' | 'running' | 'awaiting-approval' | 'finished' | 'error'
+  gate:     { verdict: 'pass' | 'refuse'; checks: readonly GateCheck[]; atMs: number } | null
+  context:  { promptChars: number; toolCount: number; atMs: number } | null
+  steps:    readonly StepState[]            // in step order
+  calls:    Record<string, CallState>       // keyed by callId
+  callOrder: readonly string[]              // callIds in tool-call order
+  approval: { callId: string; draft: ContactDraft; state: 'pending' | 'sending' | 'sent' | 'failed' | 'denied' } | null
+  eval:     { checks: readonly EvalCheck[]; verdict: 'verified' | 'failed' | 'ungrounded' } | null
+  usage:    RunFinishUsage | null           // run-finish's usage, as carried
+  totalMs:  number | null
+  finishedAtMs: number | null               // run-finish's or run-error's atMs
+  errorMessage: string | null
+  dropped:  number                          // events the reducer could not place
+  events:   readonly AgentEvent[]           // every event the reducer accepted, in order
+}
+
+StepState = { step: 1 | 2 | 3 | 4; startMs: number; finishMs: number | null
+              finishReason: string | null
+              usage: { inputTokens: number | null; outputTokens: number | null
+                       cachedInputTokens: number | null } | null }   // step-finish's usage, as carried
+
+CallState = {
+  callId: string; tool: ToolName; step: number; seq: number; input: unknown
+  status: 'open' | 'done' | 'error' | 'awaiting-approval' | 'sending' | 'denied'
+  startMs: number                            // the tool-call's atMs
+  endMs: number | null                       // the tool-result's or tool-error's atMs
+  durationMs: number | null                  // as the result or error carried it
+  summary: string | null; itemCount: number | null
+  sourceIds: readonly string[]; message: string | null
+}
+```
+
+- **Calls are keyed by `callId`.** A tool may be called twice in one run and several calls may run in one step, so a card's status is derived from all of its calls (section 7.4), never stored.
+- **`events` holds only what the reducer accepted.** `text-delta` and `block` are the answer channel and never enter run state (rule 2); the answer accumulator keeps them with their `seq` (section 9.3), and the Trace tab interleaves the two lists by `seq` (spec 03 §7).
+- **`initialState()`** has every field `null`, empty or zero and `status: 'idle'`. It takes no argument: unlike the graph state, run state needs no index of the config.
+
+## 6. The reducer
+
+`reduce(state: RunState, event: AgentEvent): RunState` in `src/lib/run/reducer.ts`. Pure: no clock, no randomness, no browser API. It **returns the same object by reference when an event changes nothing**, so a subscription does not re-render, and an untouched call or step keeps its own object (rule 2). An accepted event is appended to `events`.
+
+The table is **total**: every event type has a row for its guard and a row for everything else. "Dropped" means `dropped += 1` and nothing else changes; "ignored" means the state is returned by reference and nothing is counted. "During the run" means `status` is `running`.
+
+| Event | Guard | Effect |
+|---|---|---|
+| `run-start` | `runId` differs from the current one, or there is none | a fresh state from `initialState()`, then `runId`, `mode`, `source`, `prompt`, `queryId` set and `status: 'running'`. A `run-start` during a run, while awaiting approval or after one has finished is a restart: there is no resume (D-018) |
+| `run-start` | the same `runId` | ignored |
+| `gate-result` | during the run, `source: 'web'`, `gate` is `null` | `gate` set. A `refuse` changes nothing else: the run's next event is `run-finish` with zero steps |
+| `gate-result` | otherwise (a second one, an MCP run, idle, finished) | dropped |
+| `context-ready` | during the run, `gate.verdict` is `pass`, `context` is `null` | `context` set |
+| `context-ready` | otherwise | dropped |
+| `step-start` | during the run; for a web run `context` is set; `step` is 1 when `steps` is empty, else the last step's number plus one and the last step has finished | a new `StepState` appended |
+| `step-start` | otherwise (out of order, repeated, before context, after a refusal) | dropped |
+| `tool-call` | during the run; `callId` is new; for a web run the last step is open and `step` equals its number | `calls[callId]` with `status: 'open'`, `startMs: atMs`; `callId` appended to `callOrder` |
+| `tool-call` | otherwise (duplicate `callId`, no open step, a step number that is not the open one, idle, finished) | dropped |
+| `tool-result` | `calls[callId]` is `open`, or `sending` after `run-finish` (below), and its `tool` matches | that call → `done` with `endMs`, `durationMs`, `summary`, `itemCount`, `sourceIds`; if it was `sending`, `approval.state` → `sent` and `status` → `finished` |
+| `tool-result` | the call is already `done`, `error` or `denied` | ignored: a repeated result is idempotent and cannot fire a second ticket |
+| `tool-result` | unknown `callId`, or a `tool` that does not match the call's | dropped |
+| `tool-error` | `calls[callId]` is `open` or `sending` | that call → `error` with `endMs`, `durationMs`, `message`; if it was `sending`, `approval.state` → `failed` and `status` → `finished`. During the run the run continues |
+| `tool-error` | the call is already `error` or `denied` | ignored |
+| `tool-error` | unknown `callId` | dropped |
+| `step-finish` | the last step is open and `step` equals its number | that step's `finishMs`, `finishReason` and `usage` set |
+| `step-finish` | otherwise | dropped |
+| `approval-request` | during the run, `calls[callId]` is `open` and its tool is `draft_contact` | that call → `awaiting-approval`; `approval = { callId, draft, state: 'pending' }` |
+| `approval-request` | otherwise | dropped |
+| `approval-response` | `calls[callId]` is `awaiting-approval`, `approved: true` | that call → `sending`; `approval.state` → `sending`. `status` is unchanged until the result arrives |
+| `approval-response` | the same, `approved: false` | that call → `denied`; `approval.state` → `denied`; if the run has finished, `status` → `finished`. **A denial leaves the run done, not awaiting approval** (the ruling on #66 and #90): nothing was sent and nothing failed |
+| `approval-response` | otherwise, during the run | dropped |
+| `text-delta`, `block` | any | ignored, by reference. The answer channel only (rule 2) |
+| `eval-result` | during the run, `source: 'web'`, `eval` is `null` | `eval` set |
+| `eval-result` | otherwise | dropped |
+| `run-finish` | during the run, and some call is `awaiting-approval` | `status` → `awaiting-approval`; `usage`, `totalMs`, `finishedAtMs` set |
+| `run-finish` | during the run, otherwise | `status` → `finished`; the same fields set. A call still `open` stays `open`: no result arrived, and the card says so (section 7.4) rather than marking it done |
+| `run-finish` | idle | dropped |
+| `run-error` | any status, idle included | `status` → `error`; `errorMessage`, `finishedAtMs` set; every `open`, `awaiting-approval` or `sending` call → `error`. Idle is allowed so that a trace that fails to load surfaces as a `run-error` with no run behind it (spec 03 §2) |
+
+**After `run-finish` or `run-error`** only the contact run's own sequence is accepted (D-018): `approval-response` for a call that is `awaiting-approval`, then `tool-result` or `tool-error` for that call once it is `sending`. A `run-start` is always accepted, because it is a restart. **Every other event after a finished run is ignored without being counted**: it is a late arrival, not a malformed run. That includes a second `APPROVE` while the send is in flight (spec 03 §8).
+
+An event type the reducer does not know cannot reach it: every event is parsed by `AgentEventSchema` at the source, and a value that fails parsing is counted by the source (spec 03 §1), not here. `dropped` is shown in the Trace tab, so a malformed run is visible rather than silently partial.
+
+## 7. Selectors
+
+`src/lib/run/selectors.ts`. Pure functions of `RunState` (and, where named, of the config). **Derived, never stored** (D-028): nothing here is kept in the store, timed, or set by a component.
+
+### 7.1 Loop phase
+
+`loopPhase(state): 'plan' | 'call' | 'read' | 'answer' | null`, evaluated in this order:
+
+1. No step has started, or the run is `idle` → `null`. This covers the gate and context moments, a refused gate (which never starts a step) and an MCP run before its call.
+2. Some call is `open` → `call`. An MCP run, which has no steps, is only ever `call` (D-030).
+3. The run has finished (`finished`, `awaiting-approval` or `error`) → `null`; the step statuses below still say what was reached.
+4. The last step has finished with `finishReason` `tool-calls` → `read`, until the next `step-start`.
+5. The last step has finished with any other reason → `answer`, until `run-finish`.
+6. The last step is open and has had no `tool-call`: step 1 → `plan`; a later step → `answer`. If that later step then calls a tool, rule 2 makes it `call`: the model decided to look again, and the loop shows it.
+7. The last step is open and all its calls have results → `call` still, until its `step-finish`.
+
+`loopSteps(state)` gives each of the four a status: `active` for the current phase; `done` for a phase reached earlier in this run; `idle` for one never reached. At the end of a run every reached phase is `done` and an unreached one stays `idle`: an MCP run ends with Call `done` and Plan, Read and Answer `idle`, because no model step ran (rule 4; section 13, item 12).
+
+### 7.2 Step counter, meter and think line
+
+- **The counter** (`data-part="round"`): `idle` before a step; `step N` while step N is the last started; after `run-finish`, `N steps` from `usage.steps` as `run-finish` carries it. An MCP run shows `mcp call`.
+- **The meter** (`data-part="meter"`): after `run-finish`, `<calls> calls · <totalMs>`; empty before. No "sample timings" wording (section 13).
+- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. Never a canned phrase.
+
+### 7.3 Gate card
+
+From `gate`, the run's `source` and the UI store:
+
+| State | `data-s` | Verdict slot |
+|---|---|---|
+| no run, ask box empty | `idle` | `armed` |
+| no run, the visitor is typing | `listen` | `N chars` from the UI store's ask text (UI state, not telemetry; spec 03 §3), or `command` when it starts with `/` |
+| web run, before `gate-result` | `active` | `screening` |
+| `gate-result` pass | `pass` | `pass · 4 checks` — the count is the length of the event's `checks` |
+| `gate-result` refuse | `refuse` | `refused · <name of the first failing check>` |
+| MCP run | `quiet` | `not used · mcp` |
+
+Each check's `data-pass` is the event's own `pass` for that name. A check the event does not name keeps no `data-pass`. The checks light together when `gate-result` is applied; the scan line is choreography after it (section 10), not a check passing on a timer (section 13).
+
+### 7.4 Tool cards
+
+`toolCardStatus(state, tool)`, from that tool's calls only:
+
+1. `get_lab` while `config.tools` marks it `later` → `later`, always.
+2. Any call `awaiting-approval` → `awaiting`; any `sending` → `sending`.
+3. Any call `error`, or a call still `open` after the run finished (no result arrived) → `error`; the card's line says which, from `message` or the words `no result`.
+4. Any call `open` → `active`.
+5. Any call `denied` and none of the above → `denied`.
+6. Any call `done` → `done`.
+7. No call: `quiet` while the run is `running`, `awaiting-approval` or finished; `idle` when no run has started.
+
+**Quiet is what the run has not used yet**, derived from the calls so far; it is never decided in advance from the recorded run (section 13, item 9). A card leaves `quiet` on its first `tool-call`.
+
+### 7.5 Context cards
+
+| Card | Status | Line |
+|---|---|---|
+| all seven | `idle` before `gate-result`, and after a refusal; `active` from a `pass` to `context-ready`; `done` after it; `quiet` for an MCP run | the config's idle line unless named below |
+| `question` | as above | after `context-ready`: `<promptChars> / <promptMax> chars · no history` |
+| `profile` | as above | the config's idle line, which says nothing about a cache, until a `step-finish` reports `usage.cachedInputTokens` above zero; from then on `cache hit · <tokens> tokens`, the sum over the steps that reported it. The provider reports cached input only at a step's end, so `context-ready` carries no cache field; a `null` or zero says nothing (section 13, item 8) |
+| `tools` | `active` while the loop phase is `plan`, else as above | after `context-ready`: `<toolCount> tools` |
+| `limits` | `active` while a step is open, `done` after `run-finish` | `step <last step> / <maxSteps> · <maxOutputTokens> tokens out` |
+| `format` | `active` while the loop phase is `answer`, `done` after `run-finish` | the config's line |
+
+### 7.6 Run state label and status line
+
+The top bar's run state (`data-part="run-state"`):
+
+| Run | `data-s` | Text |
+|---|---|---|
+| `idle` | `idle` | `ready` |
+| `running` | `busy` | `working`; an MCP run `mcp call` |
+| `awaiting-approval` | `busy` | `awaiting approval` |
+| `finished`, web, `eval.verdict` `verified` | `done` | `answered` |
+| `finished`, web, `failed` or `ungrounded` | `error` | `answered · failed checks` or `answered · ungrounded` |
+| `finished`, gate refused | `done` | `refused` |
+| `finished` after a denial | `done` | `not sent` |
+| `finished`, MCP | `done` | `returned` |
+| `error` | `error` | `error` |
+
+The drawer's status line (`data-part="drawer-status"`) is the evaluator's verdict and never more (D-019):
+
+- `eval.verdict` `verified`: `verified · <sources> sources · <calls> calls`.
+- `failed`: `failed · <first failing check>: <its detail>`. `ungrounded`: `ungrounded · <detail of tool-use>`.
+- Before `eval-result` in a web run: `working · step N`. A refused gate: `refused · <first failing check>: <its detail>`. An MCP run: `mcp · <calls> calls`. `run-error`: `error · <message>`. Idle: the config's sentence.
+- **The word "grounded" appears only when the `grounding` check passed.** A status line may never claim a check the event did not report as passed.
+
+### 7.7 Counters
+
+- **Calls**: the length of `callOrder`. **Sources**: the number of distinct ids across every `done` call's `sourceIds`. **Step N / max**: the last step's number over `config.model.maxSteps`.
+- The call number shown on a ticket and a timeline segment (`#n`) is the call's position in `callOrder`, starting at 1.
+
+## 8. The run timeline: `lanes()`
+
+`lanes(events: readonly AgentEvent[]): Timeline` in `src/lib/run/lanes.ts`, a pure function over `RunState.events`. It reads only `atMs` and event fields, so its axis is **measured run time** (D-028): a paced replay, a fast fixture or reduced motion changes no number on it.
+
+```
+Timeline = {
+  rows:   readonly Row[]
+  ticks:  readonly { atMs: number; type: AgentEvent['type']; seq: number }[]
+  nowMs:  number          // the last event's atMs
+  axisMs: number          // the right end of the axis
+  live:   boolean         // no run-finish or run-error yet
+  calls:  number
+}
+Row = { key: 'gate' | 'context' | 'agent' | `tools-${number}`; label: string; segments: readonly Segment[] }
+Segment = { kind: 'gate' | 'context' | 'plan' | 'read' | 'compose' | 'tool' | 'hitl'
+            startMs: number; endMs: number | null; label: string; callId: string | null }
+```
+
+**Rows, in order:**
+
+1. **gate** — one segment from `run-start` to `gate-result`, labelled with the verdict. Absent for an MCP run.
+2. **context** — from `gate-result` to `context-ready`, labelled `context`. Absent for an MCP run and after a refusal.
+3. **agent** — one segment per step boundary:
+   - step 1: `plan`, from its `step-start` to its first `tool-call`, or to its `step-finish` when it called nothing;
+   - step k ≥ 2: from step k−1's `step-finish` to step k's first `tool-call`, labelled `read`; when step k calls nothing, from step k−1's `step-finish` to step k's `step-finish`, labelled `compose`.
+   Absent when no step started.
+4. **tools** — one bar per `tool-call`, from its `atMs` to the `atMs` of its `tool-result` or `tool-error`, labelled `#n <tool>`. Bars are packed greedily: a call goes in the first lane whose last bar ended at or before its start, and a new lane opens otherwise; an open bar never ends. The first lane is labelled `tools`, the others are unlabelled. A `draft_contact` bar has kind `hitl` and ends at its `approval-request`: the draft is the tool's work, and the human's time deciding is not run time.
+5. **events** — one tick per event in `events`, at its `atMs`.
+
+**Axis.** While the run is live, `axisMs = max(1500, nowMs × 1.12)`; once it is done, `max(1000, totalMs ?? nowMs)` (v18's constants, which are layout values, not timings). `nowMs` is the last released event's `atMs`, never the wall clock, so an open segment is drawn to the last thing that happened. The axis shows `0 ms`, `axisMs / 2` and `axisMs`.
+
+**Events after `run-finish`** (the contact run's approval and send) are not on the timeline: the axis ends at `run-finish`. They are in the Trace tab.
+
+**What it shows:**
+
+| | While live | Done |
+|---|---|---|
+| open segments | drawn to `nowMs`, `data-open`, in their signal colour | an open bar (no result) drawn to the end with the `error` mark |
+| finished segments | their dim colour | their dim colour |
+| the last tick | `data-open` | plain |
+| the now line | at `nowMs` | hidden |
+| meta (`data-part="run-meta"`) | `running · <nowMs>` | `<calls> calls · <totalMs>` |
+
+**Rendering.** `RunTimeline` renders rows as a CSS grid; a segment's `left` and `width` are percentages of `axisMs`, so the timeline needs no measuring. A label that does not fit is clipped by CSS (`text-overflow`); each segment carries its full text, duration and offsets in `title` and in its accessible name. The lanes are a `<figure>` whose caption is the meta line; the ordered, accessible account of the run is the Trace tab (spec 03 §7). A refused run shows the gate row alone.
+
+**Reduced motion** keeps every real timing: the timeline is the same model; only the transitions of segments growing are removed.
+
+## 9. The stores
+
+Zustand 5: `createStore` from `zustand/vanilla` for each store, `useStore` from `zustand` and `useShallow` from `zustand/react/shallow` in the hooks (read from the Zustand 5 documentation on 2026-11-28, as the old spec 02 recorded; not re-checked for this spec). Each store is created once per page in a provider, so nothing is shared across navigations.
+
+### 9.1 The run store
+
+`src/lib/run/store.ts`. Holds `RunState` and exports exactly one mutator (rule 2):
+
+```
+apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns the same state
+```
+
+`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. Hooks, each on the narrowest slice:
+
+| Hook | Returns | Used by |
+|---|---|---|
+| `useRunStatus()` | `RunState['status']` | `RunAttributes`, spec 03's ask box and chips |
+| `useRunMode()` | `'replay' \| 'live' \| null` | **`ReplayBadge` only** (rule 4) |
+| `useRunStateLabel()` | `{ s, text }` (section 7.6) | the top bar |
+| `useGate()` | the gate card's row of section 7.3, without the typing case | `GateState` |
+| `useLoop()`, `useStepCounter()`, `useMeter()` | sections 7.1 and 7.2 | `LoopState` |
+| `useContextCard(key)` | `{ s, line }` | one context card |
+| `useToolCard(tool)` | `{ s, line }` | one tool card |
+| `useLanes()` | `Timeline` | `RunTimeline` |
+| `useDrawerStatus()` | section 7.6 | the drawer's status line |
+| `useApproval()` | `RunState['approval']` | the contact card (spec 03 §8) |
+| `useEvents()`, `useDropped()` | the log and the count | `TracePane` |
+| `useTicketEvents()` | the last accepted event and its index | `Wires` |
+| `useApply()` | `apply` | the run player and the contact flow |
+
+A hook that builds an object compares it with `useShallow`; `useLanes()` selects `events` and builds the timeline from it, so it re-runs once per accepted event.
+
+### 9.2 The UI store
+
+`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `bootSeen`, `traceView` (`events` or `json`). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
+
+### 9.3 The answer accumulator
+
+`src/lib/run/answer.ts`. Holds the answer channel of the current run: the text from `text-delta`, keyed by the step that was open when it arrived, and the cards from `block` events, each with its `seq`. A `run-start` with a new `runId` clears it. The Answer tab and the think line read it; the run store does not.
+
+## 10. The pacer
+
+`src/lib/replay/pacer.ts`. It sits between every event source — the replay player, the scripted contact sequence, the live adapter (spec 03 §1) — and `apply`. **It changes when an event is shown, never what is shown** (rule 3): every `atMs`, duration and count on screen is the recorded or measured one.
+
+### 10.1 The rule
+
+```
+wait before event n = max( cost(event n−1), min(atMs[n] − atMs[n−1], gapCapMs) ) / speed
+```
+
+- The first event waits nothing. `gapCapMs` is 1200 (D-005), so the cost is a minimum and the recorded pause a maximum: a run never goes faster than it reads, and never slower than it was recorded, beyond the cap.
+- `cost` is a property of the event just applied: the choreography it starts must finish before the next event lands.
+- An event the reducer drops still takes its cost; the pacer is upstream of the reducer and does not know.
+- `speed` divides the whole wait. Cancel aborts the pending release and emits nothing more (spec 03 §2).
+- The live adapter's events pass through the same pacer, so a live run reads like a recorded one with no second implementation; a live event that arrives later than its cost is released at once.
+
+### 10.2 Costs
+
+Every cost is a sum of motion tokens, written once as the exported constant `COSTS`, so retuning a token retunes the pacing. Spec 07 owns the tokens and their values; the values in the table are v18's, quoted so the run length can be checked, and the tokens they name are the ones spec 07 is asked to define.
+
+| Event just applied | Waits for | Cost | v18 |
+|---|---|---|---|
+| `run-start` | the board dimming | `dim` | 400 ms |
+| `gate-result` | the scan line, then the question ticket to the agent | `gate-scan + ticket-short` | 900 + 650 ms |
+| `context-ready` | one dot per context wire, staggered | `ticket-short + 6 × stagger` | 650 + 6 × 90 ms |
+| `step-start` | the loop step's status change | `status` | 300 ms |
+| `tool-call` | the call ticket reaching the tool card | `ticket-call` | 950 ms |
+| `tool-result` | the result ticket back to the agent | `ticket-result` | 850 ms |
+| `tool-error` | the card's status change | `status` | 300 ms |
+| `step-finish` | the loop step's status change | `status` | 300 ms |
+| `approval-request` | the contact card's status change | `status` | 300 ms |
+| `approval-response` | the same | `status` | 300 ms |
+| `text-delta` | nothing: the text is written into the pane as it comes | 0 | — |
+| `block` | the first: the answer ticket to the drawer, then the card landing; each later one: one stagger | first `ticket-answer + card-land`, later `stagger` | 800 + 420 ms; 90 ms |
+| `eval-result` | the status line's change | `status` | 300 ms |
+| `run-finish` | the drawer opening | `drawer` | 520 ms |
+| `run-error` | the status change | `status` | 300 ms |
+
+- The context count `6` is the number of context wires less one, read from the config's context cards (seven in v18), not typed.
+- **The table is chosen when a run starts, from the width and the motion preference:** a ticket cost whose wire is not drawn at that width (the context wires on a tablet, every wire on a phone, section 3) is replaced by `hold` (420 ms in v18, the wait v18 uses when a wire is not drawn); under reduced motion every cost is 0 and a run takes its recorded time with capped gaps. A change of width during a run does not change its table.
+- A `text-delta` storm is not coalesced: the Trace tab shows each one.
+
+## 11. Wires, tickets and the heartbeat
+
+`src/components/board/Wires.tsx`, one client island. All of it is decoration: `aria-hidden`, not in the tab order, and absent on phones and under reduced motion (except the static wires, which reduced motion keeps). The timeline and the Trace tab carry the same information as text (D-027).
+
+### 11.1 Wires
+
+- **Measured after hydration.** The island reads the rendered boxes of the cards (`getBoundingClientRect`, relative to the board) and writes one `<path>` per wire into the SVG. It re-measures on a `ResizeObserver` on the board and when fonts finish loading. There is no layout module: the cards are where CSS put them, and the wires follow.
+- **The wire set**, each with a key: `ctx-<key>` from each context card's right edge to the agent's left edge, spread down it (desktop only); `guard` from the gate's bottom centre to the agent's top centre; `tool-<tool>` from the agent's right edge to each tool card's left edge; `answer` from the timeline's bottom centre to the top of the closed drawer. v18's paths are horizontal cubic curves whose control points sit half the horizontal distance out, at least 24 px; the vertical wires are straight.
+- **Drawing in.** When the board assembles (section 12), each wire draws in by `stroke-dashoffset` over `wire-draw`, one `wire-stagger` apart (v18: 900 ms, 40 ms). Under reduced motion the wires are simply there.
+
+### 11.2 Tickets
+
+A ticket is a dot and, where it has one, a label travelling one wire. It is a `<div data-part="ticket">` in the ticket layer with `offset-path: path("<the wire's d>")`, animated by **one Web Animations API animation of `offset-distance`** from `0%` to `100%` (or back), with the ticket's duration token and `easing.packet` (D-010, rule 8). `offset-path: path()` takes its lengths in pixels and cannot be built from a `var()`, so the path string is written onto the element when the ticket starts. The wire behind it lights to its signal colour for the flight and keeps a faint trail that fades over `trail-fade` (v18: 600 ms).
+
+| Event applied | Ticket | Wire, direction | Label | Duration |
+|---|---|---|---|---|
+| `gate-result` pass | `question` | `guard`, down | the prompt from `run-start`, truncated by CSS | `ticket-short` |
+| `context-ready` | one dot per wire, no label, staggered | each `ctx-<key>`, in | — | `ticket-short` |
+| `tool-call` | `#n CALL` | `tool-<tool>`, out | the tool name; second line the input as compact JSON, truncated by CSS | `ticket-call` |
+| `tool-result` | `#n RESULT` | `tool-<tool>`, back | the result's `summary` | `ticket-result` |
+| the first `block` | `answer` | `answer`, down | the word `answer` | `ticket-answer` |
+| anything else | none | | | |
+
+- The colour is the wire's signal: the gate's evaluator green, context cyan, tools violet, `draft_contact` rose, the answer agent amber (spec 07). Signal colours mark these live states only (rule 7).
+- An MCP run sends its `tool-call` and `tool-result` tickets and nothing else.
+- **One ticket per accepted event.** The island starts a ticket when `useTicketEvents()` reports a new accepted index; an event the reducer ignored or dropped starts none, so a repeated result cannot fire a second flight. Concurrent labelled tickets stack upward one lane each so their labels do not overlap (v18: 44 px per lane).
+- A `run-start` removes every trail and ticket in flight.
+
+### 11.3 Heartbeat
+
+While the run is `idle`, the page is visible and the width is desktop, one unlabelled dot travels one context wire chosen at random every `heartbeat-interval`, over `heartbeat`, at reduced opacity (v18: every 3400 ms, over 1700 ms). It writes nothing to any store and claims nothing (rule 3). It stops when a run starts and never starts under reduced motion; the island checks the media query itself so no timer runs.
+
+## 12. The boot sequence and the board's assembly
+
+`src/components/shell/BootOverlay.tsx`.
+
+- **Once per tab.** `sessionStorage` holds one key, read and written inside a `try`; a browser that refuses storage plays the sequence every time, which is cosmetic and not an error.
+- **Off under reduced motion**, and never in a fixture state other than `boot` (spec 03 §9). The board is then simply there.
+- **No flash and no JavaScript dependency.** The server renders the board visible and the overlay `hidden`. A small inline script in the document head, before first paint, sets `data-boot` on `<html>` when the key is unset and reduced motion is not requested; CSS then shows the overlay's canvas and holds the board's regions at their pre-assembly state. Without JavaScript the script does not run and the page is complete (section 4.3).
+- **Skippable.** Any key, click or tap ends it at once: the overlay fades over `boot-fade` and the board assembles. The overlay is `aria-hidden` and takes no focus, so a screen reader user meets the page, and a keyboard user's first key both skips it and does its own work.
+- **The lines.** One line every `boot-line` (v18: 230 ms), a progress bar, then the fade. **Every line states only a true thing known at build time**, from the config, the registry and `src/lib/version.ts`, with a value that is a count or a name — never `ok`, `ready`, `armed`, `signed`, `tagged` or `listening`, because nothing is checked while it plays (section 13):
+
+  | Line | Value |
+  |---|---|
+  | `identity` | `config.identity.uri` |
+  | `content` | `<n> items · <s> sample` from the registry |
+  | `tools` | `<n>` from the config, then the tool names on two lines |
+  | `input gate` | `<n> checks` from the config |
+  | `mcp /api/mcp` | `<n> tools exposed` from the config |
+  | `model` | the configured model id |
+  | `limits` | `<promptMax> chars · <maxSteps> steps · <maxOutputTokens> tokens` |
+  | `release` | the version from `src/lib/version.ts`, or `untagged` (D-035) |
+
+- **Assembly.** When the overlay ends, the board's regions fade and slide in, one `assemble-stagger` apart, each over `assemble` (v18: 55 ms, 520 ms), then the wires draw in (section 11.1). After assembly on desktop and tablet the drawer opens on the Answer tab's welcome pane (spec 03 §5.2).
+- **Replay.** The top bar's mark and `/replay` (spec 03 §3.3) play the sequence again, ignoring the key, but not while a run is in progress. Under reduced motion they show the overlay with every line already present and no animation, dismissed by any key or click.
+
+## 13. What v18 does that the app does not copy
+
+v18 is the design reference for layout, type, colour and motion. Its behaviour was driven by timers and canned strings, and where that breaks a rule the app does not copy it. Each item is a ruling; later specs and reviews cite it by number (for example "spec 02 §13.5").
+
+1. **The skill-match card** ("6 of 7 the role asks for", with a gap the content does not hold) is invented. Answer cards come only from tool results through the card registry (D-003, spec 01).
+2. **The fit answer's prose is hard-coded.** The answer line is the model's text, or the recorded text of a recorded run.
+3. **The gate ticks its checks on a timer.** The checks change only on `gate-result`, all at once, each from its own `pass`; the scan line is choreography after the event (section 7.3).
+4. **The think and reread lines are canned.** The think line shows only text the model wrote in that step, and is empty otherwise (D-028).
+5. **"Grounded" is shown whenever there are sources.** The status line follows `eval-result`; "grounded" appears only when the grounding check passed (section 7.6, D-019).
+6. **The boot claims `signed`, `tagged`, `listening`, `armed` and `ready`** with nothing checked. The lines state counts and names known at build time (section 12).
+7. **The MCP reply's JSON-RPC id 7 is hard-coded.** The MCP tab plays a recorded MCP trace (spec 03 §5.4, spec 05).
+8. **"Cache hit" is shown without a provider signal.** The profile card shows a cache hit only once a `step-finish` has reported `usage.cachedInputTokens` above zero, and otherwise says nothing about a cache (section 7.5).
+9. **Unused tools are dimmed at the start of a run**, which requires knowing the run in advance. A card is quiet only until its first call (section 7.4).
+10. **Its timings measure animation**, and it labels them "sample timings". Every timing is a recorded `atMs` or `durationMs` (rule 3); the label is gone.
+11. **The REPLAY badge is hidden on phones.** It is visible at every width (rule 4).
+12. **An MCP run animates Plan, Read and Answer** although no model step ran. An MCP run shows Call only, the gate `not used · mcp` and the context cards quiet (D-030).
+13. **Signal colours are used statically**: the amber brand mark and skill gaps, green "expert" levels and boot results, cyan JSON keys and "cache hit", violet card ids. Static text uses the text tokens; signal colours mark live states only (rule 7).
+14. **A radial-gradient dot grid and large drop shadows.** No gradients and no glow blurs (rule 7); whether a dot grid without a gradient exists, and which shadows, is spec 07's.
+15. **Tickets move on `requestAnimationFrame` with a hand-written cubic**, and the canvas tokens disagree with the page (650 against 950 ms). Tickets are the Web Animations API on `offset-path` with token durations and easings (section 11.2, rule 8).
+16. **Contact has no Deny, "awaiting approval" never clears, and there is no approval event.** Spec 03 §8.
+17. **The tablist has no panels, no `aria-controls` and no arrow keys; nothing manages focus on the answer or the approval.** Spec 03 §5 and §8.
+18. **The tool contract appears on mouse hover only.** It also appears on focus (section 1).
+19. **`/` focuses the ask box and swallows the slash.** Spec 03 §3.
+20. **A typed question plays "the closest recorded run".** With live mode off the ask box takes slash commands only (D-031).
+21. **Event payloads are display strings.** Events are typed objects (spec 01); display strings are built from their fields.
+22. **The board is invisible until script assembles it.** The server renders it visible; only the boot's inline gate hides it, and only when script runs (section 12).
+23. **The gate lists three checks.** The app lists the four the gate runs, `length` included (D-030, rule 24); at narrow container widths they hide as section 3.4 says.
+24. **The phone drawer is kept as v18 has it**: in the page flow at the end of the column, full width, always expanded, with no toggle and no focus trap; its tabs still work (spec 03 §5.1).
+
+## 14. How this is verified
+
+| Claim | How |
+|---|---|
+| Every region is complete in the HTML with JavaScript off | `tests/e2e/page.spec.ts` with `javaScriptEnabled: false` at 1440, 820 and 390: every region of section 1 by its `data-region`, each card with its config text and idle `data-s`, the four drawer panels visible, the ask box's `/resume` link, no boot overlay. U-2's "done when" |
+| The attributes are the ones section 2 lists | `tests/e2e/attributes.spec.ts`: each attribute exists with a value from its list, at idle and in the `running` and `answer` states |
+| The layout follows the breakpoints in CSS alone | the same suite at 1440, 1024, 1023, 820, 768, 767 and 390: the grid areas, the board not scrolling at desktop widths (short screens at 1440 × 800 included), nothing laid under the closed drawer, no sideways scroll at any width from 360 to 1920 |
+| The gate's container queries | the same suite resizes the gate's container across 520 and 380 px and asserts which parts are visible, and that the checks stay in the accessibility tree |
+| Every row of the reducer's table | `tests/unit/reducer.test.ts`, one case per row, named by event and guard; a totality sweep applying every event type in every status; `reduce(s, textDelta) === s` and the same for `block`; a repeated `tool-result` returns the state by reference; two calls to one tool with the first result arriving after the second call both land and nothing is dropped. U-3's "done when" |
+| The contact sequence after `run-finish` | the same suite: approve then `tool-result` → `finished`, approval `sent`; approve then `tool-error` → `finished`, approval `failed`; deny → `finished`, call `denied`, never `awaiting-approval`; any other event after `run-finish` is ignored and `dropped` stays the same |
+| The selectors are derived from events alone | `tests/unit/selectors.test.ts` over every fixture of spec 03 §9: the loop phase after each event index, with rules 1 to 7 of section 7.1 each covered; an MCP run ends with Call alone `done`; a refused gate never starts the loop; tool cards are `quiet` until their first call; the status line says "grounded" only when grounding passed |
+| `lanes()` follows the recorded offsets | `tests/unit/lanes.test.ts`: each segment's start and end equal the fixture's `atMs` values; three concurrent calls pack into three lanes and a later call reuses the first free one; a `draft_contact` bar ends at its `approval-request`; events after `run-finish` are absent; the axis formulas; the output is identical whether the trace was replayed at 1×, with the pacer off or under reduced motion. U-6's "done when" |
+| The stores | `tests/unit/store.test.ts`: one mutator, per-provider isolation, `apply` hands `text-delta` and `block` to the accumulator and not to the reducer; the UI store holds none of the run's fields |
+| The pacer | `tests/unit/pacer.test.ts`: each cost equals its token sum, asserted against the token module and never a literal; the longer of cost and capped gap wins; the first event waits nothing; the phone and reduced-motion tables; `speed` divides the wait. `tests/e2e/pacing.spec.ts`: a featured replay's wall-clock length is within a loose band of the sum of its costs and capped gaps |
+| Tickets are WAAPI, from tokens, one per accepted event | `tests/e2e/motion.spec.ts` with spec 09's collector over a run: every ticket animation is `offset-distance` with its token's duration and easing; a duplicated `tool-result` in a fixture starts no second ticket; at 390 px and under reduced motion no ticket starts. U-10's "done when" |
+| Wires follow the rendered boxes | the same suite: each wire's end points lie on the edges of the two boxes it joins, within 1 px, at 1440 and 820, and after a resize |
+| The boot runs once, skips, says only true things | `tests/e2e/boot.spec.ts`: on a first load the overlay shows; a key ends it and the board is fully visible; a reload in the same context shows none; under reduced motion there is none; every line's value equals the config, the registry or `version.ts`, and no line contains `ok`, `ready`, `armed`, `signed`, `tagged` or `listening`. U-11's "done when" |
+| Nothing animates a layout property | spec 09's choreography check: only `transform`, `opacity`, colours, `stroke-dashoffset` and `offset-distance` animate. The drawer opens by `transform`, not by animating its height (spec 03 §5.1) |
+| Each state matches its board | spec 08's comparison over the 24 boards (D-032). Not this spec's check |

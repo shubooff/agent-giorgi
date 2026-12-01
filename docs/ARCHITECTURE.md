@@ -1,240 +1,213 @@
 # Architecture
 
-> Supersedes sections 2, 3 and 5 of `docs/research/00-original-spec.md` where they differ. Section 14 lists what is still open. Library facts were checked against current documentation on 2026-11-28; items not checked say so.
+> The design is `docs/design/concepts/agent-v18.html` (D-027). Section 14 lists what is still open. Library facts were checked against current documentation on 2026-11-28 and, for the AI SDK's step parts, on 2026-12-01; items not checked say so.
 
 ## 1. What the system is
 
 One screen, two audiences.
 
-- **Humans** see an agent run: a graph of the agent, its memory, its tools and its evaluator on the left, and the answer as structured blocks on the right. On a phone the graph is a vertical timeline.
+- **Humans** see an agent answer one question about Giorgi. They see the context it was given, the gate that screened the question, its loop (Plan, Call, Read, Answer), every tool call on a timeline, and the answer as cards in a drawer.
 - **Machines** get the same content without the screen: a remote MCP server, `/llms.txt`, and Markdown when they ask for it.
 
 Three principles decide most questions below.
 
-1. **Nothing on screen is invented.** If a node lights up, an event caused it. If a number is shown, something measured it. A recorded run is labelled as recorded.
-2. **One content source.** The graph, the agent's tools, the MCP server, `/llms.txt`, the Markdown view and the plain résumé page all read the same validated content.
-3. **One event contract.** A recorded run and a live run produce the same events, and the interface cannot tell them apart.
+1. **Nothing on screen is invented.** If a card lights up, an event caused it. If a number is shown, something measured it, and a timing is measured run time, never animation time. A recorded run is labelled as recorded.
+2. **One content source.** The tools, the cards, the MCP server, `/llms.txt`, the Markdown view and the plain résumé page all read the same validated content.
+3. **One event contract.** A recorded run and a live run produce the same events, and the interface cannot tell them apart. Only the REPLAY badge knows which one is playing.
 
 ## 2. Overview
 
 ```
-content/ + agent.config.ts ──(Zod)──► content registry ──► tools registry
+content/ + agent.config.ts ──(Zod)──► content registry ──► tools registry (6 tools)
                                            │                     │
         ┌──────────────────────────────────┼─────────────────────┼───────────────┐
         ▼                                  ▼                     ▼               ▼
   /resume (static HTML)        /llms.txt, /api/markdown     /api/agent      /api/mcp
-                                                          (live, streamed)  (read-only)
-                                                                 │
-   traces/*.json (recorded runs) ──► replay player ──┐           │ live adapter
+                                                       gate → streamText    (read-only)
+                                                         → adapter
+   traces/*.json (recorded runs) ──► replay player ──┐           │
                                                      ▼           ▼
                                                AgentEvent stream (one union)
-                                                     │
+                                                     │  (pacer: when, never what)
                               ┌──────────────────────┴──────────────────────┐
                               ▼                                             ▼
-                     graph reducer → Zustand store               stage channel (text, blocks)
+                     run reducer → Zustand run store            answer channel (text, blocks)
                               │                                             │
-               desktop: graph view (HTML + SVG)                   Artifact Stage (drawer /
-               mobile: execution timeline                          bottom sheet), trace view
+          gate · loop · context cards · tool cards · timeline     drawer: Answer, Trace tabs
 ```
+
+The page itself (`/`) is rendered on the server from the config and the registry; the client parts above only run and animate a run.
 
 ## 3. Content model
 
-- `agent.config.ts` holds identity, links, the node graph (memory clusters, tools, evaluator), the featured queries and feature switches. It is parsed by one Zod schema at build time; a bad config fails the build.
-- `content/` holds the long-form material: ADRs, case studies, the stack matrix. Each file is validated by the same schemas. Every item has a stable `id`; ids are what the evaluator checks (section 7).
-- Each graph node has a URI for display (`tool://adr-retriever`) and a slug for code (`adr_retriever`). AI SDK and MCP tool names must be plain identifiers, so the registry maps slug ↔ URI in one place.
+- `agent.config.ts` holds identity, links, the model and its limits, the six tools with their descriptions and MCP exposure, the context cards, the gate's check lists, the featured queries (the suggestion chips and their follow-ups), the slash commands and the feature switches. One Zod schema parses it at build time; a bad config fails the build.
+- `content/` holds five kinds (D-029): **about** (story, principles, contact), **skill** (area, level, proof), **project** (anonymised work), **role** (role, period, proof) and **lab** (side projects, after launch). Each item has a stable `id`; ids are what the evaluator's grounding check reads (section 7).
+- Every item starts as a sample (`sample: true`, shown with a `SAMPLE` tag); a release gate fails while any remain (D-016).
 - Client work is described without client names or internals unless the owner marks an item as publishable.
 
 ## 4. The event contract
 
-`AgentEvent` is one Zod discriminated union. Everything the interface does during a run is a reaction to one of these.
+`AgentEvent` is one Zod discriminated union (D-001, D-028). Every event carries `seq` (its position) and `atMs` (milliseconds from `run-start`), both recorded, never computed at play time. Exact field names are in spec 01.
 
-| Event | Carries | Effect on the graph |
+| Event | Carries | What it drives |
 |---|---|---|
-| `run-start` | run id, mode (`replay` or `live`), prompt | Agent → `PLANNING`; other nodes dim |
-| `tool-call` | call id, node id, input | Agent → `ROUTING`; node → active; packet travels out |
-| `tool-result` | call id, node id, summary, measured `durationMs` | Node → done; packet travels back |
-| `tool-error` | call id, node id, message | Node → error |
-| `approval-request` | call id, node id, the draft to approve | Node → awaiting approval |
-| `approval-response` | call id, approved | Node → active or denied. Emitted by the browser (section 8) |
-| `synthesis-start` | — | Agent → `SYNTHESIZING` |
-| `text-delta`, `block` | text, or one typed UI block | **None.** Stage channel only |
-| `eval-result` | list of checks with pass or fail, verdict | Evaluator → verified, failed or ungrounded |
-| `run-finish` | token usage, step count, total ms | Agent → `VERIFIED` or `FAILED`, or `AWAITING_APPROVAL` when an approval is pending; stage opens |
-| `run-error` | message | Agent → `ERROR` |
-
-Every event also carries a sequence number and a time offset from the start of the run. Exact field names are in spec 01.
+| `run-start` | run id, mode (`replay`, `live`), source (`web`, `mcp`), prompt, query id | state → working; everything resets |
+| `gate-result` | verdict, checks `{name, pass}` | gate card; gate lane |
+| `context-ready` | prompt characters, tool count | context cards; context lane |
+| `step-start` | step number | agent lane; Plan on step 1, end of Read after it |
+| `tool-call` | call id, tool, input | Call; the tool card goes busy; its lane bar starts |
+| `tool-result` | call id, tool, summary, `durationMs`, item count, `sourceIds` | the tool card goes done; its bar ends |
+| `tool-error` | call id, tool, message, `durationMs` | the tool card goes error |
+| `step-finish` | step number, finish reason, usage (with cached input tokens or null) | Read when the reason is tool calls; step counter; "cache hit" on the profile card only when cached tokens were reported |
+| `approval-request` | call id, the draft | the `draft_contact` card awaits a human |
+| `approval-response` | call id, approved | approve or deny; emitted by the browser (section 8) |
+| `text-delta`, `block` | text, or one typed answer card | **answer channel only**; never run state |
+| `eval-result` | checks with pass or fail, verdict | the drawer's status line |
+| `run-finish` | usage, steps, total ms | state → done, or awaiting approval |
+| `run-error` | message | state → error |
 
 Rules:
 
-- The graph reducer is a pure function `(state, event) → state`. It ignores `text-delta` and `block`, which is what keeps the graph away from token-rate updates.
-- Memory reads are tool calls (`read_memory` with a `cluster` argument, one node per cluster). That is the only way a memory node lighting up can be real.
-- **Live adapter.** The agent phases are derived from AI SDK stream parts, not timers: `start` → `run-start`; `tool-call`, `tool-result`, `tool-error` map directly; a draft returned by the contact tool → `approval-request` (section 8); the first `text-start` after a tool result → `synthesis-start`; `finish` → evaluator, then `run-finish`. Tool durations are measured by a wrapper around each tool's `execute`. The endpoint awaits the adapter to its end, so the last two events are always written before the stream closes.
-- **Replay player.** Reads a recorded `AgentEvent[]` and emits it with the recorded gaps, capped so no gap exceeds about 1.2 s.
+- **The run reducer is a pure function `(RunState, AgentEvent) → RunState`.** It ignores `text-delta` and `block`. It counts and drops events that break the contract instead of throwing.
+- **Derived, never stored:** the loop phase, each card's status, the counters (calls, sources, step N of 4) and the timeline's lanes are pure functions of run state. Plan runs from step 1's `step-start` to its first `tool-call`; Call from a `tool-call` to its result; Read from a `step-finish` with reason tool calls to the next `step-start`; Answer is the last step to `run-finish`.
+- **The timeline** is `lanes(events)`: a gate lane (`run-start` → `gate-result`), a context lane (`gate-result` → `context-ready`), an agent lane (plan, read and compose segments) and one lane per concurrent tool call (call → result, matched by call id). The axis is measured run time.
+- **Live adapter.** AI SDK 7 stream parts map one to one where they can: `start-step` → `step-start`, `tool-call`, `tool-result` and `tool-error` directly, `finish-step` → `step-finish` with its `usage`, a draft returned by `draft_contact` → `approval-request`, `finish` → evaluator, then `run-finish`. The gate and the context step run on the server before `streamText` and emit their own events. Tool durations are measured by a wrapper around each tool's `execute`. The endpoint awaits the adapter to its end.
+- **Replay player.** Reads a recorded `AgentEvent[]` and emits it with the recorded gaps, each capped at about 1.2 s.
 
-## 5. Graph state and graph view
+## 5. The page and run state
 
-- A Zustand store holds: agent phase, a status per node, the last telemetry line per node, and a packet counter per edge. Statuses depend on the kind of node: memory `idle`, `active`, `done`, `error`; tool the same plus `awaiting-approval` and `denied`; evaluator `idle`, `verified`, `failed`, `ungrounded`.
-- Layout is computed by `layout.ts` from the config: fixed node sizes, radial positions, edge paths. It is a pure function with no browser APIs, so it runs on the server.
-- **The graph is our own view, not React Flow (D-012).** Nodes are absolutely positioned HTML elements; edges are paths in one SVG layer behind them; both are rendered by Server Components from `layout.ts`. Each node has a small client part that subscribes to its own slice (`useNodeStatus(id)`) and sets `data-status`; the look of each status is CSS.
-- The graph fits its container by one `transform: scale()` on the single layer that holds both the edge SVG and the nodes, so type, geometry and packet paths scale together (D-020). The scale has CSS defaults from a few width steps, so the first paint is right without JavaScript; a small client observer refines it after hydration. The stage is 520px wide, and the "camera" move when it opens is a transform on the graph wrapper.
-- Approval never changes a size: the approve and deny panel fades in below the contact node, in space the layout always reserves. There is no free pan or zoom: with about nine fixed nodes there is nothing to navigate.
-- Why not React Flow: the graph is fixed and not editable, so its pan, zoom, drag, connect and selection machinery would be unused, while costing a client bundle, a hydration step before the graph is interactive, and a server-rendering setup of its own. Version 13 was released on 2026-11-16 with a rewritten store API and no indexed documentation yet. The view sits behind one component (`GraphView`, fed by `layout.ts` and the store), so a library can replace it if the graph ever becomes editable or large.
+- **Regions** (v18): a top bar (squared-G mark, name, version tag, repository link, run state, REPLAY badge); seven context cards (who, profile, this question, rules, tools, format, limits); the ask box with suggestion chips and slash commands; the gate card; the agent card with the loop and its step counter; the run timeline; six tool cards; the drawer with Answer, Trace, MCP and Colophon tabs; the boot overlay.
+- **Server.** `/` is a static Server Component. Every region's markup, text and idle state comes from the config and the registry, including the welcome answer in the drawer and the limits card. With JavaScript off the page is complete; the ask box points to `/resume`.
+- **Client.** Small islands, each subscribing to one slice and setting `data-s` on its region; the look of each status is CSS: `GateState`, `LoopState`, `ContextCardState`, `ToolCardState`, `RunTimeline`, `AnswerPane`, `TracePane`, `AskBox`, `DrawerTabs`, `BootOverlay`, `Wires`.
+- **Two stores.** The run store holds run state from the reducer (rule 2). A separate UI store holds what is not telemetry: drawer open, active tab, ask text, boot seen. The answer accumulator holds the answer channel.
+- **Wires and packets.** An SVG layer behind the cards draws the wires from the rendered boxes after hydration; a ticket travels a wire with the Web Animations API on `offset-path` when an event names that edge (question to agent, call to tool, result back, answer to drawer). They are decoration and `aria-hidden`. Phones have no wires; under reduced motion the wires are drawn static, with no draw-in, no tickets and no heartbeat.
+- **Breakpoints** are CSS only: desktop ≥ 1024 px (three columns, the board never scrolls, the drawer overlays the bottom); tablet 768–1023 px (centre and tools columns, context under the agent); phone < 768 px (one column, the drawer in the page flow at the end, full width and always open, no wires). Two phone behaviours read `matchMedia` after hydration: following the working card by scrolling, and turning packets off.
+- **A pacer** sits between the event source and the reducer and releases each event no sooner than the previous event's transition has finished, so a replay reads as one gesture. It changes when things are shown, never what.
 
 ## 6. Live agent
 
 - `POST /api/agent`, Node runtime on Vercel Functions. AI SDK 7 `streamText` with `@ai-sdk/anthropic`.
-- Model is a config value. Default: the Haiku tier (`claude-haiku-5-5`), because the task is retrieval and summarising over a small corpus and the endpoint is public. Decide with current prices at implementation.
-- Limits: prompt at most 300 characters, `stopWhen: isStepCount(4)`, `maxOutputTokens: 1200`. One prompt is one run: the endpoint accepts only `{ prompt }`. There is no chat history and no second request, which removes a class of abuse and keeps cost per run bounded (D-007, D-018).
+- The model is a config value. Default: the Haiku tier (`claude-haiku-5-5`); decide with current prices at implementation.
+- Limits: prompt at most 300 characters, `stopWhen: isStepCount(4)`, `maxOutputTokens: 1200`. One prompt is one run: the endpoint accepts only `{ prompt }`. There is no chat history and no second request (D-007, D-018).
 - The response is a stream of `AgentEvent`s and nothing else. The browser validates each one with Zod. No `useChat` and no client AI library.
-- Tools: `read_memory`, `get_stack`, `search_adrs`, `inspect_github` (GitHub API with a server token, cached for an hour by time-based fetch revalidation; `cacheComponents` stays off), `contact_dispatch` (drafts only, section 8).
-- **Blocks come from tool results, not from the model.** A registry maps each tool's typed output to a UI block (`ADRCard`, `TopologyCard`, `StackMatrix`, `ContactCard`, `RepoCard`). The model writes only the short narrative around them. This keeps the stage typed and makes grounding checkable.
-- System prompt: speaks about Giorgi in the third person, answers only from tool results and cites the id of each item it uses (for example `[adr-003]`), declines anything else in one sentence. A visitor can still make it say odd things; they cannot make it speak *as* Giorgi.
+- Tools (D-029): `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab` (after launch) and `draft_contact` (drafts only, section 8).
+- **Answer cards come from tool results, not from the model.** A registry maps each tool's typed output to a card; the model writes only the short line around them.
+- System prompt: speaks about Giorgi in the third person, answers only from tool results and cites the id of each item it uses (for example `[project-002]`), declines anything else in one sentence.
 
-## 7. Evaluator
+## 7. Gate and evaluator
 
-`eval://engineering-standards` is a deterministic function that runs on the server at the end of a run. No model call.
+**Gate (D-030).** A deterministic function on the server, before any model call. Four checks, each able to fail: `length` (1–300), `injection` (a fixed phrase list), `on-topic` (a keyword list), `personal-data` (e-mail, phone and card-number patterns). A failed gate ends the run with `gate-result` and `run-finish`; the model is never called. The labels say what each check does.
 
-1. **Schema**: every tool output and every block is validated at run time.
-2. **Grounding**: every id the model cites in its text was returned by a tool in this run, and if tools returned items the text cites at least one.
-3. **Tool use**: the answer followed at least one tool result. A reply with no tool call is labelled `UNGROUNDED`, not verified.
-4. **Completion**: the run ended with a normal stop, not on the token limit or the step limit.
+**Evaluator (D-019).** `eval://engineering-standards`, deterministic, at the end of a run. No model call.
 
-Each check can fail on a real run (D-019). The first draft's checks could not: blocks are built from tool results, so checking them against tool results always passed. The interface shows a failure. It does not judge the prose; the node's label says what it checks so it does not claim more.
+1. **Schema**: every tool output and every card is validated at run time.
+2. **Grounding**: every id the model cites was returned by a tool in this run, and if tools returned items the text cites at least one.
+3. **Tool use**: the answer followed at least one tool result; otherwise the verdict is `ungrounded`.
+4. **Completion**: the run ended on a normal stop, not on the token or step limit.
 
-## 8. Replay and contact
+The drawer's status line shows the verdict. "Grounded" appears only when the grounding check passed.
 
-- **Recorded runs.** `pnpm trace:record <query-id>` runs the featured prompt against the local live endpoint and saves the `AgentEvent[]` with its real durations and token counts to `traces/`. CI validates every trace against the schema, so a contract change that breaks a trace fails the build. The interface shows `REPLAY · recorded <date>`.
-- **Launch order (D-013).** The live endpoint is built before launch but is switched off in production (`LIVE_AGENT=off`); it exists so the owner can record the featured traces locally with their own key. The public site launches with recorded runs and contact only. Opening live prompts to visitors is a later milestone with its own protections (section 13). While the graph and stage are being built, hand-written fixture traces in `tests/fixtures/` drive them; fixtures never ship.
-- **Contact is draft, then approve (D-018).** The agent never sends. On the live path the `contact_dispatch` tool validates the model's draft and returns it, and the run ends with the contact node awaiting approval and the stage open on the `ContactCard`, filled with the draft. On the replay path the contact chip plays the same events from a short script, with an empty form, because the message is the visitor's. In both, `APPROVE` makes the browser post the form as the human left it to `POST /api/contact`, and the browser emits `approval-response` and then `tool-result` or `tool-error` with the duration it measured. `DENY` ends the run with the node denied.
-- **One endpoint sends.** `dispatchContact()` is called only by `/api/contact`. It validates with Zod, sends to a recipient fixed in server configuration, and uses Resend when a key is present or returns a clearly labelled mock when not. The agent endpoint cannot reach it, so the bot check and the one rate-limit rule protect every send.
-- **No domain is needed at first (D-015).** Without a verified domain Resend sends from `onboarding@resend.dev` only to the account owner's own address, which is exactly this case: the only recipient is the owner. The visitor's address goes in `Reply-To`. A verified domain later changes only the sender address.
-- Approval is a step for the human, not a security control: anyone can post to `/api/contact` directly. The bot check, the rate limit, the length caps and the fixed recipient are the protection.
-- **Test-only routes (D-021).** Only when `NEXT_PUBLIC_E2E=1`: `/?fixture=<name>&pause=<index|last>` replays a fixture and stops at that event, and `/e2e/states` renders every node, block, top strip and dock state. They never exist on a preview or production deployment.
+## 8. Replay, launch and contact
+
+- **Recorded runs.** `pnpm trace:record <query-id>` runs a featured prompt against the local live endpoint and saves the `AgentEvent[]` with its real durations and token counts to `traces/`. CI validates every trace against the schema. The interface shows `REPLAY · recorded <date>`.
+- **Launch (D-013, D-031).** The live endpoint is built before launch and switched off in production (`LIVE_AGENT=off`). With it off, the suggestion chips play recorded runs and the ask box accepts slash commands only, saying that live questions are off. Hand-written fixtures in `tests/fixtures/` drive development and never ship.
+- **Slash commands** need no model: `/whoami` plays the recorded about run, `/stack` and `/rules` open the Colophon tab, `/replay` replays the boot sequence, `/help` lists the commands.
+- **Contact is draft, then approve (D-018, D-029).** The agent never sends. On the live path `draft_contact` validates the model's draft and returns it; the run ends with its card awaiting approval and the Answer tab showing the draft. On the replay path the contact chip plays the same events with an empty form, because the message is the visitor's. `APPROVE` makes the browser post the form as the human left it to `POST /api/contact`, then emit `approval-response` and `tool-result` or `tool-error` with the duration it measured. `DENY` ends the run with the card denied.
+- **One endpoint sends.** `dispatchContact()` is called only by `/api/contact`. It validates with Zod, sends to a recipient fixed in server configuration through Resend (or returns a labelled mock without a key), and the agent endpoint cannot reach it.
+- **No domain is needed at first (D-015).** Resend's test sender delivers to the owner's own address; the visitor's address goes in `Reply-To`.
+- **Test-only routes (D-032).** Only when `NEXT_PUBLIC_E2E=1`: `/?state=<name>&pause=<index|last>` opens one of the eight design states, and `/e2e/states` renders every component state. They never exist on a preview or production deployment.
 
 ## 9. Machine protocols
 
-- **MCP**: `app/api/mcp/route.ts` with `mcp-handler` 2 (stateless Streamable HTTP, no Redis). Tools are generated from the same registry and are read-only: memory, stack, ADRs. Contact is not exposed.
+- **MCP**: `app/api/mcp/route.ts` with `mcp-handler` 2 (stateless Streamable HTTP, no Redis). Tools are generated from the same registry and are read-only. `draft_contact` is not exposed. The MCP tab shows the install command and which tools are exposed.
 - **`/llms.txt`**: a static route generated from the content registry.
-- **Markdown**: a `rewrites()` entry in `next.config.ts` that matches `/` when `Accept` contains `text/markdown` and serves `/api/markdown`, which sets `Vary: Accept`. No `proxy.ts`, so the HTML page stays static.
-- **`/resume`**: a plain, static, crawlable page of the same content, linked from the top strip. It is the 30-second path for a recruiter and the fallback for anything without JavaScript.
+- **Markdown**: a `rewrites()` entry in `next.config.ts` that matches `/` when `Accept` contains `text/markdown` and serves `/api/markdown`, which sets `Vary: Accept`. No `proxy.ts` (D-009).
+- **`/resume`**: a plain, static, crawlable page of the same content, linked from the top bar.
 
 ## 10. Rendering and performance
 
-- `/` is a static Server Component: top strip, command dock, JSON-LD, and the whole graph (nodes and edges) already in the HTML. The first paint needs no JavaScript; the client code that arrives later only animates state.
-- The mobile timeline is semantic HTML rendered on the server from the same config. Desktop and mobile are switched by CSS, so there is no hydration mismatch and no viewport check in JavaScript.
+- `/` prerenders. The first paint needs no JavaScript.
 - Budgets, lab mobile: LCP ≤ 2.0 s, CLS ≤ 0.05, and a JavaScript byte budget for `/` set after the first build and only ever lowered.
-- React Compiler is on. Node client parts are small and subscribe to one slice each, so no manual memoisation is expected; add it only where a measurement shows a need.
+- React Compiler is on. Islands subscribe to one slice each, so no manual memoisation is expected; add it only where a measurement shows a need.
+- The version tag is the latest git tag, written at build time into a generated module (D-035).
 
 ## 11. Motion
 
-- All durations, easings and the one spring live in `src/lib/motion/tokens.ts`, generated from the design system (step 5).
-- **Choreography must be inspectable.** State changes use CSS transitions or the Web Animations API, so a test can read `document.getAnimations()` and compare with the tokens. The signal packet is an element animated along the edge path with `offset-path`, not SMIL `<animateMotion>`, which tests cannot read and `prefers-reduced-motion` cannot switch off in CSS.
-- The drawer is the one spring (`motion`). It is tested by its end state and by time to settle.
-- Coral is one signal, "needs a human": approval pulses, an error is static, and each also carries a text label and an icon. Revisited when the design is made.
-- Reduced motion: no packets, no heartbeat, no spring; states change at once and the run ends in the same final state.
+- All durations and easings live in `src/lib/motion/tokens.ts`, generated from the pinned design system.
+- **Choreography is inspectable**: CSS transitions or the Web Animations API, so a test can read `document.getAnimations()` and compare with the tokens. Tickets travel wires with `offset-path`, not `requestAnimationFrame` as in the prototype.
+- Signal colours mark live states only: agent amber, context cyan, tool violet, evaluator green, human-in-the-loop rose. Each also carries a text label.
+- Reduced motion: static wires, no tickets, no heartbeats, no boot sequence, no typewriter; states change at once and the run ends in the same final state with the same measured timings.
 
 ## 12. Accessibility
 
-- The mobile timeline doubles as the accessible view of a run: an ordered list of steps, also present for screen readers on desktop.
-- An `aria-live="polite"` region announces phase changes and the approval request.
-- Keyboard: `Cmd+K` focuses the dock, `Esc` closes the stage, chips and `APPROVE` / `DENY` are buttons in tab order, and focus moves to `APPROVE` when an approval is pending.
-- The desktop stage is not a modal and never traps focus. While an approval is pending, `Esc` neither closes the stage nor denies; `DENY` is the way out. The mobile bottom sheet traps focus while open, because it covers the page.
+- The Trace tab's event list is the accessible run log, present for screen readers at every width. One `aria-live="polite"` region announces phase changes, the answer and an approval request.
+- The drawer's tabs are a proper tablist (`aria-controls`, panels, arrow keys).
+- Keyboard: `/` focuses the ask box without swallowing the character; `Esc` leaves the ask box, then closes the drawer; chips, tool cards, tabs, `APPROVE` and `DENY` are buttons in tab order; tool contracts shown on hover are also shown on focus.
+- While an approval is pending, focus moves to the first empty field of the draft, or to `APPROVE` when the draft is valid; `Esc` neither closes nor denies. The drawer never traps focus: on desktop and tablet it overlays the board's bottom, and on phones it is part of the page flow.
 
 ## 13. Abuse, cost and privacy
 
 What the Hobby plan gives, read from Vercel's documentation on 2026-11-28:
 
-- **BotID** Basic is free on every plan. Deep Analysis is Pro and above, charged per call.
-- **WAF rate limiting** is on every plan. Hobby has one rate-limit rule per project (inside three custom firewall rules), keyed by IP or JA4, fixed window of 10 s to 10 min, with 1,000,000 allowed requests included.
-- The rate-limit SDK (`@vercel/firewall`, `checkRateLimit`) needs a dashboard rule with a rate-limit id, and that rule counts as the project's one rule on Hobby. So launch uses one dashboard rule and no SDK call.
-- Functions: up to 300 s, 1,000,000 invocations a month. Over a Hobby limit, the feature stops for 30 days.
+- **BotID** Basic is free on every plan. Deep Analysis is Pro and above.
+- **WAF rate limiting**: one rate-limit rule per project on Hobby, keyed by IP or JA4, fixed window of 10 s to 10 min.
+- The rate-limit SDK needs a dashboard rule that counts as that one rule, so launch uses a dashboard rule and no SDK call.
+- Functions: up to 300 s, 1,000,000 invocations a month.
 
 **At launch (D-014)** only `/api/contact` can cost anything or be abused:
 
 1. BotID Basic check in the handler.
-2. The one WAF rate-limit rule on `/api/contact`, by IP, for example 3 requests in 10 minutes.
+2. The one WAF rate-limit rule on `/api/contact`, by IP.
 3. Zod validation, length caps, fixed recipient.
-4. No shared store and no paid service.
 
-**When live prompts open to visitors** (later milestone), add, cheapest first:
+**Before live prompts open to visitors** (milestone Y), `/api/agent` gets its own BotID check, a per-IP limit and a global daily token budget in a shared store (Upstash Redis through the Vercel Marketplace), a spend cap on the Anthropic key, and `LIVE_AGENT=off` stays the switch. When the budget is spent, the ask box says live mode is resting and the chips still play recorded runs.
 
-1. Recorded runs stay the default path.
-2. Input caps and the step and token limits bound one run.
-3. A shared store (Upstash Redis through the Vercel Marketplace) for a per-IP limit on `/api/agent` and a global daily token budget. When the budget is spent, the dock says live mode is resting and only recorded runs play.
-4. A spend cap on the Anthropic key, and `LIVE_AGENT=off` as the switch.
-
-Without a store configured (local development, a fork), the limiter is in memory and live mode needs an explicit opt-in.
-
-Privacy: prompts and contact messages are not stored. Logs carry run id, token counts and durations only. The runtime label in the top strip is read from the environment (for example the function region), never hard-coded.
+Privacy: prompts and contact messages are not stored. Logs carry run id, token counts and durations only.
 
 ## 14. Decisions taken, and open
 
-Taken (each has a full entry in `docs/DECISIONS.md`):
-
-- D-001 One `AgentEvent` union for replay and live; pure reducer.
-- D-002 Memory reads are tool calls.
-- D-003 Blocks are produced from tool results by a registry, not by the model.
-- D-004 The evaluator is deterministic and can fail.
-- D-005 Traces are recorded from real runs and labelled.
-- D-006 Contact goes through one dispatch function; approval is not a security control.
-- D-007 Single-turn runs, no chat history.
-- D-008 The agent speaks in the third person.
-- D-009 Markdown negotiation by `rewrites()`, no proxy file.
-- D-010 Choreography in CSS or WAAPI; no SMIL.
-- D-011 A plain `/resume` page exists.
-- D-012 The graph is a server-rendered HTML and SVG view of our own; React Flow is not used (section 5).
-- D-013 Launch is recorded runs plus contact. The live endpoint exists before launch for recording only; public live prompts are a later milestone (owner, 2026-11-28).
-- D-014 Launch protection is BotID Basic and one WAF rate-limit rule on `/api/contact`; a shared store arrives with public live prompts.
-- D-015 Contact sends through Resend's test sender to the owner's own address until a domain exists (owner: no domain yet, 2026-11-28).
-- D-016 Content starts as samples. Every sample item carries `sample: true` and shows a `SAMPLE` tag; a check blocks the public launch while any sample remains (owner: "come up with something, later we add mine", 2026-11-28). The samples are reworded from the owner's own decisions in `M2 Next.js`, so replacing them is an edit, not a rewrite.
-- D-017 The repository `shubooff/agent-giorgi` is private until launch. Actions minutes are metered while it is private, so per-push CI stays at the fast level until then.
-- D-023 The repository is public from 2026-11-28 and GitHub Actions is the gate for every pull request (owner). Commit author addresses were rewritten to the owner's noreply address first. Supersedes D-017.
-- D-024 A ruleset protects `main` (pull request required, `static` and `test` required, no force push), and GitHub Copilot reviews every pull request alongside the Claude review (owner).
-- D-018 Contact is draft, then approve. The agent endpoint takes only a prompt, streams only `AgentEvent`s and cannot send; `/api/contact` is the one endpoint that sends. Replaces the AI SDK's pause-and-resume tool approval, which needed the browser to send back message history that a visitor could forge. Amends D-006 and D-007.
-- D-019 The evaluator's checks are schema, grounding by cited ids, tool use and completion, each able to fail on a real run. Amends D-004.
-- D-020 The graph scales by one transform on the layer holding edges and nodes, and approval never changes a size.
-- D-021 Two test-only routes reach any state; they exist only in test builds.
-- D-022 Design checks on a pull request cover the boards it touches. The author runs them, and the reviewing session runs them again when a region is marked built. The whole suite runs at the end of a milestone.
+Every decision has a full entry in `docs/DECISIONS.md`, with an index of what supersedes what. In force for this design: D-001 (amended by D-028), D-003 (amended by D-029), D-004 and D-019, D-005, D-006 and D-018 (amended by D-029), D-007, D-008, D-009, D-010 (amended by D-027), D-011, D-013 (amended by D-031), D-014, D-015, D-016, D-021 and D-022 (amended by D-032), D-023, D-024, D-025 (amended by D-034), D-027 to D-035.
 
 Open, for the owner:
 
-1. **Template goal**: is "forkable by others" a requirement for launch, or a nice outcome of keeping content in config? Assumed for now: an outcome, not a requirement.
-2. **Sample content source**: may the samples be drawn from `M2 Next.js` decisions (caching rules, checkout retries, design-to-code checks, review cost), or is that project off limits for public text?
+1. **Real content** in place of the samples (W-6), including whether the samples may draw on the `M2 Next.js` decisions.
+2. **The gate's lists**: the injection phrases, topic keywords and personal-data patterns are proposed in spec 04 and reviewed by the owner before S-4 merges.
 
 ## 15. Repository layout
 
 ```text
-agent.config.ts            identity, graph, featured queries, switches
-content/                   ADRs, case studies, stack (validated)
+agent.config.ts            identity, model and limits, tools, context cards, gate lists, chips, switches
+content/                   about, skills, projects, roles, lab (validated)
 traces/                    recorded runs (AgentEvent[] per featured query)
-scripts/                   check and build scripts (rules, content, tokens, trace recording)
-qa/                        deep-pass artefacts (git-ignored)
-design/                    pinned design source, boards manifest, motion spec (step 5)
-docs/                      ARCHITECTURE, HARNESS, DECISIONS, STATUS, ROADMAP, specs/, log/
+scripts/                   check and build scripts (rules, content, tokens, version, trace recording)
+design/                    pinned v18 design system and boards, board manifest
+docs/                      ARCHITECTURE, HARNESS, DECISIONS, STATUS, ROADMAP, specs/, log/, design/concepts/
 src/
   env.ts                   the only reader of process.env
   app/
-    page.tsx               static shell + server-rendered graph (GraphView)
+    page.tsx               the board, server-rendered
     resume/page.tsx        plain résumé
     llms.txt/route.ts
-    api/agent/route.ts     live run
+    api/agent/route.ts     live run (gate, streamText, adapter)
     api/contact/route.ts   contact dispatch
     api/mcp/route.ts       MCP server
     api/markdown/route.ts  Markdown view
     e2e/states/page.tsx    every component state (test builds only)
   lib/
-    schema/                Zod: config, content, AgentEvent, UI blocks
+    schema/                Zod: config, content, AgentEvent, answer cards, requests
     content/               registry over agent.config.ts and content/
-    agent/                 tools, live adapter, evaluator, dispatch, limits
-    replay/                player
-    graph/                 layout, reducer, store
-    motion/                tokens
+    agent/                 tools, gate, live adapter, evaluator, dispatch, prompt
+    run/                   reducer, store, selectors, lanes()
+    replay/                player, pacer, fixture states
+    motion/                tokens (generated)
+    version.ts             generated at build (D-035)
   components/
-    graph/                 GraphView, nodes/, edges/, MobileTimeline
-    dock/  telemetry/  stage/ (+ blocks/)
+    board/                 context cards, gate, agent loop, timeline, tool cards, wires
+    ask/                   ask box, chips, slash commands
+    drawer/                tabs, answer cards, trace, MCP, colophon
+    shell/                 top bar, boot overlay, REPLAY badge
 tests/
   fixtures/                hand-written traces for development and tests
-  unit/                    reducer, evaluator, schemas, adapter
-  e2e/                     replay, approval, keyboard, reduced motion
-  design/                  boards and interactions (step 6)
+  unit/                    reducer, lanes, gate, evaluator, schemas, adapter
+  e2e/                     states, replay, approval, keyboard, reduced motion
 ```

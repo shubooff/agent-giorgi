@@ -1,41 +1,22 @@
 # 08 — Design to code
 
-> Roadmap tasks: F-2 (this spec), F-7 (pinning the artifacts and filling the manifest), G-1 (the
-> generated tokens), and every task that builds a screen (G-4 to G-10, R-2 to R-5, P-3, P-4).
-> Decisions: D-010 (inspectable choreography), D-012 (our own graph view), D-016 (`SAMPLE` tag),
-> D-017 (the repository is private, so Actions minutes are metered), D-018 (R9).
-> Rulings applied: R1 (attributes), R2 (scripts), R3 (level names), R4 (statuses), R5 (fixture
-> names), R6 (test-only routes, and where fixture states may be checked), R7 (tokens),
-> R12 (one scale transform), R19 (design checks at the pull request level), R20 (comparing board
-> and page), R21 (reading animations).
-> Assumes spec 00 (the script list and the rules table), spec 01 §2 (the nine node slugs),
-> spec 02 (the graph, and "Attributes tests may read"), spec 03 §7 (the fixture hook and the
-> fixture table), spec 07 (the tokens and the choreography table), spec 09 (the check levels and
-> their budgets), spec 10 (the pull request rules).
+> Roadmap tasks: B-6 (pin the v18 design system and the 24 boards, fill the manifest), U-1 (the generated tokens), and every task that builds a region (U-2, U-5 to U-13), each of which flips its regions to `enforced`.
+> Decisions: **D-027** (the agent-v18 layout), **D-032** (named fixture states; the boards are the eight states at three widths), **D-022** as amended by D-025 and D-034 (the author runs the touched boards; the batch review re-runs them), **D-010** as amended by D-027 (inspectable choreography, no exception), **D-016** (`SAMPLE` tag), **D-023** (CI is the gate).
+> Lessons carried from the graph build's rulings: comparing board and page by role, name and `data-part`, never text boxes (R20); reading animations with a collector installed before the action (R21); test-only routes are checked on a local build, never a deployment (R6).
+> Assumes spec 00 (the scripts and the rules), spec 02 (the regions, the attributes tests may read), spec 03 (the state route and its presets), spec 07 (the tokens, the components and the choreography), spec 09 (the levels and their budgets), spec 10 (the pull request rules).
 
-The design lives in two Claude artifacts. This spec says how they become files in the repository,
-how the tokens become code, how a board becomes a check, and what a session does when a check fails.
-
-It is deliberately lighter than the equivalent in `M2 Next.js`: about a dozen boards instead of
-ninety-two, no Docker browser, and no pixel gate on a local run. The reason is in
-`docs/HARNESS.md` section 5.
+The design lives in two Claude artifacts: the v18 design system and the canvas of boards. This spec says how they become files in the repository, how the tokens become code, how a board becomes a check, and what a session does when a check fails. It is deliberately light: twenty-four boards, no Docker browser, and no pixel gate on a local run.
 
 ---
 
 ## 1. Source of truth
 
-Two artifacts, named in `docs/design/BRIEF.md`:
+1. **The design system** — the tokens of spec 07 §2 (including a machine-readable `tokens.json`), type and component anatomy. B-6 brings it up to v18's values with spec 07 §7's corrections; the canvas currently carries a copy of the graph build's design system (`ds/agent-giorgi`, version `1795879576-fe3b`, copied 2026-11-30), whose tokens disagree with v18 (spec 07 §2.9).
+2. **The canvas** — <https://claude.ai/artifact/HGk4E4MDxxzfBq8j4jdfZr>, "Agent Giorgi v18 boards". It holds **twelve** boards captured from v18's own page states: `boot`, `welcome`, `running`, `answer`, `trace`, `mcp` and `colophon` at 1440 × 900; `running` and `answer` at 820 × 1180; `idle`, `running` and `answer` at 390 wide, each the whole phone scroll. **B-6 adds the missing twelve** — `idle@1440`; `boot`, `idle`, `welcome`, `trace`, `mcp` and `colophon` at 820; `boot`, `welcome`, `trace`, `mcp` and `colophon` at 390 — so all **24 = 8 states × 1440, 820 and 390** exist, and re-captures any existing board a correction of spec 07 §7 or spec 02 §13 changes: every static signal colour, and the REPLAY badge on the phone boards. The phone drawer needs no re-capture: v18 draws it in the page flow, always expanded, which is what the app builds (spec 02 §13.24).
 
-1. **The design system** — tokens (including a machine-readable `tokens.json`), type and component
-   anatomy.
-2. **The canvas** — one named board per row of brief section 6, at a fixed size.
+`docs/design/concepts/agent-v18.html` is the prototype the boards were captured from. It is a reference for behaviour the boards cannot show, never a board itself.
 
-Where a board and a spec disagree, neither silently wins. The owner decides; until then the region
-carries a waiver (section 4.3) naming the disagreement, so the check passes and the question stays
-visible.
-
-Claude Design is a Design artifact type inside Claude, so the artifact links are the only addresses
-that matter and nothing is exported from anywhere else.
+Where a board and a spec disagree, neither silently wins. The owner decides; until then the region carries a waiver (section 4.3) naming the disagreement, so the check passes and the question stays visible.
 
 ---
 
@@ -44,161 +25,121 @@ that matter and nothing is exported from anywhere else.
 ```
 design/
   source/
-    source.json              artifact url, version id, pulled-at, sha256 of every file below
+    source.json              both artifact URLs, the design system's version, pulled-at, sha256 of every file below
     design-system/
       tokens.json             unchanged
       README.md               the design system's notes
+      components/…            the component CSS and previews the design system publishes
     canvas/
-      canvas.json             the board index: id, name, file, width, height
-      *.html                  one file per board, unchanged
+      canvas.json             the board index, unchanged
+      *.html                  one file per board, unchanged, plus every runtime file a board loads
   manifest.ts                one entry per board (section 4)
   extract.ts                 the one extractor, run on a board and on a page (section 5.1)
   reference/                 CI-rendered board images, for the pixel check only (section 5.2)
 ```
 
-**Pulling is a session step, not a script.** The artifacts are private claude.ai pages that only a
-Claude session can read, so no script can fetch them. The session:
+**Pulling is a session step, not a script.** The artifacts are private claude.ai pages that only a Claude session can read, so no script can fetch them. The session:
 
-1. Reads the artifact with the Artifact tool's `read` action, `paths` for the files it needs and
-   `out_dir` set to `design/source/design-system/` or `design/source/canvas/`.
-2. Runs `pnpm design:source --record --design-system-version <v> --canvas-version <v>` with the two
-   version ids the read printed. Both are required, so new hashes never sit beside an old version.
-   The script writes `source.json` from the files on disk; it fetches nothing.
+1. Reads each artifact with the Artifact tool's `read` action, `paths` for the files it needs and `out_dir` set to `design/source/design-system/` or `design/source/canvas/`.
+2. Runs `pnpm design:source --record`, which writes `source.json` from the files on disk and fetches nothing.
 
-`pnpm design:source --check` fails when any file under `source/` no longer matches its recorded
-sha256, when `canvas.json` and the manifest disagree about the set of boards or any board's id, name
-or size, when an `expected-fail` region does not name an issue, or when a waiver is incomplete. It
-belongs to the **commit level**: the local hook runs it, and so does the fast part CI runs on each
-push (R3). It costs a few hashes and no browser.
+**A board must render offline from `design/source/canvas/`.** The captured boards load a `support.js` beside them and a stylesheet by an absolute `/_blob/<hash>` path, and v18 loads Geist from Google Fonts. B-6 pulls every runtime file a board loads, and records how the board server maps those paths (the `design-check` skill serves the folder). A board that still needs the network is not pinned; it is a B-6 failure, not a skill problem.
 
-Formatter and linter ignore `design/source/` and `design/reference/`, so the pinned copies stay byte
-for byte.
+**Version ids.** The graph build found that a design system artifact publishes no version a session can read. The v18 canvas does name the design system's version in `canvas.json` (`designSystems[].version`), so `source.json` records it beside the URL; the sha256 per file is still what detects drift.
+
+`pnpm design:source --check` fails when any file under `source/` no longer matches its recorded sha256, when a file has been added or removed, when `canvas.json` and the manifest disagree about the set of boards or any board's id or size, when an `expected-fail` region names no issue, or when a waiver is incomplete or matches nothing. It runs at the **commit level** (the pre-commit hook, spec 00 §1) and costs a few hashes and no browser.
+
+Formatter and linter ignore `design/source/` and `design/reference/`, so the pinned copies stay byte for byte.
 
 ---
 
 ## 3. Tokens into code
 
-`pnpm design:tokens` reads `design/source/design-system/tokens.json` through a Zod schema and writes
-two files, each between generated markers so the rest of each file stays hand-written:
+`pnpm design:tokens` reads `design/source/design-system/tokens.json` through a Zod schema and writes two files **in full**, each with a "generated, do not edit" header, so `--check` compares the whole text:
 
-- `src/app/tokens.css` — the CSS custom properties, including the derived `--delay-after-*` group
-  (spec 07 §2.4), each emitted as `var(--duration-<name>)` so no delay value is typed twice.
-- `src/lib/motion/tokens.ts` — a frozen, typed object: durations and delays in milliseconds,
-  easings as strings, the stage spring's parameters, the sizes of spec 07 §2.2 as numbers, and the
-  numeric motion values. The interaction checks read their expected values from here and nowhere
-  else, and `layout.ts` imports the sizes from here rather than holding constants.
+- `src/app/tokens.css` — the custom properties of spec 07 §2, including the derived `--delay-after-*` group emitted as `var(--duration-<name>)`, `color-scheme: dark`, and one `.type-<style>` class per type style.
+- `src/lib/motion/tokens.ts` — the frozen `tokens` object: durations and delays in milliseconds, easings as strings, the numeric values. The interaction checks read their expected values from here and nowhere else.
 
-Spec 07 §2.5 lists what the generator refuses. `pnpm design:tokens --check` regenerates into memory
-and fails on any difference from the committed files; it runs at the commit level beside
-`design:source --check`. A session never hand-edits either generated block, and the `--check` is
-what catches an attempt.
+Neither generated file is formatted by `oxfmt`: the generator is their formatter and `design:tokens --check` is the single authority on their contents.
+
+**The design system's component CSS**, if the pinned design system publishes one, is copied to `src/app/components.css` and imported into Tailwind's `components` layer, so a utility still overrides it. It is changed only where the application needs it, each change named in its header, and is not formatted, so `git diff --no-index` against the pinned original shows exactly those changes. `globals.css` holds the reset, the focus ring, the reduced-motion rule and the `@theme inline` block that maps Tailwind's namespaces onto the tokens. The generator and this arrangement are ported from `archive/batch-m1` (U-1).
+
+Spec 07 §2.8 lists what the generator refuses. `pnpm design:tokens --check` regenerates into memory and fails on any difference; it runs at the commit level beside `design:source --check`. A session never hand-edits a generated file.
 
 ---
 
 ## 4. The board manifest
 
-`design/manifest.ts`, typed, one entry per board of `canvas.json`. An unlisted or extra board fails
-`design:source --check`.
+`design/manifest.ts`, typed, one entry per board of `canvas.json`. An unlisted or extra board fails `design:source --check`.
 
 | Field | Meaning |
 |---|---|
-| `id` | the board id: `D1`…`D8`, `M1`…`M4`, `N1`…`N3`, `R1`. This is what `--board <id>` takes (R2, R4) |
-| `board` | the board's file name under `design/source/canvas/` |
-| `name` | the board's name as the canvas gives it (`D2 · desktop run in progress`), for the summary only — never typed at a prompt |
-| `width`, `height` | from `canvas.json`, never typed by hand |
-| `route` | the URL that reaches the board's state (section 4.1) |
-| `viewport` | `{ width, height }` the page is set to. **Pinned so the graph layer's `--graph-scale` is 1** (section 5.1) |
-| `owner` | the roadmap task or issue that makes this board pass |
-| `status` | `pending` (the screen is not built: the board is listed, nothing runs) or `active` (its regions run) |
+| `id` | `<state>@<width>`, for example `answer@1440` (spec 00 §5). The eight states of D-032 — `boot`, `idle`, `welcome`, `running`, `answer`, `trace`, `mcp`, `colophon` — at 1440, 820 and 390. This is what `--board <id>` takes |
+| `board` | the board's file name under `design/source/canvas/` (`Main.dc.html` is `answer@1440`) |
+| `name` | the board's title in the canvas (`Desktop · answer`), for the summary only — never typed at a prompt |
+| `width`, `height` | from `canvas.json`, never typed by hand: 1440 × 900, 820 × 1180, and 390 × the phone board's whole scroll |
+| `route` | `/?state=<state>` (section 4.1) |
+| `viewport` | the board's `width` and `height`. A phone board is a whole scroll, so its viewport is that tall and the page lays out its full length, as the capture did |
+| `owner` | the roadmap task that makes this board pass |
+| `status` | `pending` (the screen is not built: listed, nothing runs) or `active` (its regions run) |
 | `reason` | why a board is `pending` |
 | `regions` | the named areas (section 4.2) |
-| `interactions` | the named interaction checks this board implies, and the steps that reach the board's state from its route (section 4.1) |
+| `interactions` | the named interaction checks this board implies (spec 09 §7.2) |
 | `waived` | typed waivers (section 4.3) |
 
 ### 4.1 Reaching a board's state
 
-There are exactly **two** test-only routes, both owned by spec 03 and present only when
-`NEXT_PUBLIC_E2E=1` (R6):
+There are exactly **two** test-only routes, both present only when `NEXT_PUBLIC_E2E=1` (D-032, rule 19), and spec 03 owns them:
 
-- `/?fixture=<name>&pause=<index|last>` — replays a fixture and stops at that event's `seq`.
-- `/e2e/states` — every node, block, top strip and dock state side by side.
+- `/?state=<name>&pause=<index|last>` — opens one of the eight design states (spec 03 §9.2). A state is a preset: a fixture, a pause index and the drawer's tab. `pause` overrides the preset's index, and `fixture=<name>` replaces the preset's fixture (the rule-24 fixtures reach the page this way). Under the route the pacer's costs are zero and tickets in flight at the pause are held, so a state renders the same every time.
+- `/e2e/states` — every component state on one page, for the states no single board shows (a tool `error`, a `denied` card, a refused gate, a failed verdict).
 
-**Fixture names are spec 03 §7's and only those (R5):** `adr-run`, `stack-run`, `harness-run`,
-`contact-run`, `eval-fail-run`, `tool-error-run`.
+Every board's route is `/?state=<state>`, at the board's viewport, with nothing clicked first. `boot` holds the overlay part-way (spec 03 §9.2); every other state opens with the boot not run.
 
-Anything else is reached **by interaction from `/`**, named in the entry's `interactions`. There are
-no `?mode=` or `?focus=` parameters.
+**Interactions are not checked through a paused state**, because the route zeroes the pacer and holds tickets. An interaction check opens `/?state=idle` (or the state its row names), installs the collector, and then acts as a visitor does: a chip by `[data-chip-id]`, a tool card by `[data-tool]`, a tab by `[data-tab]`, a key. The fixture it plays is the chip's recorded run; the rule-24 fixtures are reached with `fixture=`.
 
-| Board | `route` | How the state is reached |
-|---|---|---|
-| D1 | `/` | — |
-| D2 | `/?fixture=adr-run&pause=4` | — |
-| D3 | `/?fixture=adr-run&pause=last` | — |
-| D4 | `/?fixture=contact-run&pause=last` | the run finishes with the approval pending, phase `AWAITING_APPROVAL`, the stage open on the contact card (R9) |
-| D5 | `/?fixture=eval-fail-run&pause=last` | — |
-| D6 | `/?fixture=adr-run&pause=last` | click the `Agent trace` tab |
-| D7 | `/` | click the `MCP` tab |
-| D8 | `/` | press `Cmd+K` |
-| M1–M4 | the same fixtures at the mobile viewport | M4 as D4 |
-| N1–N3 | `/e2e/states` | — |
-| R1 | `/resume` | — |
-
-**Where fixture states may be checked (R6).** The hook never exists on a production or preview
-deployment, so no check at any level may reach for it there. Every board check runs against a
-**local production build** with the flag: `next build && next start` with `NEXT_PUBLIC_E2E=1`. A
-preview deployment is for the owner to look at, never for a board check.
-
-A board whose state no fixture can produce stays `pending` with the reason, and the issue that owns
-it adds the fixture to spec 03 §7's table.
+**Where states may be checked (R6).** The route never exists on a production or preview deployment, so no check at any level reaches for it there. Every board check runs against a **local production build** with the flag — `pnpm test:e2e`'s build, or `next build && next start` with `NEXT_PUBLIC_E2E=1` — or CI's equivalent. A preview deployment is for the owner to look at.
 
 ### 4.2 Regions
 
-A region is one named area with two selectors and a status.
+A region is one named area of v18 with two selectors and a status.
 
 | Field | Meaning |
 |---|---|
-| `region` | the fixed name from brief section 7.1 (`dock`, `node-tool_adr_retriever`, `block-repo`, …) |
-| `boardSelector` | how to find it on the board, normally `[data-region="<name>"]` |
-| `pageSelector` | how to find it on the page, normally the same attribute. A CSS class is never a selector |
+| `region` | the fixed name from the table below |
+| `boardSelector` | how to find it on the board. The boards are captured v18 markup and carry no `data-region`, so this is v18's own id, element or `aria-label` |
+| `pageSelector` | `[data-region="<name>"]` on the page. A CSS class is never a selector on either side |
 | `status` | `enforced` (its checks must pass) or `expected-fail` with `issue` |
 | `issue` | required when `status` is `expected-fail` |
-| `hidden` | page elements inside the region that are visually hidden and that no board draws, each with its reason (section 5.1) |
+| `hidden` | page elements inside the region that are visually hidden and that no board draws, each with its reason (the live region, for example) |
 
-Region names use the **node slugs of spec 01 §2** (R1): `node-agent`,
-`node-memory_enterprise_ecommerce`, `node-memory_solutions_architecture`,
-`node-memory_ai_harnesses`, `node-tool_nextjs_stack`, `node-tool_adr_retriever`,
-`node-tool_github_inspector`, `node-tool_contact_dispatch`, `node-eval_engineering_standards`.
+| Region | On the board | What it is (spec 07) |
+|---|---|---|
+| `top-bar` | `header` | §3.1, with the version tag and the REPLAY badge |
+| `context` | `[aria-label="What the agent always knows"]` | §3.2, the seven cards |
+| `ask` | `[aria-label="Ask"]` | §3.3, the input and chips |
+| `gate` | `#guard` | §3.4 |
+| `agent` | `#agent` | §3.5, the loop and step counter |
+| `timeline` | `#run` | §3.6 |
+| `tools` | `[aria-label="Tools: the portfolio"]` | §3.7, the six cards |
+| `drawer` | `#drawer` | §3.9 to §3.11, whichever tab the state selects |
+| `boot` | `#boot` | §3.12; only on the `boot` boards |
 
-**Expected fail is a state in data, not in issue state.** Every region of an unbuilt screen starts as
-`expected-fail` with the number of the issue that will build it. An `expected-fail` region runs as
-**one** test that performs all of its checks and is marked as expected to fail: the run stays green
-while any check differs, and the run fails as soon as every check passes, so the pull request that
-built the screen must flip the region to `enforced` in the same pull request. One test rather than
-four, because a single check of an unbuilt region often passes already (axe passes on an empty
-region) and a passing expected-fail test fails the run.
+The `board` region (spec 02 §2) is the grid itself; it is compared only for the boxes of the regions inside it, never as one region. The wires and tickets are `aria-hidden` and skipped by the extractor (section 5.1); a ticket frozen on the `running` boards is checked by the interaction check, not by this one. `/e2e/states` puts each component state in its own `data-region` (spec 03 §9.3); the manifest's entry for that page lists them.
 
-An `enforced` region gets its checks as separate tests, so a failure names which check broke.
-
-A test cannot read GitHub, so the status lives in the manifest and nowhere else. One board can
-enforce its `dock` while its `graph` still waits for a later task.
+**Expected fail is a state in data, not in issue state.** B-6 lists every region of every board as `expected-fail` with the number of the issue that will build it. An `expected-fail` region runs as **one** test that performs all its checks and is marked as expected to fail: the run stays green while any check differs, and fails as soon as every check passes, so the pull request that built the region must flip it to `enforced` in the same pull request. One test rather than four, because one check of an unbuilt region often passes already (axe passes on an empty region). An `enforced` region gets its checks as separate tests, so a failure names which broke. A test cannot read GitHub, so the status lives in the manifest and nowhere else.
 
 ### 4.3 Waivers
 
 A waiver is typed and complete or it is not a waiver:
 
 ```ts
-{ region: 'block-stack', element: 'table "Stack"', property: 'letterSpacing',
-  reason: 'the board draws the table with the design system default; the page uses the type token',
-  approvedBy: 'owner', approvedOn: '2026-12-02', issue: 42 }
+{ region: 'drawer', element: 'tab "Answer"', property: 'letterSpacing',
+  reason: 'the board draws mono-badge at 0.08em; the pinned token is 0.06em',
+  approvedBy: 'owner', approvedOn: '2026-12-02', issue: 142 }
 ```
 
-`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to
-end. `design:source --check` fails on a waiver missing any of them, and on a waiver that matches
-nothing — a waiver that has quietly stopped applying is noise.
-
-A waiver suppresses one property of one element. It never suppresses a whole region: a region that
-cannot pass is `expected-fail` with an issue. It also cannot absorb a wholesale role mismatch; that
-is what brief section 7.3's anatomy contract is for (section 5.1).
+`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them, and on a waiver that matches nothing — a waiver that has quietly stopped applying is noise. A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix.
 
 ---
 
@@ -206,255 +147,133 @@ is what brief section 7.3's anatomy contract is for (section 5.1).
 
 ### 5.1 Layout and style — the main check
 
-One extractor, `design/extract.ts`, run on the board and on the page. For every element it collects,
-it returns the element's role, its accessible name, its `data-part` where it has one, its box
-relative to the region's origin, and its computed font family, size, weight, line height, letter
-spacing, colour, background colour, border widths and colours, radius, padding, gap, opacity and
-transform.
+One extractor, `design/extract.ts`, run on the board and on the page. For every element it collects it returns the role, the accessible name, the `data-part` where there is one, the box relative to the region's origin, and the computed font family, size, weight, line height, letter spacing, colour, background colour, border widths and colours, radius, padding, gap, opacity and transform.
 
-**What it collects, and what it skips.** It walks landmarks, headings, groups, links, buttons, form
-controls, tabs, tables and their cells, list items and text paragraphs. It skips an element that is
-`display: none`, `visibility: hidden`, `aria-hidden="true"`, `inert`, of zero area, or clipped to
-under 2 px in either dimension by its own or an ancestor's clip. Clipping is how the accessible run
-log is hidden on desktop (spec 03 §8), so that `<ol>` is skipped there and compared on boards M1 and
-M2, where it is the visible timeline. A page element that is visually hidden for another reason and
-that no board draws must be listed in the region's `hidden` with its reason, or the check fails and
-names it.
+**What it collects, and what it skips.** It walks landmarks, headings, groups, links, buttons, form controls, tabs and tab panels, tables and their cells, list items and text paragraphs. It skips an element that is `display: none`, `visibility: hidden`, `aria-hidden="true"`, `inert`, of zero area, or clipped to under 2 px in either dimension. A page element visually hidden for another reason that no board draws must be listed in the region's `hidden` with its reason, or the check fails and names it.
 
-**Matching (R20).** By region first, then by role and accessible name, and by `data-part` where a
-role cannot be named. ARIA prohibits naming the `paragraph` role and `listitem` takes no name from
-its contents, so the node caption, the telemetry line, the message line and the verdict line are
-matched by `data-part` — which is why spec 07 §6 requires it on each of them. An element with
-neither an accessible name nor a `data-part` is reported as unmatched; it is never paired by
-position.
+**Matching (R20).** By region first, then by role and accessible name, and by `data-part` where a role takes no name, using spec 02 §2's names (`run-state`, `replay-badge`, `version`, `card-line`, `gate-verdict`, `round`, `think`, `meter`, `run-meta`, `drawer-status`), and by `data-context`, `data-tool`, `data-step` and `data-check` for the cards, steps and checks. The boards are v18's markup, which has none of these, so on the board side they are matched by v18's id where it has one (`#state`, `#ver`, `#cx-profile`, `#guard-t`, `#round`, `#think`, `#meter`, `#run-meta`, `#dstat`, `#t-skills`, `#st-plan`) and by position inside a matched parent where it has not; the manifest's region entry maps each page attribute to its board selector. An element with neither a name, a `data-part` nor a mapping is reported as unmatched; it is never paired by position across the whole region.
 
 Then:
 
 - every board element must be found in the page;
-- every page element inside a compared region must be found in the board, or be listed in the
-  region's `hidden` or the manifest's `waived` with a reason;
-- the result reports **unmatched counts per side** (`board-side 4 unmatched, page-side 0`), so a
-  board drawn with different markup reads as a board problem and not as a style difference.
+- every page element inside a compared region must be found in the board, or be listed in `hidden` or in a waiver with its reason;
+- the result reports **unmatched counts per side** (`board-side 4 unmatched, page-side 0`), so a board drawn with different markup reads as a board problem and not as a style difference.
 
-**Boxes (R20).** Containers and controls are compared at ±1 px in size and position. **Text is not
-compared by box.** A text element's width and height follow font shaping and platform rounding, so
-for a text element the check compares its computed font properties and its colour, and its box only
-in the axis the layout fixes (a full-width paragraph's `x` and `width`, never its `height`). The
-earlier claim that boxes are identical across operating systems is withdrawn: it is not true of
-text, which is also why the pixel check is restricted to one platform (section 5.2).
+**Boxes (R20).** Containers and controls at ±1 px in size and position. **Text is not compared by box**: its width and height follow font shaping and platform rounding, so for text the check compares the computed font properties and the colour, and the box only in an axis the layout fixes (a full-width line's `x` and `width`, never its `height`).
 
-**Fonts.** Every font a compared region uses is self-hosted through `next/font`, and the extractor
-asserts with `document.fonts.check` that the family it is comparing actually loaded. A region whose
-font did not load fails rather than comparing fallback metrics.
+**Fonts.** Every font a compared region uses is self-hosted through `next/font`, and the extractor asserts with `document.fonts.check` that the family it compares actually loaded, on both sides. A region whose font did not load fails rather than comparing fallback metrics.
 
-**Normalisation before comparing.** Values that render identically must compare equal:
+**Normalisation.** `letter-spacing: normal` and `line-height: normal` are resolved against the computed font; `gap: normal` becomes `0px`; lengths are rounded to 0.5 px; `font-family` is compared as the first available family, not the stack; a colour written with `color-mix()` is compared as the colour it computes to.
 
-- `letter-spacing: normal` and `line-height: normal` are resolved against the computed font;
-- `gap: normal` becomes `0px`;
-- lengths are rounded to 0.5 px;
-- `font-family` is compared as the first available family, not as the stack.
+**Colour.** Compared in OKLab at a distance of at most 0.004, about one 8-bit step. **Alpha is compared exactly.** The colour of a border side whose width is 0 is not compared.
 
-**Colour.** Compared in OKLab at a distance of at most 0.004 — about one 8-bit step, the allowance
-for a colour the CSS pipeline reserialises. **Alpha is compared exactly**, and the dock's 80 %
-surface is therefore compared as an alpha colour on both sides: a board that flattens it must be
-fixed or waived, not absorbed by the distance. The backdrop blur itself is not a compared property.
-The colour of a border side whose width is 0 is not compared: it is invisible, and the two sides
-disagree for no reason.
+**Run-dependent text.** A value that comes from an event or the content (a duration, a count, a summary, an item's title) is compared by its style, not its characters, because the boards were captured from v18's sample run and the fixtures are spec 03's. The manifest marks those elements `textFromRun: true`; everything else, labels included, is compared character for character.
 
-**The graph's scale (R12).** The graph layer is scaled by one
-`transform: scale(var(--graph-scale))`, so a scaled node's box is the design box times the scale
-while its computed padding, border width and radius stay at design size. Each board entry therefore
-**pins its `viewport` so that `--graph-scale` is 1** for the compared state, and the check asserts
-that it is 1 before comparing any `node-*` region. If a viewport that satisfies both the shell and
-the graph cannot be found, the `node-*` regions are `expected-fail` with the issue that owns the
-scaling, rather than compared at a fraction.
-
-This check depends on no platform-specific pixel rendering once text boxes are out of it, so it runs
-locally and in CI, and it is the check a session works from.
+This check depends on no platform's pixel rendering, so it runs locally and in CI, and it is the check a session works from.
 
 ### 5.2 Pixel comparison — milestone level only
 
-Only at the milestone level, only in CI, only on Linux, and the references are rendered in the same
-CI job that compares them. Nothing is committed from a developer machine and there is no Docker
-browser anywhere.
+Only at the milestone level, only in CI, only on Linux, and the references are rendered in the same CI job that compares them. Nothing is committed from a developer machine and there is no Docker browser anywhere.
 
-The job renders each board at its size with reduced motion and no network, writes
-`design/reference/<id>/<region>.png`, screenshots the same region of the page, and compares them
-with a colour-distance threshold of 0.1, anti-aliased pixels not counted, and at most 0.1 % of a
-region's pixels different.
-
-It is never a local gate. A session that wants to look at pixels takes a screenshot and reads it
-(the `design-check` skill), which is a judgement, not a test.
+The job renders each board at its size with reduced motion and no network, writes `design/reference/<id>/<region>.png`, screenshots the same region of the page, and compares them with a colour-distance threshold of 0.1, anti-aliased pixels not counted, and at most 0.1 % of a region's pixels different. Elements marked `textFromRun` are masked on both sides. It is never a local gate: a session that wants to look at pixels takes a screenshot and reads it (the `design-check` skill), which is a judgement, not a test.
 
 ### 5.3 Interaction and motion
 
-For each interaction named on a board, using the collector of **R21**:
+For each interaction a board names (spec 09 §7.2), started as section 4.1 says, using the collector of R21:
 
-1. **A collector is installed in the page before the action.** It listens for `transitionrun` and
-   `animationstart` on `document` (both bubble) and also reads `getAnimations()` on each frame,
-   recording for each animation its target's `data-*` attributes, its property or animation name,
-   its `getComputedTiming()` and its `getKeyframes()`. Reading `getAnimations()` once after the
-   action is a race at both ends — a short transition has already finished, and one that needs a
-   frame to start has not begun — and that race is what makes such a check intermittently flaky.
+1. **A collector is installed in the page before the action.** It listens for `transitionrun` and `animationstart` on `document` and also reads `getAnimations()` on each frame, recording for each animation its target's `data-*` attributes, its property or animation name, its `getComputedTiming()` and its `getKeyframes()`. Reading `getAnimations()` once after the action is a race at both ends. The tickets are Web Animations API objects, so they appear in the same collector.
 2. **The action is performed**, then the assertions run over everything collected:
-   - the collection is **non-empty** where spec 07 §4 says something animates. "Nothing animated"
-     can never pass as "nothing forbidden animated";
-   - each collected animation's `duration`, `delay` and `easing` equal the tokens spec 07 §4 gives
-     that step, the delay computed from the table's order (spec 07 §2.4);
-   - no collected animation's keyframes touch `width`, `height`, `top`, `left`, `filter`,
-     `backdrop-filter`, `stroke-dashoffset` or `clip-path`, and no transition declares
-     `transition-property: all`;
-   - **the collection is scoped to the region under test** (its subtree, plus the stage root and the
-     app root where the row names them), so a font-loading transition, a development overlay, a
-     user-agent animation or the idle heartbeat firing in another region does not fail the check;
+   - the collection is **non-empty** where spec 07 §4 says something animates — "nothing animated" can never pass as "nothing forbidden animated";
+   - each animation's `duration`, `delay` and `easing` equal the tokens spec 07 §4 gives that step, the delay computed from the table's order and, for a stagger, the index (spec 07 §2.7);
+   - no keyframe touches anything outside `transform`, `opacity`, `offset-distance`, `stroke-dashoffset` and the colour properties — in particular `width`, `height`, `top`, `left`, `filter`, `backdrop-filter`, `box-shadow` or `clip-path` — and no transition declares `all`;
+   - **the collection is scoped** to the region under test, plus the wire layer when the row names a ticket, so a font swap or a heartbeat elsewhere does not fail it;
    - an animation inside the scope with no row in spec 07 §4 is a failure.
-3. **Reduced motion.** The same interaction under `prefers-reduced-motion: reduce`: nothing
-   collected has a duration above zero, **and nothing collected has infinite iterations** — a
-   heartbeat zeroed to `0s` but still looping would otherwise pass. Spec 07 §4.3 implements this as
-   `animation: none` rather than a zeroed duration, so no object is created at all. The end state
-   must equal the first run's `data-status` and `data-phase` on every node.
-4. **The stage spring** is exempted **by name** — the animation whose target is the stage root — and
-   asserted by spec 07 §4.5's three assertions: present, correct end state, settled within
-   `motion.duration.stage-settle-cap` measured by reading the computed `transform` until it stops
-   changing.
-5. **The behaviour.** Focus, `aria-expanded`, modality, scroll lock and the end state where they
-   apply. The end state of an interaction must match the board that draws it: the open stage is
-   board D3. A smooth `scrollIntoView` is not an `Animation`, so the mobile scroll behaviour is
-   **unchecked** (spec 07 §4.4).
+3. **Reduced motion.** The same interaction under `prefers-reduced-motion: reduce`: nothing collected has a duration above zero, **nothing collected has infinite iterations**, no ticket exists, and every region's `data-s` and the run's final values match the first run.
+4. **There is no exemption.** The graph build exempted a spring and a camera; v18 has neither, and every animation is read the same way.
+5. **The behaviour.** Focus, `aria-selected`, `aria-expanded` and the end state where they apply; the end state must match the board that draws it. A smooth `scrollIntoView` on a phone is not an `Animation` and is **unchecked** (spec 07 §4.3).
 
 ### 5.4 Accessibility
 
-**One axe run per board state**, scoped with an `include` list to that state's compared regions —
-not one run per region. axe is built to run once per page state, and a run is 0.5–3 s, so sixty
-per-region runs would consume spec 09's whole pull request budget on their own. No serious or
-critical issue. A region whose axe failure waits for an issue is `expected-fail` with that issue.
+**One axe run per board state**, scoped with an `include` list to that state's compared regions. No serious or critical issue. A region whose axe failure waits for an issue is `expected-fail` with that issue. Contrast is where `color-text-faint`'s claim (spec 07 §1 rule 9) is actually tested.
 
-### 5.5 Where each check runs (R3, R19)
+### 5.5 Where each check runs
 
-| Check | Commit level (local hook, and the fast part CI runs per push) | Pull request level | Milestone level |
+| Check | Commit level | Pull request level | Milestone level |
 |---|---|---|---|
-| `design:source --check` | yes | yes | yes |
-| `design:tokens --check` | yes | yes | yes |
-| 5.1 layout and style | — | the touched boards, by the author, re-run by the reviewer when a region flips to `enforced` | every board |
+| `design:source --check`, `design:tokens --check` | yes | yes | yes |
+| 5.1 layout and style | — | the touched boards | all 24 |
 | 5.3 interaction and motion | — | the touched boards' interactions | every interaction |
 | 5.4 axe | — | the touched boards' states | every state |
-| 5.2 pixels | **no** | **no** | yes, in CI on Linux |
+| 5.2 pixels | no | no | yes, in CI on Linux |
 
-**At the pull request level the author runs `pnpm test:design --board <id>` for the boards whose
-regions the pull request builds or touches, and reports the result in the pull request description.
-The author's own report is not evidence, so the reviewing session re-runs those boards whenever a
-pull request changes a region's status to `enforced` (R19).** Once the repository is public, CI runs
-the touched boards on each push. **The design suite is not in CI at all until its duration has been
-measured** (section 5.6), because D-017 means Actions minutes are metered today.
+**At the pull request level the author runs `pnpm test:design --board <id>` for every board whose regions the pull request builds or touches, and reports the result under "How it was verified".** The author's report is not evidence, so the batch review re-runs those boards whenever a pull request in the batch moved a region to `enforced` (D-022 as amended by D-025 and D-034). The design suite enters CI's `browser` job for the touched boards only once its duration has been measured (section 5.6); spec 10 owns that wiring.
 
 ### 5.6 Budgets
 
 | Thing | Budget | Where the time goes |
 |---|---|---|
-| One region, from a session, against its board | **under 2 minutes** | the local build is already serving: serve the canvas (~3 s), open the board and the page (~10 s), `get box` and `get styles` on both sides (~8 s), read the difference |
-| 5.1 over the boards one pull request touches | inside spec 09's pull request budget | typically one to three boards: a page load at a fixture URL plus one extraction each, about 3 s per board state |
-| 5.1 over every board | **under 5 minutes**, milestone level | 16 board states at about 3 s of page work, about 50 s; plus one axe run per state at 0.5–3 s, about 16–50 s |
-| 5.3 over every interaction | inside the same 5 minutes | about a dozen interactions, each performed twice (moving and reduced), about 4 s each, about 90 s |
+| One region, from a session, against its board | **under 2 minutes** | the local build already serving: serve the canvas, open the board and the page, extract both, read the difference |
+| 5.1 over the boards one pull request touches | about 3 s of page work per board state | typically one to three boards |
+| 5.1 over all 24 boards | **under 5 minutes**, milestone level | 24 states at about 3 s, about 75 s; one axe run per state at 0.5 to 3 s, up to 72 s more |
+| 5.3 over every interaction | inside the same 5 minutes | about a dozen interactions, each run twice (moving and reduced), about 4 s each |
 | 5.2 over every board | no budget on a session's time | runs unattended in CI |
 
-**None of these numbers is measured:** the application does not exist yet. They are the allocation
-the budgets are built from. The first task that runs the harness (F-7, then G-4) records the real
-figures in its session log and corrects this table, and the suite enters CI only once that figure
-exists (section 5.5).
+**None of these numbers is measured**: the application does not exist yet. They are the allocation. The first task that runs the harness against a real page (U-2 or U-5) records the real figures in its session log and corrects this table.
 
 ---
 
 ## 6. What a session does when a check fails
 
-A failure names the element and the property, on one line, with the board's value first and the
-page's second:
+A failure names the element and the property, on one line, board value first:
 
 ```
-D2 · dock  button "Inspect recent ADRs"  height 32 → 36
-D2 · graph  group "tool://adr-retriever"  borderColor oklab(…) → oklab(…)  distance 0.021
-D2 · node-tool_adr_retriever  p [data-part="telemetry"]  fontSize 11px → 12px
-D3 · stage  complementary "Artifact stage"  x 920 → 880
-D3 · block-repo  board-side 4 unmatched, page-side 0
+answer@1440 · drawer  tab "Answer"  height 30 → 32
+running@1440 · tools  button "get_roles"  borderColor oklab(…) → oklab(…)  distance 0.021
+running@390 · context  p [data-part="detail"]  fontSize 11px → 12px
+answer@820 · agent  board-side 4 unmatched, page-side 0
 ```
 
 That list is the work. The order is fixed:
 
-1. **Read the whole list before changing anything.** One wrong token moves fifty elements; one wrong
-   padding moves everything after it. Fix the cause, not the first line.
-2. **If a token is wrong,** the design system is wrong, not the code: go to section 7. Never edit a
-   generated token file.
-3. **If the board is wrong,** say so in the pull request as an open question for the owner and add a
-   waiver naming the disagreement. Do not change the code to match a board the owner has not
-   confirmed.
-4. **If the page is wrong,** fix the page and run the one region again (the skill, under two
-   minutes), not the whole set.
-5. **If the failure is an unmatched count on the board side,** the board's markup does not follow
-   brief section 7.3's anatomy contract. That is a design fix, not a waiver.
-6. **If a region cannot pass in this pull request,** mark it `expected-fail` with the issue that will
-   fix it, and say in the pull request which regions were flipped and why.
-7. **Never widen a tolerance** to make a check pass. The tolerances in section 5.1 change only by a
-   decision entry.
+1. **Read the whole list before changing anything.** One wrong token moves fifty elements. Fix the cause, not the first line.
+2. **If a token is wrong,** the design system is wrong, not the code: go to section 7. Never edit a generated file.
+3. **If the board is wrong,** say so in the pull request as an open question for the owner and add a waiver naming the disagreement. Do not change the code to match a board the owner has not confirmed.
+4. **If the page is wrong,** fix the page and run the one region again (the skill, under two minutes), not the whole set.
+5. **If the failure is an unmatched count on the board side,** the board's markup does not match the page's anatomy: a design fix or a manifest mapping, never a waiver.
+6. **If a region cannot pass in this pull request,** mark it `expected-fail` with the issue that will fix it, and say in the pull request which regions were flipped and why.
+7. **Never widen a tolerance** to make a check pass. Tolerances change only by a decision entry.
 
 ---
 
 ## 7. How a design change is made
 
-Design first, always. The tokens and the references are generated from the artifacts, so code that
-moves first makes them disagree.
+Design first, always.
 
-1. **Owner:** edits the design system or the canvas and says it is approved. A canvas change that
-   needs a new token goes through the design system first.
-2. **Session, pull:** the Artifact tool's `read` into `design/source/…`, then
-   `pnpm design:source --record --design-system-version <v> --canvas-version <v>`.
-   `git diff --stat design/source` lists what changed.
+1. **Owner:** edits the design system or the canvas and says it is approved. A canvas change that needs a new token goes through the design system first.
+2. **Session, pull:** the Artifact tool's `read` into `design/source/…`, then `pnpm design:source`. `git diff --stat design/source` lists what changed.
 3. **Regenerate:** `pnpm design:tokens`. If a token moved, the whole product moved.
 4. **Manifest:** add or remove entries for boards added or removed, with their owner and status.
-5. **Run the checks:** 5.1, 5.3 and 5.4 for the boards the diff touches. Every region the change
-   broke now fails.
-6. **Issues:** one issue per screen with broken regions. A board owned by a task that has not started
-   needs no issue: that task's done-when already covers it.
-7. **Mark what now fails** in the manifest as `expected-fail` with the issue from step 6, so the run
-   is green again and the state is honest.
-8. **Commit steps 2 to 4 and 7 as one design pull request,** so the source, the generated tokens and
-   the manifest never diverge and `main` stays green. The code follows in the issues' own pull
-   requests, each flipping its regions back to `enforced`.
+5. **Run the checks:** 5.1, 5.3 and 5.4 for the boards the diff touches.
+6. **Issues:** one per region the change broke. A board owned by a task that has not started needs none: that task's done-when covers it.
+7. **Mark what now fails** as `expected-fail` with the issue from step 6, so the run is green and the state is honest.
+8. **Commit steps 2 to 4 and 7 as one design pull request**, so the source, the tokens and the manifest never diverge. The code follows in the issues' own pull requests, each flipping its regions back to `enforced`.
 
 ---
 
-## 8. Commands, and the token names spec 02 switches to
+## 8. Commands
 
-The scripts are spec 00's (R2); this spec adds none.
+The scripts are spec 00 §2's; this spec adds none.
 
 | Command | What it does |
 |---|---|
-| `pnpm design:source --record --design-system-version <v> --canvas-version <v>` | write `design/source/source.json` from the files on disk |
-| `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete waiver |
+| `pnpm design:source` (`--record` is the default) | write `design/source/source.json` from the files on disk |
+| `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete or unused waiver |
 | `pnpm design:tokens` | generate `src/app/tokens.css` and `src/lib/motion/tokens.ts` |
 | `pnpm design:tokens --check` | fail when either generated file drifts |
-| `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.3 and 5.4. `--board` takes the manifest's board **id** (`D2`), never its name, which contains a middle dot. With no narrowing, every active board |
+| `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.3 and 5.4. `--board` takes `<state>@<width>` (`answer@1440`). With no narrowing, every active board |
 | `pnpm test:design --pixels` | check 5.2; refuses to run outside CI on Linux |
 
 A session comparing one region by hand uses the `design-check` skill, not these commands.
-
-**Token names (R7).** Spec 07 §2 is the single definition. Spec 02's draft uses a few names that are
-not in it; these are the replacements, and spec 02 switches to the right-hand column:
-
-| Spec 02 draft name | Spec 07 token | Note |
-|---|---|---|
-| `packet-out` | `motion.duration.packet` | one fixed token |
-| `packet-in` | `motion.duration.packet` | the same token; the direction is the animation's, not the duration's |
-| `packet-out` "scaled by the edge's `length`" | `motion.duration.packet`, unscaled | a scaled duration matches no token and spec 09 compares it exactly (R7) |
-| `status` | `motion.duration.status` | adopted from spec 02 |
-| `pill` | `motion.duration.pill` | adopted from spec 02. The pill's width is fixed to the widest phase word, so nothing animates a width |
-| `eval-flash` | `motion.duration.eval-flash` | adopted from spec 02; it is the `run-finish` row of spec 07 §4.1 |
-| `graph-shift` | `motion.duration.graph-shift` | adopted from spec 02 |
-| `dim` | `motion.duration.dim` | already the same |
-| `stage` | `motion.spring.stage.*` | the spring's parameters |
-| `ease-dim` | `motion.easing.exit` | spec 07's name for the same curve |
-| `ease-shift` | `motion.easing.standard` | spec 07's name for the same curve |
-| `--stage-w` | `size.stage-w` (`--size-stage-w`) | 520 px, settled by R9 |
-| the contact node's expanded height | `size.contact-panel-h` (`--size-contact-panel-h`) | 48 px of reserved space, R13 |
-| node sizes held in `layout.ts` | `size.node-<kind>-w`, `-h` | imported from the generated tokens |
 
 ---
 
@@ -462,20 +281,18 @@ not in it; these are the replacements, and spec 02 switches to the right-hand co
 
 | Claim | Check | Level |
 |---|---|---|
-| The pinned source matches the artifacts it came from | `pnpm design:source --check` against the recorded sha256 and versions | commit |
-| The manifest lists exactly the canvas's boards, with their ids, names and sizes | the same check, reading `canvas.json` | commit |
-| Every `expected-fail` region names an issue, and every waiver is complete and still matches | the same check | commit |
+| The pinned source matches the artifacts it came from | `pnpm design:source --check` against the recorded sha256 | commit |
+| The manifest lists exactly the canvas's 24 boards, with their ids and sizes | the same check, reading `canvas.json` | commit |
+| Every `expected-fail` region names an issue, every waiver is complete and still matches | the same check | commit |
 | The code's tokens equal the design source, delays included | `pnpm design:tokens --check` | commit |
-| Each `enforced` region of a touched board matches its board | check 5.1, as separate tests, run by the author and re-run by the reviewer when a region flips (R19) | pull request |
-| Each `expected-fail` region is still failing | one test marked as expected to fail; the run fails when it starts passing | pull request |
-| `--graph-scale` is 1 for every compared `node-*` region | check 5.1 asserts it before comparing | pull request |
-| Every compared region's fonts loaded | `document.fonts.check` in the extractor | pull request |
-| Motion matches the tokens, including delays, and animates no forbidden property | check 5.3 over the collector of R21, scoped to the region | pull request |
-| Reduced motion ends in the same state, with nothing collected above zero and nothing looping | check 5.3's second run | pull request |
-| The stage spring is present, ends on D3's transform and settles inside its token cap | check 5.3 item 4 | pull request |
-| No board state has a serious or critical accessibility issue | check 5.4, one axe run per state | pull request |
-| Every board passes | checks 5.1, 5.3 and 5.4 over the whole manifest | milestone |
-| The built pages match the boards pixel for pixel within tolerance | check 5.2, in CI on Linux, references rendered in the same job | milestone |
-| Fixture states are never reached on a deployment | the checks run against a local production build with `NEXT_PUBLIC_E2E=1` (R6); spec 03's `no-fixture-in-prod` test covers the absence | pull request |
-| A session can compare one region against its board in under 2 minutes | the `design-check` skill, timed and recorded in the session log the first time it runs against a real page | once, at F-7 or G-4 |
-| The whole of check 5.1 fits in 5 minutes | `pnpm test:design` timed, section 5.6 corrected, and only then may the suite enter CI | once, at G-4 |
+| Each `enforced` region of a touched board matches its board | check 5.1, separate tests, run by the author and re-run at the batch review when a region flips | PR, batch |
+| Each `expected-fail` region is still failing | one test marked expected to fail; the run fails when it starts passing | PR |
+| Every compared region's fonts loaded | `document.fonts.check` in the extractor | PR |
+| Motion matches the tokens, delays and staggers included, and animates no forbidden property | check 5.3 | PR |
+| Reduced motion ends in the same state with nothing animating | check 5.3's second run | PR |
+| No board state has a serious or critical accessibility issue | check 5.4 | PR |
+| Every board passes | 5.1, 5.3 and 5.4 over the whole manifest | milestone |
+| The built pages match the boards within the pixel tolerance | check 5.2, in CI on Linux | milestone |
+| States are never reached on a deployment | checks run on a local build with `NEXT_PUBLIC_E2E=1`; `pnpm check:routes` proves an unflagged build has no state route (rule 19) | PR |
+| Every board renders offline from `design/` | B-6 opens each pinned board with the network off and says so in its pull request | once, at B-6 |
+| One region compares in under 2 minutes; all of 5.1 in under 5 | timed the first time each runs against a real page, recorded in the session log, and section 5.6 corrected | once, at U-2 or U-5 |

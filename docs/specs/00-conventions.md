@@ -1,13 +1,14 @@
 # 00 — Toolchain, layout and rules
 
-Serves: **F-5** (scaffold), and every other task, because every other task is written against it.
-Relies on: **D-001**, **D-009**, **D-010**, **D-012**, **D-016**, **D-017**.
+This spec fixes the tools, the scripts, the folders, the never-broken rules and what enforces each rule, and how code is named and commented. It serves **B-2**, which ports the scaffold, the tooling, the scripts and the hooks from `archive/batch-m1` to `main` (D-033), and every other task, because every other task is written against it. Section 4 is its centre: each rule, and the check that fails when the rule is broken.
 
-Read this before writing any code. Section 4 is the centre of this spec: the rules, and what enforces each one.
+Relies on: **D-001** and **D-028** (one event union, a pure reducer, derived state), **D-009** (no `proxy.ts`), **D-010** as amended by **D-027** (choreography in CSS or the Web Animations API), **D-016** (samples fail the release gate), **D-019** and **D-030** (checks that can fail), **D-023** (CI is the gate), **D-027** (no graph, server-rendered page), **D-029** (six tools), **D-032** (named fixture states), **D-033** (port from archive tags), **D-035** (the generated version module).
+
+Read this before writing any code.
 
 ## 1. Toolchain
 
-All of these are settled. A session does not choose a different tool; it adds one only if a task says to.
+All of these are settled. A session does not choose a different tool; it adds one only if a task says to. B-2 brings each of them over from `archive/batch-m1` as it was there.
 
 | Concern | Choice | Notes |
 |---|---|---|
@@ -15,86 +16,97 @@ All of these are settled. A session does not choose a different tool; it adds on
 | Node | **24** | `.nvmrc` holds `24`. `engines.node` is `>=24`. |
 | Language | **TypeScript, strict, zero `any`** | `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`. Explicit return types on exported functions. |
 | Framework | **Next.js 16.4**, App Router, React Compiler on | Version-exact docs ship in `node_modules/next/dist/docs/` once installed. |
-| Styling | **Tailwind CSS 4** plus a token layer in `globals.css` | Tokens come from the design system (spec 07). |
+| Styling | **Tailwind CSS 4** plus a token layer | Tokens are generated from the pinned v18 design system (spec 07, spec 08). |
 | Lint | **oxlint** | `pnpm lint`. Configuration in `.oxlintrc.json`. |
 | Format | **oxfmt** | `pnpm format` writes, `pnpm format:check` verifies. |
 | Unit tests | **Vitest** | `tests/unit/`. |
 | Browser tests | **Playwright** | `tests/e2e/`, Chromium only. |
-| Git hooks | **lefthook** | `lefthook.yml`, two stages. **pre-commit** (the commit level): `format` and `lint` on **staged files only**, budget 20 seconds. **pre-push**: `pnpm typecheck` and `pnpm check:secrets`, budget about one minute. The type-check is in pre-push because it cannot run on staged files — a project-wide `tsc --noEmit` is the only honest answer, and it is too slow for every commit. |
-| Secret scan | **gitleaks**, pinned by checksum | `pnpm check:secrets`. In the pre-push hook and in CI's `static` job, where it runs with full history. |
+| Git hooks | **lefthook** | `lefthook.yml`, two stages. **pre-commit** (the commit level, 20 s): `format` and `lint` on **staged files only**, plus `design:source --check` and `design:tokens --check`, which are project-wide but cost a few hashes and one regeneration into memory. **pre-push** (about one minute): `pnpm typecheck` and `pnpm check:secrets`. The type-check is in pre-push because `tsc` has no staged-file mode: a project-wide `tsc --noEmit` is the only honest answer, and it is too slow for every commit. Every job calls `corepack pnpm`, not a bare `pnpm`. The hooks are installed by `package.json`'s `prepare` script; spec 10 §2 has the rules for installing them. |
+| Secret scan | **gitleaks**, pinned by checksum | `pnpm check:secrets`. In the pre-push hook and in CI's `static` job, where it runs over the full history. |
 | Browser driving | **agent-browser**, a pinned dev dependency | Always `pnpm exec agent-browser`; the global one is older. |
 
 ## 2. Scripts
 
-These seventeen are the whole set. CI, the hooks and the other specs call them by name, no other script is assumed anywhere, and the names do not change.
+These eighteen are the whole set, the same eighteen as before the restart. CI, the hooks and the other specs call them by name, no other script is assumed anywhere, and the names do not change. **None of them was graph-only**, so none is retired: `test:design`, `design:source` and `design:tokens` work on the v18 boards instead of the graph boards, and `check:routes` checks the new state route.
 
 | Script | What it does |
 |---|---|
 | `dev` | `next dev` on port 3000 (the preview pane starts this) |
-| `build` | `next build` |
+| `build` | writes `src/lib/version.ts` from the latest git tag (D-035, `scripts/write-version.mjs`), then `next build` |
 | `start` | `next start` |
 | `lint` | `oxlint` over `src`, `agent.config.ts`, `tests` |
 | `format` | `oxfmt` write |
 | `format:check` | `oxfmt` check, no writes |
 | `typecheck` | `tsc --noEmit` |
-| `test` | `vitest run` (unit tests, including the rule-fixture test of section 4) |
-| `test:e2e` | `playwright test` (the browser suites) |
-| `test:design` | the design suite (spec 08, section 8). `--board <id>` runs one board, `--region <name>` one region |
+| `test` | `vitest run` (unit tests, including the rule-fixture test of section 4 and the trace validation) |
+| `test:e2e` | `next build` with `NEXT_PUBLIC_E2E=1`, then `playwright test`. It builds rather than assuming a build, because the test-only routes (`/?state=…`, `/e2e/states`; ARCHITECTURE §8) exist only in a build made with the flag, and nothing else sets it: CI's build step takes no environment, and Playwright's `webServer` env reaches only the server process, after the flag has been inlined. |
+| `test:design` | the design suite (spec 08). `--board <id>` runs one board (`answer@1440`), `--region <name>` one region |
 | `check` | `lint` + `format:check` + `typecheck` + `test`, in that order |
 | `check:rules` | the rules script of section 4, over `src/`, `agent.config.ts`, `content/`, `docs/log/` |
-| `check:content` | validates `content/`, `agent.config.ts` and `traces/` against the schemas, and fails on any `sample: true` item (D-016, C-5). Release only, never per push |
-| `check:secrets` | gitleaks, pinned by checksum. Pre-push over the pushed range; in CI's `static` job over full history (rule 23) |
-| `design:source` | `--record` pins the approved design system and boards into `design/`; `--check` fails when `design/` differs from what the manifest records (spec 08, section 2) |
+| `check:routes` | rule 19's build half: `scripts/check-no-test-routes.mjs` over a build made **without** `NEXT_PUBLIC_E2E`. `--build` makes that build first; without it the existing `.next` is used |
+| `check:content` | validates `content/`, `agent.config.ts` and `traces/` against the schemas, and fails on any `sample: true` item (D-016). Release only (W-8), never per push |
+| `check:secrets` | gitleaks, pinned by checksum. Pre-push, and in CI's `static` job over the full history (rule 23) |
+| `design:source` | `--record` pins the approved v18 design system and boards into `design/`; `--check` fails when `design/` differs from what the manifest records (spec 08) |
 | `design:tokens` | regenerates the token files from the pinned design source, and fails when the generated output differs from what is committed (spec 08) |
 | `trace:record` | records one featured query into `traces/` against the local live endpoint (spec 04, D-005) |
 
 `check` is what a session runs before opening a pull request. `check:rules` and `check:secrets` are part of the fast part of the pull request level but not of `check`: neither needs an install step, so both run separately when only documents changed.
 
+**The version module.** `src/lib/version.ts` is generated and git-ignored. `build` writes it; `prepare` writes it too, after `lefthook install`, so that `dev`, `typecheck` and `test` find it after any install. Without a tag it holds `untagged` (D-035). The script's name is the one new file this spec adds to `scripts/`; it is not a nineteenth package script. U-11 builds it and may move the `prepare` step if a measurement shows a better place.
+
 ## 3. Folder layout
 
-As `docs/ARCHITECTURE.md` section 15 states it, with the files this spec adds:
+As `docs/ARCHITECTURE.md` §15 states it, with the files this spec adds. Where the two differ, ARCHITECTURE wins and this section is corrected.
 
 ```text
-agent.config.ts            identity, graph, featured queries, switches
-content/                   ADRs, case studies, stack (validated)
+agent.config.ts            identity, model and limits, tools, context cards, gate lists, chips, switches
+content/                   about, skills, projects, roles, lab (validated)
 traces/                    recorded runs, one file per featured query
-design/                    pinned design source, board manifest, motion spec
-docs/                      ARCHITECTURE, HARNESS, DECISIONS, STATUS, ROADMAP, specs/, log/
+design/                    pinned v18 design system and boards, board manifest
+docs/                      ARCHITECTURE, HARNESS, DECISIONS, STATUS, ROADMAP, specs/, log/, design/concepts/
 scripts/
   check-rules.mjs          the rules script (section 4)
   check-content.mjs        content, config and trace validation
-  record-trace.mjs         trace:record
+  check-no-test-routes.mjs check:routes (rule 19)
+  check-secrets.mjs        gitleaks, pinned by checksum
+  design-source.mjs        design:source
   design-tokens.mjs        design:tokens
+  design-suite.mjs         test:design
+  record-trace.mjs         trace:record
+  write-version.mjs        src/lib/version.ts (D-035)
 src/
   env.ts                   the only reader of process.env
   app/
-    page.tsx               static shell + server-rendered graph
+    page.tsx               the board, server-rendered
+    tokens.css             generated from the pinned design system
     resume/page.tsx        plain résumé
     llms.txt/route.ts
     opengraph-image.tsx
-    api/agent/route.ts     live run
+    api/agent/route.ts     live run (gate, streamText, adapter)
     api/contact/route.ts   contact dispatch
     api/mcp/route.ts       MCP server
     api/markdown/route.ts  Markdown view
+    e2e/states/page.tsx    every component state (test builds only)
   lib/
-    schema/                Zod: config, content, events, blocks
+    schema/                Zod: config, content, AgentEvent, answer cards, requests
     content/               registry over agent.config.ts and content/
-    agent/                 tools, live adapter, evaluator, dispatch, blocks, limits
-    replay/                player, the fixture test hook
-    graph/                 layout, reducer, store
+    agent/                 tools, gate, live adapter, evaluator, dispatch, prompt
+    run/                   reducer, store, selectors, lanes()
+    replay/                player, pacer, fixture states
     motion/                tokens (generated)
-    telemetry/             the functions that turn events into the strings on screen
+    version.ts             generated, git-ignored (D-035)
   components/
-    graph/                 GraphView, nodes/, edges/, MobileTimeline
-    dock/  telemetry/  stage/ (+ blocks/)
+    board/                 context cards, gate, agent loop, timeline, tool cards, wires
+    ask/                   ask box, chips, slash commands
+    drawer/                tabs, answer cards, trace, MCP, colophon
+    shell/                 top bar, boot overlay, REPLAY badge, JSON-LD
 tests/
-  unit/                    reducer, evaluator, schemas, adapter, layout, rules
-  unit/contract/           the event, trace and block contract suites (spec 09)
-  unit/budget/             the bundle-byte and limit suites (spec 09)
-  e2e/                     replay, approval, keyboard, reduced motion
-  e2e/abuse/               the abuse suites (spec 09, spec 06 section 6)
+  unit/                    reducer, lanes, gate, evaluator, schemas, adapter, rules
+  unit/contract/           the event, trace and answer-card contract suites (spec 09)
+  e2e/                     states, replay, approval, keyboard, reduced motion
+  e2e/abuse/               the abuse suites (spec 06, spec 09)
   design/                  boards and interactions (spec 08)
-  fixtures/                hand-written traces for development; never shipped
+  fixtures/                hand-written traces for development and tests; never shipped
   fixtures/rules/<slug>/   deliberately failing files that prove each check works
 qa/                        git-ignored. Milestone-pass artefacts: screenshots, traces,
                            axe output. The report itself is summarised in docs/log/
@@ -102,73 +114,104 @@ qa/                        git-ignored. Milestone-pass artefacts: screenshots, t
 
 ## 4. Rules, and what enforces them
 
-Rules 1 to 11 are the never-broken rules of `AGENTS.md`, with their numbers kept. Rules 12 and up are the more specific ones the other specs need.
+Rules 1 to 11 are the never-broken rules of `AGENTS.md`, with their numbers and their wording. Rules 12 and up are the more specific ones the other specs need. Rule 24 is new with the restart.
+
+### 4.1 Mechanisms and levels
 
 `Enforced by` is one or more of:
 
 - **lint** — oxlint, configured in `.oxlintrc.json`.
-- **script** — `scripts/check-rules.mjs`, run as `pnpm check:rules`. It parses source with `oxc-parser`; it uses regular expressions only on the text of string literals, comments, CSS and Markdown.
+- **script** — `scripts/check-rules.mjs`, run as `pnpm check:rules`. Where a check needs the syntax tree it parses with `oxc-parser`; it uses regular expressions only on file names and on the text of string literals, comments, CSS and Markdown, matched with comments removed so that a header documenting a rule does not report itself.
 - **types** — `pnpm typecheck` fails.
-- **build** — `pnpm build` fails.
-- **test** — a named test fails.
-- **review** — a human or a reviewing session checks it. There is no automated check; say so rather than pretend.
+- **build** — `pnpm build` fails, or `pnpm check:routes` over a build fails.
+- **test** — a named unit or browser test fails.
+- **review** — the batch review checks it (spec 10 §5). There is no automated check; the table says so rather than pretend.
 
-Each scripted or linted rule names a **fixture**: a deliberately wrong file under `tests/fixtures/rules/<slug>/` with an `expect.json` listing the file and rule number it must be reported for. `tests/unit/rules.test.ts` runs `check-rules.mjs` and oxlint over every fixture folder and fails unless each expected report appears and nothing else does. `tests/fixtures/rules/allowed/` is the control: it must stay clean. This is how we know a check is still working and not quietly passing everything.
+`Level` says where the check runs, in the names spec 09 uses:
 
-| # | Rule | Enforced by | Mechanism, and the fixture that proves it |
-|---|---|---|---|
-| 1 | **Zero `any`.** Every boundary is Zod-validated: config, tool input and output, trace events, UI blocks, request bodies. | lint, script, types | lint: `typescript/no-explicit-any` as an error; `@ts-ignore` and a bare `@ts-expect-error` are errors too. script: `as any`, `as unknown as`, `<any>` and `satisfies any` in `src/`; and every exported `POST`/`GET` handler's **first statement** must reference a schema exported from `src/lib/schema/`. That last part is all a parser without type information can decide: whether the parsed value is then the only thing used is a **review** item, because following a value across assignments and into helpers needs a data-flow analysis the script does not have, and a check that fires on correct code gets tuned until it means nothing. Fixture `tests/fixtures/rules/01-no-any/`. |
-| 2 | **The graph store changes only through the reducer, from `AgentEvent`s.** Streaming text never enters graph state. | script, test | script: `src/lib/graph/store.ts` is the only file that may call the store's `set`; it exports exactly one mutator, `apply(event: AgentEvent)`; `reduce` is imported only inside `src/lib/graph/`. test: `tests/unit/reducer.test.ts` asserts `reduce(s, textDelta) === s` and `reduce(s, block) === s` by reference. Fixture `tests/fixtures/rules/02-store-setter/`. |
-| 3 | **Nothing on screen is invented.** Every number, label and state shown as telemetry comes from a field of an event. A replay says `REPLAY`. | review, script | **review first**, and it carries most of the weight: that each function in `src/lib/telemetry/` reads a field of an event rather than computing a plausible number. A counter, a `Math.round(a / b)`, a `Date.now()` difference or a committed list of fake durations is exactly the failure this rule exists for and no parser sees it. script: under `src/components/`, a template literal or JSX text node may not contain a digit followed by `ms`, `tokens`, `req` or `%`, which catches only the literal case. Fixture `tests/fixtures/rules/03-invented-telemetry/`. |
-| 4 | **Replay and live emit the same `AgentEvent` union.** No component other than the mode badge knows which one is running. | script, types | script: `ai`, `@ai-sdk/anthropic` and `@ai-sdk/react` are imported only by `src/lib/agent/` and `src/app/api/agent/route.ts`; `run.source` is read only by `src/components/telemetry/ModeBadge.tsx`. types: there is one `AgentEvent` type and it is `z.infer` of one schema (rule 12). Fixture `tests/fixtures/rules/04-ai-sdk-import/`. |
-| 5 | **Write actions go through `dispatchContact()` only.** The recipient is server configuration. Approval is user experience; the server enforces the limits, and `POST /api/contact` is the only path that sends, on the replay path and the live path alike (D-018). | script | script: `resend` is imported only by `src/lib/agent/dispatch.ts`; `dispatchContact` is called only by `src/app/api/contact/route.ts`; no `fetch(` with an absolute URL outside `src/lib/agent/`; the recipient is read from `env.ts` and never from a request body or a tool input — a `to`, `recipient` or `email` property assigned from a parsed input inside `dispatch.ts` fails. The import restriction is in `check:rules` rather than in oxlint on purpose: it needs a per-path form ("forbidden everywhere except this one file"), which is an overrides-style feature rather than a rule option, and the script already walks these files. F-5 may move it to lint if oxlint turns out to support it. Fixture `tests/fixtures/rules/05-direct-send/`. |
-| 6 | **The agent speaks about Giorgi in the third person, only from `content/`.** | test, review | test: `tests/unit/system-prompt.test.ts` asserts the prompt contains each required clause of spec 04 section 3 and is the only prompt string in the repository. review: the red-team pass, L-3. |
-| 7 | **Colour comes from tokens.** Signal colours mark live states only. No gradients, no glow blurs. | script | script: under `src/components/`, `src/app/` and `src/lib/`, no `#rgb`/`#rrggbb` literal and no `rgb(`, `hsl(`, `hwb(`, `lab(`, `lch(`, `oklab(`, `oklch(` in a string, template literal, CSS file or `style` attribute; no `gradient(`; no `blur(` and no `box-shadow` with a radius over 2px. A `#` value in an `href`, `xlinkHref` or `hash` is a fragment and is skipped. Fixture `tests/fixtures/rules/07-raw-colour/`. |
-| 8 | **Durations and easings come from the motion tokens.** Choreography uses CSS or the Web Animations API so tests can read it. Reduced motion is honoured everywhere. | script, test | script: outside `src/lib/motion/` and `globals.css`'s token block, no duration or easing literal in a `transition`, `animation`, `animation-duration` or `transition-duration` declaration, and no numeric `duration`, `delay` or `ease` in an `animate(` or `.animate(` options object; no `<animateMotion`, `<animate` or `<set` element in TSX (D-010). test: `tests/e2e/motion.spec.ts` reads `document.getAnimations()` and compares each animation's `duration` and `easing` with the generated tokens, then repeats the interaction under `prefers-reduced-motion: reduce` and asserts no animation and the same end state. Fixture `tests/fixtures/rules/08-raw-duration/`. |
-| 9 | **The graph and the mobile timeline render on the server from `layout.ts` and the config.** Client code only animates state. No graph library (D-012). | script, build | script: `package.json` may not depend on `@xyflow/react`, `reactflow`, `d3`, `d3-*`, `cytoscape`, `elkjs` or `dagre`; under `src/components/graph/`, `'use client'` is allowed only in the files spec 02 sections 5, 7, 10 and 11 name (`NodeStatus.tsx`, `EdgePacket.tsx`, `IdleHeartbeat.tsx`, `GraphShift.tsx`, `TimelineSteps.tsx`), and no other file there imports `react-dom` or a hook. build: `/` must prerender; a dynamic `/` fails the build. Fixture `tests/fixtures/rules/09-client-graph/`. |
-| 10 | **`process.env` is read only in `src/env.ts`.** Never commit secrets. Never read `.env*` files other than `.env.example`. | script | script: `process.env` outside `src/env.ts` fails; `env.ts` reads each variable as `process.env.NAME` and nothing else; `process`, `globalThis` and `global` are used only as `<object>.<name>` or under `typeof`, never aliased, destructured or imported as `node:process`; every variable in `env.ts` has a row in `.env.example`; no file in the repository other than `.env.example` may be named `.env*`. Configuration files (`next.config.ts`, `playwright.config.ts`, `vitest.config.ts`), `scripts/` and `tests/` may read it. Fixture `tests/fixtures/rules/10-process-env/`. |
-| 11 | **Honesty about verification.** Never say something works unless it was run; say what it ran against. Never claim a measured result from reading code. | script, review | script: every file in `docs/log/` must contain the words `How it was verified` and at least one of `unit test`, `browser test`, `deployed preview`, `by hand in the browser`, `read only`, `not verified`. review: that the method named is the method used — the one rule nothing can check. Fixture `tests/fixtures/rules/11-log-verification/`. |
-| 12 | **One schema source.** Every shared type is `z.infer` of a schema in `src/lib/schema/`. No `interface` or `type` restates a schema's shape. | script, types | script: in `src/`, a declared `interface X` or `type X = {` fails when `XSchema` is exported from `src/lib/schema/`; component prop types are exempt when they are not a schema name. Fixture `tests/fixtures/rules/12-duplicate-type/`. |
-| 13 | **Boundary schemas are strict.** Every `z.object(` inside a config, content, tool-input, request-body or event schema is `z.strictObject(` (or followed by `.strict()`), and none of them uses `z.any()`, `.passthrough()` or `.catchall()`. `z.unknown()` is forbidden too, with **one** carve-out the script knows by name: `AgentEventSchema`'s `tool-call.input`, which must keep whatever the model actually sent, including a malformed value, and is re-parsed by the tool's own input schema before use (spec 01, section 1.4). Any other `z.unknown()` fails. | script | script: walks `src/lib/schema/` and the tool definitions, following schema names and imports one level; a schema built from a variable object is reported as a **review** item instead. Fixture `tests/fixtures/rules/13-loose-object/`. |
-| 14 | **Every block records where it came from.** A UI block carries the content ids its data came from, so the evaluator's grounding check is a set comparison and not a guess (D-003, D-004). | types, test | types: `sourceIds: readonly string[]` is required on the block base schema, so a block without it does not compile. test: `tests/unit/evaluator.test.ts` has a case where a block cites an id no tool returned and the check fails. |
-| 15 | **URIs live in the registry.** `agent://`, `memory://`, `tool://` and `eval://` strings appear only in `agent.config.ts` and `src/lib/content/registry.ts`. Code uses slugs. | script | script: any of those four schemes in a string literal elsewhere in `src/` fails. Tool names given to the AI SDK and to MCP must match `^[a-z][a-z0-9_]*$`. Fixture `tests/fixtures/rules/15-uri-literal/`. |
-| 16 | **No `loading.tsx` and no `proxy.ts`** (D-009). Suspense boundaries are explicit in the component that needs one. | script | script: a file named `loading.tsx` anywhere under `src/app/`, or a `proxy.ts` at the project root, fails. Fixture `tests/fixtures/rules/16-loading-file/`. |
-| 17 | **`dangerouslySetInnerHTML` appears only in `src/components/telemetry/JsonLd.tsx`.** | script | script: the attribute anywhere else in `src/` fails. Fixture `tests/fixtures/rules/17-inner-html/`. |
-| 18 | **No per-request data at module scope.** Vercel serves concurrent requests from one process. | script, review | script: a module-level `let` in `src/lib/` fails outside the two files allowed to hold process-wide state — `src/lib/agent/limits.ts` (the in-memory limiter, spec 06) and `src/lib/agent/github.ts` (the hourly memo, spec 04). review: mutable module-level objects, which the script does not catch. Fixture `tests/fixtures/rules/18-module-state/`. |
-| 19 | **The fixture test hook never reaches production.** `/?fixture=…&pause=…` works only when `NEXT_PUBLIC_E2E` is `1` (spec 03 section 7). | script, build | script: `NEXT_PUBLIC_E2E` is read only in `src/env.ts`; `tests/fixtures/` is imported only by `src/lib/replay/fixture-hook.ts`, and that module's whole body is inside the env check. build: `tests/e2e/no-fixture-in-prod.spec.ts` builds without the variable and asserts no fixture name appears in `.next/static/`. Fixture `tests/fixtures/rules/19-fixture-leak/`. |
-| 20 | **Content, config and traces validate.** A bad file fails the build with its path and the failing field. | build, script | build: the registry parses at module load, so `pnpm build` fails. script: `pnpm check:content` validates `traces/` too, which the build does not import, and prints `z.treeifyError` output. |
-| 21 | **A behaviour change updates its spec in the same pull request**, and an architectural change adds a `docs/DECISIONS.md` entry naming what it supersedes. | review | The pull request review checks it. Section 6 says how. |
-| 22 | **Comments explain why, or there are none.** No comment restates the code, no section banners, no `TODO` without an issue number. | script, review | script: a `TODO` or `FIXME` without a `#<number>` fails. review: everything else. Fixture `tests/fixtures/rules/22-todo/`. |
-| 23 | **No secret reaches a commit.** | script | `pnpm check:secrets`: gitleaks, pinned by checksum, with the repository's own allowlist for `.env.example` and the fixtures. `lefthook` runs it **pre-push** over the range being pushed; CI's `static` job runs it with full history, so a secret committed earlier on a branch is still found. It is a separate script from `check:rules` because it needs the git history, not the working tree. Fixture `tests/fixtures/rules/23-secret/` holds a fake key of a shape gitleaks detects. |
+- **commit** — the lefthook `pre-commit` stage, on staged files.
+- **push** — the lefthook `pre-push` stage.
+- **PR** — CI on every push to a pull request: the `static` job (lint, format, type-check, secrets, rules), the `test` job (unit tests) and the `browser` job (build and browser tests). Spec 10 §4 says exactly what each job runs.
+- **batch** — the one review of a batch pull request into `main` (spec 10 §5).
+- **milestone** — the deep pass (spec 09).
+- **release** — `pnpm check:content` before launch (W-8).
+
+Each scripted or linted rule names a **fixture**: a deliberately wrong file under `tests/fixtures/rules/<slug>/` with an `expect.json` listing the file and rule number it must be reported for. `tests/unit/rules.test.ts` runs `check-rules.mjs --root <folder>` and oxlint over every fixture folder and fails unless each expected report appears and nothing else does, and unless every report carries the folder's own rule number, so a fixture that also trips another rule cannot stand in for the one it is named for. It also fails when a rule the script enforces has **no** fixture folder, reading that list from the script's own success line; the only exemptions are the checks that read the repository rather than `--root` (rule 9's `package.json`, rule 10's tracked `.env*` files and `.env.example`). `tests/fixtures/rules/allowed/` is the control and must stay clean. This is how we know a check still reports and is not quietly passing everything.
+
+### 4.2 The table
+
+| # | Rule | Enforced by | Level | Mechanism, and the fixture that proves it |
+|---|---|---|---|---|
+| 1 | **Zero `any`.** Every boundary is Zod-validated: config, content, tool input and output, trace events, answer cards, request bodies. | lint, script, types | commit, PR | lint: `typescript/no-explicit-any` as an error; `@ts-ignore` and a bare `@ts-expect-error` are errors too. script: `as any`, `as unknown as`, `<any>` and `satisfies any` in `src/`; every exported `POST`/`GET` handler's **first statement** references a schema exported from `src/lib/schema/`. That the parsed value is then the only thing used is a **review** item: following a value through assignments and helpers needs a data-flow analysis the script does not have. Fixture `01-no-any/`. |
+| 2 | **Run state changes only through the reducer, from `AgentEvent`s. Streaming text never enters it. UI state (drawer, tab, input) is separate and never shows telemetry.** | script, test, review | PR, batch | script: `.setState(` appears only in `src/lib/run/store.ts` and in the UI store's own file (spec 02 names it); the run store exports one mutator, `apply(event: AgentEvent)`; `reduce` is imported only inside `src/lib/run/`; the UI store's file imports nothing from `src/lib/run/` and no event schema. test: `tests/unit/reducer.test.ts` asserts `reduce(s, textDelta) === s` and `reduce(s, block) === s` by reference. review: that no component renders a UI-store value as a number, label or state of the run. Fixture `02-store-setter/`. |
+| 3 | **Nothing on screen is invented. Every number, label and state shown as telemetry comes from a field of an event; timings are measured run time, never animation time. A replay says `REPLAY`.** | review, test, script | PR, batch | **review first**, and it carries most of the weight: that each selector in `src/lib/run/selectors.ts` and `lanes()` reads a field of an event rather than computing a plausible value. A counter, a `Date.now()` difference, a timer that ticks a check or a committed list of durations is the failure this rule exists for, and no parser sees it. test: `tests/unit/lanes.test.ts` asserts the timeline's numbers come from the recorded `atMs` and `durationMs`, and that the same events give the same numbers whatever the pacer does; `tests/e2e/reduced-motion.spec.ts` asserts a run under reduced motion ends with the same timings on screen. script: under `src/components/`, a template literal or JSX text node may not contain a digit followed by `ms`, `s`, `tokens`, `calls` or `%`, which catches only the literal case. Fixture `03-invented-telemetry/`. |
+| 4 | **Replay and live emit the same `AgentEvent` union. No component other than the REPLAY badge knows which one is running, and the badge is visible at every width.** | script, types, test | PR | script: `ai`, `@ai-sdk/anthropic` and `@ai-sdk/react` are imported only by `src/lib/agent/` and `src/app/api/agent/route.ts`; the selector that returns the run's `mode` is imported only by `src/components/shell/ReplayBadge.tsx`. types: one `AgentEvent` type, `z.infer` of one schema (rule 12). test: `tests/e2e/replay-badge.spec.ts` plays a replay at 1440, 820 and 390 px and asserts the badge is visible and reads `REPLAY` at each. Fixture `04-ai-sdk-import/`. |
+| 5 | **Write actions go through `dispatchContact()` only.** The recipient is server configuration. Approval is user experience; the server enforces the limits, and `POST /api/contact` is the only path that sends, on the replay path and the live path alike (D-018, D-029). | script | PR | script: `resend` is imported only by `src/lib/agent/dispatch.ts`; `dispatchContact` is called only by `src/app/api/contact/route.ts`; no `fetch(` with an absolute URL outside `src/lib/agent/`; the recipient is read from `env.ts` and never from a request body or a tool input — a `to`, `recipient` or `email` property assigned from a parsed input inside `dispatch.ts` fails. `draft_contact` only drafts; that it returns without sending is a unit test in spec 04. Fixture `05-direct-send/`. |
+| 6 | **The agent speaks about Giorgi in the third person, only from `content/`.** | test, review | PR, milestone | test: `tests/unit/system-prompt.test.ts` asserts the prompt contains each required clause of spec 04 and is the only prompt string in the repository. review: the red-team part of the runtime batch's `/security-review` (S-7) and the abuse pass (Y-3). |
+| 7 | **Colour comes from tokens.** Signal colours mark live states only. No gradients, no glow blurs. | script, review | PR, batch | script: under `src/components/`, `src/app/` and `src/lib/`, no `#rgb`/`#rrggbb` literal and no `rgb(`, `hsl(`, `hwb(`, `lab(`, `lch(`, `oklab(`, `oklch(` in a string, template literal, CSS file or `style` attribute; no `gradient(`; no `blur(` and no `drop-shadow(`; no `box-shadow` whose blur or spread is over 2px, read positionally so that `0 0 24px …`, the usual spelling of a glow, is caught. A `#` value in an `href`, `xlinkHref` or `hash` is a fragment and is skipped; `element.blur()`, a member call, is not a CSS filter and is skipped. **One carve-out, and it is the whole list:** `src/app/tokens.css`, the generated file, is exempt from the colour-literal and shadow-radius checks, because `pnpm design:tokens --check` proves it equals the pinned tokens. The dot-grid and backdrop-blur carve-outs of the graph design are gone: v18 has no dock, and if the pinned design keeps a dot grid it is drawn without a gradient. review: that a signal colour appears only on a live state (`data-s`), never as decoration. Fixtures `07-raw-colour/` (one clause each) and `07-glow/`, with the carve-out in `allowed/`. |
+| 8 | **Durations and easings come from the motion tokens.** Choreography uses CSS or the Web Animations API so tests can read it. Reduced motion is honoured everywhere. | script, test | PR | script: outside `src/lib/motion/` and the generated token CSS, no duration or easing literal in a `transition`, `animation`, `animation-duration` or `transition-duration` declaration, and no numeric `duration`, `delay` or `easing` in an `animate(` or `.animate(` options object; no `<animateMotion`, `<animate` or `<set` element in TSX (D-010); no `requestAnimationFrame` under `src/components/` (the prototype moved tickets with it; ARCHITECTURE §11). test: `tests/e2e/motion.spec.ts` reads `document.getAnimations()` and compares each animation's `duration` and `easing` with the generated tokens, then repeats the run under `prefers-reduced-motion: reduce` and asserts no animation and the same end state. Fixture `08-raw-duration/`. |
+| 9 | **The page renders on the server from the config and the content; `/` prerenders and is complete without JavaScript. Client code only runs and animates the run. No graph, canvas or chart library.** | script, build, test | PR | script: `package.json` may not depend on a graph, canvas or chart library — `@xyflow/react`, `reactflow`, `d3`, `d3-*`, `cytoscape`, `elkjs`, `dagre`, `three`, `@react-three/*`, `pixi.js`, `konva`, `react-konva`, `fabric`, `chart.js`, `react-chartjs-2`, `recharts`, `echarts`, `@visx/*`, `victory`, `@nivo/*`, `plotly.js`, `vega`, `vega-lite`; no `<canvas` element in TSX and no `getContext(` under `src/`; `'use client'` appears only in the island files spec 02 lists, and the script holds the same list. build: `/` must prerender; a dynamic `/` fails the build. test: `tests/e2e/no-js.spec.ts` loads `/` with JavaScript disabled and asserts every region of ARCHITECTURE §5 is present with its idle text. Fixture `09-client-island/`. |
+| 10 | **`process.env` is read only in `src/env.ts`.** Never commit secrets. Never read `.env*` files other than `.env.example`. | script | PR | script: `process.env` outside `src/env.ts` fails under `src/`; `env.ts` reads each variable as `process.env.NAME`; `process`, `globalThis` and `global` are not aliased, destructured or imported as `node:process` there; every variable `env.ts` reads has a row in `.env.example`; no tracked file other than `.env.example` is named `.env*`. Configuration files, `scripts/` and `tests/` may read the environment. Fixture `10-process-env/`. |
+| 11 | **Honesty about verification.** Never say something works unless it was run; say what it ran against. Never claim a measured result from reading code. | script, review | PR, batch | script: every file in `docs/log/` except its README contains `How it was verified` and at least one of `unit test`, `browser test`, `deployed preview`, `by hand in the browser`, `read only`, `not verified`. review: that the method named is the method used — the one rule nothing can check. Fixture `11-log-verification/`. |
+| 12 | **One schema source.** Every shared type is `z.infer` of a schema in `src/lib/schema/`. No `interface` or `type` restates a schema's shape. | script, types | PR | script: in `src/`, a declared `interface X` or `type X = {` fails when `XSchema` is exported from `src/lib/schema/`; component prop types are exempt when they are not a schema name. Fixture `12-duplicate-type/`. |
+| 13 | **Boundary schemas are strict.** Every `z.object(` inside a config, content, tool-input, request-body, event or answer-card schema is `z.strictObject(` (or followed by `.strict()`), and none uses `z.any()`, `.passthrough()` or `.catchall()`. `z.unknown()` is forbidden with **one** carve-out the script knows by name: `tool-call.input`, which must keep whatever the model sent, including a malformed value, and is re-parsed by the tool's own input schema before use (spec 01). | script | PR | script: walks `src/lib/schema/` and the tool definitions, following schema names and imports one level; a schema built from a variable object is reported as a **review** item instead. Fixture `13-loose-object/`. |
+| 14 | **Every answer card records where it came from.** A card carries the content ids its data came from, and a `tool-result` carries the ids it returned, so the evaluator's grounding check is a set comparison and not a guess (D-003, D-004, D-029). | types, test | PR | types: `sourceIds: readonly string[]` is required on the answer-card base schema and on `tool-result`, so a card without it does not compile. test: `tests/unit/evaluator.test.ts` has a case where a card cites an id no tool returned and the grounding check fails. |
+| 15 | **The URI strings shown on screen (`agent://giorgi-shubitidze`, `eval://engineering-standards`, tool names) live only in the config and the registry.** | script | PR | script: an `agent://` or `eval://` literal anywhere under `src/` other than `src/lib/content/registry.ts` fails; under `src/components/` and `src/app/`, a string literal or JSX text equal to one of the six tool names fails, because those files read the name from the registry. `agent.config.ts`, `src/lib/schema/` (the `ToolName` enum) and `src/lib/agent/` may hold tool names. `/e2e/states` has no carve-out: it reads from the registry like every other page. Fixture `15-uri-literal/`, with the registry's own literals in `allowed/`. |
+| 16 | **No `loading.tsx` and no `proxy.ts`** (D-009). Suspense boundaries are explicit in the component that needs one. | script | PR | script: a file named `loading.tsx` under `src/app/`, or a `proxy.ts` at the root, fails. Fixture `16-loading-file/`. |
+| 17 | **`dangerouslySetInnerHTML` appears only in `src/components/shell/JsonLd.tsx`.** | script | PR | script: the attribute anywhere else in `src/` fails. Fixture `17-inner-html/`. |
+| 18 | **No per-request data at module scope.** Vercel serves concurrent requests from one process. | script, review | PR, batch | script: a module-level `let` in `src/lib/` fails. No file is exempt at launch; if Y-1's shared limiter needs process-wide state, its spec names the one file and the script gains that exemption in the same pull request. review: mutable module-level objects, which the script does not catch. Fixture `18-module-state/`. |
+| 19 | **The test-only state route (`/?state=`) and `/e2e/states` never reach a build without `NEXT_PUBLIC_E2E=1`.** | script, build | PR | script: `NEXT_PUBLIC_E2E` is read only in `src/env.ts`; `tests/fixtures/` is imported only by `src/lib/replay/fixture-states.ts` (spec 03 may rename it, and the script follows), and that module's body is inside the env check. build: `pnpm check:routes` builds without the variable and asserts that the flag is not inlined as on, that no fixture name or state preset reaches `.next/static/`, that `/e2e/states` is prerendered with status 404 and the server answers 404 for it, and that `/?state=answer` serves the same idle page as `/`. Fixture `19-state-leak/` for the script half. |
+| 20 | **Content, config and traces validate.** A bad file fails with its path and the failing field. | build, test, script | PR, release | build: the registry parses at module load, so `pnpm build` fails. test: `pnpm test` validates every file in `traces/` against the event schema (D-005), so a contract change that breaks a recorded run fails on the pull request. script: `pnpm check:content` validates all three and prints `z.treeifyError` output; release only, because it also fails on samples (D-016). |
+| 21 | **A behaviour change updates its spec in the same pull request**, and an architectural change adds a `docs/DECISIONS.md` entry naming what it supersedes. | review | batch | The batch review checks it. Section 6 says how. |
+| 22 | **Comments explain why, or there are none.** No comment restates the code, no section banners, no `TODO` without an issue number. | script, review | PR, batch | script: a `TODO` or `FIXME` without a `#<number>` fails. review: everything else. Fixture `22-todo/`. |
+| 23 | **No secret reaches a commit.** | script | push, PR | `pnpm check:secrets`: gitleaks, pinned by checksum, with the repository's own allowlist for `.env.example` and the fixtures. lefthook runs it pre-push; CI's `static` job runs it with full history, so a secret committed earlier on a branch is still found. It is a separate script from `check:rules` because it reads the git history, not the working tree. Fixture `23-secret/` holds a fake key of a shape gitleaks detects. |
+| 24 | **Every gate and evaluator check can fail on a real run, and its label says only what it checks.** | test, review | PR, batch | test: `tests/unit/gate.test.ts` has one input that fails each gate check (`length`, `injection`, `on-topic`, `personal-data`) and one that passes all four, each asserting the failing check by name and a `refuse` verdict (D-030); `tests/unit/evaluator.test.ts` has one run that fails each evaluator check (`schema`, `grounding`, `tool-use`, `completion`), each asserting the check by name and the verdict (D-019). `tests/fixtures/` holds a gate-refused run and an evaluator-failed run, and the browser suite plays both so the failed states are on screen at least once. review: that each label on the gate card and the drawer's status line says what the check does and no more. |
+
+### 4.3 What B-2 changes in the script
+
+`archive/batch-m1` holds a first `check-rules.mjs` that enforces rules 2, 7, 9, 10, 11, 15, 16, 19 and 22 from file names and text, with fixture folders `02-store-setter`, `07-raw-colour`, `07-glow`, `10-process-env`, `11-log-verification`, `15-uri-literal`, `16-loading-file`, `19-fixture-leak`, `22-todo`, `23-secret` and `allowed`. B-2 ports it and makes these changes, each with its fixture:
+
+| Rule | Change |
+|---|---|
+| 2 | Paths move from `src/lib/graph/` to `src/lib/run/`; the UI store's file is allowed to call `.setState(` and is checked for imports from `src/lib/run/`. |
+| 7 | Remove the `var(--color-grid-dot)` gradient carve-out and the `backdrop-filter` carve-out; move both cases in the fixtures from `allowed/` to the failing folders. |
+| 9 | The graph-library list becomes the graph, canvas and chart list of the table, plus the `<canvas` and `getContext(` clauses. The old per-file `'use client'` list for `src/components/graph/` goes; the island list arrives with U-2. |
+| 15 | Drop `memory://` and `tool://`; keep `agent://` and `eval://`; add the tool-name clause once B-5's registry exists. |
+| 19 | The hook module and the fixture folder are renamed for `?state=` (`fixture-states.ts`, `19-state-leak/`); `check-no-test-routes.mjs` gains the `/?state=answer` assertion. |
+| 24 | New, enforced by tests, not by the script: no script change, but the tests named in the table arrive with S-3 (evaluator) and S-4 (gate). |
+
+The parser-backed parts — rules 1, 3, 4, 5, 8, 12, 13, 17 and 18, and the island list of rule 9 — arrive with the code each one guards, together with their fixtures, and the script's success line names which rules it enforces, so the fixture test knows. A rule whose check has not arrived is enforced by review until it does, and the batch review says so.
 
 ## 5. Naming
 
 - **Files**: `kebab-case.ts` for modules, `PascalCase.tsx` for components. One component per file, named as the file.
 - **Schemas**: `ThingSchema` exported from `src/lib/schema/`, with `export type Thing = z.infer<typeof ThingSchema>` beside it. Nothing else declares `Thing`.
-- **Events**: the `type` field is `kebab-case` (`tool-call`), matching the architecture's table exactly.
-- **Slugs**: `snake_case`, because AI SDK and MCP tool names must be plain identifiers. URIs are `scheme://kebab-case`.
-- **Tools**: the function is the slug (`read_memory`), its input type `ReadMemoryInput`, its output `ReadMemoryOutput`.
+- **Events**: the `type` field is `kebab-case` (`tool-call`, `gate-result`), matching spec 01 exactly.
+- **Tools**: the tool's name is `snake_case` (`get_projects`, `draft_contact`), because AI SDK and MCP tool names must be plain identifiers; it is what the `ToolName` enum holds and what is registered with both. The exported function is that name in camel case (`getProjects`), with input type `GetProjectsInput` and output `GetProjectsOutput`.
+- **Content ids**: `<kind>-<nnn>` as spec 01 fixes them (`project-002`), which is the form the model cites.
+- **Board ids**: `<state>@<width>` (`answer@1440`), the eight states of D-032 at 1440, 820 and 390.
 - **Tests**: `tests/unit/<subject>.test.ts`, `tests/e2e/<flow>.spec.ts`.
-- **CSS custom properties**: `--<group>-<name>`, for example `--color-signal-agent` and `--duration-packet`. The group prefixes are not ours to invent: spec 07 section 2 generates them from the design source, and they are `--color-*`, `--type-*`, `--space-*`, `--radius-*`, `--border-*`, `--shadow-*`, `--duration-*` and `--ease-*`, plus the size group. Tokens only; components use them, never define them.
+- **CSS custom properties**: `--<group>-<name>`, for example `--color-signal-agent`. The group prefixes are not ours to invent: spec 07 generates them from the pinned design system. Tokens only; components use them, never define them.
 
 ## 6. Comments, environment and changing a document
 
 **Comments.** The default is none. Write one when the reason for the code is not in the code: a limit that comes from a provider, a workaround with a link, a non-obvious ordering. Never write a comment that says what the next line does. No JSDoc on internal functions; types say it.
 
-**`process.env`.** Read only in `src/env.ts`, which parses the whole environment with one Zod schema at module load and exports a frozen object. Everything else imports from there, so a missing variable is one error naming the variable, not a crash at the point of use. `src/env.ts` is the only file in `src/` that may branch on `NODE_ENV`. Client-visible values are the `NEXT_PUBLIC_*` ones, and `env.ts` exports them in a separate `publicEnv` object so a server-only value cannot be read in a client component by mistake. The full table is spec 06 section 1.
+**`process.env`.** Read only in `src/env.ts`, which parses the whole environment with one Zod schema at module load and exports a frozen object. Everything else imports from there, so a missing variable is one error naming the variable, not a crash at the point of use. `src/env.ts` is the only file in `src/` that may branch on `NODE_ENV`. Client-visible values are the `NEXT_PUBLIC_*` ones, and `env.ts` exports them in a separate `publicEnv` object so a server-only value cannot be read in a client component by mistake. The full table is spec 06.
 
-**Changing a spec.** Edit the spec in the pull request that changes the behaviour, in the same commit if possible. Keep the header's task and decision lists current. If the change contradicts a decision, do not edit the decision: add a new entry in `docs/DECISIONS.md` that supersedes it, add it to the index table, and cite it from the spec.
+**Changing a spec.** Edit the spec in the pull request that changes the behaviour, in the same commit if possible. Keep the header's task and decision lists current. If the change contradicts a decision, do not edit the decision: add a new entry in `docs/DECISIONS.md` that supersedes it, add it to the index, and cite it from the spec.
 
 **Changing a decision.** Never edit an accepted entry's ruling. Add `D-NNN` with a later date, name what it supersedes in its bold paragraph, and fill the index's `Superseded by` column for the old entry. A decision marked `Accepted (draft)` may be overturned by the owner at no cost; say in the new entry that the owner did so.
 
-**Spec ownership.** One spec is changed by one pull request at a time. Specs 00 to 06 are one document family; 07 and 08 are the design pair; 09 is quality; 10 is workflow. Refer to another spec by number and name, never by copying its content.
+**Spec ownership.** One spec is changed by one pull request at a time. Specs 00 to 06 are one document family; 07 and 08 are the design pair; 09 is quality; 10 is workflow. Refer to another spec by number and section (`spec 02 §4`), never by copying its content.
 
 ## 7. How this is verified
 
 | Claim | How |
 |---|---|
-| The toolchain installs and the scripts exist and pass | F-5: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` run locally and in CI on an empty page. |
-| Every rule's check actually reports its rule | `tests/unit/rules.test.ts` runs `check-rules.mjs` and oxlint over each `tests/fixtures/rules/<slug>/` folder and asserts the expected reports and no others; `allowed/` must stay clean. Part of `pnpm test`. |
-| The rules table covers the eleven rules of `AGENTS.md` | By inspection, numbers 1 to 11 above, in the same order and wording. F-4 keeps `AGENTS.md` pointing here. |
-| `pnpm check` is the gate before a pull request | Spec 10 (F-4) wires it into the fast part of the pull request level. At the commit level `lefthook` runs `format` and `lint` on staged files (20 seconds); pre-push it runs `typecheck` and `check:secrets` (about a minute). |
-| The import restrictions are enforceable | They are in `check:rules`, not oxlint, because they need a per-path form. oxlint's published configuration supports `no-restricted-imports` with `paths` and `patterns`, but "forbidden everywhere except this one file" is an overrides-style feature; this was **not** testable here, since nothing is installed. The script is the plan, not a fallback, and F-5 may promote a rule to lint if the installed oxlint supports it. |
+| The toolchain installs and the scripts exist and pass | B-2: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e` run locally and in CI on `main`'s first `package.json`. |
+| Every scripted rule still reports its rule | `tests/unit/rules.test.ts` runs `check-rules.mjs` and oxlint over each `tests/fixtures/rules/<slug>/` folder and asserts the expected reports and no others; `allowed/` must stay clean. Part of `pnpm test`, so the `test` job runs it on every push. |
+| The table covers the eleven rules of `AGENTS.md` | By inspection: numbers 1 to 11 above, in the same order and wording. B-1 keeps `AGENTS.md` pointing here. |
+| Rule 19 holds on a real build | `pnpm check:routes --build`, run by the author of any pull request that touches `src/lib/replay/`, `src/app/e2e/` or `src/env.ts`, until CI runs it (issue #73). |
+| `pnpm check` is the gate before a pull request | Spec 10 wires it into CI's `static` and `test` jobs. At the commit level lefthook runs `format` and `lint` on staged files; pre-push it runs `typecheck` and `check:secrets`. |
+| The import restrictions are enforceable | They are in `check:rules`, not oxlint, because they need "forbidden everywhere except this one file", which is an overrides-style feature rather than a rule option. Whether the installed oxlint can express it was **not** checked; B-2 may move a restriction to lint if it can. |

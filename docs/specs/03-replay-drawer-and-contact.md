@@ -1,0 +1,319 @@
+# 03 — Replay, drawer and contact
+
+Scope: what drives a run and what the visitor does with the page — the run sources, the replay player and the REPLAY badge, the ask box with its slash commands, the chips and the tool cards as controls, the drawer and its four tabs, the accessible run log, contact's draft, approve and deny, and the test-only fixture states. Spec 02 owns the page's regions, the run state, the reducer, the selectors, the pacer and the timeline; spec 05 owns the MCP data contract; spec 04 owns the live endpoint.
+
+Serves: **U-4** replay player and named states (with spec 02's pacer), **U-7** drawer and Answer tab, **U-8** Trace tab and accessible run log, **U-9** ask box, chips and slash commands, **U-12** MCP and Colophon tabs, **U-13** contact draft, approve and deny, and the replay half of **S-6** recorded traces. **S-5** replaces the contact mock of section 8.4.
+
+Relies on: **D-005** (recorded traces, labelled, gaps capped), **D-006** and **D-018** as amended by **D-029** (`draft_contact` only drafts; `POST /api/contact` is the only sender; the events after `run-finish`), **D-007** (one prompt, one run), **D-013** as amended by **D-031** (launch is recorded runs plus contact; with live off the ask box takes slash commands only), **D-016** (sample content), **D-021** and **D-022** as amended by **D-032** (named fixture states, test-only routes, the 24 boards), **D-027** (the drawer and its tabs), **D-030** (the gate), **D-035** (the version tag).
+
+Durations and easings are named by their token (rule 8); figures quoted are v18's and spec 07 owns the values. Attributes are spec 02 §2's and no others.
+
+## 1. Run sources
+
+Everything here consumes `AgentEvent`s and nothing else. Three sources feed **one union** (rule 4); each parses every event with `AgentEventSchema`, counts a value that fails to parse instead of passing it on, and hands each valid event to spec 02's pacer, which calls `apply`.
+
+| Source | Produces | Started by |
+|---|---|---|
+| `playTrace(trace)` | a recorded run from `traces/<queryId>.json` (S-6), or an MCP trace (section 5.4) | a suggestion, follow-up or start chip, a tool card, `/whoami`, `Replay an MCP call` |
+| `contactSequence(config)` | the scripted contact run of section 8.1, built in code | the `draft_contact` tool card and the contact chip |
+| `liveSource(response)` | events parsed from `/api/agent`'s stream (spec 04) | the ask box, only once live mode is on (milestone Y) |
+
+Only the REPLAY badge reads which source ran. In a contact run the browser emits up to three more events after the source has finished (section 8, D-018); they go through `apply` directly, because they are the visitor's own actions and have no recorded gap to pace.
+
+## 2. The replay player and the badge
+
+`src/lib/replay/player.ts`, with the loader in `src/lib/replay/load.ts`. The interface carries over from the archived player (`archive/batch-m1`):
+
+```
+createPlayer(opts: {
+  apply: (event: AgentEvent) => void
+  signal?: AbortSignal
+  pauseAt?: number | 'last'     // stop after emitting this event index (section 9)
+  pacer?: Pacer                 // spec 02 §10; default: the table for this width and motion setting
+}): {
+  play(trace: Trace): Promise<'finished' | 'cancelled' | 'paused'>
+  cancel(): void
+}
+```
+
+- **Pacing is the pacer's** (spec 02 §10.1): recorded gaps capped at about 1.2 s (D-005), never shorter than the previous event's cost. The Trace tab and the timeline still show the recorded `atMs`.
+- **Restart.** Calling `play` again supersedes the current run: it resolves `'cancelled'` and the new one starts at index 0 with its own `runId`, which the reducer treats as a fresh run. A chip clicked during a run, or during a pending approval, is exactly this path; a pending approval is abandoned with nothing sent.
+- **Cancel** emits nothing further and leaves the store where the run reached. There is no synthetic `run-error` for a cancel.
+- **Timer** is `setTimeout`, not `requestAnimationFrame`, so a background tab keeps playing and a test that switches focus does not stall.
+- **The loader** parses a file through `TraceSchema` and answers `{ ok: true, trace }` or `{ ok: false, message }`; a failure is a value, never a throw. `runErrorEvent(message)` turns it into the `run-error` the reducer accepts while idle (spec 02 §6). Each trace is its own lazily fetched file, so nothing is in the first load.
+
+**The badge** (`ReplayBadge`, `data-part="replay-badge"`) is the only component that reads `RunState.mode` and the trace's envelope (rule 4). It is visible at every width.
+
+| What is playing | Badge |
+|---|---|
+| nothing yet | `REPLAY` |
+| a recorded trace | `REPLAY · recorded <recordedAt>` — the date is a field of the trace's envelope |
+| a hand-written trace (`sample: true` in its envelope) | `REPLAY · sample run`; it never claims a date (D-016 applied to runs) |
+| the scripted contact sequence | `REPLAY · scripted` |
+| a fixture under the state route | `REPLAY · fixture <name>` |
+| a live run | `LIVE` |
+
+The envelope (recording date, sample flag, fixture name) is not run state: it travels in a small client context, `src/components/shell/trace-meta.ts`, which the player writes and the badge reads.
+
+## 3. The ask box
+
+`src/components/ask/AskBox.tsx`, a client island inside the server-rendered `<form>` (spec 02 §1). Without JavaScript the form says the box needs JavaScript and links to `/resume`.
+
+### 3.1 Typing
+
+- One `<input>` with `maxlength` from `config.model.promptMax` (300), a visible label for assistive technology, and the placeholder from the config. The submit button is labelled `Ask`.
+- The text is UI state (`askText` in the UI store, spec 02 §9.2). While no run is in progress, the gate card shows it as `N chars`, or `command` when it starts with `/` (spec 02 §7.3). **The context card "This question" is not updated while typing**: its line comes only from `context-ready`.
+- Typing `/` as the first character swaps the suggestion chips for the command chips, filtered by what has been typed (section 3.3). Clearing the leading `/` brings the suggestion chips back.
+
+### 3.2 Submitting
+
+- **Live mode off** (`config.features.livePrompts` is `false`, the launch state, D-031): text that starts with `/` runs a command (section 3.3). Any other text runs nothing: no model call, no recorded run in its place. The box keeps the text and shows the config's message under it — that live questions are off, that `/` lists the commands and that the chips play recorded runs — as a hint linked by `aria-describedby` and announced once through the live region (section 7.2). A free question is never answered from a "closest" recorded run.
+- **Live mode on** (milestone Y, Y-2): the text is posted to `/api/agent` as `{ prompt }` and the response feeds `liveSource` (spec 04). Until then nothing in this spec reaches `/api/agent`.
+- An empty or whitespace-only box submits nothing.
+
+### 3.3 Slash commands
+
+The commands are the config's list, in this order, each with a one-line caption:
+
+| Command | Does | Needs a model |
+|---|---|---|
+| `/whoami` | plays the recorded about run (its featured query id is in the config) | no |
+| `/stack` | opens the drawer on the Colophon tab | no |
+| `/rules` | opens the Colophon tab and moves focus to its house-rules heading, which is scrolled into view | no |
+| `/replay` | replays the boot sequence (spec 02 §12), unless a run is in progress | no |
+| `/help` | shows every command chip and keeps focus in the box | no |
+
+- **Matching** is case-insensitive on the first word; anything after a space is ignored. An exact command runs. Otherwise a **unique prefix** runs its command (`/wh` runs `/whoami`). A prefix that matches several, or none, runs nothing and the gate's verdict slot reads `unknown · try /help` until the box changes (UI state, shown only while no run is in progress).
+- A command that ran clears the box and restores the suggestion chips.
+- Command chips (`data-command`) are buttons that run their command. On phones their captions are hidden and they are **not** capped at three.
+
+### 3.4 Keys
+
+- **`/`** anywhere outside a text field (and with no modifier held) focuses the ask box **and the slash arrives in it**: the box's value then starts with `/` and the command chips show. v18 swallows the character (spec 02 §13.19). While the boot overlay is showing, the first key skips the boot instead (spec 02 §12).
+- **`Esc`**, one step at a time: in the ask box it blurs the box; otherwise, while an approval is pending, it does nothing (section 8.2); otherwise, on desktop and tablet, it closes the open drawer (section 5.1). On a phone the drawer has no closed state, so `Esc` there does nothing more.
+- **`Enter`** in the box submits.
+
+## 4. Chips and tool cards as controls
+
+- **Suggestion chips** (`data-chip-id`) sit under the ask box: one per featured query the config marks as a suggestion, in config order. **Follow-up chips** appear under an answer, from the featured query's own `followUps` in the config. **Start chips** are in the welcome pane (section 5.2). All three play `traces/<queryId>.json` through the player; a click always starts that run, restarting any run in progress (section 2).
+- **On phones at most three suggestion chips show** (CSS on the chip list; v18's rule). The rest stay in the DOM and are reachable as follow-ups.
+- **Tool cards** are buttons. A click, `Enter` or `Space` plays the featured query the config attaches to that tool. The `draft_contact` card starts the contact sequence (section 8.1). The `get_lab` card is `aria-disabled="true"` and says `later` (D-029); activating it does nothing.
+- Every chip and card is in the tab order with a visible focus ring, and its accessible name contains its visible text.
+
+## 5. The drawer
+
+`src/components/drawer/`. The frame (the `<section data-region="drawer">`, the tab bar, the four panels and their static content) is server-rendered (spec 02 §1); `DrawerTabs` owns open, closed and the selected tab, from the UI store.
+
+### 5.1 Frame, opening and closing
+
+**Tabs.** The tab bar is a `role="tablist"` with four `role="tab"` buttons — `Answer`, `Trace · N`, `MCP`, `Colophon` (`data-tab`) — each with `aria-selected` and `aria-controls="panel-<tab>"`. Each panel is a `role="tabpanel"` with `id="panel-<tab>"` and `aria-labelledby` its tab. One tab is in the tab order at a time (roving `tabindex`); **Left and Right** move between tabs and select them, **Home** and **End** go to the first and last. The open/close toggle and the status line (spec 02 §7.6) are outside the tablist. `N` in `Trace · N` is the number of events in the trace (section 7).
+
+**On desktop and tablet** the drawer opens and closes. **Opens** on: a tab being clicked or activated (on that tab); the toggle; `run-finish` (on the Answer tab, or the MCP tab for an MCP run); `/stack` and `/rules` (Colophon); the welcome after the board assembles on desktop and tablet (section 5.2). **Closes** on: the toggle; `Esc` (section 3.4); on desktop and tablet, a click on the board outside the drawer that is not on a control (v18); and a `run-start`, so the board is visible while the run plays.
+
+**Desktop and tablet** (768 px and wider). The drawer is positioned over the bottom of the board (spec 02 §3).
+
+- Closed, only the tab bar shows (`size.bar-h`). Open, its height fits the selected panel's content, at least 260 px and at most 64% of the board's height, never less than 320 px for the cap (v18's rule). The height is measured with a `ResizeObserver` on the selected panel.
+- **It opens and closes by `transform`, not by animating its height**: the element takes its open height and is translated down so that only the bar shows when closed; opening animates `transform` over `drawer` with `easing.standard` (v18: 520 ms). A change of content while open resizes it without animation. Nothing animates a layout property (spec 09).
+- While open, the board's regions dim (`opacity`, over `dim`).
+- **It is not a modal and never traps focus**: the board stays usable and `Tab` leaves the drawer normally.
+
+**Phone** (below 768 px). The drawer is kept as v18 has it (spec 02 §13.24): **in the page flow at the end of the column, full width and edge to edge, always expanded**.
+
+- There is no toggle and no closed state: the open and close triggers above select a tab and nothing else, and `run-start` leaves it as it is. Its height is its content's; the page scrolls, not the drawer.
+- **It never traps focus** and nothing is made `inert`: it is part of the page. Its tabs work exactly as on desktop.
+- Nothing dims. On `run-finish` the page scrolls it into view (spec 02 §3.5).
+
+**Focus.**
+
+- Opened by the visitor (a tab, the toggle, a command): focus moves to the selected tab. Closed by the visitor while focus is inside (desktop and tablet): focus returns to the element that opened it, which the drawer records when it opens.
+- Opened by `run-finish`: focus stays where it is, and the live region announces the result (section 7.2) — except while an approval is pending, where section 8.2 decides.
+
+### 5.2 The Answer tab before a run: the welcome pane
+
+Server-rendered from the config: a kicker, the owner's name and role as a heading, one line about the page, three fact cards and start chips (section 4). The fact cards are the config's own text about the site, not tool results, and are labelled as such (the kicker reads `hello`). After the board assembles on desktop and tablet the drawer opens on this pane once per page load (v18); on phones it is always there, at the end of the page, until a run replaces it. The `welcome` state shows it (section 9).
+
+### 5.3 The Answer tab during and after a run
+
+Section 6.
+
+### 5.4 The MCP tab
+
+`src/components/drawer/McpPanel.tsx`. The data contract (which tools are exposed, the recorded call, the JSON-RPC shapes) is spec 05's; this is the interface.
+
+- A kicker `Model Context Protocol · /api/mcp`, a heading and a line from the config saying that other agents can use the read tools and that contact is not exposed because only a person can approve a message (D-029).
+- **The install snippet**: one line, built from the config's server name and `NEXT_PUBLIC_SITE_ORIGIN` (through `src/env.ts`, rule 10) and the path `/api/mcp`, in v18's form `claude mcp add --transport http <name> <origin>/api/mcp`. The command's syntax is v18's and is **not verified** against the Claude Code CLI here; W-1 verifies it. A `Copy` button writes it with the Clipboard API inside a `try`, says `Copied` for `fast` plus a hold, and fails silently where the API is refused (the text is selectable either way).
+- **Exposure rows**: one per `config.tools` entry — name, what it returns (config), and `exposed`, `later` or `not exposed` from the tool's `mcp` field. `get_lab` reads `later`; `draft_contact` reads `not exposed`. Signal colour marks none of them (rule 7).
+- **`Replay an MCP call`** plays the recorded MCP trace (`source: 'mcp'`) through the same player and pacer. It is a replay and the badge says so. The board shows it as spec 02 has it: gate `not used · mcp`, context quiet, the loop Call only, one tool card, one timeline bar. Under the button the panel shows the recorded request and response from the trace's envelope (spec 05), as preformatted JSON with no signal colours. The drawer opens on this tab at that run's finish.
+
+### 5.5 The Colophon tab
+
+`src/components/drawer/ColophonPanel.tsx`, server-rendered.
+
+- A kicker, a heading and a line from the config.
+- **Rows**, each a name and a value: `version` (from `src/lib/version.ts`, D-035, linking to its release, or `untagged`), `source` (the repository link from the config), and the build rows — framework, agent, MCP, validation, state, motion — whose library names and **major versions are generated at build into the same module as the version** from the installed packages, so a row cannot drift from `package.json`. The `state` row says the run state changes only through events; the `motion` row that it is CSS and the Web Animations API with reduced motion honoured. **There is no "graph" row** (D-027).
+- **House rules**: a list from the config, each entry a plain sentence of one of the project's rules, carrying that rule's number from spec 00 §4. The list states no rule the project does not have. `/rules` moves focus to this list's heading.
+- A signature line: the name, the version and `type /help in the ask box`.
+
+## 6. The Answer tab during and after a run
+
+`src/components/drawer/AnswerPane.tsx`, reading the answer accumulator (spec 02 §9.3) and the run store's selectors. It holds no state of its own.
+
+| Moment | The pane shows |
+|---|---|
+| `run-start` (web) | the kicker `composing` and a skeleton of three cards, pulsing over `skeleton` (v18: 1100 ms); still under reduced motion, without the pulse |
+| text arrives | the answer line: the text of the run's last step that wrote text, as it accumulates. No typewriter |
+| each `block` | its card, in arrival order, built by the card registry from the block's typed fields (spec 01). Each lands over `card-land`, one `stagger` after the previous (v18: 420 ms, 90 ms); at once under reduced motion. A card whose items are samples carries the `SAMPLE` tag (D-016) |
+| after the cards | **Sources**: the distinct content ids of the run's `done` calls' `sourceIds`, as code chips, in first-returned order. Nothing is shown when there are none |
+| `run-finish` | **Follow-up chips** from the featured query's `followUps`, under a `next` label |
+| gate refused | the kicker `refused`, the prompt, and each failing check's name and `detail` from `gate-result`; then the suggestion chips |
+| `run-error` | the message, and the suggestion chips |
+| a contact run awaiting approval | the draft card (section 8) |
+
+The heading is the run's prompt. A card is never built from the model's text (D-003), and the pane prints no number that is not a field of an event or a card.
+
+## 7. The Trace tab and the accessible run log
+
+`src/components/drawer/TracePane.tsx`.
+
+### 7.1 The trace
+
+The trace is **every event of the run in `seq` order**: the run store's accepted events (spec 02 §5) interleaved with the answer accumulator's `text-delta` and `block` events by their `seq`. Two views, switched by a pair of buttons with `aria-pressed` (`traceView` in the UI store):
+
+- **Events**: an ordered list, one row per event: `t` is the event's own `atMs` in milliseconds, then its `type`, then its detail built from its fields only — the tool and `callId`, the input as compact JSON, `summary`, `itemCount`, `durationMs`, `message`, the step and `finishReason`, the gate's and the evaluator's checks with their `detail`, the verdict, or for a `text-delta` its text and for a `block` its card kind and ids.
+- **Raw JSON**: each event as one line of `JSON.stringify`, in a `<pre>`, with no signal colours (spec 02 §13.13).
+- Below the list: the run's totals **as `run-finish` carries them** — `inputTokens`, `outputTokens`, `steps`, `finishReason`, `totalMs` — with a `null` token count shown as an empty cell, never `0`; and `dropped` when it is above zero, with what it means.
+- **Nothing is summed or computed in the browser** that is not a field: if a number is not in an event, it is not here. `t` is never the time the pacer released the event.
+- Before a run: one sentence from the config saying that every event of the next run will land here.
+- The contact run's events after `run-finish` appear in order, after it.
+
+### 7.2 Accessibility
+
+- **The Trace tab's event list is the accessible run log**, present at every width, phones included: an ordered list whose rows read in event order. It is a tab in the tab order, so a screen reader user reaches it like anyone else.
+- **One `aria-live="polite"` region** for the whole page (spec 02 §1, `data-part="live-region"`), visually hidden. It announces: a run starting, with its prompt; a refusal, with the failing check; each loop phase change, by its word; an approval request ("a draft message is waiting for your approval"); the finished run's status line (spec 02 §7.6); a run error; and the ask box's live-off message (section 3.2). It announces nothing for `text-delta`, which would flood it. No other element on the page is `aria-live`; v18's live Answer panel is not copied.
+- The announcement texts are built by the same functions that build the visible labels (`src/lib/run/labels.ts`), so the two cannot disagree.
+
+## 8. Contact: draft, approve, deny
+
+Contact is **draft, then approve** (D-018, D-029). A draft is produced; a human edits and approves it; and the only thing that sends is `POST /api/contact`, called by the browser, which reaches `dispatchContact()` and nothing else (rule 5). The flow is identical on the replay and the live path, which is why BotID and the one WAF rule protect every send (spec 06).
+
+### 8.1 The run
+
+**On the replay path** the contact run is scripted in code (`src/lib/replay/contact-sequence.ts`), because the message is the visitor's and cannot be recorded (D-005). It is a pure function of the config, and its events are real in the same sense as a recording's: nothing in it is a value typed for show.
+
+| # | Event | Where its fields come from |
+|---|---|---|
+| 0 | `run-start` | `mode: 'replay'`, `source: 'web'`, the contact chip's prompt and query id from the config |
+| 1 | `gate-result` | **the gate function itself** (spec 04, D-030), run over that prompt at build time |
+| 2 | `context-ready` | `promptChars` is the prompt's length, `toolCount` the config's |
+| 3 | `step-start` | step 1 |
+| 4 | `tool-call` | `draft_contact`, input `{}` — no model chose any field |
+| 5 | `approval-request` | the draft spec 01 defines for a run with no model: the intent set, every visitor-written field empty |
+| 6 | `step-finish` | step 1, `finishReason: 'stop'`, every usage field `null` (input, output and cached input), because no model ran |
+| 7 | `eval-result` | **the evaluator function itself** (spec 04) over events 0 to 6; whatever it reports is shown |
+| 8 | `run-finish` | usage `null`, `steps: 1`, `finishReason: 'stop'`, and `totalMs` |
+
+`atMs` is measured by the sequence as it emits each event, from its own `run-start`: real and near zero, so the timeline says honestly that the script took no time. The run ends `awaiting-approval` (spec 02 §6).
+
+**On the live path** (milestone Y) the order is the same shape: the gate and context events, the model's steps, `tool-call` for `draft_contact`, `approval-request` carrying the draft the tool validated, optional text, `step-finish`, `eval-result`, `run-finish` (D-018).
+
+### 8.2 The draft card and focus
+
+At `run-finish` with an approval pending, the drawer opens on the Answer tab, which shows the **draft card**: a form with the fields of `ContactDraftSchema` (spec 01), pre-filled from the draft (empty fields on the replay path), the visitor's text editable in every field, and two buttons: **`Approve and send`** and **`Deny`**. What is sent is the form as the human left it, not what the model wrote.
+
+- The form validates with `ContactDraftSchema` in the browser as the visitor types; field errors are visible text linked by `aria-describedby`. The server validates again, and its validation is the one that counts.
+- **`Approve and send` is disabled until the form is valid.** Approving is one step: there is no separate submit.
+- **Focus** (the ruling made at the R-4 pause): a disabled button cannot take focus, so when the approval is raised focus moves to **the first empty or invalid field**; once the form is valid the button is enabled and is the next tab stop. **On the live path**, where the draft arrives valid, focus moves **straight to `Approve and send`**.
+- **`Esc` does nothing while an approval is pending**: it neither closes the drawer nor denies, because an `Esc` that silently denied would send a decision the visitor did not make. `Deny` is the way out. On a phone the drawer is always expanded, so nothing changes there either.
+- The `draft_contact` tool card reads `awaiting` (spec 02 §7.4) and the top bar `awaiting approval`.
+
+### 8.3 Approve, deny, and what follows
+
+`src/lib/contact/approval.ts`, the one module that emits the events after `run-finish`. Each event's `atMs` is measured from the run's own `run-start` on the browser's clock; the timeline ignores them (spec 02 §8) and the Trace tab lists them.
+
+1. **Approve.** The browser emits `approval-response { approved: true }`; the card reads `sending` and both buttons are disabled. It then calls `postContact(form)`, the one seam that posts to `/api/contact`.
+   - **2xx**: it emits `tool-result` for the contact call with the `durationMs` it measured, the server's message as `summary`, `itemCount: 0` and no `sourceIds`. The card reads `Sent` with that message. The run is `finished`.
+   - **Non-2xx or a network failure**: it emits `tool-error` with the server's message (or the network error's) and the measured `durationMs`. The card reads `Not sent` with the message, keeps the form, and offers `Start again`. The run is `finished` and the status says so. There is no retry loop.
+2. **Deny.** No request is made. The browser emits `approval-response { approved: false }`; the call is `denied` and **the run is done, not awaiting approval** (the ruling on #66 and #90). The card says plainly `Not sent` above the form, with the visitor's text kept, and offers `Start again`. Nothing on the card or the status line reads as success next to "not sent".
+3. **Start again** plays the contact sequence anew as a new run (the reducer will not reopen a denied or errored call) and carries the form's values into the new card.
+
+**Edge cases.** A second `Approve` while a send is in flight is ignored (the button is disabled, and the reducer ignores a second `approval-response` after `run-finish`). A chip clicked while the approval is pending starts a new run and abandons the draft, with nothing sent. `Approve` never makes a request to `/api/agent` (D-018).
+
+### 8.4 Until S-5: the mock
+
+`/api/contact` and `dispatchContact()` are built by S-5, in a batch of their own (D-034). Until then `postContact` is a mock module that makes no request and answers with a failure whose message says that contact is not connected yet and nothing was sent. The flow above runs end to end and the card tells the truth: `Not sent`. Browser tests drive the success path by intercepting `/api/contact` (Playwright `page.route`). S-5 replaces the mock with the real `fetch`; no other module changes.
+
+## 9. Fixture states and the test-only routes
+
+**Owned here** (D-032, amending D-021). Specs 08 and 09 and both project skills use these names and nothing else. **None of it exists in a build without `NEXT_PUBLIC_E2E=1`** (rule 19), so no check may rely on it on a preview or production deployment; fixture states are checked against a local production build (`next build && next start` with the flag).
+
+### 9.1 The fixtures
+
+`tests/fixtures/<name>.json`, hand-written valid `Trace` objects with `sample: true`. They drive the board and the tests and never ship. The exact event indexes are a property of each committed file; `tests/unit/fixtures.test.ts` asserts the table against the files.
+
+| Name | Covers |
+|---|---|
+| `fit-run` | the design's main run: gate pass, context, step 1 with three parallel calls (`get_roles`, `get_skills`, `get_projects`), a `read`, step 2 with one call, the answer's text and cards, `eval-result` verified. Its `run-finish` carries one `null` token count, so the Trace tab's empty cell has a fixture |
+| `mcp-run` | an MCP call: `run-start` with `source: 'mcp'`, one `get_skills` call and result, `run-finish`; its envelope carries the recorded request and response (spec 05) |
+| `gate-<check>-run` | one per gate check that can fail (D-030, rule 24): the gate refuses on that check alone, then `run-finish` with zero steps |
+| `eval-<check>-run` | one per evaluator check (D-019, rule 24): that check fails, the others pass; `eval-grounding-run` cites an id no tool returned |
+| `tool-error-run` | a `tool-error` mid-run; the run continues and ends with its verdict |
+
+Every featured query also has a file in `traces/` (S-6 records them; until then they are hand-written with `sample: true`, which is what makes the badge say `sample run`).
+
+### 9.2 The state route
+
+```
+/?state=<boot|idle|welcome|running|answer|trace|mcp|colophon>&pause=<index|last>
+```
+
+Each state is a preset — a fixture, a pause index and the drawer's tab — and the design boards are these eight states at 1440, 820 and 390 px wide (`<state>@<width>`, for example `answer@1440`).
+
+| State | Fixture | Pause | Drawer | Also |
+|---|---|---|---|---|
+| `boot` | none | — | closed | the boot overlay held after its sixth line, the bar at 75% (v18's frame), no timers running |
+| `idle` | none | — | closed | the board assembled, no boot |
+| `welcome` | none | — | open, Answer | the welcome pane |
+| `running` | `fit-run` | the third `tool-call` of step 1 | closed | the Answer skeleton; the three call tickets paused part-way (v18: 72%, 50% and 30% of their wires) |
+| `answer` | `fit-run` | `last` | open, Answer | |
+| `trace` | `fit-run` | `last` | open, Trace, Raw JSON | |
+| `mcp` | `mcp-run` | `last` | open, MCP | the recorded request and response shown |
+| `colophon` | none | — | open, Colophon | |
+
+- The Drawer column applies at 1440 and 820 px. At 390 px the drawer is always expanded in the flow (section 5.1), so the column names only the selected tab: Answer where it says closed.
+- `pause` overrides the preset's index; `last` plays to the end. An optional `fixture=<name>` replaces the state's fixture, which is how the rule-24 fixtures reach the page.
+- **Under the route** the pacer's costs and the gap cap are zero, the boot does not run (except in `boot`), the board assembles at once, the heartbeat and the phone's follow-scroll are off, and tickets that are still in flight at the pause are held with `Animation.pause()` at a fixed `currentTime`, so a state renders the same every time.
+- An unknown `state` or `fixture`, an out-of-range `pause`, or a `pause` that is neither a number nor `last`: the page renders `idle` and the drawer's status line shows the loader's `run-error`. It never falls back to another state.
+
+### 9.3 `/e2e/states`
+
+Every component state on one page, each in its own `data-region`, for the component sheets of spec 08: each context-card, gate, loop-step and tool-card status of spec 02 §2; the timeline live and done; every answer card kind with and without `SAMPLE`; the draft card empty, invalid, valid, sending, sent, not sent and denied; every run-state label and badge text. These are not reachable by a `pause` value, which is why the page exists.
+
+### 9.4 How it stays out of production
+
+- The runner is `src/components/replay/FixtureRunner.tsx`, rendered by `page.tsx`; it renders nothing and reads `window.location.search` in an effect rather than `useSearchParams`, because that hook opts the route into dynamic rendering and `/` must prerender (rule 9).
+- **Nothing imports `tests/fixtures/`.** The archived R-1 measured three import shapes on `pnpm build` with no flag, and all three put the fixtures in `.next/static/`. So the runner fetches `/e2e/fixtures/<name>`, a route (`src/app/e2e/fixtures/[name]/route.ts`, `force-dynamic`) that reads the file from disk at request time: the name must match `^[a-z][a-z0-9-]*$`, the resolved path must stay inside `tests/fixtures/`, the trace is parsed with `TraceSchema` (a 422 when it fails), and the whole body is behind the flag, so it answers 404 without it.
+- The flag is `e2e`, exported from `src/env.ts` as `process.env.NEXT_PUBLIC_E2E === "1"` on its own, so asking whether the routes exist does not parse the whole public environment.
+- `pnpm check:routes` builds without the flag and asserts: `/e2e/states` and `/e2e/fixtures/<name>` answer 404, `/?state=answer` renders idle, and no fixture name or path appears in `.next/static/`.
+- The runner's own code is in the bundle, inert: `e2e` is computed at runtime from the inlined variable, so its guarded bodies are not eliminated, and with the variable unset they never run. What must not ship is the fixtures, and they do not.
+
+## 10. How this is verified
+
+| Claim | How |
+|---|---|
+| The player paces, cancels, restarts and pauses | `tests/unit/player.test.ts` with fake timers: a 4 s recorded gap advances after the cap; abort and `cancel()` emit nothing further and resolve `'cancelled'`; a second `play` cancels the first and starts at index 0; `pauseAt: 0`, an index and `'last'` stop in the right place. U-4's "done when" |
+| A failed load is a `run-error`, not a throw | the same suite: a source that throws, a truncated trace, a non-2xx fetch and every bad `pause` value |
+| The badge says what is playing, at every width | `tests/e2e/replay.spec.ts`: a chip plays its trace, the badge reads `REPLAY · sample run` (or the recorded date once S-6 lands), a second click restarts from index 0; the badge is visible at 390 px |
+| The ask box takes slash commands only with live off | `tests/e2e/ask.spec.ts`: a free question runs nothing, makes no request to `/api/agent`, shows the live-off message and announces it once; each command does what section 3.3 says; `/wh` runs `/whoami`; `/x` and an ambiguous prefix read `unknown · try /help`; the gate shows `N chars` while typing and the question card does not change. U-9's "done when" |
+| `/` focuses the box without swallowing the slash | the same suite: with focus on the page, pressing `/` leaves the box focused with a value starting `/` and the command chips shown |
+| Chips and tool cards play their runs; three chips on a phone | the same suite: every `data-chip-id` and tool card by keyboard starts its run; `get_lab` does nothing; at 390 px three suggestion chips are visible and all command chips are |
+| The tablist is a tablist | `tests/e2e/drawer.spec.ts`: roles, `aria-selected`, `aria-controls` pointing at a panel that exists, Left, Right, Home and End; axe has no serious issue on any tab |
+| The drawer opens, closes, fits and handles focus | the same suite: opens on `run-finish`, on a tab, on `/stack`; closes on `Esc`, the toggle and an outside click (desktop); its open height is between 260 px and the cap; it moves by `transform` only (spec 09's collector); on desktop `Tab` leaves it and focus returns to the opener; at 390 px it is in the flow after the context cards, expanded, with no toggle, its tabs switch panels, and `Tab` passes through it to the end of the page. U-7's "done when" |
+| The Answer tab shows only events and cards | `tests/e2e/answer.spec.ts` over `fit-run`: the skeleton while running, each card from a `block` in order, the sources equal to the fixture's `sourceIds`, the follow-up chips from the config; a `gate-<check>-run` shows that check's detail |
+| Every value in the Trace tab is a field of an event | `tests/e2e/trace.spec.ts` compares each row and the totals with the fixture cell by cell, including that `t` is `atMs`, that a `null` token count is an empty cell, and that `text-delta` and `block` rows sit at their `seq`; the raw JSON parses back to the fixture's events. U-8's "done when" |
+| One live region, announcing the right things | the same suite: exactly one `aria-live` element on the page; over `fit-run` it announces the start, the phases and the verdict, and nothing for `text-delta` |
+| The MCP and Colophon tabs come from the config | `tests/e2e/tabs.spec.ts`: one exposure row per configured tool with its exposure word; the snippet contains `/api/mcp`; `Replay an MCP call` plays `mcp-run` with the badge reading REPLAY and the loop showing Call only; the version row equals `src/lib/version.ts`; there is no "graph" row; every house rule carries a rule number that spec 00 §4 has. U-12's "done when" |
+| The contact flow, by keyboard, all outcomes | `tests/e2e/contact.spec.ts` with `/api/contact` intercepted: focus lands on the first empty field; `Approve and send` is disabled until the form validates and is then the next tab stop; `Esc` while pending changes nothing and makes no request; approve with a 200 → `Sent`, run `finished`; approve with a 502 → `Not sent` with the message; deny → no request, `Not sent`, the run `finished` and never `awaiting approval`; `Start again` keeps the text; no request ever reaches `/api/agent`. Without interception, the mock answers `Not sent`. U-13's "done when" |
+| The scripted contact run uses the real gate and evaluator | `tests/unit/contact-sequence.test.ts`: the sequence parses as a trace; its `gate-result` and `eval-result` equal what the gate and evaluator functions return for its prompt and events; no usage field is a number |
+| The fixture table matches the files, and every rule-24 check has one | `tests/unit/fixtures.test.ts` |
+| Each named state renders, and none exists without the flag | `tests/e2e/states.spec.ts` against a local production build with the flag: each of the eight states at the three widths reaches its preset (the attributes of spec 02 §2, the tab, the paused tickets in `running`); `pnpm check:routes` over a build without it (rule 19) |
+| Each state matches its board | spec 08's comparison over the 24 boards. Not this spec's check |
