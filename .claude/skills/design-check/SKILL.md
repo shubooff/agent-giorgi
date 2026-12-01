@@ -10,10 +10,10 @@ Compare **one region** of the running app with the board that defines it, in und
 This is the session-level check while you work. It is a judgement, not the gate. The gate is
 `pnpm test:design --board <id>` (spec 08 §5) — see "What this skill does not do".
 
-> **Not runnable yet.** It needs the pinned boards and manifest (B-6) and the state route
-> `/?state=` (U-4). Until both exist there is nothing to compare. The `agent-browser` commands were
-> checked against version 0.39.1's help for the graph build and have not been run against a v18
-> page or board. The first session that runs this fixes what is wrong here and records the real
+> **Not runnable yet.** The boards and the manifest are pinned (B-6); the state route `/?state=`
+> (U-4) is not built, so there is no page to compare. B-6 opened the pinned boards offline in a
+> browser from the server below. The `agent-browser` commands were checked against version
+> 0.39.1's help for the graph build and have not been run against a v19 page or board. The first session that runs this fixes what is wrong here and records the real
 > timing in its session log (spec 08, "How this is verified").
 
 ## Before you start
@@ -23,8 +23,9 @@ This is the session-level check while you work. It is a judgement, not the gate.
   `colophon` at 1440, 820 and 390. You need its `board` (the file name), `width`, `height`,
   `viewport`, `route`, and the region's `boardSelector` and `pageSelector`.
 - The regions are v18's: `top-bar`, `context`, `ask`, `gate`, `agent`, `timeline`, `tools`, `drawer`,
-  `boot` (spec 08 §4.2). On the page each is `[data-region="<name>"]`; on the board it is v18's own
-  id or label, because the boards are captured v18 markup.
+  `boot` (spec 08 §4.2). On the page each is `[data-region="<name>"]`; on the board it is the
+  prototype's own id or label (the manifest's `boardSelector`), because the boards are captured
+  `agent-v19.html` markup (v18 with the corrections of spec 07 §7 and spec 02 §13).
 - **Run the app as a local production build with the test flag**, the only place `/?state=` exists
   (spec 03 §9, rule 19):
   ```bash
@@ -51,8 +52,9 @@ python3 -m http.server 4173 --directory design/source/canvas >/dev/null 2>&1 &
 
 Stop it when you are done (`kill %1`). If a board fails to load because it asks for a file that is
 not in `design/source/canvas/`, or reaches for the network, that is a pinning problem: say so and
-stop. Do not fetch it. If B-6 recorded a path mapping for the boards' absolute `/_blob/` stylesheet,
-use the server it names instead of the line above.
+stop. Do not fetch it. No mapping server is needed: each board loads `./support.js`,
+`assets/v19-<width>.css` and its two fonts at `/_blob/<id>`, and all three are pinned at those
+paths under `design/source/canvas/` (`source.json`'s `pathMap`, spec 08 §2).
 
 Board file names are in `canvas.json` and in the manifest's `board` field.
 
