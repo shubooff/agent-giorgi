@@ -512,7 +512,7 @@ Known limits: Vercel's build clones shallowly; the build script fetches tags whe
 
 Why: a problem is caught before later tasks in the batch build on it, at no Actions cost.
 
-Known limits: each automatic review uses premium requests from the pull request author's Copilot quota, which is the owner's for every pull request here. That Copilot is in fact requested on a task pull request is not verified until the first one opens after the ruleset.
+Known limits: each automatic review uses premium requests from the pull request author's Copilot quota, which is the owner's for every pull request here. **Not working yet:** #140, the first task pull request opened after the ruleset (19:42 UTC, ruleset 19:36 UTC), got no Copilot review, neither automatically nor when requested by hand with `gh pr edit --add-reviewer @copilot`. Copilot has reviewed no pull request in this repository, those into `main` included (#93 to #140). The owner's Copilot plan, and whether it includes code review, is the first thing to check (spec 10 §9, step 4). Until it works, a task merges on CI alone, as before.
 
 ## D-037 · 2026-12-01 · Accepted · Claude (delegated by the owner)
 
