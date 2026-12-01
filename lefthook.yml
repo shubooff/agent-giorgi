@@ -38,6 +38,11 @@ pre-commit:
       stage_fixed: true
     - name: lint
       glob: "*.{ts,tsx,js,jsx,mjs,cjs}"
+      # The pinned design copies are byte for byte what the artifacts hold (spec 08 section 2), the
+      # boards' runtime among them, so the linter skips them as the formatter does.
+      exclude:
+        - "design/source/**"
+        - "design/reference/**"
       run: corepack pnpm exec oxlint --deny-warnings {staged_files}
       env:
         COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
