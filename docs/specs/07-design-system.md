@@ -272,7 +272,8 @@ On desktop the cards spread over the board's height; on tablet and phone they si
 | Input focused | border `border-active`, plus the focus ring (section 5) |
 | Submit | 60 / 52 px high, padding 0/24, `radius-input`, `bg-elevated`, `border-active`, `mono-badge` "Ask" |
 | Suggestion chip | 30 px high (28 at tablet, 36 on a phone), `radius-pill`, `border-subtle`, transparent, sans 500 12/16 (13 on a phone), `text-muted`; hover `text-primary` and `border-active`. At most three on a phone |
-| Command chip | the same, in mono, with its description after it in `text-faint` (hidden on a phone) |
+| Command chip | the same, in mono, with its description after it in `text-faint`, 6 px apart, as an inline block (hidden on a phone, where command chips are not capped at three) |
+| Live-off hint | `caption` in `text-muted`, under the box and above the chips, shown after a question with live mode off until the box changes (spec 03 §3.2) |
 
 Placeholder and the live-off message are spec 03's words (D-031). Typing `/` swaps the suggestion chips for the matching command chips; clearing it swaps them back. While a run plays the chips stay enabled and a click starts a new run.
 

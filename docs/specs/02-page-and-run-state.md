@@ -265,12 +265,13 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 
 ### 7.3 Gate card
 
-`gateCard(state, askText)`, from `gate`, the run's `source` and the UI store's ask text, which the gate's island passes in (`askText` defaults to empty; the run store never reads the UI store, rule 2):
+`gateCard(state, askText, askUnknown)`, from `gate`, the run's `source` and the UI store's ask text and `askUnknown`, which the gate's island passes in (both default to empty and `false`; the run store never reads the UI store, rule 2). **The ask box's rows win whenever no run is in progress** — while the run is neither `running` nor `awaiting-approval`, so before any run and after one has finished or failed — and the unknown row comes first (D-047):
 
 | State | `data-s` | Verdict slot |
 |---|---|---|
 | no run, ask box empty | `idle` | `armed` |
-| no run, the visitor is typing | `listen` | `N chars` from the UI store's ask text (UI state, not telemetry; spec 03 §3), or `command` when it starts with `/` |
+| no run in progress, a command that ran nothing | `listen` | `unknown · try /help` until the box changes (spec 03 §3.3) |
+| no run in progress, the visitor is typing | `listen` | `N chars` from the UI store's ask text (UI state, not telemetry; spec 03 §3), or `command` when it starts with `/` |
 | web run, before `gate-result` | `active` | `screening` |
 | a web run that ended with no `gate-result` (a `run-error` first) | `idle` | `armed` |
 | `gate-result` pass | `pass` | `pass · 4 checks` — the count is the length of the event's `checks` |
@@ -408,7 +409,7 @@ apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns th
 | `useRunStatus()` | `RunState['status']` | `RunAttributes`, spec 03's ask box and chips |
 | `useRunMode()` | `'replay' \| 'live' \| null` | **`ReplayBadge` only** (rule 4) |
 | `useRunStateLabel()` | `{ s, text }` (section 7.6) | the top bar |
-| `useGate(askText)` | the gate card's row of section 7.3; `GateState` passes the UI store's ask text | `GateState` |
+| `useGate(askText, askUnknown)` | the gate card's row of section 7.3; `GateState` passes the UI store's ask text and `askUnknown` | `GateState` |
 | `useLoop()`, `useStepCounter()`, `useMeter()` | sections 7.1 and 7.2 | `LoopState` |
 | `useContextCard(key)` | `{ s, line }` | one context card |
 | `useToolCard(tool)` | `{ s, line }` | one tool card |
@@ -423,7 +424,7 @@ A hook that builds an object compares it with `useShallow`, so every object a ho
 
 ### 9.2 The UI store
 
-`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `bootSeen`, `traceView` (`events` or `json`). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
+`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `askUnknown` (a command that ran nothing, spec 03 §3.3), `bootSeen`, `traceView` (`events` or `json`), and two requests the ask box's commands make: `bootRequest`, a number `requestBoot()` increments, which the boot overlay replays on (section 12), and `drawerRequest` (`{ n, tab, anchor }`), which `requestDrawer(tab, anchor)` sets and the drawer's island opens as the visitor's own open (spec 03 §3.3, D-047). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
 
 ### 9.3 The answer accumulator
 
