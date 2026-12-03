@@ -2,7 +2,7 @@
 
 This spec fixes the tools, the scripts, the folders, the never-broken rules and what enforces each rule, and how code is named and commented. It serves **B-2**, which ports the scaffold, the tooling, the scripts and the hooks from `archive/batch-m1` to `main` (D-033), and every other task, because every other task is written against it. Section 4 is its centre: each rule, and the check that fails when the rule is broken.
 
-Relies on: **D-001** and **D-028** (one event union, a pure reducer, derived state), **D-009** (no `proxy.ts`), **D-010** as amended by **D-027** (choreography in CSS or the Web Animations API), **D-016** (samples fail the release gate), **D-019** and **D-030** (checks that can fail), **D-023** (CI is the gate), **D-027** (no graph, server-rendered page), **D-029** (six tools), **D-032** (named fixture states), **D-033** (port from archive tags), **D-035** (the generated version module).
+Relies on: **D-001** and **D-028** (one event union, a pure reducer, derived state), **D-009** (no `proxy.ts`), **D-010** as amended by **D-027** (choreography in CSS or the Web Animations API), **D-016** (samples fail the release gate), **D-019** and **D-030** (checks that can fail), **D-023** (CI is the gate), **D-027** (no graph, server-rendered page), **D-029** (six tools), **D-032** (named fixture states), **D-033** (port from archive tags), **D-035** as amended by **D-048** (the generated version module).
 
 Read this before writing any code.
 
@@ -31,19 +31,19 @@ These eighteen are the whole set, the same eighteen as before the restart. CI, t
 
 | Script | What it does |
 |---|---|
-| `dev` | `next dev` on port 3000 (the preview pane starts this) |
-| `build` | writes `src/lib/version.ts` from the latest git tag (D-035, `scripts/write-version.mjs`), then `next build` |
+| `dev` | writes `src/lib/version.ts` offline (D-048), then `next dev` on port 3000 (the preview pane starts this) |
+| `build` | writes `src/lib/version.ts` from the latest release tag (D-035 as amended by D-048, `scripts/write-version.mjs`), then `next build` |
 | `start` | `next start` |
 | `lint` | `oxlint` over `src`, `agent.config.ts`, `tests` |
 | `format` | `oxfmt` write |
 | `format:check` | `oxfmt` check, no writes |
-| `typecheck` | `tsc --noEmit` |
-| `test` | `vitest run` (unit tests, including the rule-fixture test of section 4 and the trace validation) |
-| `test:e2e` | `next build` with `NEXT_PUBLIC_E2E=1`, then `playwright test`. It builds rather than assuming a build, because the test-only routes (`/?state=…`, `/e2e/states`; ARCHITECTURE §8) exist only in a build made with the flag, and nothing else sets it: CI's build step takes no environment, and Playwright's `webServer` env reaches only the server process, after the flag has been inlined. |
+| `typecheck` | writes `src/lib/version.ts` offline (D-048), then `tsc --noEmit` |
+| `test` | writes `src/lib/version.ts` offline (D-048), then `vitest run` (unit tests, including the rule-fixture test of section 4 and the trace validation) |
+| `test:e2e` | `build` with `NEXT_PUBLIC_E2E=1`, then `playwright test`. It builds rather than assuming a build, because the test-only routes (`/?state=…`, `/e2e/states`; ARCHITECTURE §8) exist only in a build made with the flag, and nothing else sets it: CI's build step takes no environment, and Playwright's `webServer` env reaches only the server process, after the flag has been inlined. |
 | `test:design` | the design suite (spec 08). `--board <id>` runs one board (`answer@1440`), `--region <name>` one region |
 | `check` | `lint` + `format:check` + `typecheck` + `test`, in that order |
 | `check:rules` | the rules script of section 4, over `src/`, `agent.config.ts`, `content/`, `docs/log/` |
-| `check:routes` | rule 19's build half: `scripts/check-no-test-routes.mjs` over a build made **without** `NEXT_PUBLIC_E2E`. `--build` makes that build first; without it the existing `.next` is used |
+| `check:routes` | rule 19's build half: `scripts/check-no-test-routes.mjs` over a build made **without** `NEXT_PUBLIC_E2E`. `--build` makes that build first, the version module included; without it the existing `.next` is used |
 | `check:content` | validates `content/`, `agent.config.ts` and `traces/` against the schemas, and fails on any `sample: true` item (D-016). Release only (W-8), never per push |
 | `check:secrets` | gitleaks, pinned by checksum. Pre-push, and in CI's `static` job over the full history (rule 23) |
 | `design:source` | `--record` pins the approved v18 design system and boards into `design/`; `--check` fails when `design/` differs from what the manifest records (spec 08) |
@@ -52,7 +52,7 @@ These eighteen are the whole set, the same eighteen as before the restart. CI, t
 
 `check` is what a session runs before opening a pull request. `check:rules` and `check:secrets` are part of the fast part of the pull request level but not of `check`: neither needs an install step, so both run separately when only documents changed.
 
-**The version module.** `src/lib/version.ts` is generated and git-ignored. `build` writes it; `prepare` writes it too, after `lefthook install`, so that `dev`, `typecheck` and `test` find it after any install. Without a tag it holds `untagged` (D-035). The script's name is the one new file this spec adds to `scripts/`; it is not a nineteenth package script. U-11 builds it and may move the `prepare` step if a measurement shows a better place.
+**The version module.** `src/lib/version.ts` is generated and git-ignored. It holds the latest **release** tag reachable from the built commit, `git describe --tags --abbrev=0 --match 'v[0-9]*'` checked against `v<n>[.<n>[.<n>]][-…]`, or `null`, which the page reads as `untagged`: the repository's `archive/*` tags and the owner's `milestone/<letter>` tags are not releases (D-048). `build` writes it, and fetches the history and the tags once when the clone is shallow and finds none, as Vercel's is; `dev`, `typecheck` and `test` write it with `--offline`, which never touches the network. So a fresh clone, and a worktree installed with `--ignore-scripts`, need no other step; `prepare` only installs the hooks (D-048 moved the write out of it, because `--ignore-scripts` skips it). The script's name is the one new file this spec adds to `scripts/`; it is not a nineteenth package script. `src/lib/release.ts` parses the module with Zod and is the one place the page reads it.
 
 ## 3. Folder layout
 
@@ -73,7 +73,7 @@ scripts/
   design-tokens.mjs        design:tokens
   design-suite.mjs         test:design
   record-trace.mjs         trace:record
-  write-version.mjs        src/lib/version.ts (D-035)
+  write-version.mjs        src/lib/version.ts (D-035, D-048)
 src/
   env.ts                   the only reader of process.env
   app/
@@ -94,7 +94,9 @@ src/
     run/                   reducer, store, selectors, lanes()
     replay/                player, pacer, fixture states
     motion/                tokens (generated)
-    version.ts             generated, git-ignored (D-035)
+    version.ts             generated, git-ignored (D-035, D-048)
+    release.ts             reads version.ts through Zod: the tag and its release link (D-048)
+    boot.ts                the boot's lines, timing and inline head script (spec 02 §12)
   components/
     board/                 context cards, gate, agent loop, timeline, tool cards, wires
     ask/                   ask box, chips, slash commands

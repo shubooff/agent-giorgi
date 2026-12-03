@@ -70,14 +70,24 @@ describe("the UI store", () => {
     const state = createUiStore().getState();
     expect(Object.keys(state).toSorted()).toEqual([
       "askText",
+      "bootRequest",
       "bootSeen",
       "drawerOpen",
+      "requestBoot",
       "set",
       "tab",
       "traceView",
     ]);
     const runFields = Object.keys(initialState());
     for (const key of Object.keys(state)) expect(runFields).not.toContain(key);
+  });
+
+  it("counts boot requests from 0, one per call (the seam of the mark and /replay)", () => {
+    const store = createUiStore();
+    expect(store.getState().bootRequest).toBe(0);
+    store.getState().requestBoot();
+    store.getState().requestBoot();
+    expect(store.getState().bootRequest).toBe(2);
   });
 
   it("sets a preset in one write, so a subscriber sees it whole", () => {

@@ -81,7 +81,7 @@ The commands are the config's list, in this order, each with a one-line caption:
 | `/whoami` | plays the recorded about run (its featured query id is in the config) | no |
 | `/stack` | opens the drawer on the Colophon tab | no |
 | `/rules` | opens the Colophon tab and moves focus to its house-rules heading, which is scrolled into view | no |
-| `/replay` | replays the boot sequence (spec 02 §12), unless a run is in progress | no |
+| `/replay` | replays the boot sequence (spec 02 §12) by calling the UI store's `requestBoot()`; the overlay refuses while a run is in progress | no |
 | `/help` | shows every command chip and keeps focus in the box | no |
 
 - **Matching** is case-insensitive on the first word; anything after a space is ignored. An exact command runs. Otherwise a **unique prefix** runs its command (`/wh` runs `/whoami`). A prefix that matches several, or none, runs nothing and the gate's verdict slot reads `unknown · try /help` until the box changes (UI state, shown only while no run is in progress).
@@ -90,7 +90,7 @@ The commands are the config's list, in this order, each with a one-line caption:
 
 ### 3.4 Keys
 
-- **`/`** anywhere outside a text field (and with no modifier held) focuses the ask box **and the slash arrives in it**: the box's value then starts with `/` and the command chips show. v18 swallows the character (spec 02 §13.19). While the boot overlay is showing, the first key skips the boot instead (spec 02 §12).
+- **`/`** anywhere outside a text field (and with no modifier held) focuses the ask box **and the slash arrives in it**: the box's value then starts with `/` and the command chips show. v18 swallows the character (spec 02 §13.19). While the boot overlay is showing, the first key both skips the boot and does its own work: the boot never consumes a key (spec 02 §12, D-048).
 - **`Esc`**, one step at a time: in the ask box it blurs the box; otherwise, while an approval is pending, it does nothing (section 8.2); otherwise, on desktop and tablet, it closes the open drawer (section 5.1). On a phone the drawer has no closed state, so `Esc` there does nothing more.
 - **`Enter`** in the box submits.
 
@@ -271,7 +271,7 @@ Each state is a preset — a fixture, a pause index and the drawer's tab — and
 
 | State | Fixture | Pause | Drawer | Also |
 |---|---|---|---|---|
-| `boot` | none | — | closed | the boot overlay held after its sixth line, the bar at 75% (v18's frame), no timers running |
+| `boot` | none | — | closed | the boot overlay held after its sixth line, the bar at 75% (v18's frame), no timers or animations running, not skippable; the head script sets `data-boot="hold"` (spec 02 §12, D-048) |
 | `idle` | none | — | closed | the board assembled, no boot |
 | `welcome` | none | — | open, Answer | the welcome pane |
 | `running` | `fit-run` | the third `tool-call` of step 1 | closed | the Answer skeleton; the three call tickets paused part-way (v18: 72%, 50% and 30% of their wires) |

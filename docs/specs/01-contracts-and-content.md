@@ -154,7 +154,8 @@ CommandSchema = z.strictObject({
 ```
 
 UiSchema = z.strictObject({                // every word the page shows that is not content (rule 15, spec 02 §1)
-  top:      { replayTitle, sourceLabel, badge, badgeTitle },
+  top:      { replayTitle, sourceLabel, badge, badgeTitle, versionTitle, untagged },
+  boot:     { skipKey, skipTap, identity, content, items, sample, tools, gate, checks, mcp, exposed, model, limits, chars, steps, tokens, release },  // spec 02 §12's labels and units (U-11, D-048)
   context:  { label, title, note },          // the region's accessible name and the column heading
   ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink },
   agent:    { label, name, idle, loop: [{ step: LoopStep, name, caption }] × 4 },

@@ -57,7 +57,7 @@ describe("the UI store", () => {
 
   it("holds no run field", () => {
     expect(Object.keys(initialUi()).sort()).toEqual(
-      ["askText", "bootSeen", "drawerOpen", "tab", "traceView"].sort(),
+      ["askText", "bootRequest", "bootSeen", "drawerOpen", "tab", "traceView"].sort(),
     );
   });
 });

@@ -1,0 +1,214 @@
+/* The boot overlay and the board's assembly (spec 02 section 12, spec 07 sections 3.12 and 4.1),
+   ported from the pinned v19 boards. Every colour, duration and easing is a token (rules 7 and 8);
+   lengths are v19's layout values.
+
+   `data-boot` on <html> is the whole protocol. The inline head script sets it to "" before the
+   first paint (or "hold" for the state route's `boot`); the island (BootOverlay) moves it to
+   "play", then "assemble", then removes it. Without JavaScript it is never set, so the server's
+   HTML, the board visible and the overlay `hidden`, is what a reader gets (spec 02 section 4.3). */
+@layer components {
+  .boot {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--color-bg-canvas);
+    display: grid;
+    place-items: center;
+    transition: opacity var(--duration-boot-fade) var(--ease-standard);
+    cursor: pointer;
+  }
+  .boot[data-done] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .boot__in {
+    width: min(520px, calc(100vw - 40px));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .boot__id {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 500 14px/18px var(--font-mono);
+    color: var(--color-text-primary);
+  }
+  .boot__id .mark {
+    width: 16px;
+    height: 16px;
+    color: var(--color-text-primary);
+  }
+  .boot ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    min-height: 190px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font: 400 12px/18px var(--font-mono);
+    color: var(--color-text-muted);
+  }
+  .boot li {
+    display: flex;
+    gap: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .boot li[data-more] {
+    padding-left: 14px;
+  }
+  .boot li .dots {
+    flex: 1;
+    overflow: hidden;
+    color: var(--color-text-faint);
+  }
+  .boot li .r {
+    color: var(--color-text-primary);
+  }
+  .boot__bar {
+    height: 2px;
+    background: var(--color-border-subtle);
+    border-radius: 1px;
+    overflow: hidden;
+  }
+  .boot__bar i {
+    display: block;
+    height: 100%;
+    width: 100%;
+    transform: scaleX(0);
+    transform-origin: left;
+    background: var(--color-text-primary);
+    transition: transform var(--duration-boot-bar) var(--ease-standard);
+  }
+  .boot__skip {
+    color: var(--color-text-faint);
+  }
+  .boot .t-hint {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .boot .k-hint {
+      display: none;
+    }
+    .boot .t-hint {
+      display: inline;
+    }
+  }
+
+  /* While the sequence plays (spec 07 section 4.1, Boot 1 and 1b): each line fades in over `fast`,
+     its value `boot-result` later; the mark blinks. The held frame and the reduced-motion replay
+     draw the same rows without any of it. */
+  .boot[data-phase="play"] li {
+    animation: boot-in var(--duration-fast) var(--ease-standard) both;
+  }
+  .boot[data-phase="play"] li .r {
+    animation: boot-in var(--duration-fast) var(--ease-standard) var(--duration-boot-result) both;
+  }
+  .boot[data-phase="play"] .boot__id .mark {
+    animation: blink var(--duration-blink) var(--ease-blink) infinite;
+  }
+
+  /* The board's assembly (Assemble 1). Nineteen elements in DOM order: the context column's head
+     and seven cards, the ask box, the gate, the agent card and the timeline, the tool column's head
+     and six cards. Each takes its place in the stagger from its index. */
+  [data-region="context"] > :nth-child(1) {
+    --assemble-i: 0;
+  }
+  [data-region="context"] > :nth-child(2) {
+    --assemble-i: 1;
+  }
+  [data-region="context"] > :nth-child(3) {
+    --assemble-i: 2;
+  }
+  [data-region="context"] > :nth-child(4) {
+    --assemble-i: 3;
+  }
+  [data-region="context"] > :nth-child(5) {
+    --assemble-i: 4;
+  }
+  [data-region="context"] > :nth-child(6) {
+    --assemble-i: 5;
+  }
+  [data-region="context"] > :nth-child(7) {
+    --assemble-i: 6;
+  }
+  [data-region="context"] > :nth-child(8) {
+    --assemble-i: 7;
+  }
+  .mid > :nth-child(1) {
+    --assemble-i: 8;
+  }
+  .mid > :nth-child(2) {
+    --assemble-i: 9;
+  }
+  .mid > :nth-child(3) {
+    --assemble-i: 10;
+  }
+  .mid > :nth-child(4) {
+    --assemble-i: 11;
+  }
+  [data-region="tools"] > :nth-child(1) {
+    --assemble-i: 12;
+  }
+  [data-region="tools"] > :nth-child(2) {
+    --assemble-i: 13;
+  }
+  [data-region="tools"] > :nth-child(3) {
+    --assemble-i: 14;
+  }
+  [data-region="tools"] > :nth-child(4) {
+    --assemble-i: 15;
+  }
+  [data-region="tools"] > :nth-child(5) {
+    --assemble-i: 16;
+  }
+  [data-region="tools"] > :nth-child(6) {
+    --assemble-i: 17;
+  }
+  [data-region="tools"] > :nth-child(7) {
+    --assemble-i: 18;
+  }
+}
+
+/* The protocol's rules sit in the base layer with `!important`: Tailwind's `[hidden] { display:
+   none !important }` is there, and only an important declaration in the same layer with a higher
+   specificity shows the overlay before the island has hydrated (as NoScriptStyle does). */
+@layer base {
+  html[data-boot]:not([data-boot="assemble"]) .boot[hidden] {
+    display: grid !important;
+  }
+
+  /* The start state, held while the overlay covers the board. */
+  html[data-boot]:not([data-boot="assemble"])
+    :is([data-region="context"], .mid, [data-region="tools"])
+    > * {
+    opacity: 0 !important;
+    transform: translateY(10px) !important;
+    transition: none !important;
+  }
+  html[data-boot]:not([data-boot="assemble"]) [data-region="context"] > :not(.col-h) {
+    transform: translateX(-16px) !important;
+  }
+  html[data-boot]:not([data-boot="assemble"]) [data-region="tools"] > :not(.col-h) {
+    transform: translateX(16px) !important;
+  }
+
+  /* Then each element moves to its own state, the nth `n × assemble-stagger` after the overlay
+     starts to fade, over `assemble`. Its own border colour keeps its `status` transition. */
+  html[data-boot="assemble"] :is([data-region="context"], .mid, [data-region="tools"]) > * {
+    transition:
+      opacity var(--duration-assemble) var(--ease-standard)
+        calc(var(--assemble-i, 0) * var(--duration-assemble-stagger)),
+      transform var(--duration-assemble) var(--ease-standard)
+        calc(var(--assemble-i, 0) * var(--duration-assemble-stagger)),
+      border-color var(--duration-status) var(--ease-standard) !important;
+  }
+}
+
+@keyframes boot-in {
+  from {
+    opacity: 0;
+  }
+}

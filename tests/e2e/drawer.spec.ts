@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./helpers/boot-seen";
 import config from "../../agent.config";
 
 // Spec 03 section 5.1 (review of batch b-6, finding 1): on desktop and tablet the closed drawer is

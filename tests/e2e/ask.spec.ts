@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/boot-seen";
 
 // Spec 03 section 3 and D-031 (review of batch b-6, finding 3): with live questions off, submitting
 // the ask box runs nothing and goes nowhere. Before AskBox takes the form over, and always without

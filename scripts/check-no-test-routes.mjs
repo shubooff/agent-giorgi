@@ -200,7 +200,16 @@ if (build) {
   console.log("check:routes: next build, without NEXT_PUBLIC_E2E");
   const env = { ...process.env };
   delete env.NEXT_PUBLIC_E2E;
-  const run = spawnSync(next, ["build"], { cwd: repoRoot, env, stdio: "inherit" });
+  // `pnpm build` writes the version module first (D-048); this builds with the binary, so it does too.
+  const version = spawnSync(process.execPath, ["scripts/write-version.mjs"], {
+    cwd: repoRoot,
+    env,
+    stdio: "inherit",
+  });
+  const run =
+    version.status === 0
+      ? spawnSync(next, ["build"], { cwd: repoRoot, env, stdio: "inherit" })
+      : version;
   if (run.status !== 0) {
     console.error("check:routes: the build failed, so nothing below was checked.");
     process.exit(1);

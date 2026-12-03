@@ -30,6 +30,23 @@
     stroke-linecap: square;
     stroke-linejoin: miter;
   }
+  /* The version tag (D-035, D-048): a link to the release, or `untagged`, which is not a link. */
+  .ver {
+    flex: none;
+    padding: 3px 7px;
+    border: var(--border-hairline) solid var(--color-border-subtle);
+    border-radius: var(--radius-badge);
+    color: var(--color-text-muted);
+    text-decoration: none;
+    margin-left: -6px;
+    transition:
+      color var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard);
+  }
+  a.ver:hover {
+    color: var(--color-text-primary);
+    border-color: var(--color-border-active);
+  }
   .who {
     color: var(--color-text-muted);
     white-space: nowrap;
@@ -123,6 +140,15 @@
       font-size: 12px;
       padding: 12px 0;
       margin: -12px 0;
+    }
+    .ver {
+      order: 2;
+      margin: -6px 0 -6px -4px;
+      padding: 11px 6px;
+      min-width: 36px;
+      box-sizing: border-box;
+      text-align: center;
+      border-color: transparent;
     }
     .who {
       display: none;
