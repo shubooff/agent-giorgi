@@ -275,7 +275,7 @@
     align-items: center;
     gap: 12px;
   }
-  .run__h b {
+  .run__h h2 {
     flex: none;
     color: var(--color-text-muted);
   }

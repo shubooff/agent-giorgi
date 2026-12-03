@@ -56,7 +56,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-038 | The orchestrating session may merge a batch into `main` under five conditions | amends D-024, D-034 | — |
 | D-039 | The loop's Answer and an errored tool's retry follow the live state | amends spec 02 §7.1, §7.4 | — |
 | D-040 | U-2's board stands where it and the idle and welcome boards disagree | — | — |
-| D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere | amends spec 02 §3, spec 03 §3 and §5.1, spec 07 §5 | — |
+| D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere; the board's heads are headings | amends spec 02 §1 and §3, spec 03 §3 and §5.1, spec 07 §5, spec 08 §4.3 | — |
 
 ---
 
@@ -588,7 +588,7 @@ Known limits: the waivers stay until `pnpm test:design`, which has no task yet (
 
 ## D-041 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1), spec 02 §3.1 and §3.2 (item 2), spec 03 §3 (item 3).**
+**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1), spec 02 §3.1 and §3.2 (item 2), spec 03 §3 (item 3), spec 02 §1 and spec 08 §4.3 (item 4).**
 
 1. **Closed on desktop and tablet, the drawer's panels are `visibility: hidden`**, not only translated out of view. The welcome pane's start chips were in the tab order under the closed bar, and focusing one made the browser scroll the board, which never scrolls (spec 02 §3.1). `DrawerTabs` (U-7) shows the panels while the drawer is open; the `<noscript>` style shows them without JavaScript; the phone's drawer is always open and its panels are never hidden. "Nothing is made inert" (spec 03 §5.1, spec 07 §5) still holds for everything outside the drawer: hiding the drawer's own closed panels traps nothing.
 
@@ -614,4 +614,12 @@ Known limits: on a short tablet the context cards pass under the fixed bar while
 Why: D-031. With live questions off a typed question runs nothing, and the page must not leave the visitor on a 404 or throw away what they typed.
 
 Known limits: proven in Chromium only (`tests/e2e/ask.spec.ts`, JavaScript on and off); Safari and Firefox implement the same step of the standard but were not run.
+
+4. **The page has one `<h1>` and the board's column heads are headings.** The `<h1>` is `config.identity.name`, visually hidden because no board draws one. The context and tool columns' heads and the timeline's title are `<h2>` elements styled exactly as before. The v19 boards draw all three as plain text (`<span>`, `<b>`), so spec 08 §4.3's "a role mismatch is a design fix" gets one exception: each of these headings matches the board's text of the same name, and the boards are not re-pinned.
+
+- Found by the review's finding 10: heading navigation found nothing on the board, only the welcome pane's headings inside the closed drawer.
+
+Why: screen reader users navigate by headings, and the boards' styles stay exactly as drawn, so nothing visible changes.
+
+Known limits: the design suite (#151) has to implement the exception when it is built.
 

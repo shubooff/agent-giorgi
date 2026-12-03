@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import config from "../../agent.config";
 
 // Spec 02 section 14's layout rows (U-2): the breakpoints are CSS alone, the board does not scroll
 // at desktop widths (short screens included), nothing sideways scrolls from 360 to 1920 px, the
@@ -87,6 +88,23 @@ for (const viewport of [
     ).toBe(0);
   });
 }
+
+test("the page has one h1 and the board's column heads are headings", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.locator("h1")).toHaveCount(1);
+  await expect(page.locator("h1")).toHaveText(config.identity.name);
+  for (const [region, title] of [
+    ["context", config.ui.context.title],
+    ["tools", config.ui.tools.title],
+    ["timeline", config.ui.timeline.title],
+  ] as const) {
+    await expect(
+      page.locator(`[data-region="${region}"]`).getByRole("heading", { level: 2, name: title }),
+      region,
+    ).toBeVisible();
+  }
+});
 
 test("at 1440 the columns are context, the middle, then tools", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

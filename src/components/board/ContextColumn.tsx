@@ -11,7 +11,7 @@ export function ContextColumn(): ReactNode {
   return (
     <section className="ctx" data-region="context" aria-label={config.ui.context.label}>
       <div className="col-h type-mono-badge">
-        <span>{config.ui.context.title}</span>
+        <h2>{config.ui.context.title}</h2>
         <span>{config.ui.context.note}</span>
       </div>
       {config.contextCards.map((card) => {

@@ -16,6 +16,7 @@ Every duration and easing is named here by its token and never by a bare number 
 <body>
   <header class="top" data-region="top-bar">                      server; two islands
   <main class="board" data-region="board" data-run="idle">
+    <h1 class="sr-only">                                           config.identity.name
     <svg class="wires" aria-hidden="true">                         client: Wires (section 11)
     <section data-region="context" aria-label="What the agent always knows">  7 context cards
     <div class="mid">
@@ -47,6 +48,7 @@ Every duration and easing is named here by its token and never by a bare number 
 
 - **The tool card's contract** (input, output, MCP exposure, from `config.tools[n].contract`) appears on hover **and** on focus, beside the card, after `motion.duration.fast`. It is never the only place the contract is stated: the MCP tab lists the same rows (spec 03 §5.4). It is off on phones.
 - **Nothing in a region is a literal in a component.** Titles, captions, check labels, chip texts, the URIs and the tool names come from the config or the registry (rule 15). The words that are the page's own rather than content — region names, headings, the loop's captions, the drawer's tabs, the welcome pane — are `config.ui` (spec 01 §1.3).
+- **Headings** (D-041). The page's one `<h1>` is `config.identity.name`, visually hidden because no board draws one. The context and tool columns' heads (`config.ui.context.title`, `config.ui.tools.title`) and the timeline's title are `<h2>` elements styled exactly as the boards' text; the drawer's panels have their own headings (spec 03 §5).
 - **The regions' accessible names are the board's**: `What the agent always knows`, `Ask`, the gate's label, `The agent`, `Run timeline`, `Tools: the portfolio` and `Answer, trace, MCP and colophon`, all from `config.ui`, so spec 08's board selectors and the page name the same thing.
 - **The REPLAY badge is visible at every width** (rule 4). Before any run it reads `REPLAY`; spec 03 §2 gives its words during a run.
 

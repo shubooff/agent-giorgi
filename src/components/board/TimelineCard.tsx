@@ -9,7 +9,7 @@ export function TimelineCard(): ReactNode {
   return (
     <section className="node run" data-region="timeline" aria-label={timeline.title}>
       <div className="run__h">
-        <b className="type-mono-badge">{timeline.title}</b>
+        <h2 className="type-mono-badge">{timeline.title}</h2>
         <span className="run__meta type-mono-badge" data-part="run-meta">
           {timeline.idle}
         </span>

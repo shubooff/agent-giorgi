@@ -12,7 +12,7 @@ export function ToolColumn(): ReactNode {
   return (
     <section className="tools" data-region="tools" aria-label={config.ui.tools.label}>
       <div className="col-h type-mono-badge">
-        <span>{config.ui.tools.title}</span>
+        <h2>{config.ui.tools.title}</h2>
         <span>{config.ui.tools.note}</span>
       </div>
       {config.tools.map((tool) => {
