@@ -281,7 +281,7 @@ gate-result    { verdict: 'refuse', checks: [ length, injection, on-topic, perso
 run-finish     { usage: { inputTokens: null, outputTokens: null, steps: 0, finishReason: null }, totalMs }
 ```
 
-Nothing else: no `context-ready`, no steps, no `eval-result` (there is no answer to evaluate), and the model is never called. The run state is `done`, the gate card `refuse`, the drawer shows which check failed (spec 03). The response is a normal 200 NDJSON stream, because a refusal is a run that ended, not a broken request.
+Nothing else: no `context-ready`, no steps, no `eval-result` (there is no answer to evaluate), and the model is never called. The run state is `finished` (the top bar reads `refused`, spec 02 §7.6), the gate card `refuse`, the drawer shows which check failed (spec 03). The response is a normal 200 NDJSON stream, because a refusal is a run that ended, not a broken request.
 
 - **On a replay** the gate shows the result recorded with that run (D-030). A recorded featured run passed its gate, so the refused state is reached through the fixtures (rule 24).
 - **On an MCP run** there is no gate (spec 01 §1.5).

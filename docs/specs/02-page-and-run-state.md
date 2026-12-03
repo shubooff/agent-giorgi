@@ -274,7 +274,7 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 
 ### 7.4 Tool cards
 
-`toolCardStatus(state, tool)`, from that tool's calls only:
+`toolCardStatus(state, tool, config)`, from that tool's calls only (and the config's `later` flags, rule 1):
 
 1. `get_lab` while `config.tools` marks it `later` → `later`, always.
 2. Any call `awaiting-approval` → `awaiting`; any `sending` → `sending`.
