@@ -1,0 +1,235 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import * as tools from "../../src/lib/agent/tools";
+import {
+  draftContact,
+  getAbout,
+  getProjects,
+  getRoles,
+  getSkills,
+} from "../../src/lib/agent/tools";
+import { resultFacts } from "../../src/lib/agent/results";
+import { registry } from "../../src/lib/content/registry";
+import { toolSchemas, type ToolName } from "../../src/lib/schema";
+
+// Spec 01 section 4: each tool with a valid input returns an output that parses, each input schema
+// rejects an invalid input, and draft_contact returns a draft without reaching the mail function.
+
+function parses(tool: ToolName, output: unknown): void {
+  const result = toolSchemas[tool].output.safeParse(output);
+  expect(result.error?.issues ?? []).toEqual([]);
+}
+
+describe("get_about", () => {
+  it("returns all four sections when no fields are asked for", async () => {
+    const output = await getAbout({});
+    parses("get_about", output);
+    expect(output.itemCount).toBe(4);
+    expect(output.story).toBe(registry.about.story);
+    expect(output.principles).toEqual(registry.about.principles);
+    expect(output.now).toBe(registry.about.now);
+    expect(output.contact).toEqual({
+      email: registry.about.contact.email,
+      availability: registry.about.contact.availability,
+      links: registry.config.links,
+    });
+    expect(output.sample).toBe(registry.about.sample);
+  });
+
+  it("returns only the sections asked for, and null for the rest", async () => {
+    const output = await getAbout({ fields: ["contact", "principles"] });
+    parses("get_about", output);
+    expect(output.story).toBeNull();
+    expect(output.now).toBeNull();
+    expect(output.principles).toHaveLength(registry.about.principles.length);
+    expect(output.contact).not.toBeNull();
+    expect(output.itemCount).toBe(2);
+  });
+
+  it("rejects an invalid input", async () => {
+    const schema = toolSchemas.get_about.input;
+    expect(schema.safeParse({ fields: [] }).success).toBe(false);
+    expect(schema.safeParse({ fields: ["history"] }).success).toBe(false);
+    expect(schema.safeParse({ section: "story" }).success).toBe(false);
+    await expect(getAbout({ fields: [] })).rejects.toThrow();
+  });
+});
+
+describe("get_skills", () => {
+  it("returns every area with no filter, with proof titles from the projects", async () => {
+    const output = await getSkills({});
+    parses("get_skills", output);
+    expect(output.skills.map((skill) => skill.id)).toEqual(registry.skills.map((s) => s.id));
+    for (const skill of output.skills) {
+      for (const proof of skill.proof) {
+        expect(registry.projects.find((project) => project.id === proof.id)?.title).toBe(
+          proof.title,
+        );
+      }
+    }
+  });
+
+  it("matches an area exactly, ignoring case", async () => {
+    const output = await getSkills({ area: "ai SYSTEMS" });
+    parses("get_skills", output);
+    expect(output.skills.map((skill) => skill.id)).toEqual(["skill-ai-systems"]);
+    expect(output.itemCount).toBe(1);
+    expect((await getSkills({ area: "AI" })).itemCount).toBe(0);
+  });
+
+  it("answers an unknown area with no skills, not an error", async () => {
+    const output = await getSkills({ area: "Cooking" });
+    expect(output).toEqual({ skills: [], itemCount: 0 });
+  });
+
+  it("rejects an invalid input", () => {
+    const schema = toolSchemas.get_skills.input;
+    expect(schema.safeParse({ area: "" }).success).toBe(false);
+    expect(schema.safeParse({ for: "tech lead" }).success).toBe(false);
+  });
+});
+
+describe("get_projects", () => {
+  it("returns every project with its summary unless the detail is asked for", async () => {
+    const output = await getProjects({ detail: false });
+    parses("get_projects", output);
+    expect(output.projects.map((p) => p.id)).toEqual(registry.projects.map((p) => p.id));
+    for (const row of output.projects) {
+      expect(row.text).toBe(registry.projects.find((p) => p.id === row.id)?.summary);
+    }
+    const detailed = await getProjects({ detail: true });
+    for (const row of detailed.projects) {
+      expect(row.text).toBe(registry.projects.find((p) => p.id === row.id)?.detail);
+    }
+  });
+
+  it("filters by id, and by a case-insensitive substring of the role, both together", async () => {
+    expect((await getProjects({ id: "project-checkout", detail: false })).projects).toHaveLength(1);
+    expect((await getProjects({ id: "project-nothing", detail: false })).itemCount).toBe(0);
+
+    const byRole = await getProjects({ role: "ARCHITECT", detail: false });
+    expect(byRole.projects.map((p) => p.id).sort()).toEqual(
+      registry.projects
+        .filter((p) => p.role.toLowerCase().includes("architect"))
+        .map((p) => p.id)
+        .sort(),
+    );
+    const both = await getProjects({ id: "project-checkout", role: "architect", detail: false });
+    expect(both.itemCount).toBe(0);
+  });
+
+  it("rejects an invalid input", () => {
+    const schema = toolSchemas.get_projects.input;
+    expect(schema.safeParse({ id: "skill-backend" }).success).toBe(false);
+    expect(schema.safeParse({ role: "a" }).success).toBe(false);
+    expect(schema.safeParse({ detail: "yes" }).success).toBe(false);
+    expect(schema.parse({}).detail).toBe(false);
+  });
+});
+
+describe("get_roles", () => {
+  it("returns every role with no filter", async () => {
+    const output = await getRoles({});
+    parses("get_roles", output);
+    expect(output.roles.map((role) => role.id)).toEqual(registry.roles.map((role) => role.id));
+  });
+
+  it("filters by a case-insensitive substring of the title", async () => {
+    const output = await getRoles({ role: "LEAD" });
+    expect(output.roles.map((role) => role.id)).toEqual(["role-tech-lead"]);
+    expect((await getRoles({ role: "astronaut" })).itemCount).toBe(0);
+  });
+
+  it("rejects an invalid input", () => {
+    const schema = toolSchemas.get_roles.input;
+    expect(schema.safeParse({ role: "x" }).success).toBe(false);
+    expect(schema.safeParse({ title: "lead" }).success).toBe(false);
+  });
+});
+
+describe("get_lab", () => {
+  it("has schemas and no function while it is 'later' (D-029)", () => {
+    expect(registry.tools.find((tool) => tool.name === "get_lab")?.status).toBe("later");
+    expect(registry.modelTools).not.toContain("get_lab");
+    expect(Object.keys(tools)).not.toContain("getLab");
+    expect(toolSchemas.get_lab.input.safeParse({}).success).toBe(true);
+    expect(toolSchemas.get_lab.input.safeParse({ status: "idea" }).success).toBe(false);
+  });
+});
+
+describe("draft_contact", () => {
+  it("returns a draft with empty visitor fields and the visitor's message, and nothing else", async () => {
+    const output = await draftContact({ intent: "role" });
+    parses("draft_contact", output);
+    expect(output).toEqual({ draft: { intent: "role", name: "", email: "", message: "" } });
+
+    const written = await draftContact({ intent: "question", message: "Is he available in May?" });
+    expect(written.draft).toEqual({
+      intent: "question",
+      name: "",
+      email: "",
+      message: "Is he available in May?",
+    });
+  });
+
+  it("has no field for a recipient, a name or an address", () => {
+    const schema = toolSchemas.draft_contact.input;
+    expect(schema.safeParse({ intent: "role", to: "x@example.com" }).success).toBe(false);
+    expect(schema.safeParse({ intent: "role", email: "x@example.com" }).success).toBe(false);
+    expect(schema.safeParse({ intent: "role", name: "Ada" }).success).toBe(false);
+    expect(schema.safeParse({ intent: "hire" }).success).toBe(false);
+    expect(schema.safeParse({ intent: "role", message: "" }).success).toBe(false);
+  });
+
+  it("reports a draft that waits for a person, citing nothing", async () => {
+    expect(resultFacts("draft_contact", await draftContact({ intent: "other" }))).toEqual({
+      summary: "draft · waits for you",
+      itemCount: 0,
+      sourceIds: [],
+    });
+  });
+
+  // Rule 5: the tool module and everything it imports, transitively, never reach the mail function
+  // or the mail client. Follows relative and `@/` imports from the file on disk.
+  it("imports nothing that can send", () => {
+    const root = path.resolve(import.meta.dirname, "../..");
+    const seen = new Set<string>();
+    const packages = new Set<string>();
+    const queue = [path.join(root, "src/lib/agent/tools.ts")];
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const source = readFileSync(file, "utf8");
+      for (const [, specifier = ""] of source.matchAll(/(?:from|import)\s*\(?\s*"([^"]+)"/g)) {
+        if (specifier.startsWith(".") || specifier.startsWith("@/")) {
+          const base = specifier.startsWith("@/")
+            ? path.join(root, "src", specifier.slice(2))
+            : path.resolve(path.dirname(file), specifier);
+          queue.push(resolveModule(base));
+        } else {
+          packages.add(specifier);
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(2);
+    expect([...seen].filter((file) => file.endsWith(path.join("agent", "dispatch.ts")))).toEqual(
+      [],
+    );
+    expect([...packages].filter((name) => name === "resend" || name.startsWith("resend/"))).toEqual(
+      [],
+    );
+  });
+});
+
+function resolveModule(base: string): string {
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) {
+    try {
+      readFileSync(candidate, "utf8");
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  throw new Error(`cannot resolve ${base}`);
+}
