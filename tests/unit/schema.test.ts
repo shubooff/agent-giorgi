@@ -337,6 +337,29 @@ describe("AgentConfigSchema (spec 01 §1.3)", () => {
     );
   });
 
+  it("5b. a tool card's query is a featured query, and a 'later' tool plays none (D-047)", () => {
+    ok(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.tools[1] = { ...draft.tools[1]!, query: "fit" };
+      }),
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.tools[1] = { ...draft.tools[1]!, query: "nowhere" };
+      }),
+      "plays 'nowhere', which is no featured query",
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.tools[4] = { ...draft.tools[4]!, query: "fit" };
+      }),
+      "so its card plays no query",
+    );
+  });
+
   it("6. may lower the D-007 limits, never raise them", () => {
     ok(
       AgentConfigSchema,

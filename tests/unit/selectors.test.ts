@@ -238,16 +238,32 @@ describe("gate card (7.3)", () => {
     ]);
   });
 
-  it("listens to the ask text only while no run has started", () => {
+  it("listens to the ask text only while no run is in progress (D-047)", () => {
     expect(gateCard(initialState(), "Is he a fit")).toMatchObject({
       s: "listen",
       verdict: "11 chars",
     });
     expect(gateCard(initialState(), "/whoami")).toMatchObject({ s: "listen", verdict: "command" });
     expect(gateCard(initialState(), "")).toMatchObject({ s: "idle", verdict: "armed" });
+    // A run in progress keeps its own gate, the visitor's typing aside.
     expect(gateCard(at(ALL_RUNS.fit, "run-start"), "Is he a fit").s).toBe("active");
-    expect(gateCard(reduceAll(initialState(), ALL_RUNS.fit), "Is he a fit").s).toBe("pass");
     expect(gateCard(at(ALL_RUNS.mcp, "run-start"), "Is he a fit").s).toBe("quiet");
+    expect(gateCard(reduceAll(initialState(), contactRun()), "/x").s).toBe("pass");
+    // Once the run has ended, the box's state shows again, and the run's gate when it empties.
+    const finished = reduceAll(initialState(), ALL_RUNS.fit);
+    expect(gateCard(finished, "Is he a fit")).toMatchObject({ s: "listen", verdict: "11 chars" });
+    expect(gateCard(finished, "").s).toBe("pass");
+  });
+
+  it("reads `unknown · try /help` for a command that matched none, outside a run (spec 03 §3.3)", () => {
+    expect(gateCard(initialState(), "/x", true)).toMatchObject({
+      s: "listen",
+      verdict: "unknown · try /help",
+      checks: [],
+    });
+    const finished = reduceAll(initialState(), ALL_RUNS.fit);
+    expect(gateCard(finished, "/r", true).verdict).toBe("unknown · try /help");
+    expect(gateCard(at(ALL_RUNS.fit, "run-start"), "/x", true).s).toBe("active");
   });
 
   it("an MCP run does not use the gate", () => {

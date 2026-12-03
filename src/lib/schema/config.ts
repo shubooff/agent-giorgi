@@ -31,6 +31,9 @@ export const ToolConfigSchema = z.strictObject({
   // 'later': no implementation yet, and the card says so at all times (D-029).
   status: z.enum(["built", "later"]),
   mcp: z.enum(["exposed", "later", "never"]),
+  // The featured query its card plays when clicked (spec 03 section 4, v18's `data-run`); null for a
+  // card that plays none, which a `later` tool must be (D-047).
+  query: QueryIdSchema.nullable(),
 });
 
 export const ContextCardSchema = z.strictObject({
@@ -90,6 +93,8 @@ export const UiSchema = z.strictObject({
     chips: z.array(QueryIdSchema).min(1).max(5), // the suggestion chips under the box
     noScript: copy(120), // what the box says without JavaScript (spec 02 section 4.3)
     noScriptLink: copy(40),
+    // Under the box after a free question while live questions are off (spec 03 section 3.2, D-031).
+    liveOff: copy(200),
   }),
   agent: z.strictObject({
     label: copy(32), // the region's accessible name
@@ -316,6 +321,25 @@ export const AgentConfigSchema = z
           code: "custom",
           path: ["commands", index, "action", "queryId"],
           message: `command '${command.name}' replays '${command.action.queryId}', which is no featured query`,
+        });
+      }
+    });
+
+    // 5b. A tool card's query names a featured query; a `later` tool plays none (D-047).
+    config.tools.forEach((tool, index) => {
+      if (tool.query === null) return;
+      if (tool.status === "later") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["tools", index, "query"],
+          message: `tool '${tool.name}' is 'later', so its card plays no query`,
+        });
+      }
+      if (!queryIds.includes(tool.query)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["tools", index, "query"],
+          message: `tool '${tool.name}' plays '${tool.query}', which is no featured query`,
         });
       }
     });

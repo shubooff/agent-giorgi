@@ -40,6 +40,12 @@
 // The boards are captured agent-v19 markup and carry no `data-region`, so `boardSelector` is
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
 // task that builds them (spec 09 section 7.2); none is listed yet.
+//
+// U-9 (#109) made the ask region a client island and compared it by hand on the idle, welcome,
+// answer and colophon boards against a flagged local production build, with effective opacity: it
+// renders what the server rendered. On `colophon@1440` and `colophon@820` the region matches but for
+// the input's waived line height and is enforced, which makes those boards `active`; on
+// `colophon@390` it matches and sits 8 px high like every phone board (U-11).
 
 export type BoardState =
   | "boot"
@@ -427,12 +433,11 @@ export const boards: readonly Board[] = [
     route: "/?state=colophon",
     viewport: { width: 1440, height: 900 },
     owner: "U-12",
-    status: "pending",
-    reason: "the page is not built yet: U-12 (#112) builds this state",
+    status: "active",
     regions: [
       region("top-bar", 111), // U-11
       region("context", 102), // U-2
-      region("ask", 102), // U-2
+      enforced("ask"), // U-9 compared it (D-047)
       region("gate", 102), // U-2
       region("agent", 102), // U-2
       region("timeline", 102), // U-2
@@ -440,7 +445,7 @@ export const boards: readonly Board[] = [
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS.filter((waiver) => waiver.region === "ask"),
   },
   {
     id: "boot@820",
@@ -617,12 +622,11 @@ export const boards: readonly Board[] = [
     route: "/?state=colophon",
     viewport: { width: 820, height: 1180 },
     owner: "U-12",
-    status: "pending",
-    reason: "the page is not built yet: U-12 (#112) builds this state",
+    status: "active",
     regions: [
       region("top-bar", 111), // U-11
       region("context", 102), // U-2
-      region("ask", 102), // U-2
+      enforced("ask"), // U-9 compared it (D-047)
       region("gate", 102), // U-2
       region("agent", 102), // U-2
       region("timeline", 102), // U-2
@@ -630,7 +634,7 @@ export const boards: readonly Board[] = [
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS.filter((waiver) => waiver.region === "ask"),
   },
   {
     id: "boot@390",
@@ -816,7 +820,7 @@ export const boards: readonly Board[] = [
     regions: [
       region("top-bar", 111), // U-11
       region("context", 102), // U-2
-      region("ask", 102), // U-2
+      region("ask", 111), // U-9 compared it; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 102), // U-2
       region("agent", 102), // U-2
       region("timeline", 102), // U-2

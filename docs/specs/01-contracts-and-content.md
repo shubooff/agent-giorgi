@@ -120,6 +120,7 @@ ToolConfigSchema = z.strictObject({
   caption:     z.string().min(1).max(32),    // the card's short line, 'story · how he works' (the board's words)
   status:      z.enum(['built', 'later']),   // 'later': no implementation yet; the card is disabled (D-029)
   mcp:         z.enum(['exposed', 'later', 'never']),
+  query:       QueryIdSchema.nullable(),     // the featured query its card plays (spec 03 §4, v18's data-run); null plays nothing (D-047)
 })
 
 ContextCardSchema = z.strictObject({
@@ -156,7 +157,7 @@ CommandSchema = z.strictObject({
 UiSchema = z.strictObject({                // every word the page shows that is not content (rule 15, spec 02 §1)
   top:      { replayTitle, sourceLabel, badge, badgeTitle },
   context:  { label, title, note },          // the region's accessible name and the column heading
-  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink },
+  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink, liveOff },  // liveOff: the hint under a question while live mode is off (spec 03 §3.2, D-047)
   agent:    { label, name, idle, loop: [{ step: LoopStep, name, caption }] × 4 },
   timeline: { title, idle, empty },
   tools:    { label, title, note },
@@ -170,7 +171,7 @@ UiSchema = z.strictObject({                // every word the page shows that is 
 
 There is no graph, no layout and no node list (D-027). The order of `tools`, `contextCards` and `featuredQueries` is the order on screen.
 
-The config ships, at B-4: the six tools with `get_lab` as `status: 'later', mcp: 'later'` and `draft_contact` as `mcp: 'never'`; the seven context cards in the v18 order (who, profile, question, rules, tools, format, limits), with `question` showing `prompt-chars`, `tools` showing `tool-count` and `limits` showing `step`; the five commands of D-031 (`whoami` → replay of the about query, `stack` → the Colophon tab, `rules` → the Colophon tab at its rules anchor, `replay` → boot, `help` → help); the gate lists proposed in spec 04 §7.3; and the featured queries of section 3.
+The config ships, at B-4: the six tools with `get_lab` as `status: 'later', mcp: 'later'` and `draft_contact` as `mcp: 'never'`; the seven context cards in the v18 order (who, profile, question, rules, tools, format, limits), with `question` showing `prompt-chars`, `tools` showing `tool-count` and `limits` showing `step`; each built tool's card query (`get_about` → `about`, `get_skills` → `skills`, `get_projects` → `projects`, `get_roles` → `roles`, `draft_contact` → `contact`; `get_lab` none, D-047); the five commands of D-031 (`whoami` → replay of the about query, `stack` → the Colophon tab, `rules` → the Colophon tab at its rules anchor, `replay` → boot, `help` → help); the gate lists proposed in spec 04 §7.3; and the featured queries of section 3.
 
 **`livePrompts` is content, not an environment variable**: switching it travels with a pull request and a review (spec 06 §8). The ask box reads it; `LIVE_AGENT` (spec 06 §1) is the server's switch, and both must be on for a visitor's free question to run.
 
@@ -181,6 +182,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 3. `contextCards` names every `ContextCardId` exactly once.
 4. `featuredQueries` ids are unique; `mcp` is present exactly when `source` is `'mcp'`; an MCP query's tool is `built` and `exposed`; every `followUps` id names another featured query.
 5. `commands` names are unique, and a `replay` command's `queryId` names a featured query.
+   5b. A tool's `query` names a featured query, and a `later` tool's is `null` (D-047).
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them. This one is a `.max()` on each field rather than a `.superRefine`; it fails the same way.
 7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
 8. `gate.checks`, `ui.agent.loop` and `ui.drawer.tabs` each name every check, loop step and tab exactly once, and every id in `ui.ask.chips` and `ui.welcome.start` names a featured query (U-2).
