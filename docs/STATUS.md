@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base** is done except B-7 (the owner's) and #73. Milestone **U — The board on replay** is under way.
 
-Batches `batch/b-2` (B-2, B-3), `batch/b-3` (B-6, B-4) and `batch/b-4` (B-5, U-1) are in `main` (b-4 as 6b8d744). Milestone B's session tasks are done. **The current batch is `batch/b-5`**: U-3 (#103, run reducer, built on `u-3-run-reducer`, pull request #144 reopened into this batch), then #145 (the status values of spec 01 §1.2 and the schemas against spec 02 §2), which builds on U-3. U-2 (#102) opens the batch after this one. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batches `batch/b-2` (B-2, B-3), `batch/b-3` (B-6, B-4), `batch/b-4` (B-5, U-1) and `batch/b-5` (U-3, #145) are in `main` (b-5 as 4968077). **The current batch is `batch/b-6`**: U-2 (#102, the server-rendered board) and U-4 (#104, replay player, pacer and named states) in parallel; U-4 mounts its fixture runner in `page.tsx` only after U-2 is in the batch. U-5 (#105) needs both and opens the batch after this one. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 The orchestrating session merges a batch into `main` itself when D-038's conditions hold.
 
