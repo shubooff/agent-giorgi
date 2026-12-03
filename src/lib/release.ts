@@ -1,18 +1,17 @@
 import { z } from "zod";
+import { RELEASE_TAG, RELEASE_TAG_MAX } from "./release-tag.mjs";
 import { releaseTag } from "./version";
 
 // The release the page was built from (D-035 as amended by D-048). `src/lib/version.ts` is written
 // by `scripts/write-version.mjs` at build time and git-ignored; this module is its boundary: the
 // tag is parsed here, so a hand-edited or stale file fails the build rather than reaching the page.
 //
-// A release tag is `v` and a number (`v1`, `v1.2.0`, `v2.0.0-rc.1`); the script's RELEASE_TAG is
-// the same pattern. The repository's `archive/*` tags and the owner's `milestone/<letter>` tags are
-// not releases, so they never reach here.
+// A release tag is `v` and a number (`v1`, `v1.2.0`, `v2.0.0-rc.1`), at most 64 characters: the
+// rule is `src/lib/release-tag.mjs`, which the script that writes the module uses too, so a tag it
+// keeps always parses here. The repository's `archive/*` tags and the owner's `milestone/<letter>`
+// tags are not releases, so they never reach here.
 
-export const ReleaseTagSchema = z
-  .string()
-  .max(64)
-  .regex(/^v\d+(?:\.\d+){0,2}(?:[-+][0-9A-Za-z.-]+)?$/);
+export const ReleaseTagSchema = z.string().max(RELEASE_TAG_MAX).regex(RELEASE_TAG);
 
 export type Release = {
   // The tag, or null when no release tag is reachable from the built commit (`untagged`).

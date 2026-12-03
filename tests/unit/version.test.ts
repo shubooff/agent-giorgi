@@ -5,8 +5,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   RELEASE_TAG,
+  RELEASE_TAG_MAX,
   VERSION_FILE,
   describeRelease,
+  isReleaseTag,
   main,
   releaseTag,
   renderVersion,
@@ -153,6 +155,27 @@ describe("the release tag", () => {
     const clone = path.join(parent, "clone");
     rmSync(origin, { recursive: true, force: true });
     expect(releaseTag(clone, { offline: false })).toEqual({ tag: null, fetched: false });
+  });
+
+  // Review of batch b-9, finding 5: the page's schema caps a tag at 64 characters, and so does the
+  // script, so a longer tag falls back instead of failing the build.
+  it("ignores a release tag longer than the page's schema allows", () => {
+    const long = `v1.0.0-${"a".repeat(RELEASE_TAG_MAX - 6)}`;
+    expect(long.length).toBe(RELEASE_TAG_MAX + 1);
+    expect(RELEASE_TAG.test(long)).toBe(true);
+    expect(isReleaseTag(long)).toBe(false);
+    expect(ReleaseTagSchema.safeParse(long).success).toBe(false);
+    const edge = long.slice(0, -1);
+    expect(isReleaseTag(edge)).toBe(true);
+    expect(ReleaseTagSchema.safeParse(edge).success).toBe(true);
+
+    const dir = repo();
+    commit(dir, "a");
+    git(dir, "tag", long);
+    expect(describeRelease(dir)).toBeNull();
+    expect(main(["--offline"], dir)).toBe(0);
+    expect(readFileSync(path.join(dir, VERSION_FILE), "utf8")).toBe(renderVersion(null));
+    expect(() => renderVersion(long)).toThrow(/not a release tag/);
   });
 
   it("accepts v1, v1.2.0 and a pre-release, and nothing else", () => {
