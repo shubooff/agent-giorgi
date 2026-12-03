@@ -14,7 +14,8 @@
 // The generation is a pure function, `generate(json)`, exported for tests/unit/design-tokens.test.ts;
 // the command line around it reads and writes files. `--root <dir>` reads the source from and
 // writes or compares the generated files under another tree, which is how the test proves that
-// `--check` fails on drift without touching the repository.
+// `--check` fails on drift without touching the repository. An unknown argument, or `--root`
+// without a directory, exits 2 before anything is read or written.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -529,11 +530,48 @@ export function drift(root, wanted) {
   return problems;
 }
 
+const USAGE = "design:tokens: usage: pnpm design:tokens [--check] [--root <dir>]";
+
+/**
+ * Reads the command line. A mistyped flag must not silently write the files instead of checking
+ * them, so anything unknown is refused, as `check:content` does.
+ *
+ * @param {readonly string[]} argv the arguments after the script's path
+ * @returns {{ ok: true, check: boolean, root: string | null } | { ok: false, error: string }}
+ */
+export function parseArgs(argv) {
+  let check = false;
+  let root = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--check" && !check) {
+      check = true;
+    } else if (arg === "--root" && root === null) {
+      const value = argv[i + 1];
+      if (value === undefined || value === "" || value.startsWith("--")) {
+        return { ok: false, error: "--root needs a directory after it" };
+      }
+      root = value;
+      i += 1;
+    } else if (arg === "--check" || arg === "--root") {
+      return { ok: false, error: `${arg} is given twice` };
+    } else {
+      return { ok: false, error: `unknown argument: ${arg}` };
+    }
+  }
+  return { ok: true, check, root };
+}
+
 function main(argv) {
-  const rootFlag = argv.indexOf("--root");
+  const args = parseArgs(argv);
+  if (!args.ok) {
+    console.error(`design:tokens: ${args.error}`);
+    console.error(USAGE);
+    return 2;
+  }
   const root =
-    rootFlag === -1 ? path.resolve(import.meta.dirname, "..") : path.resolve(argv[rootFlag + 1]);
-  const check = argv.includes("--check");
+    args.root === null ? path.resolve(import.meta.dirname, "..") : path.resolve(args.root);
+  const check = args.check;
 
   let json;
   try {

@@ -278,6 +278,7 @@ The scripts are spec 00 §2's; this spec adds none.
 | `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete waiver or one naming a region the board lacks |
 | `pnpm design:tokens` | generate `src/app/tokens.css` and `src/lib/motion/tokens.ts` |
 | `pnpm design:tokens --check` | fail when either generated file drifts |
+| `pnpm design:tokens --root <dir>` | the same, under another tree (the generator's tests use it); an unknown argument, or `--root` without a directory, exits 2 |
 | `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.3 and 5.4. `--board` takes `<state>@<width>` (`answer@1440`). With no narrowing, every active board |
 | `pnpm test:design --pixels` | check 5.2; refuses to run outside CI on Linux |
 

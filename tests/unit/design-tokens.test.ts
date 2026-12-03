@@ -10,6 +10,7 @@ import {
   TS_FILE,
   drift,
   generate,
+  parseArgs,
 } from "../../scripts/design-tokens.mjs";
 import { tokens } from "@/lib/motion/tokens";
 
@@ -219,6 +220,43 @@ describe("design:tokens refusals (spec 07 section 2.8)", () => {
     source.type.families["serif"] = "Georgia, serif";
     expect(refusalsOf(source)).toContain("the family serif has no self-hosted next/font variable");
   });
+});
+
+describe("design:tokens arguments", () => {
+  function run(args: string[]): { status: number | null; output: string } {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  }
+
+  it("reads --check and --root <dir> in either order", () => {
+    expect(parseArgs([])).toEqual({ ok: true, check: false, root: null });
+    expect(parseArgs(["--check", "--root", "x"])).toEqual({ ok: true, check: true, root: "x" });
+    expect(parseArgs(["--root", "x", "--check"])).toEqual({ ok: true, check: true, root: "x" });
+  });
+
+  it.each([
+    [["--root"], "--root needs a directory after it"],
+    [["--root", "--check"], "--root needs a directory after it"],
+    [["--root", ""], "--root needs a directory after it"],
+    [["--chek"], "unknown argument: --chek"],
+    [["--check", "extra"], "unknown argument: extra"],
+    [["--check", "--check"], "--check is given twice"],
+    [["--root", "a", "--root", "b"], "--root is given twice"],
+  ])("refuses %j", (args, error) => {
+    expect(parseArgs(args)).toEqual({ ok: false, error });
+  });
+
+  // Exit 2 before anything is read or written, so a mistyped flag cannot write the files instead
+  // of checking them, and cannot look like a pass.
+  it.each([[["--root"]], [["--root", "--check"]], [["--chek"]]])(
+    "exits 2 with the usage line on %j",
+    (args) => {
+      const result = run(args);
+      expect(result.status).toBe(2);
+      expect(result.output).toContain("usage: pnpm design:tokens [--check] [--root <dir>]");
+      expect(result.output).not.toContain("wrote");
+    },
+  );
 });
 
 describe("design:tokens --check (drift)", () => {
