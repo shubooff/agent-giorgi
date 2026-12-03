@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/boot-seen";
 
 // The scaffold's smoke (B-2): the production build serves `/`, the layout reaches the page, and
 // the Geist fonts are wired. The regions, the tokens and the identity arrive with U-1, U-2 and B-4,

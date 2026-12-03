@@ -309,6 +309,7 @@ const CLIENT_FILES = new Set([
   "src/components/drawer/DrawerTabs.tsx",
   "src/components/ask/AskBox.tsx",
   "src/components/shell/BootOverlay.tsx",
+  "src/components/shell/BootReplay.tsx",
   "src/components/replay/RunPlayer.tsx",
   "src/components/replay/FixtureRunner.tsx",
   "src/components/shell/trace-meta.ts",

@@ -128,6 +128,13 @@ const sample = {
     totalMs: 17,
   }),
   runError: (): Draft => ({ type: "run-error", atMs: 18, message: "the stream broke" }),
+  // The loader's failure, a run of its own with a runId of its own (D-049).
+  loaderError: (runId: string): Draft => ({
+    type: "run-error",
+    atMs: 0,
+    runId,
+    message: "trace 'projects' could not be loaded: no recorded run yet",
+  }),
 };
 
 const fit = fitRun();
@@ -533,6 +540,45 @@ describe("run-error", () => {
     const done = reduceAll(initialState(), fit);
     expectIgnored(done, reduce(done, event(sample.runError())));
   });
+
+  it("after the run, with the current runId: ignored, as a late arrival", () => {
+    const done = reduceAll(initialState(), fit);
+    expect(done.runId).toBe("fit-1");
+    expectIgnored(done, reduce(done, event(sample.loaderError("fit-1"))));
+    const failed = reduce(inStep1, event(sample.runError()));
+    expectIgnored(failed, reduce(failed, event(sample.loaderError("fit-1"))));
+  });
+
+  it("another runId, after a finished run: a run of its own, ended in error (D-049)", () => {
+    const done = reduceAll(initialState(), fit);
+    const loader = event(sample.loaderError("projects#2"), 0);
+    const next = reduce(done, loader);
+    expect(next).toEqual({
+      ...initialState(),
+      runId: "projects#2",
+      status: "error",
+      errorMessage: "trace 'projects' could not be loaded: no recorded run yet",
+      finishedAtMs: 0,
+      events: [loader],
+    });
+    // The finished run's answer is gone: its runId, prompt, calls and eval with it.
+    expect(next.prompt).toBeNull();
+    expect(next.callOrder).toEqual([]);
+  });
+
+  it("another runId, in every other status: the same fresh error state", () => {
+    const states = [
+      initialState(),
+      upTo(fit, "tool-call", 1),
+      reduceAll(initialState(), contactRun()),
+      reduce(inStep1, event(sample.runError())),
+    ];
+    for (const state of states) {
+      const next = reduce(state, event(sample.loaderError("about#7"), 0));
+      expect(next).toMatchObject({ runId: "about#7", status: "error", calls: {}, approval: null });
+      expect(next.events).toHaveLength(1);
+    }
+  });
 });
 
 describe("after run-finish or run-error", () => {
@@ -582,6 +628,7 @@ describe("totality", () => {
     sample.evalResult(),
     sample.runFinish(),
     sample.runError(),
+    sample.loaderError("loader#1"),
   ];
   const types = new Set(drafts.map((draft) => draft.type));
 

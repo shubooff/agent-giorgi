@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/boot-seen";
 
 // Spec 03 section 9.2 (D-032): each of the eight named states opens from its URL, at the three
 // board widths, and reaches its preset: the board's `data-run`, the top bar's run state (`data-s`

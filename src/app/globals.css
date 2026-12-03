@@ -13,6 +13,7 @@
 /* The board's regions (spec 02), one file per area, each in the components layer after the type
    styles of tokens.css, so a region's own rule wins over a type class and a utility wins over both. */
 @import "../components/shell/top-bar.css";
+@import "../components/shell/boot.css";
 @import "../components/board/board.css";
 @import "../components/board/timeline.css";
 @import "../components/ask/ask.css";

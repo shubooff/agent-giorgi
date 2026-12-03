@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./helpers/boot-seen";
 import config from "../../agent.config";
 
 // Spec 02 section 14's layout rows (U-2): the breakpoints are CSS alone, the board does not scroll

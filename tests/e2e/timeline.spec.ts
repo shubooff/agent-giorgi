@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "./helpers/boot-seen";
 import { type AgentEvent, type Trace, TraceSchema } from "@/lib/schema";
 
 // U-6's "done when" (spec 02 §8, spec 07 §3.6): the drawn bars equal the fixture's recorded atMs

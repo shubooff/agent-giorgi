@@ -95,10 +95,12 @@ function namesEachCheckOnce(
   }
 }
 
+const RunIdSchema = z.string().min(1).max(64);
+
 export const RunStartEventSchema = z.strictObject({
   type: z.literal("run-start"),
   ...eventBase,
-  runId: z.string().min(1).max(64),
+  runId: RunIdSchema,
   mode: z.enum(["replay", "live"]),
   source: z.enum(["web", "mcp"]),
   // May be empty or whitespace only: the gate's length check refuses such a prompt, and the run
@@ -248,6 +250,9 @@ export const RunFinishEventSchema = z.strictObject({
 export const RunErrorEventSchema = z.strictObject({
   type: z.literal("run-error"),
   ...eventBase,
+  // Only a failure that is a run of its own carries one: the loader's, when a query's trace cannot
+  // be loaded (D-049). A run's own source never sets it, so a trace refuses it.
+  runId: RunIdSchema.optional(),
   message: z.string().min(1).max(300),
 });
 
@@ -541,6 +546,14 @@ export const TraceSchema = z
           index,
           path: ["type"],
           message: "approval-response is the human's, added after run-finish, and never recorded",
+        });
+      }
+      if (event.type === "run-error" && event.runId !== undefined) {
+        issues.push({
+          index,
+          path: ["runId"],
+          message:
+            "a recorded run-error carries no runId: only the loader's failure is a run of its own",
         });
       }
       if (isTerminal(event) && index !== events.length - 1) {

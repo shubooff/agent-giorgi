@@ -31,6 +31,9 @@ export const ToolConfigSchema = z.strictObject({
   // 'later': no implementation yet, and the card says so at all times (D-029).
   status: z.enum(["built", "later"]),
   mcp: z.enum(["exposed", "later", "never"]),
+  // The featured query its card plays when clicked (spec 03 section 4, v18's `data-run`); null for a
+  // card that plays none, which a `later` tool must be (D-047).
+  query: QueryIdSchema.nullable(),
 });
 
 export const ContextCardSchema = z.strictObject({
@@ -80,6 +83,30 @@ export const UiSchema = z.strictObject({
     sourceLabel: copy(60), // the repository link's accessible name
     badge: copy(16), // the REPLAY badge before any run (spec 03 section 2)
     badgeTitle: copy(80),
+    versionTitle: copy(60), // the version tag's title: it links to the tag's release (D-035)
+    untagged: copy(16), // the version tag and the boot's release line without a release tag (D-048)
+  }),
+  // The boot overlay's words (spec 02 section 12). Each line is a label and a value the page
+  // computes from the config, the registry or the version module; these are the labels and the
+  // units, never a claim such as `ok` or `ready` (spec 02 section 13.6).
+  boot: z.strictObject({
+    skipKey: copy(40), // the skip hint on a fine pointer
+    skipTap: copy(40), // the skip hint on a coarse pointer
+    identity: copy(24),
+    content: copy(24),
+    items: copy(16),
+    sample: copy(16),
+    tools: copy(24),
+    gate: copy(24),
+    checks: copy(16),
+    mcp: copy(24),
+    exposed: copy(24),
+    model: copy(24),
+    limits: copy(24),
+    chars: copy(16),
+    steps: copy(16),
+    tokens: copy(16),
+    release: copy(24),
   }),
   context: HeadingSchema,
   ask: z.strictObject({
@@ -90,6 +117,8 @@ export const UiSchema = z.strictObject({
     chips: z.array(QueryIdSchema).min(1).max(5), // the suggestion chips under the box
     noScript: copy(120), // what the box says without JavaScript (spec 02 section 4.3)
     noScriptLink: copy(40),
+    // Under the box after a free question while live questions are off (spec 03 section 3.2, D-031).
+    liveOff: copy(200),
   }),
   agent: z.strictObject({
     label: copy(32), // the region's accessible name
@@ -316,6 +345,25 @@ export const AgentConfigSchema = z
           code: "custom",
           path: ["commands", index, "action", "queryId"],
           message: `command '${command.name}' replays '${command.action.queryId}', which is no featured query`,
+        });
+      }
+    });
+
+    // 5b. A tool card's query names a featured query; a `later` tool plays none (D-047).
+    config.tools.forEach((tool, index) => {
+      if (tool.query === null) return;
+      if (tool.status === "later") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["tools", index, "query"],
+          message: `tool '${tool.name}' is 'later', so its card plays no query`,
+        });
+      }
+      if (!queryIds.includes(tool.query)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["tools", index, "query"],
+          message: `tool '${tool.name}' plays '${tool.query}', which is no featured query`,
         });
       }
     });

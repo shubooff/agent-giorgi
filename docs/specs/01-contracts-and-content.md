@@ -120,6 +120,7 @@ ToolConfigSchema = z.strictObject({
   caption:     z.string().min(1).max(32),    // the card's short line, 'story · how he works' (the board's words)
   status:      z.enum(['built', 'later']),   // 'later': no implementation yet; the card is disabled (D-029)
   mcp:         z.enum(['exposed', 'later', 'never']),
+  query:       QueryIdSchema.nullable(),     // the featured query its card plays (spec 03 §4, v18's data-run); null plays nothing (D-047)
 })
 
 ContextCardSchema = z.strictObject({
@@ -154,9 +155,10 @@ CommandSchema = z.strictObject({
 ```
 
 UiSchema = z.strictObject({                // every word the page shows that is not content (rule 15, spec 02 §1)
-  top:      { replayTitle, sourceLabel, badge, badgeTitle },
+  top:      { replayTitle, sourceLabel, badge, badgeTitle, versionTitle, untagged },
+  boot:     { skipKey, skipTap, identity, content, items, sample, tools, gate, checks, mcp, exposed, model, limits, chars, steps, tokens, release },  // spec 02 §12's labels and units (U-11, D-048)
   context:  { label, title, note },          // the region's accessible name and the column heading
-  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink },
+  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink, liveOff },  // liveOff: the hint under a question while live mode is off (spec 03 §3.2, D-047)
   agent:    { label, name, idle, loop: [{ step: LoopStep, name, caption }] × 4 },
   timeline: { title, idle, empty },
   tools:    { label, title, note },
@@ -170,7 +172,7 @@ UiSchema = z.strictObject({                // every word the page shows that is 
 
 There is no graph, no layout and no node list (D-027). The order of `tools`, `contextCards` and `featuredQueries` is the order on screen.
 
-The config ships, at B-4: the six tools with `get_lab` as `status: 'later', mcp: 'later'` and `draft_contact` as `mcp: 'never'`; the seven context cards in the v18 order (who, profile, question, rules, tools, format, limits), with `question` showing `prompt-chars`, `tools` showing `tool-count` and `limits` showing `step`; the five commands of D-031 (`whoami` → replay of the about query, `stack` → the Colophon tab, `rules` → the Colophon tab at its rules anchor, `replay` → boot, `help` → help); the gate lists proposed in spec 04 §7.3; and the featured queries of section 3.
+The config ships, at B-4: the six tools with `get_lab` as `status: 'later', mcp: 'later'` and `draft_contact` as `mcp: 'never'`; the seven context cards in the v18 order (who, profile, question, rules, tools, format, limits), with `question` showing `prompt-chars`, `tools` showing `tool-count` and `limits` showing `step`; each built tool's card query (`get_about` → `about`, `get_skills` → `skills`, `get_projects` → `projects`, `get_roles` → `roles`, `draft_contact` → `contact`; `get_lab` none, D-047); the five commands of D-031 (`whoami` → replay of the about query, `stack` → the Colophon tab, `rules` → the Colophon tab at its rules anchor, `replay` → boot, `help` → help); the gate lists proposed in spec 04 §7.3; and the featured queries of section 3.
 
 **`livePrompts` is content, not an environment variable**: switching it travels with a pull request and a review (spec 06 §8). The ask box reads it; `LIVE_AGENT` (spec 06 §1) is the server's switch, and both must be on for a visitor's free question to run.
 
@@ -181,6 +183,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 3. `contextCards` names every `ContextCardId` exactly once.
 4. `featuredQueries` ids are unique; `mcp` is present exactly when `source` is `'mcp'`; an MCP query's tool is `built` and `exposed`; every `followUps` id names another featured query.
 5. `commands` names are unique, and a `replay` command's `queryId` names a featured query.
+   5b. A tool's `query` names a featured query, and a `later` tool's is `null` (D-047).
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them. This one is a `.max()` on each field rather than a `.superRefine`; it fails the same way.
 7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
 8. `gate.checks`, `ui.agent.loop` and `ui.drawer.tabs` each name every check, loop step and tab exactly once, and every id in `ui.ask.chips` and `ui.welcome.start` names a featured query (U-2).
@@ -296,7 +299,7 @@ EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonneg
 | `block` | `block: AnswerCardSchema` |
 | `eval-result` | `checks: z.array(EvalCheckSchema).length(4)`, `verdict: VerdictSchema` |
 | `run-finish` | `usage: RunUsageSchema`, `totalMs: z.number().int().nonnegative()` |
-| `run-error` | `message: z.string().min(1).max(300)` |
+| `run-error` | `message: z.string().min(1).max(300)`, `runId: z.string().min(1).max(64).optional()` — set only on a failure that is a run of its own, the loader's when a query's trace cannot be loaded (D-049, spec 03 §2); a run's source never sets it, and `TraceSchema` refuses it |
 
 ```
 GateCheckSchema = z.strictObject({
@@ -366,7 +369,7 @@ TraceSchema = z.strictObject({
 })
 ```
 
-`.superRefine`, everything section 1.5's order says, plus: `model` is null exactly when `run-start.source` is `'mcp'`; a web run that passed its gate ends `eval-result`, `run-finish`, and that `run-finish`'s `usage.steps` is the number of `step-finish` events (spec 04 §3.2); a refused gate's and an MCP run's `run-finish` has `steps: 0` and null token counts and finish reason; a call has at most one `tool-result`, `tool-error` or `approval-request`, so a `draft_contact` call with an `approval-request` has no recorded result (the result is the human's, D-018); a `block` follows its result, read from the card id's `<callId>-` prefix (for a `draft` card, its `callId` has an `approval-request`); `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`; no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
+`.superRefine`, everything section 1.5's order says, plus: `model` is null exactly when `run-start.source` is `'mcp'`; a web run that passed its gate ends `eval-result`, `run-finish`, and that `run-finish`'s `usage.steps` is the number of `step-finish` events (spec 04 §3.2); a refused gate's and an MCP run's `run-finish` has `steps: 0` and null token counts and finish reason; a call has at most one `tool-result`, `tool-error` or `approval-request`, so a `draft_contact` call with an `approval-request` has no recorded result (the result is the human's, D-018); a `block` follows its result, read from the card id's `<callId>-` prefix (for a `draft` card, its `callId` has an `approval-request`); `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`, and that `run-error` carries no `runId` (D-049); no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
 
 **The badge.** `REPLAY · recorded <recordedAt>` is built from the envelope (rule 3). A trace with `sample: true` was written by hand and says `REPLAY · sample run` instead, because a date on a hand-written run would claim it happened. `pnpm trace:record` (spec 04 §9) never writes `sample`; hand-written traces live in `tests/fixtures/` and never ship (D-005), so `traces/` holds `sample: true` only while S-6 has not yet recorded a query.
 

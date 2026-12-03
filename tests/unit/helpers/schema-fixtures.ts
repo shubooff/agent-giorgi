@@ -32,6 +32,7 @@ export const config: AgentConfig = {
       description: "Story.",
       status: "built",
       mcp: "exposed",
+      query: null,
     },
     {
       name: "get_skills",
@@ -40,6 +41,7 @@ export const config: AgentConfig = {
       description: "Skills.",
       status: "built",
       mcp: "exposed",
+      query: null,
     },
     {
       name: "get_projects",
@@ -48,6 +50,7 @@ export const config: AgentConfig = {
       description: "Projects.",
       status: "built",
       mcp: "exposed",
+      query: null,
     },
     {
       name: "get_roles",
@@ -56,6 +59,7 @@ export const config: AgentConfig = {
       description: "Roles.",
       status: "built",
       mcp: "exposed",
+      query: null,
     },
     {
       name: "get_lab",
@@ -64,6 +68,7 @@ export const config: AgentConfig = {
       description: "Lab.",
       status: "later",
       mcp: "later",
+      query: null,
     },
     {
       name: "draft_contact",
@@ -72,6 +77,7 @@ export const config: AgentConfig = {
       description: "Drafts.",
       status: "built",
       mcp: "never",
+      query: null,
     },
   ],
   contextCards: [
@@ -127,7 +133,33 @@ export const config: AgentConfig = {
   ],
   features: { livePrompts: false, mcp: true, idleHeartbeat: true },
   ui: {
-    top: { replayTitle: "Replay", sourceLabel: "Source", badge: "REPLAY", badgeTitle: "Recorded" },
+    top: {
+      replayTitle: "Replay",
+      sourceLabel: "Source",
+      badge: "REPLAY",
+      badgeTitle: "Recorded",
+      versionTitle: "Release",
+      untagged: "untagged",
+    },
+    boot: {
+      skipKey: "Any key",
+      skipTap: "Tap",
+      identity: "identity",
+      content: "content",
+      items: "items",
+      sample: "sample",
+      tools: "tools",
+      gate: "gate",
+      checks: "checks",
+      mcp: "mcp",
+      exposed: "exposed",
+      model: "model",
+      limits: "limits",
+      chars: "chars",
+      steps: "steps",
+      tokens: "tokens",
+      release: "release",
+    },
     context: { label: "Context", title: "Context", note: "every turn" },
     ask: {
       region: "Ask",
@@ -137,6 +169,7 @@ export const config: AgentConfig = {
       chips: ["fit"],
       noScript: "Needs JavaScript.",
       noScriptLink: "Résumé",
+      liveOff: "Live questions are off.",
     },
     agent: {
       label: "The agent",

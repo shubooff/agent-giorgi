@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPacer, ZERO_COSTS } from "@/lib/replay/pacer";
 import { createPlayer } from "@/lib/replay/player";
+import { reduce, reduceAll } from "@/lib/run/reducer";
+import { initialState } from "@/lib/run/state";
 import { AgentEventSchema, type AgentEvent, type Trace } from "@/lib/schema";
 import { fixture } from "./helpers/runs";
 
@@ -35,11 +37,13 @@ vi.mock("@/lib/run/store", () => ({
 
 vi.mock("@/components/shell/trace-meta", () => ({
   useSetTraceMeta: () => () => {},
+  traceMetaOf: () => ({ kind: "sample" }),
 }));
 
 const { RunPlayer } = await import("@/components/replay/RunPlayer");
 
 type Play = (trace: Trace, meta: { kind: "sample" }) => Promise<string>;
+type PlayerValue = { play: Play; playQuery: (queryId: string) => void };
 
 // One long recorded gap after the first event, so a run is in a wait when it is cancelled.
 function slowTrace(): Trace {
@@ -101,8 +105,10 @@ describe("cancel", () => {
 
 describe("RunPlayer", () => {
   it("cancels its player on unmount: nothing more is applied and no timer is left", async () => {
-    const element = RunPlayer({ children: null }) as ReactElement<{ value: Play }>;
-    const play = element.props.value;
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    const { play } = element.props.value;
     // Mount.
     const cleanups = react.effects.map((effect) => effect());
     expect(cleanups.some((cleanup) => typeof cleanup === "function")).toBe(true);
@@ -120,5 +126,74 @@ describe("RunPlayer", () => {
     await vi.runAllTimersAsync();
     expect(outcome).toBe("cancelled");
     expect(applied).toHaveLength(1);
+  });
+});
+
+describe("RunPlayer.playQuery", () => {
+  it("a query with no recorded run applies the loader's run-error and plays nothing", async () => {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    element.props.value.playQuery("about");
+    await vi.runAllTimersAsync();
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ type: "run-error" });
+    expect(JSON.stringify(applied[0])).toContain("no recorded run yet");
+  });
+
+  it("the loader's run-error is a run of its own: it replaces a finished run (#161, D-049)", async () => {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    const { playQuery } = element.props.value;
+    playQuery("projects");
+    await vi.runAllTimersAsync();
+    playQuery("projects");
+    await vi.runAllTimersAsync();
+    const [first, second] = applied.map((event) => AgentEventSchema.parse(event));
+    // Each failure takes its own runId from the play count, as a play does (D-043 item 1).
+    expect(first).toMatchObject({
+      type: "run-error",
+      runId: expect.stringMatching(/^projects#\d+$/),
+    });
+    expect(second).toMatchObject({
+      type: "run-error",
+      runId: expect.stringMatching(/^projects#\d+$/),
+    });
+    expect(first?.type === "run-error" && first.runId).not.toBe(
+      second?.type === "run-error" && second.runId,
+    );
+
+    // Through the real reducer: after `fit-run` has finished, the board shows the failure.
+    const finished = reduceAll(initialState(), fixture("fit-run").events);
+    const next = reduce(finished, first as AgentEvent);
+    expect(next).toMatchObject({ status: "error", prompt: null, callOrder: [] });
+    expect(next.errorMessage).toContain("no recorded run yet");
+  });
+
+  it("an own key only: a query named like an object property finds no fixture", async () => {
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: { fit: "fit-run" },
+    }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    element.props.value.playQuery("constructor");
+    await vi.runAllTimersAsync();
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ type: "run-error" });
+  });
+
+  it("a start made while a query loads wins: the earlier load plays nothing", async () => {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    const { play, playQuery } = element.props.value;
+    playQuery("about");
+    void play(slowTrace(), { kind: "sample" });
+    await vi.advanceTimersByTimeAsync(10);
+    // Only the trace's first event: the failed load of the earlier query applied no run-error.
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ type: "run-start" });
   });
 });

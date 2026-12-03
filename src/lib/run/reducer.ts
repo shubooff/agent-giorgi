@@ -36,13 +36,23 @@ function withCall(state: RunState, call: CallState): Readonly<Record<string, Cal
   return { ...state.calls, [call.callId]: call };
 }
 
+// A run-error that names a run other than the current one is a run of its own: the loader's
+// failure, when a query's trace cannot be loaded (D-049). Without a runId, or with the current
+// one, it belongs to the run on the board.
+function ownRun(state: RunState, event: RunErrorEvent): boolean {
+  return event.runId !== undefined && event.runId !== state.runId;
+}
+
 // After run-finish or run-error only the contact run's own sequence is accepted (D-018): the
 // human's approval-response, then the browser's result for the call it sent. A run-start is a
-// restart. Everything else is a late arrival, not a malformed run, so it is not counted.
+// restart, and so is a run-error of its own. Everything else is a late arrival, not a malformed
+// run, so it is not counted.
 function acceptedAfterEnd(state: RunState, event: AgentEvent): boolean {
   switch (event.type) {
     case "run-start":
       return true;
+    case "run-error":
+      return ownRun(state, event);
     case "approval-response":
       return state.calls[event.callId]?.status === "awaiting-approval";
     case "tool-result":
@@ -281,6 +291,18 @@ function onRunFinish(state: RunState, event: RunFinishEvent): RunState {
 }
 
 function onRunError(state: RunState, event: RunErrorEvent): RunState {
+  // A run of its own replaces whatever the board showed, as a run-start would, and ends at once:
+  // it has no prompt, no mode and no calls, only the message.
+  if (ownRun(state, event)) {
+    return {
+      ...initialState(),
+      runId: event.runId ?? null,
+      status: "error",
+      errorMessage: event.message,
+      finishedAtMs: event.atMs,
+      events: [event],
+    };
+  }
   let calls = state.calls;
   for (const call of Object.values(state.calls)) {
     if (

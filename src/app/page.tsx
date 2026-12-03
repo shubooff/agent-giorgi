@@ -2,11 +2,14 @@ import type { ReactNode } from "react";
 import { Board } from "@/components/board/Board";
 import { FixtureRunner } from "@/components/replay/FixtureRunner";
 import { RunPlayer } from "@/components/replay/RunPlayer";
+import { BootOverlay } from "@/components/shell/BootOverlay";
 import { TopBar } from "@/components/shell/TopBar";
 import { TraceMetaProvider } from "@/components/shell/trace-meta";
 import { e2e } from "@/env";
+import { bootLines } from "@/lib/boot";
 import { registry } from "@/lib/content/registry";
-import { STATE_PRESETS } from "@/lib/replay/state-presets";
+import { currentRelease } from "@/lib/release";
+import { QUERY_FIXTURES, STATE_PRESETS } from "@/lib/replay/state-presets";
 import { RunStoreProvider } from "@/lib/run/store";
 import { UiStoreProvider } from "@/lib/ui/store";
 
@@ -17,15 +20,23 @@ import { UiStoreProvider } from "@/lib/ui/store";
 export const dynamic = "error";
 
 export default function Page(): ReactNode {
-  const { model, tools, contextCards } = registry.config;
+  const { model, tools, contextCards, identity, repository, ui } = registry.config;
   return (
     <RunStoreProvider config={{ model, tools, contextCards }}>
       <UiStoreProvider>
         <TraceMetaProvider>
-          <RunPlayer>
+          {/* Until S-6 records traces, a query plays its fixture, and only in a build made with the
+              flag (rule 19, `query-source.ts`). */}
+          <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null}>
             <TopBar />
             <Board />
-            <div className="boot" data-region="boot" aria-hidden="true" hidden />
+            {/* Spec 02 section 12: rendered hidden and empty; the head script and the island show it. */}
+            <BootOverlay
+              uri={identity.uri}
+              lines={bootLines(registry, currentRelease(repository))}
+              skipKey={ui.boot.skipKey}
+              skipTap={ui.boot.skipTap}
+            />
             {/* The state route (spec 03 section 9). The preset table names the fixtures, so it
                 is handed over only in a build made with the flag (rule 19). */}
             <FixtureRunner presets={e2e ? STATE_PRESETS : null} />

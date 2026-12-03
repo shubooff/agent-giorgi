@@ -17,3 +17,5 @@ qa/
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json
+# The release tag, written by scripts/write-version.mjs before build, dev, typecheck and test (D-048).
+src/lib/version.ts

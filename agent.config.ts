@@ -20,6 +20,7 @@ const tools = [
       "His story, the principles he works by, what he is doing now, and how to reach him.",
     status: "built",
     mcp: "exposed",
+    query: "about",
   },
   {
     name: "get_skills",
@@ -28,6 +29,7 @@ const tools = [
     description: "His skills by area, each with a level and the projects that prove it.",
     status: "built",
     mcp: "exposed",
+    query: "skills",
   },
   {
     name: "get_projects",
@@ -36,6 +38,7 @@ const tools = [
     description: "His work, anonymised: where, his role, the year, what it did and its figures.",
     status: "built",
     mcp: "exposed",
+    query: "projects",
   },
   {
     name: "get_roles",
@@ -44,6 +47,7 @@ const tools = [
     description: "The roles he has held, with their years, scope and the projects that prove them.",
     status: "built",
     mcp: "exposed",
+    query: "roles",
   },
   {
     name: "get_lab",
@@ -52,6 +56,7 @@ const tools = [
     description: "His side projects. Not built yet.",
     status: "later",
     mcp: "later",
+    query: null,
   },
   {
     name: "draft_contact",
@@ -61,6 +66,7 @@ const tools = [
       "Prepares a draft message to him for a person to review. It never sends: the visitor approves and sends it.",
     status: "built",
     mcp: "never",
+    query: "contact",
   },
 ] as const;
 
@@ -253,6 +259,27 @@ const agentConfig: AgentConfig = parseOrThrow(
         sourceLabel: "Source on GitHub",
         badge: "REPLAY",
         badgeTitle: "Recorded runs until the live model launches",
+        versionTitle: "Release notes on GitHub",
+        untagged: "untagged",
+      },
+      boot: {
+        skipKey: "Press any key to skip",
+        skipTap: "Tap to skip",
+        identity: "identity",
+        content: "content",
+        items: "items",
+        sample: "sample",
+        tools: "tools",
+        gate: "input gate",
+        checks: "checks",
+        mcp: "mcp /api/mcp",
+        exposed: "tools exposed",
+        model: "model",
+        limits: "limits",
+        chars: "chars",
+        steps: "steps",
+        tokens: "tokens",
+        release: "release",
       },
       context: { label: "What the agent always knows", title: "Context", note: "every turn" },
       ask: {
@@ -263,6 +290,8 @@ const agentConfig: AgentConfig = parseOrThrow(
         chips: ["fit", "projects", "skills", "about", "contact"],
         noScript: "Asking needs JavaScript. The same profile is on one plain page:",
         noScriptLink: "the résumé",
+        liveOff:
+          "Live questions are off for now. Type / for the commands, or pick a question below to replay a recorded run.",
       },
       agent: {
         label: "The agent",

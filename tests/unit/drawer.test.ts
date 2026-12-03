@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type AgentEvent, DrawerTabSchema } from "@/lib/schema";
-import { reduce } from "@/lib/run/reducer";
+import { reduce, reduceAll } from "@/lib/run/reducer";
+import { runErrorEvent } from "@/lib/replay/load";
 import { initialState, type RunState } from "@/lib/run/state";
 import { drawerHeight, drawerOnCards, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
 import { createUiStore, initialUi } from "@/lib/ui/store";
@@ -57,7 +58,16 @@ describe("the UI store", () => {
 
   it("holds no run field", () => {
     expect(Object.keys(initialUi()).sort()).toEqual(
-      ["askText", "bootSeen", "drawerOpen", "tab", "traceView"].sort(),
+      [
+        "askText",
+        "askUnknown",
+        "bootRequest",
+        "bootSeen",
+        "drawerOpen",
+        "drawerRequest",
+        "tab",
+        "traceView",
+      ].sort(),
     );
   });
 });
@@ -110,5 +120,17 @@ describe("the drawer over a run", () => {
 
   it("opens on Answer at a refused run's finish, where no card lands", () => {
     expect(moves(refusedRun())).toEqual(["run-start: close", "run-finish: open answer"]);
+  });
+
+  it("neither opens nor closes for a query that cannot be loaded, after a run or before (D-049)", () => {
+    const finished = reduceAll(initialState(), fitRun());
+    const failed = reduce(
+      finished,
+      runErrorEvent("trace 'projects' could not be loaded", "projects#9"),
+    );
+    expect(failed).toMatchObject({ status: "error", runId: "projects#9" });
+    expect(drawerOnRun(failed, finished)).toBeNull();
+    const idle = initialState();
+    expect(drawerOnRun(reduce(idle, runErrorEvent("no", "about#2")), idle)).toBeNull();
   });
 });

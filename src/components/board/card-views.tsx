@@ -124,6 +124,9 @@ export function ToolCardView(props: {
   readonly tool: ToolConfig;
   readonly mcpTag: string;
   readonly view: CardView<ToolCardStatus>;
+  // What activating the card does (spec 03 section 4): the island passes its query's play; a
+  // `later` card, a card with no query and the state sheet's static card pass nothing.
+  readonly onPlay?: (() => void) | undefined;
 }): ReactNode {
   const { tool, view } = props;
   const later = tool.status === "later";
@@ -136,6 +139,7 @@ export function ToolCardView(props: {
       data-s={view.s}
       data-note={view.line === null ? undefined : ""}
       aria-disabled={later ? true : undefined}
+      onClick={later ? undefined : props.onPlay}
     >
       <span className="tool__h">
         <code className="type-mono-tool">{tool.name}</code>

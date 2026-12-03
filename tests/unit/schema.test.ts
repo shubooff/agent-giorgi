@@ -337,6 +337,29 @@ describe("AgentConfigSchema (spec 01 §1.3)", () => {
     );
   });
 
+  it("5b. a tool card's query is a featured query, and a 'later' tool plays none (D-047)", () => {
+    ok(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.tools[1] = { ...draft.tools[1]!, query: "fit" };
+      }),
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.tools[1] = { ...draft.tools[1]!, query: "nowhere" };
+      }),
+      "plays 'nowhere', which is no featured query",
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.tools[4] = { ...draft.tools[4]!, query: "fit" };
+      }),
+      "so its card plays no query",
+    );
+  });
+
   it("6. may lower the D-007 limits, never raise them", () => {
     ok(
       AgentConfigSchema,
@@ -761,6 +784,22 @@ describe("TraceSchema (spec 01 §1.6)", () => {
       withEvents((events) => [...events, { type: "text-delta", seq: 0, atMs: 800, text: "late" }]),
       "nothing follows 'run-finish'",
     );
+  });
+
+  it("ends with a run-error, which carries no runId in a file (D-049)", () => {
+    const ended = (runId?: string): Trace =>
+      withEvents((events) => [
+        ...events.slice(0, 4),
+        {
+          type: "run-error",
+          seq: 0,
+          atMs: 700,
+          ...(runId === undefined ? {} : { runId }),
+          message: "the model stream ended before the run finished",
+        },
+      ]);
+    ok(TraceSchema, ended());
+    bad(TraceSchema, ended("fit-1"), "a recorded run-error carries no runId");
   });
 
   it("rejects an approval-response in a file (D-018)", () => {
