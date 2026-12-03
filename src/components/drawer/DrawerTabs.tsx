@@ -9,7 +9,13 @@ import {
   useRunTransition,
   useTraceCount,
 } from "@/lib/run/store";
-import { drawerHeight, drawerOnCards, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
+import {
+  type DrawerMove,
+  drawerHeight,
+  drawerOnCards,
+  drawerOnRun,
+  tabForKey,
+} from "@/lib/ui/drawer";
 import { useSetUi, useUi, useUiSnapshot } from "@/lib/ui/store";
 
 // Spec 03 section 5.1: the drawer's island. It renders the whole drawer — the tablist, the status
@@ -53,7 +59,9 @@ export function DrawerTabs(props: {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Partial<Record<DrawerTab, HTMLButtonElement | null>>>({});
   const paneRefs = useRef<Partial<Record<DrawerTab, HTMLDivElement | null>>>({});
-  // The element that had focus when the visitor opened the drawer (spec 03 section 5.1).
+  // The element that had focus when the visitor opened the drawer (spec 03 section 5.1). Cleared on
+  // every close and on a run-driven open, so a close after the run opened the drawer falls back to the
+  // selected tab instead of an opener from an earlier open (review of batch b-8, finding 5).
   const openerRef = useRef<Element | null>(null);
 
   const order = props.tabs.map((entry) => entry.tab);
@@ -75,9 +83,10 @@ export function DrawerTabs(props: {
   const closeByVisitor = (): void => {
     const section = sectionRef.current;
     const focusInside = section !== null && section.contains(document.activeElement);
+    const opener = openerRef.current;
+    openerRef.current = null;
     setUi({ drawerOpen: false });
     if (!focusInside) return;
-    const opener = openerRef.current;
     const body = bodyRef.current;
     if (opener instanceof HTMLElement && opener.isConnected && !body?.contains(opener)) {
       opener.focus();
@@ -98,18 +107,25 @@ export function DrawerTabs(props: {
     else openByVisitor(getUi().tab);
   };
 
+  // A run that opens or closes the drawer forgets the visitor's opener; one that only switches the
+  // tab of a drawer the visitor opened keeps it.
+  const moveByRun = (move: DrawerMove): void => {
+    if (move.drawerOpen !== getUi().drawerOpen) openerRef.current = null;
+    setUi(move);
+  };
+
   // Run transitions (spec 03 section 5.1, spec 07 section 4.1): a run-start closes it, the first card
   // and the finish open it; focus stays where it is.
   useRunTransition((next, previous) => {
     const move = drawerOnRun(next, previous);
-    if (move !== null) setUi(move);
+    if (move !== null) moveByRun(move);
   });
 
   useAnswerTransition((next, previous) => {
     if (next.runId === null || next.runId !== getRun().runId) return;
     const before = previous.runId === next.runId ? previous.cards.length : 0;
     const move = drawerOnCards(before, next.cards.length, getUi().drawerOpen);
-    if (move !== null) setUi(move);
+    if (move !== null) moveByRun(move);
   });
 
   // Esc closes the open drawer on desktop and tablet (spec 03 section 3.4): not from a text field,
@@ -138,6 +154,7 @@ export function DrawerTabs(props: {
       if (!getUi().drawerOpen || !closes()) return;
       if (!board.contains(target) || section.contains(target)) return;
       if (target.closest(CONTROL) !== null) return;
+      openerRef.current = null;
       setUi({ drawerOpen: false });
     };
     document.addEventListener("click", onClick);

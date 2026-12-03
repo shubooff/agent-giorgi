@@ -255,6 +255,41 @@ for (const viewport of [DESKTOP, { width: 820, height: 1180 }]) {
   });
 }
 
+// Review of batch b-8, finding 5: a run-driven open records no opener (spec 03 section 5.1), so
+// closing it from inside returns focus to the selected tab, never to an element that opened the
+// drawer before the run. The fixture is held back until the visitor has opened and closed it.
+test.describe("focus after a run-driven open", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("Esc returns focus to the selected tab, not to an earlier opener", async ({ page }) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/e2e/fixtures/**", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/?state=answer");
+    const drawer = page.locator(drawerSel);
+    const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+    await toggle.click();
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    await toggle.click();
+    await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    await expect(toggle).toBeFocused();
+
+    release();
+    await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "finished");
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    const chip = page.locator(`${drawerSel} #panel-answer .follow [data-chip-id]`).first();
+    await chip.focus();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    await expect(page.getByRole("tab", { name: "Answer" })).toBeFocused();
+  });
+});
+
 test.describe("under reduced motion", () => {
   test.use({ viewport: DESKTOP, reducedMotion: "reduce" });
 

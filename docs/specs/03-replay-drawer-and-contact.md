@@ -126,7 +126,7 @@ The commands are the config's list, in this order, each with a one-line caption:
 
 **Focus.**
 
-- Opened by the visitor (a tab, the toggle, a command): focus moves to the selected tab. Closed by the visitor while focus is inside (desktop and tablet): focus returns to the element that opened it, which the drawer records when it opens.
+- Opened by the visitor (a tab, the toggle, a command): focus moves to the selected tab. Closed by the visitor while focus is inside (desktop and tablet): focus returns to the element that opened it, which the drawer records when the visitor opens it and forgets when it closes. A drawer the run opened has no opener: closing it from inside returns focus to the selected tab.
 - Opened by `run-finish`: focus stays where it is, and the live region announces the result (section 7.2) — except while an approval is pending, where section 8.2 decides.
 
 ### 5.2 The Answer tab before a run: the welcome pane
