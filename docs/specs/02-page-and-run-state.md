@@ -173,7 +173,7 @@ StepState = { step: 1 | 2 | 3 | 4; startMs: number; finishMs: number | null
                        cachedInputTokens: number | null } | null }   // step-finish's usage, as carried
 
 CallState = {
-  callId: string; tool: ToolName; step: number; seq: number; input: unknown
+  callId: string; tool: ToolName; step: number | null; seq: number; input: unknown   // step null: an MCP call
   status: 'open' | 'done' | 'error' | 'awaiting-approval' | 'sending' | 'denied'
   startMs: number                            // the tool-call's atMs
   endMs: number | null                       // the tool-result's or tool-error's atMs
@@ -202,29 +202,29 @@ The table is **total**: every event type has a row for its guard and a row for e
 | `context-ready` | during the run, `gate.verdict` is `pass`, `context` is `null` | `context` set |
 | `context-ready` | otherwise | dropped |
 | `step-start` | during the run; for a web run `context` is set; `step` is 1 when `steps` is empty, else the last step's number plus one and the last step has finished | a new `StepState` appended |
-| `step-start` | otherwise (out of order, repeated, before context, after a refusal) | dropped |
-| `tool-call` | during the run; `callId` is new; for a web run the last step is open and `step` equals its number | `calls[callId]` with `status: 'open'`, `startMs: atMs`; `callId` appended to `callOrder` |
-| `tool-call` | otherwise (duplicate `callId`, no open step, a step number that is not the open one, idle, finished) | dropped |
-| `tool-result` | `calls[callId]` is `open`, or `sending` after `run-finish` (below), and its `tool` matches | that call → `done` with `endMs`, `durationMs`, `summary`, `itemCount`, `sourceIds`; if it was `sending`, `approval.state` → `sent` and `status` → `finished` |
+| `step-start` | otherwise (out of order, repeated, before context, after a refusal, an MCP run, which has no steps) | dropped |
+| `tool-call` | during the run; `callId` is new; for a web run the last step is open and `step` equals its number; for an MCP run `step` is `null` | `calls[callId]` with `status: 'open'`, `startMs: atMs`; `callId` appended to `callOrder` |
+| `tool-call` | otherwise (duplicate `callId`, no open step, a step number that is not the open one, an MCP call with a step, idle) | dropped |
+| `tool-result` | `calls[callId]` is `open`, or `sending` (after `run-finish`, below), and its `tool` matches | that call → `done` with `endMs`, `durationMs`, `summary`, `itemCount`, `sourceIds`; if it was `sending`, `approval.state` → `sent`, and `status` → `finished` if it was `awaiting-approval` |
 | `tool-result` | the call is already `done`, `error` or `denied` | ignored: a repeated result is idempotent and cannot fire a second ticket |
-| `tool-result` | unknown `callId`, or a `tool` that does not match the call's | dropped |
-| `tool-error` | `calls[callId]` is `open` or `sending` | that call → `error` with `endMs`, `durationMs`, `message`; if it was `sending`, `approval.state` → `failed` and `status` → `finished`. During the run the run continues |
+| `tool-result` | unknown `callId`, a `tool` that does not match the call's, or a call `awaiting-approval` (the human has not decided) | dropped |
+| `tool-error` | `calls[callId]` is `open` or `sending`, and its `tool` matches | that call → `error` with `endMs`, `durationMs`, `message`; if it was `sending`, `approval.state` → `failed`, and `status` → `finished` if it was `awaiting-approval`. During the run the run continues |
 | `tool-error` | the call is already `error` or `denied` | ignored |
-| `tool-error` | unknown `callId` | dropped |
+| `tool-error` | unknown `callId`, a `tool` that does not match the call's, or a call `done` or `awaiting-approval` | dropped |
 | `step-finish` | the last step is open and `step` equals its number | that step's `finishMs`, `finishReason` and `usage` set |
 | `step-finish` | otherwise | dropped |
 | `approval-request` | during the run, `calls[callId]` is `open` and its tool is `draft_contact` | that call → `awaiting-approval`; `approval = { callId, draft, state: 'pending' }` |
 | `approval-request` | otherwise | dropped |
 | `approval-response` | `calls[callId]` is `awaiting-approval`, `approved: true` | that call → `sending`; `approval.state` → `sending`. `status` is unchanged until the result arrives |
 | `approval-response` | the same, `approved: false` | that call → `denied`; `approval.state` → `denied`; if the run has finished, `status` → `finished`. **A denial leaves the run done, not awaiting approval** (the ruling on #66 and #90): nothing was sent and nothing failed |
-| `approval-response` | otherwise, during the run | dropped |
+| `approval-response` | otherwise, during the run or idle | dropped |
 | `text-delta`, `block` | any | ignored, by reference. The answer channel only (rule 2) |
 | `eval-result` | during the run, `source: 'web'`, `eval` is `null` | `eval` set |
 | `eval-result` | otherwise | dropped |
 | `run-finish` | during the run, and some call is `awaiting-approval` | `status` → `awaiting-approval`; `usage`, `totalMs`, `finishedAtMs` set |
 | `run-finish` | during the run, otherwise | `status` → `finished`; the same fields set. A call still `open` stays `open`: no result arrived, and the card says so (section 7.4) rather than marking it done |
 | `run-finish` | idle | dropped |
-| `run-error` | any status, idle included | `status` → `error`; `errorMessage`, `finishedAtMs` set; every `open`, `awaiting-approval` or `sending` call → `error`. Idle is allowed so that a trace that fails to load surfaces as a `run-error` with no run behind it (spec 03 §2) |
+| `run-error` | idle or during the run | `status` → `error`; `errorMessage`, `finishedAtMs` set; every `open`, `awaiting-approval` or `sending` call → `error`, and a `pending` or `sending` approval → `failed`, because nothing will be sent. Idle is allowed so that a trace that fails to load surfaces as a `run-error` with no run behind it (spec 03 §2). After `run-finish` or `run-error` it is a late arrival, ignored as below |
 
 **After `run-finish` or `run-error`** only the contact run's own sequence is accepted (D-018): `approval-response` for a call that is `awaiting-approval`, then `tool-result` or `tool-error` for that call once it is `sending`. A `run-start` is always accepted, because it is a restart. **Every other event after a finished run is ignored without being counted**: it is a late arrival, not a malformed run. That includes a second `APPROVE` while the send is in flight (spec 03 §8).
 
@@ -238,20 +238,21 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 
 `loopPhase(state): 'plan' | 'call' | 'read' | 'answer' | null`, evaluated in this order:
 
-1. No step has started, or the run is `idle` → `null`. This covers the gate and context moments, a refused gate (which never starts a step) and an MCP run before its call.
-2. Some call is `open` → `call`. An MCP run, which has no steps, is only ever `call` (D-030).
-3. The run has finished (`finished`, `awaiting-approval` or `error`) → `null`; the step statuses below still say what was reached.
-4. The last step has finished with `finishReason` `tool-calls` → `read`, until the next `step-start`.
-5. The last step has finished with any other reason → `answer`, until `run-finish`.
-6. The last step is open and has had no `tool-call`: step 1 → `plan`; a later step → `answer`. If that later step then calls a tool, rule 2 makes it `call`: the model decided to look again, and the loop shows it.
-7. The last step is open and all its calls have results → `call` still, until its `step-finish`.
+1. The run is `idle` → `null`.
+2. The run has finished (`finished`, `awaiting-approval` or `error`) → `null`; the step statuses below still say what was reached. This comes before rule 3 so that a call left `open` by `run-finish` (no result arrived) does not keep Call active after the run.
+3. Some call is `open` → `call`. An MCP run, which has no steps, is only ever `call` (D-030).
+4. No step has started → `null`. This covers the gate and context moments, a refused gate (which never starts a step) and an MCP run outside its call.
+5. The last step has finished with `finishReason` `tool-calls` → `read`, until the next `step-start`.
+6. The last step has finished with any other reason → `answer`, until `run-finish`.
+7. The last step is open and has had no `tool-call`: step 1 → `plan`; a later step → `answer`. If that later step then calls a tool, rule 3 makes it `call`: the model decided to look again, and the loop shows it.
+8. The last step is open and all its calls have results → `call` still, until its `step-finish`.
 
-`loopSteps(state)` gives each of the four a status: `active` for the current phase; `done` for a phase reached earlier in this run; `idle` for one never reached. At the end of a run every reached phase is `done` and an unreached one stays `idle`: an MCP run ends with Call `done` and Plan, Read and Answer `idle`, because no model step ran (rule 4; section 13, item 12).
+`loopSteps(state)` gives each of the four a status: `active` for the current phase; `done` for a phase reached earlier in this run; `idle` for one never reached. Reached is read from run state, not remembered: Plan once step 1 has started, Call once any tool was called, Read once a step finished on `tool-calls`, Answer once a step after the first started (it starts with no call, rule 7) or a step finished for any other reason. At the end of a run every reached phase is `done` and an unreached one stays `idle`: an MCP run ends with Call `done` and Plan, Read and Answer `idle`, because no model step ran (rule 4; section 13, item 12).
 
 ### 7.2 Step counter, meter and think line
 
-- **The counter** (`data-part="round"`): `idle` before a step; `step N` while step N is the last started; after `run-finish`, `N steps` from `usage.steps` as `run-finish` carries it. An MCP run shows `mcp call`.
-- **The meter** (`data-part="meter"`): after `run-finish`, `<calls> calls · <totalMs>`; empty before. No "sample timings" wording (section 13).
+- **The counter** (`data-part="round"`): `idle` before a step; `step N` while step N is the last started; after `run-finish`, `N steps` (`1 step`) from `usage.steps` as `run-finish` carries it. An MCP run shows `mcp call`.
+- **The meter** (`data-part="meter"`): after `run-finish`, `<calls> calls · <totalMs>` (`1 call`), the duration formatted as v18's `fmtMs` does (`999 ms`, `2.1 s`); empty before. No "sample timings" wording (section 13).
 - **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. Never a canned phrase.
 
 ### 7.3 Gate card
@@ -263,6 +264,7 @@ From `gate`, the run's `source` and the UI store:
 | no run, ask box empty | `idle` | `armed` |
 | no run, the visitor is typing | `listen` | `N chars` from the UI store's ask text (UI state, not telemetry; spec 03 §3), or `command` when it starts with `/` |
 | web run, before `gate-result` | `active` | `screening` |
+| a web run that ended with no `gate-result` (a `run-error` first) | `idle` | `armed` |
 | `gate-result` pass | `pass` | `pass · 4 checks` — the count is the length of the event's `checks` |
 | `gate-result` refuse | `refuse` | `refused · <name of the first failing check>` |
 | MCP run | `quiet` | `not used · mcp` |
@@ -283,6 +285,8 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 
 **Quiet is what the run has not used yet**, derived from the calls so far; it is never decided in advance from the recorded run (section 13, item 9). A card leaves `quiet` on its first `tool-call`.
 
+`toolCard(state, tool, config)` returns `{ s, line }`. `line` is `null` except for `error`, where it is the call's `message` or `no result`; `null` keeps the card's server-rendered description.
+
 ### 7.5 Context cards
 
 | Card | Status | Line |
@@ -293,6 +297,8 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 | `tools` | `active` while the loop phase is `plan`, else as above | after `context-ready`: `<toolCount> tools` |
 | `limits` | `active` while a step is open, `done` after `run-finish` | `step <last step> / <maxSteps> · <maxOutputTokens> tokens out` |
 | `format` | `active` while the loop phase is `answer`, `done` after `run-finish` | the config's line |
+
+A refusal and an MCP run override the `active` and `done` of `tools`, `limits` and `format`: after a refused gate every card stays `idle`, because no context was assembled, and for an MCP run every card is `quiet`. The `limits` line is the config's caption until `context-ready` and the step line from then on.
 
 ### 7.6 Run state label and status line
 
@@ -307,6 +313,7 @@ The top bar's run state (`data-part="run-state"`):
 | `finished`, web, `failed` or `ungrounded` | `error` | `answered · failed checks` or `answered · ungrounded` |
 | `finished`, gate refused | `done` | `refused` |
 | `finished` after a denial | `done` | `not sent` |
+| `finished` after a failed send (`approval.state` `failed`) | `error` | `not sent` |
 | `finished`, MCP | `done` | `returned` |
 | `error` | `error` | `error` |
 
@@ -314,7 +321,7 @@ The drawer's status line (`data-part="drawer-status"`) is the evaluator's verdic
 
 - `eval.verdict` `verified`: `verified · <sources> sources · <calls> calls`.
 - `failed`: `failed · <first failing check>: <its detail>`. `ungrounded`: `ungrounded · <detail of tool-use>`.
-- Before `eval-result` in a web run: `working · step N`. A refused gate: `refused · <first failing check>: <its detail>`. An MCP run: `mcp · <calls> calls`. `run-error`: `error · <message>`. Idle: the config's sentence.
+- Before `eval-result` in a web run: `working · step N`, or `working` before step 1. A refused gate: `refused · <first failing check>: <its detail>`. An MCP run: `mcp · <calls> calls`. `run-error`: `error · <message>`. Idle: the config's sentence, which the server renders; the selector returns `null` there and repeats nothing.
 - **The word "grounded" appears only when the `grounding` check passed.** A status line may never claim a check the event did not report as passed.
 
 ### 7.7 Counters
@@ -332,7 +339,7 @@ Timeline = {
   ticks:  readonly { atMs: number; type: AgentEvent['type']; seq: number }[]
   nowMs:  number          // the last event's atMs
   axisMs: number          // the right end of the axis
-  live:   boolean         // no run-finish or run-error yet
+  live:   boolean         // a run has started and sent no run-finish or run-error yet; false for no events
   calls:  number
 }
 Row = { key: 'gate' | 'context' | 'agent' | `tools-${number}`; label: string; segments: readonly Segment[] }
@@ -342,18 +349,19 @@ Segment = { kind: 'gate' | 'context' | 'plan' | 'read' | 'compose' | 'tool' | 'h
 
 **Rows, in order:**
 
-1. **gate** — one segment from `run-start` to `gate-result`, labelled with the verdict. Absent for an MCP run.
+1. **gate** — one segment from `run-start` to `gate-result`, labelled with the verdict (`gate` while it is open). Absent for an MCP run.
 2. **context** — from `gate-result` to `context-ready`, labelled `context`. Absent for an MCP run and after a refusal.
 3. **agent** — one segment per step boundary:
    - step 1: `plan`, from its `step-start` to its first `tool-call`, or to its `step-finish` when it called nothing;
-   - step k ≥ 2: from step k−1's `step-finish` to step k's first `tool-call`, labelled `read`; when step k calls nothing, from step k−1's `step-finish` to step k's `step-finish`, labelled `compose`.
+   - step k ≥ 2: from step k−1's `step-finish` to step k's first `tool-call`, labelled `read`; when step k calls nothing, from step k−1's `step-finish` to step k's `step-finish`, labelled `compose` (open, as `compose`, while step k is open with no call yet).
+   - while the run is live and the last step finished on `tool-calls`, an open `read` from that `step-finish`: the model is reading before step k starts. A finished run draws none, because no later step came (a run that stopped at `maxSteps`).
    Absent when no step started.
-4. **tools** — one bar per `tool-call`, from its `atMs` to the `atMs` of its `tool-result` or `tool-error`, labelled `#n <tool>`. Bars are packed greedily: a call goes in the first lane whose last bar ended at or before its start, and a new lane opens otherwise; an open bar never ends. The first lane is labelled `tools`, the others are unlabelled. A `draft_contact` bar has kind `hitl` and ends at its `approval-request`: the draft is the tool's work, and the human's time deciding is not run time.
+4. **tools** — one bar per `tool-call`, from its `atMs` to the `atMs` of its `tool-result` or `tool-error`, labelled `#n <tool>`, keyed `tools-1`, `tools-2`, … from 1. Bars are packed greedily: a call goes in the first lane whose last bar ended at or before its start, and a new lane opens otherwise; an open bar never ends. The first lane is labelled `tools`, the others are unlabelled. A `draft_contact` bar has kind `hitl` and ends at its `approval-request`: the draft is the tool's work, and the human's time deciding is not run time.
 5. **events** — one tick per event in `events`, at its `atMs`.
 
 **Axis.** While the run is live, `axisMs = max(1500, nowMs × 1.12)`; once it is done, `max(1000, totalMs ?? nowMs)` (v18's constants, which are layout values, not timings). `nowMs` is the last released event's `atMs`, never the wall clock, so an open segment is drawn to the last thing that happened. The axis shows `0 ms`, `axisMs / 2` and `axisMs`.
 
-**Events after `run-finish`** (the contact run's approval and send) are not on the timeline: the axis ends at `run-finish`. They are in the Trace tab.
+**Events after `run-finish`** (the contact run's approval and send) are not on the timeline: the axis ends at `run-finish`, or at `run-error`, the first terminal event. They are in the Trace tab.
 
 **What it shows:**
 
@@ -371,7 +379,7 @@ Segment = { kind: 'gate' | 'context' | 'plan' | 'read' | 'compose' | 'tool' | 'h
 
 ## 9. The stores
 
-Zustand 5: `createStore` from `zustand/vanilla` for each store, `useStore` from `zustand` and `useShallow` from `zustand/react/shallow` in the hooks (read from the Zustand 5 documentation on 2026-11-28, as the old spec 02 recorded; not re-checked for this spec). Each store is created once per page in a provider, so nothing is shared across navigations.
+Zustand 5: `createStore` from `zustand/vanilla` for each store, `useStore` from `zustand` and `useShallow` from `zustand/react/shallow` in the hooks (read from the Zustand 5 documentation on 2026-11-28, as the old spec 02 recorded; re-read in Context7 for `zustand@5.0.14` on 2026-12-03 by U-3). Each store is created once per page in a provider, so nothing is shared across navigations.
 
 ### 9.1 The run store
 
@@ -381,7 +389,7 @@ Zustand 5: `createStore` from `zustand/vanilla` for each store, `useStore` from 
 apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns the same state
 ```
 
-`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. Hooks, each on the narrowest slice:
+`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. The store is made by `createRunStore({ onAnswer })`: `onAnswer(event)` receives each `text-delta` and `block`, and nothing else does, so U-3 needs no accumulator and §9.3's task plugs it in there. `RunStoreProvider` takes the config's `model`, `tools` and `contextCards` (`RunConfig`, the slice the selectors read) from the server-rendered page and creates the store once. Hooks, each on the narrowest slice:
 
 | Hook | Returns | Used by |
 |---|---|---|
@@ -399,7 +407,7 @@ apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns th
 | `useTicketEvents()` | the last accepted event and its index | `Wires` |
 | `useApply()` | `apply` | the run player and the contact flow |
 
-A hook that builds an object compares it with `useShallow`; `useLanes()` selects `events` and builds the timeline from it, so it re-runs once per accepted event.
+A hook that builds an object compares it with `useShallow`, so every object a hook builds is flat, its fields strings, numbers or references taken from run state (`useLoop()` returns `{ phase, plan, call, read, answer }`); a nested fresh object would never compare equal. `useLanes()` selects `events` and builds the timeline from it in the hook body, so it re-runs once per accepted event; the React Compiler memoises it, and no `useMemo` is written by hand.
 
 ### 9.2 The UI store
 
@@ -546,7 +554,7 @@ v18 is the design reference for layout, type, colour and motion. Its behaviour w
 | The gate's container queries | the same suite resizes the gate's container across 520 and 380 px and asserts which parts are visible, and that the checks stay in the accessibility tree |
 | Every row of the reducer's table | `tests/unit/reducer.test.ts`, one case per row, named by event and guard; a totality sweep applying every event type in every status; `reduce(s, textDelta) === s` and the same for `block`; a repeated `tool-result` returns the state by reference; two calls to one tool with the first result arriving after the second call both land and nothing is dropped. U-3's "done when" |
 | The contact sequence after `run-finish` | the same suite: approve then `tool-result` → `finished`, approval `sent`; approve then `tool-error` → `finished`, approval `failed`; deny → `finished`, call `denied`, never `awaiting-approval`; any other event after `run-finish` is ignored and `dropped` stays the same |
-| The selectors are derived from events alone | `tests/unit/selectors.test.ts` over every fixture of spec 03 §9: the loop phase after each event index, with rules 1 to 7 of section 7.1 each covered; an MCP run ends with Call alone `done`; a refused gate never starts the loop; tool cards are `quiet` until their first call; the status line says "grounded" only when grounding passed |
+| The selectors are derived from events alone | `tests/unit/selectors.test.ts` over every fixture of spec 03 §9: the loop phase after each event index, with rules 1 to 8 of section 7.1 each covered; an MCP run ends with Call alone `done`; a refused gate never starts the loop; tool cards are `quiet` until their first call; the status line says "grounded" only when grounding passed |
 | `lanes()` follows the recorded offsets | `tests/unit/lanes.test.ts`: each segment's start and end equal the fixture's `atMs` values; three concurrent calls pack into three lanes and a later call reuses the first free one; a `draft_contact` bar ends at its `approval-request`; events after `run-finish` are absent; the axis formulas; the output is identical whether the trace was replayed at 1×, with the pacer off or under reduced motion. U-6's "done when" |
 | The stores | `tests/unit/store.test.ts`: one mutator, per-provider isolation, `apply` hands `text-delta` and `block` to the accumulator and not to the reducer; the UI store holds none of the run's fields |
 | The pacer | `tests/unit/pacer.test.ts`: each cost equals its token sum, asserted against the token module and never a literal; the longer of cost and capped gap wins; the first event waits nothing; the phone and reduced-motion tables; `speed` divides the wait. `tests/e2e/pacing.spec.ts`: a featured replay's wall-clock length is within a loose band of the sum of its costs and capped gaps |
