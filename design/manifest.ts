@@ -27,6 +27,14 @@
 // holds an enforced region (spec 08 section 4), so those eight boards stay `pending`, and the idle
 // and running phone boards, whose regions all wait for U-11, are `pending` too.
 //
+// U-6 (#106) built the run timeline and compared its region by hand on the running, answer, trace
+// and MCP boards at every width, against a flagged local production build, with effective opacity.
+// The rows, the segments' boxes and colours, the grid, the now line, the axis and the meta match. No
+// timeline region is enforced yet, for three reasons. Every board but MCP's also ticks the answer
+// channel's `text-delta` and `block` events, which wait for U-7's accumulator (#157, D-044). The open
+// drawer dims the column (U-7). The phone boards sit 8 px high (U-11). A bar shorter than the board's
+// padding is drawn at its measured width; that is waived under D-044 (`shortBars`).
+//
 // The boards are captured agent-v19 markup and carry no `data-region`, so `boardSelector` is
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
 // task that builds them (spec 09 section 7.2); none is listed yet.
@@ -144,6 +152,25 @@ const U2_WAIVERS: readonly Waiver[] = [
   },
 ];
 
+/**
+ * D-044 item 2: a timeline bar is exactly as wide as its measured duration, so a bar shorter than
+ * the board's 12 px of padding is drawn narrower than the board draws it (v18's padding widens it).
+ * Each such bar of a board is waived for its width and its padding; the choice is meant to last.
+ */
+function shortBars(names: readonly string[]): readonly Waiver[] {
+  return names.flatMap((name) =>
+    (["width", "padding"] as const).map((property) => ({
+      region: "timeline" as const,
+      element: `img "${name}"`,
+      property,
+      reason:
+        "a bar is as wide as its measured duration (rule 3); the board's 6 px padding widens one shorter than 12 px",
+      approvedBy: "Claude under D-044 (delegated by the owner, D-037)",
+      approvedOn: "2026-12-03",
+    })),
+  );
+}
+
 function region(name: RegionName, issue: number): Region {
   return {
     region: name,
@@ -235,12 +262,19 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       region("agent", 107), // U-5 built it; the think line's text waits for the answer accumulator (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 157), // U-6 built it; the boards also tick the answer channel's events, which wait for U-7's accumulator (#157)
       enforced("tools"), // U-5
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: U2_WAIVERS,
+    waived: [
+      ...U2_WAIVERS,
+      ...shortBars([
+        "#1 get_roles · open (t 2400–2420 ms)",
+        "#2 get_skills · open (t 2410–2420 ms)",
+        "#3 get_projects · open (t 2420–2420 ms)",
+      ]),
+    ],
   },
   {
     id: "answer@1440",
@@ -259,7 +293,7 @@ export const boards: readonly Board[] = [
       region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
       region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
@@ -283,7 +317,7 @@ export const boards: readonly Board[] = [
       region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
       region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 108), // U-8
     ],
@@ -307,7 +341,7 @@ export const boards: readonly Board[] = [
       region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 107), // U-6 built it; the open drawer dims the column (U-7)
       region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 112), // U-12
     ],
@@ -418,12 +452,19 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       region("agent", 107), // U-5 built it; the think line's text waits for the answer accumulator (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 157), // U-6 built it; the boards also tick the answer channel's events, which wait for U-7's accumulator (#157)
       enforced("tools"), // U-5
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: U2_WAIVERS,
+    waived: [
+      ...U2_WAIVERS,
+      ...shortBars([
+        "#1 get_roles · open (t 2400–2420 ms)",
+        "#2 get_skills · open (t 2410–2420 ms)",
+        "#3 get_projects · open (t 2420–2420 ms)",
+      ]),
+    ],
   },
   {
     id: "answer@820",
@@ -442,7 +483,7 @@ export const boards: readonly Board[] = [
       region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
       region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
@@ -466,7 +507,7 @@ export const boards: readonly Board[] = [
       region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
       region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 108), // U-8
     ],
@@ -490,7 +531,7 @@ export const boards: readonly Board[] = [
       region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 107), // U-6 built it; the open drawer dims the column (U-7)
       region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 112), // U-12
     ],
@@ -605,12 +646,19 @@ export const boards: readonly Board[] = [
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("agent", 111), // U-5 built it; 8 px high until U-11, and the think line's text waits for the answer accumulator (U-7)
-      region("timeline", 106), // U-6
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row, and the answer channel's ticks wait for #157
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: U2_WAIVERS,
+    waived: [
+      ...U2_WAIVERS,
+      ...shortBars([
+        "#1 get_roles · open (t 2400–2420 ms)",
+        "#2 get_skills · open (t 2410–2420 ms)",
+        "#3 get_projects · open (t 2420–2420 ms)",
+      ]),
+    ],
   },
   {
     id: "answer@390",
@@ -629,12 +677,12 @@ export const boards: readonly Board[] = [
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
-      region("timeline", 106), // U-6
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row, and the answer channel's ticks wait for #157
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: U2_WAIVERS,
+    waived: [...U2_WAIVERS, ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"])],
   },
   {
     id: "trace@390",
@@ -653,12 +701,12 @@ export const boards: readonly Board[] = [
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
-      region("timeline", 106), // U-6
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row, and the answer channel's ticks wait for #157
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 108), // U-8
     ],
     interactions: [],
-    waived: U2_WAIVERS,
+    waived: [...U2_WAIVERS, ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"])],
   },
   {
     id: "mcp@390",
@@ -677,12 +725,12 @@ export const boards: readonly Board[] = [
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
-      region("timeline", 106), // U-6
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: U2_WAIVERS,
+    waived: [...U2_WAIVERS, ...shortBars(["#1 get_skills · 41 ms (t 3–44 ms)"])],
   },
   {
     id: "colophon@390",

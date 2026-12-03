@@ -11,7 +11,7 @@ import type {
   ToolCardStatus,
   ToolName,
 } from "@/lib/schema";
-import { lanes, type Timeline } from "./lanes";
+import { bySeq, lanes, type Timeline } from "./lanes";
 import {
   createRunStore,
   type RunStore,
@@ -136,9 +136,11 @@ export function useToolCard(tool: ToolName): CardView<ToolCardStatus> {
 }
 
 // Selects the events, whose identity changes once per accepted event, and builds the timeline from
-// them; a selector that built the timeline would return a fresh object on every store change.
-export function useLanes(): Timeline {
-  return lanes(useEvents());
+// them; a selector that built the timeline would return a fresh object on every store change. The
+// answer channel's `text-delta` and `block` events, which never enter the run state (rule 2), are
+// ticked on the events row when a caller passes them (D-044); no segment reads them.
+export function useLanes(answer: readonly AgentEvent[] = []): Timeline {
+  return lanes(bySeq(useEvents(), answer));
 }
 
 export function useDrawerStatus(): string | null {
