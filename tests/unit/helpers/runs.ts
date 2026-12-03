@@ -39,6 +39,14 @@ export function fixture(name: FixtureName): Trace {
   );
 }
 
+// The player stamps a play number on each run-start's runId (spec 03 section 2, D-043); every other
+// field is the recorded one. This undoes the stamp so a played run can be compared with its file.
+export function unstamped(events: readonly AgentEvent[]): AgentEvent[] {
+  return events.map((event) =>
+    event.type === "run-start" ? { ...event, runId: event.runId.replace(/#\d+$/, "") } : event,
+  );
+}
+
 function eventsOf(name: FixtureName): AgentEvent[] {
   return [...fixture(name).events];
 }

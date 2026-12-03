@@ -643,3 +643,16 @@ Known limits: the design suite (#151) has to implement the exception when it is 
 Why: each item keeps rule 3 (every word comes from an event or the config) and the boards as pinned, so nothing is re-pinned.
 
 Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the draft card and the contact run are U-13's. The delays that tie a card's change to a ticket's arrival (`after-ticket-call`, `after-gate-scan`) wait for the tickets (U-10); until then a card changes when its event is applied.
+
+## D-043 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1).**
+
+1. **Each play stamps its own `runId` on the `run-start` it emits.** The player emitted the trace's own `run-start`, and the reducer ignores a `run-start` whose `runId` is the current one (spec 02 §6), so playing the same trace twice left the board on the first run, and restarting mid-run carried the old run on with the new events dropped. Spec 03 §2 already said a restart starts "with its own `runId`"; nothing produced one. The player now appends a play number (`fit-1#3`), counted once per page load across every player and cut to the schema's 64 characters. No other field of any event changes, so every `atMs`, count and duration on screen is still the recorded one (rule 3).
+
+- Found by the review's finding 1: measured through the real reducer, the second play of `fit-run` left the state at its first `finished` with 19 events, and a restart after index 5 counted 4 dropped events.
+- The identifier is the player's, not telemetry: the runId names a run, and it now names this play of the trace rather than the recording. The Trace tab's raw JSON shows the stamped `runId` (spec 03 §10).
+
+Why: spec 03 §2 and the chips (U-9) rely on a second click restarting the run.
+
+Known limits: the count is per page load, so two page loads both start at `#1`; each has its own store, so nothing can collide.

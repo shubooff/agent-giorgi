@@ -1,4 +1,4 @@
-import type { AgentEvent, Trace } from "@/lib/schema";
+import { type AgentEvent, RunStartEventSchema, type Trace } from "@/lib/schema";
 import { costTable, createPacer, viewportPacing, type Pacer } from "./pacer";
 
 // The replay player of spec 03 section 2, ported from `archive/batch-m1`
@@ -44,6 +44,21 @@ function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
+// Each play is its own run (spec 03 section 2, D-043): the player stamps a play number on the
+// `run-start`'s runId, so the reducer, which ignores a `run-start` with the current runId (spec 02
+// section 6), starts afresh when the same trace is played twice or restarted mid-run. The count is
+// shared by every player on the page, so two players cannot hand the store the same runId, and it
+// starts at 1 on each page load, so a state under the route renders the same every time. The
+// runId is the only field that changes: every other field, `atMs` included, is the recorded one.
+let plays = 0;
+const RUN_ID_MAX = RunStartEventSchema.shape.runId.maxLength ?? 64;
+
+function stamp(event: AgentEvent, play: number): AgentEvent {
+  if (event.type !== "run-start") return event;
+  const suffix = `#${play}`;
+  return { ...event, runId: `${event.runId.slice(0, RUN_ID_MAX - suffix.length)}${suffix}` };
+}
+
 export function createPlayer(options: PlayerOptions): Player {
   // One token per play. A second `play`, or a `cancel`, moves the token, and the run holding the
   // old one stops at its next check without emitting anything further: the restart path of spec 03
@@ -57,6 +72,8 @@ export function createPlayer(options: PlayerOptions): Player {
   async function play(trace: Trace): Promise<PlayOutcome> {
     cancel();
     const mine = token;
+    plays += 1;
+    const number = plays;
     const superseded = (): boolean => token !== mine || options.signal?.aborted === true;
 
     const { events } = trace;
@@ -74,7 +91,7 @@ export function createPlayer(options: PlayerOptions): Player {
       // Asked for every event, the first included, so the pacer knows the previous one.
       await wait(pacer.next(event), options.signal);
       if (superseded()) return "cancelled";
-      options.apply(event);
+      options.apply(stamp(event, number));
     }
 
     return stopAfter >= lastIndex ? "finished" : "paused";

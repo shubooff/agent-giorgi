@@ -5,7 +5,7 @@ import { initialState, type RunState } from "@/lib/run/state";
 import { STATE_PRESETS } from "@/lib/replay/state-presets";
 import type { AgentEvent } from "@/lib/schema";
 import type { TraceMeta } from "@/components/shell/trace-meta";
-import { FIXTURE_NAMES, fixture, indexOf } from "./helpers/runs";
+import { FIXTURE_NAMES, fixture, indexOf, unstamped } from "./helpers/runs";
 
 // Spec 03 section 9.2: each state reaches its preset, and every bad request ends on the idle page
 // with the loader's run-error, never on another state. The flag is mocked here: Vitest runs without
@@ -75,7 +75,7 @@ describe("the state route", () => {
     }
     const trace = fixture(preset.fixture === "mcp-run" ? "mcp-run" : "fit-run");
     const count = preset.pause === "last" ? trace.events.length : (preset.pause ?? -1) + 1;
-    expect(run.events).toEqual(trace.events.slice(0, count));
+    expect(unstamped(run.events)).toEqual(trace.events.slice(0, count));
     expect(run.meta).toEqual([{ kind: "fixture", name: preset.fixture }]);
     expect(run.outcome).toMatchObject({ kind: "ready", state: name });
   });
@@ -94,16 +94,16 @@ describe("the state route", () => {
   it("pause overrides the preset's index, and last plays to the end", async () => {
     const fit = fixture("fit-run").events;
     const early = await open("?state=answer&pause=3");
-    expect(early.events).toEqual(fit.slice(0, 4));
+    expect(unstamped(early.events)).toEqual(fit.slice(0, 4));
     expect(early.outcome).toEqual({ kind: "ready", state: "answer", played: "paused" });
     const last = await open("?state=running&pause=last");
-    expect(last.events).toEqual(fit);
+    expect(unstamped(last.events)).toEqual(fit);
     expect(last.outcome).toEqual({ kind: "ready", state: "running", played: "finished" });
   });
 
   it("fixture replaces the state's fixture: a rule-24 run reaches the page", async () => {
     const run = await open("?state=answer&fixture=gate-injection-run");
-    expect(run.events).toEqual(fixture("gate-injection-run").events);
+    expect(unstamped(run.events)).toEqual(fixture("gate-injection-run").events);
     expect(run.meta).toEqual([{ kind: "fixture", name: "gate-injection-run" }]);
     expect(run.state.gate?.verdict).toBe("refuse");
     const eval_ = await open(`?state=answer&fixture=eval-grounding-run&pause=last`);

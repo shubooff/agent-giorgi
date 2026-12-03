@@ -3,9 +3,9 @@ import { loadTrace, resolvePause, runErrorEvent, type TraceSource } from "@/lib/
 import { createInstantPacer, createPacer, GAP_CAP_MS, ZERO_COSTS } from "@/lib/replay/pacer";
 import { createPlayer } from "@/lib/replay/player";
 import { reduce } from "@/lib/run/reducer";
-import { initialState } from "@/lib/run/state";
+import { initialState, type RunState } from "@/lib/run/state";
 import { AgentEventSchema, RunErrorEventSchema, type AgentEvent, type Trace } from "@/lib/schema";
-import { fixture } from "./helpers/runs";
+import { fixture, unstamped } from "./helpers/runs";
 
 // Spec 03 section 2 and its verification table (section 10): the player paces, cancels, restarts
 // and pauses; a failed load is a `run-error`, never a throw.
@@ -48,7 +48,7 @@ describe("the player", () => {
     expect(events).toHaveLength(2);
     await vi.runAllTimersAsync();
     await expect(done).resolves.toBe("finished");
-    expect(events).toEqual(slowTrace().events);
+    expect(unstamped(events)).toEqual(slowTrace().events);
   });
 
   it("every event keeps its recorded atMs", async () => {
@@ -94,10 +94,11 @@ describe("the player", () => {
     await expect(first).resolves.toBe("cancelled");
     await expect(second).resolves.toBe("finished");
     const fit = fixture("fit-run").events;
-    expect(events).toEqual([slowTrace().events[0], ...fit]);
+    expect(unstamped(events)).toEqual([slowTrace().events[0], ...fit]);
     // The reducer treats the second run-start's new runId as a fresh run.
     const state = events.reduce(reduce, initialState());
-    expect(state.runId).toBe(fit[0]?.type === "run-start" ? fit[0].runId : null);
+    expect(state.runId).toBe(events[1]?.type === "run-start" ? events[1].runId : null);
+    expect(state).toMatchObject({ status: "finished", dropped: 0 });
   });
 
   it("pauseAt 0 stops after the first event; an index after that one; last plays all", async () => {
@@ -113,8 +114,38 @@ describe("the player", () => {
       const done = createPlayer({ apply, pauseAt, pacer: createInstantPacer() }).play(trace);
       await vi.runAllTimersAsync();
       await expect(done, String(pauseAt)).resolves.toBe(outcome);
-      expect(events, String(pauseAt)).toEqual(trace.events.slice(0, count));
+      expect(unstamped(events), String(pauseAt)).toEqual(trace.events.slice(0, count));
     }
+  });
+
+  it("stamps a fresh runId on each play's run-start and changes nothing else", async () => {
+    const { events, apply } = recorder();
+    const player = createPlayer({ apply, pacer: createInstantPacer() });
+    const trace = fixture("fit-run");
+    await player.play(trace);
+    await player.play(trace);
+    const starts = events.filter((event) => event.type === "run-start");
+    expect(starts).toHaveLength(2);
+    expect(new Set(starts.map((event) => event.runId)).size).toBe(2);
+    expect(unstamped(events)).toEqual([...trace.events, ...trace.events]);
+    // A second player on the same page cannot repeat a runId the first one used.
+    const other = recorder();
+    await createPlayer({ apply: other.apply, pacer: createInstantPacer() }).play(trace);
+    const third = other.events[0];
+    expect(third?.type === "run-start" && starts.every((s) => s.runId !== third.runId)).toBe(true);
+  });
+
+  it("a runId at the schema's limit stays within it once stamped", async () => {
+    const { events, apply } = recorder();
+    const trace = fixture("fit-run");
+    const long = {
+      ...trace,
+      events: trace.events.map((event) =>
+        event.type === "run-start" ? { ...event, runId: "r".repeat(64) } : event,
+      ),
+    };
+    await createPlayer({ apply, pacer: createInstantPacer() }).play(long);
+    expect(AgentEventSchema.safeParse(events[0]).success).toBe(true);
   });
 
   it("an instant pacer plays a whole run without waiting on any timer", async () => {
@@ -123,6 +154,71 @@ describe("the player", () => {
     const done = createPlayer({ apply, pacer: createInstantPacer() }).play(trace);
     await expect(done).resolves.toBe("finished");
     expect(events).toHaveLength(trace.events.length);
+  });
+});
+
+// Spec 03 section 2: a restart starts "with its own runId, which the reducer treats as a fresh run".
+// Through the real reducer, as the board's store applies them (review of batch b-7, finding 1).
+describe("each play is a fresh run on the board", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The run store keeps every event but the answer channel's (spec 02 section 5).
+  const kept = (events: readonly AgentEvent[]): AgentEvent[] =>
+    events.filter((event) => event.type !== "text-delta" && event.type !== "block");
+
+  function board(): { readonly states: RunState[]; readonly apply: (e: AgentEvent) => void } {
+    const states: RunState[] = [initialState()];
+    return {
+      states,
+      apply: (event) => {
+        const last = states.at(-1) ?? initialState();
+        states.push(reduce(last, event));
+      },
+    };
+  }
+
+  it("playing the same trace twice runs it twice", async () => {
+    const { states, apply } = board();
+    const player = createPlayer({ apply, pacer: createInstantPacer() });
+    const trace = fixture("fit-run");
+    await player.play(trace);
+    const afterFirst = states.length;
+    expect(states.at(-1)).toMatchObject({ status: "finished", dropped: 0 });
+    await player.play(trace);
+    const second = states.slice(afterFirst);
+    // The second run-start resets the board: one accepted event, running again.
+    expect(second[0]).toMatchObject({ status: "running", dropped: 0 });
+    expect(second[0]?.events).toHaveLength(1);
+    expect(second.at(-1)).toMatchObject({ status: "finished", dropped: 0 });
+    expect(unstamped(second.at(-1)?.events ?? [])).toEqual(kept(trace.events));
+    expect(second.at(-1)?.runId).not.toBe(states[afterFirst - 1]?.runId);
+  });
+
+  it("restarting mid-run starts again at index 0 on a reset board", async () => {
+    const { states, apply } = board();
+    const player = createPlayer({ apply, pacer: noCosts() });
+    const trace = fixture("fit-run");
+    const first = player.play(trace);
+    // Part-way: some events applied, the run not finished.
+    await vi.advanceTimersByTimeAsync(3000);
+    const before = states.at(-1);
+    expect(before?.status).toBe("running");
+    expect(before?.events.length).toBeGreaterThan(3);
+    expect(before?.events.length).toBeLessThan(trace.events.length);
+    const restarted = states.length;
+    const second = player.play(trace);
+    await vi.runAllTimersAsync();
+    await expect(first).resolves.toBe("cancelled");
+    await expect(second).resolves.toBe("finished");
+    expect(states[restarted]).toMatchObject({ status: "running", dropped: 0 });
+    expect(states[restarted]?.events).toHaveLength(1);
+    expect(states.at(-1)).toMatchObject({ status: "finished", dropped: 0 });
+    expect(unstamped(states.at(-1)?.events ?? [])).toEqual(kept(trace.events));
   });
 });
 
