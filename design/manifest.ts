@@ -103,8 +103,9 @@ function enforced(name: RegionName): Region {
 }
 
 /**
- * The two disagreements U-2 (#102) found between the idle boards and the specs, decided under
- * decided by D-040 under the owner's standing rule: each suppresses one property of one element.
+ * The two disagreements U-2 (#102) found between the idle boards and the specs, decided by D-040
+ * under the owner's standing rule: each suppresses one property of one element. The first ends
+ * when `get_lab` is built (#152); the second is meant to last.
  */
 const U2_WAIVERS: readonly Waiver[] = [
   {
@@ -115,6 +116,7 @@ const U2_WAIVERS: readonly Waiver[] = [
       "the board says 6 tools; the model has 5 (get_lab is later), and rule 3 shows the config's count",
     approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
     approvedOn: "2026-12-03",
+    issue: 152,
   },
   {
     region: "ask",
