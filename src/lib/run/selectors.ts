@@ -20,9 +20,8 @@ import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from 
 export type RunConfig = Pick<AgentConfig, "model" | "tools" | "contextCards">;
 
 // Every status a selector returns is a type of spec 01 §1.2's schemas, and nothing here spells
-// another list (rule 12); tests/unit/status-values.test.ts checks the two cannot drift apart.
-
-export const LOOP_STEPS: readonly LoopStep[] = ["plan", "call", "read", "answer"];
+// another list (rule 12); tests/unit/status-values.test.ts checks the two cannot drift apart. The
+// loop's order, where a component needs it, is LoopStepSchema.options.
 
 const NO_CHECKS: readonly GateCheck[] = [];
 

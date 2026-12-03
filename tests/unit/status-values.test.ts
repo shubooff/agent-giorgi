@@ -7,7 +7,6 @@ import { reduce, reduceAll } from "@/lib/run/reducer";
 import {
   contextCard,
   gateCard,
-  LOOP_STEPS,
   loopPhase,
   loopSteps,
   type RunConfig,
@@ -181,10 +180,6 @@ describe("status values: the schemas and what produces them (spec 01 §1.2, spec
       expect(sorted(seen[key])).toEqual(sorted(schema.options.map(String)));
     },
   );
-
-  it("LOOP_STEPS is the loop step schema, in its order", () => {
-    expect(LOOP_STEPS).toEqual(LoopStepSchema.options);
-  });
 });
 
 // The pinned v19 boards (design/source/canvas, spec 08). Read only: nothing here re-pins them.
