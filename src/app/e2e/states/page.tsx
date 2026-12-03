@@ -14,7 +14,8 @@ import { registry } from "@/lib/content/registry";
 import { fixtureFileSource } from "@/lib/replay/fixture-file";
 import { startStateRun } from "@/lib/replay/fixture-states";
 import { SHEET_RUNS, STATE_PRESETS } from "@/lib/replay/state-presets";
-import { lanes } from "@/lib/run/lanes";
+import { type AnswerState, createAnswerStore, emptyAnswer } from "@/lib/run/answer";
+import { bySeq, lanes } from "@/lib/run/lanes";
 import { createRunStore } from "@/lib/run/run-store";
 import {
   type CardView,
@@ -169,9 +170,13 @@ const humanTool = runConfig.tools.find((tool) => tool.mcp === "never");
 const laterTool = runConfig.tools.find((tool) => tool.status === "later");
 
 // The state the route reaches for a URL of `SHEET_RUNS`, played to its pause with the instant pacer
-// and the fixture read from disk, through a run store's own `apply` (rule 2).
-async function stateRun(search: string): Promise<RunState> {
-  const store = createRunStore();
+// and the fixture read from disk, through a run store's own `apply` (rule 2), with the answer
+// accumulator fed as the provider feeds it (spec 02 section 9.3), so the think line is the board's.
+type Played = { readonly run: RunState; readonly answer: AnswerState };
+
+async function stateRun(search: string): Promise<Played> {
+  const answers = createAnswerStore();
+  const store = createRunStore({ onAnswer: answers.getState().add });
   await startStateRun({
     search,
     presets: STATE_PRESETS,
@@ -180,10 +185,11 @@ async function stateRun(search: string): Promise<RunState> {
     setMeta: () => {},
     source: fixtureFileSource,
   });
-  return store.getState().run;
+  return { run: store.getState().run, answer: answers.getState().answer };
 }
 
 type Runs = { readonly [K in keyof typeof SHEET_RUNS]: RunState };
+type PlayedRuns = { readonly [K in keyof typeof SHEET_RUNS]: Played };
 
 // The tool whose call errored in the tool-error run, and that run.
 function erroredTool(runs: Runs): [ToolConfig, RunState] | null {
@@ -227,22 +233,22 @@ function toolStates(runs: Runs): readonly { tool: ToolConfig; view: CardView<Too
 // 7.2): the core and the caret follow `data-run` (spec 07 section 3.5), and the steps show the
 // loop's three statuses between them. No fixture reaches awaiting approval yet (the contact run is
 // U-13's), so that one is the hand-built finished state with its status.
-function agentView(run: RunState): AgentView {
+function agentView(run: RunState, answer: AnswerState = emptyAnswer()): AgentView {
   return {
     steps: loopSteps(run),
     round: stepCounter(run),
-    think: thinkLine(run, config.ui.agent.idle),
+    think: thinkLine(run, config.ui.agent.idle, answer),
     meter: meter(run),
   };
 }
 
-function agents(runs: Runs): Readonly<Record<RunStatus, AgentView>> {
+function agents(played: PlayedRuns): Readonly<Record<RunStatus, AgentView>> {
   return {
     idle: agentView(IDLE),
-    running: agentView(runs.running),
+    running: agentView(played.running.run, played.running.answer),
     "awaiting-approval": agentView({ ...FINISHED, status: "awaiting-approval" }),
-    finished: agentView(runs.finished),
-    error: agentView(runs.error),
+    finished: agentView(played.finished.run, played.finished.answer),
+    error: agentView(played.error.run, played.error.answer),
   };
 }
 
@@ -270,21 +276,29 @@ function Status(props: { readonly name: string; readonly children: ReactNode }):
 
 export default async function StatesPage(): Promise<ReactNode> {
   if (!e2e) notFound();
-  const runs: Runs = {
+  const played: PlayedRuns = {
     running: await stateRun(SHEET_RUNS.running),
     finished: await stateRun(SHEET_RUNS.finished),
     toolError: await stateRun(SHEET_RUNS.toolError),
     error: await stateRun(SHEET_RUNS.error),
     mcp: await stateRun(SHEET_RUNS.mcp),
   };
+  // Each timeline with its answer channel's ticks, as the board's island merges them (D-044).
   const timelines = {
-    live: runs.running,
-    done: runs.finished,
-    "tool error": runs.toolError,
-    error: runs.error,
-    mcp: runs.mcp,
+    live: played.running,
+    done: played.finished,
+    "tool error": played.toolError,
+    error: played.error,
+    mcp: played.mcp,
   };
-  const AGENTS = agents(runs);
+  const runs: Runs = {
+    running: played.running.run,
+    finished: played.finished.run,
+    toolError: played.toolError.run,
+    error: played.error.run,
+    mcp: played.mcp.run,
+  };
+  const AGENTS = agents(played);
   const LABEL_RUNS = labelRuns(runs);
   const labels: readonly RunLabel[] = RunLabelStatusSchema.options.map((status) =>
     runStateLabel(LABEL_RUNS[status]),
@@ -355,7 +369,10 @@ export default async function StatesPage(): Promise<ReactNode> {
             <div className="w-[726px]">
               <TimelineView
                 ui={config.ui.timeline}
-                view={drawTimeline(lanes(run.events), config.ui.timeline.idle)}
+                view={drawTimeline(
+                  lanes(bySeq(run.run.events, run.answer.events)),
+                  config.ui.timeline.idle,
+                )}
               />
             </div>
           </Status>

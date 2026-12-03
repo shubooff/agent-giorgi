@@ -1,5 +1,6 @@
 import type {
   AgentConfig,
+  AnswerCard,
   ContextCardId,
   ContextCardStatus,
   GateCheck,
@@ -10,6 +11,7 @@ import type {
   ToolCardStatus,
   ToolName,
 } from "@/lib/schema";
+import { type AnswerState, answerLine, answerOf, emptyAnswer, stepText } from "./answer";
 import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from "./state";
 
 // Spec 02 §7. Pure functions of run state and, where named, of the config. Every number and label
@@ -97,10 +99,17 @@ export function meter(state: RunState): string {
 // any run; after a `run-error`, that event's message, which is the one place on the board it is
 // true (spec 07 §4.1, `run-error` 1a); otherwise empty until the answer accumulator (U-7) gives it
 // the text the model wrote in the current step. Never a phrase of its own (rule 3).
-export function thinkLine(state: RunState, idle: string): string {
+// While the run plays, the text the model wrote in the current step, from the answer accumulator;
+// empty when it wrote none, and empty once the run has finished (D-045, the answer board).
+export function thinkLine(
+  state: RunState,
+  idle: string,
+  answer: AnswerState = emptyAnswer(),
+): string {
   if (state.status === "idle") return idle;
   if (state.status === "error") return state.errorMessage ?? "";
-  return "";
+  if (state.status !== "running") return "";
+  return stepText(answer, state.runId, lastStep(state)?.step ?? null);
 }
 
 export type GateCard = {
@@ -305,12 +314,20 @@ export type Counters = {
   readonly maxSteps: number;
 };
 
-function sourceCount(state: RunState): number {
+// The distinct content ids of the run's done calls, in the order the results returned them (spec 03
+// section 6): read from the tool-result events, which are in arrival order.
+export function answerSources(state: RunState): readonly string[] {
   const sources = new Set<string>();
-  for (const call of Object.values(state.calls)) {
-    if (call.status === "done") for (const id of call.sourceIds) sources.add(id);
+  for (const event of state.events) {
+    if (event.type !== "tool-result") continue;
+    if (state.calls[event.callId]?.status !== "done") continue;
+    for (const id of event.sourceIds) sources.add(id);
   }
-  return sources.size;
+  return [...sources];
+}
+
+function sourceCount(state: RunState): number {
+  return answerSources(state).length;
 }
 
 export function counters(state: RunState, config: RunConfig): Counters {
@@ -327,4 +344,96 @@ export function counters(state: RunState, config: RunConfig): Counters {
 export function callNumber(state: RunState, callId: string): number | null {
   const index = state.callOrder.indexOf(callId);
   return index === -1 ? null : index + 1;
+}
+
+// The status line in parts, so the island can colour one of them (spec 07 section 3.9): the
+// verified verdict in the eval signal, a failed verdict's first failing check in the HITL signal.
+// The parts joined are always drawerStatus's words.
+export type StatusPart = { readonly text: string; readonly tone: "ok" | "bad" | null };
+
+export function drawerStatusParts(state: RunState): readonly StatusPart[] | null {
+  const words = drawerStatus(state);
+  if (words === null) return null;
+  const evaluation = state.eval;
+  if (state.status !== "error" && state.gate?.verdict !== "refuse" && evaluation !== null) {
+    if (evaluation.verdict === "verified" && words.startsWith("verified")) {
+      return [
+        { text: "verified", tone: "ok" },
+        { text: words.slice("verified".length), tone: null },
+      ];
+    }
+    const failing = evaluation.checks.find((check) => !check.pass);
+    const lead = "failed · ";
+    if (evaluation.verdict === "failed" && failing !== undefined && words.startsWith(lead)) {
+      return [
+        { text: lead, tone: null },
+        { text: failing.name, tone: "bad" },
+        { text: words.slice(lead.length + failing.name.length), tone: null },
+      ];
+    }
+  }
+  return [{ text: words, tone: null }];
+}
+
+// The number in `Trace · N` (spec 03 section 5.1): every event of the trace, the run store's and
+// the accumulator's.
+export function traceCount(state: RunState, answer: AnswerState): number {
+  return state.events.length + answerOf(answer, state.runId).events.length;
+}
+
+// What the Answer tab shows (spec 03 section 6, D-045). Before any run, the server's welcome pane.
+// A refused gate and a run error say so. Otherwise the run composes, a skeleton under `composing`,
+// until its first card lands or it ends; then the prompt, the answer line, the cards in arrival
+// order with the tool that produced each, the sources, and once it has finished the follow-ups.
+export type PaneCard = {
+  readonly seq: number;
+  readonly card: AnswerCard;
+  readonly tool: CallState["tool"] | null;
+};
+
+export type AnswerPaneView =
+  | { readonly kind: "welcome" }
+  | { readonly kind: "composing" }
+  | {
+      readonly kind: "refused";
+      readonly prompt: string;
+      readonly checks: readonly GateCheck[];
+    }
+  | { readonly kind: "error"; readonly prompt: string | null; readonly message: string }
+  | {
+      readonly kind: "answer";
+      readonly prompt: string;
+      readonly line: string;
+      readonly cards: readonly PaneCard[];
+      readonly sources: readonly string[];
+      // The featured query whose follow-ups show, once the run has finished.
+      readonly followUpsOf: string | null;
+    };
+
+// A card id is `<callId>-<n>` (spec 01): the call is everything before the last hyphen.
+function cardTool(state: RunState, card: AnswerCard): CallState["tool"] | null {
+  const callId = card.id.slice(0, card.id.lastIndexOf("-"));
+  return state.calls[callId]?.tool ?? null;
+}
+
+export function answerPane(state: RunState, answer: AnswerState): AnswerPaneView {
+  // A run-error with no run behind it (the loader's) is an error too.
+  if (state.status === "error") {
+    return { kind: "error", prompt: state.prompt, message: state.errorMessage ?? "" };
+  }
+  if (state.status === "idle" || state.runId === null) return { kind: "welcome" };
+  const prompt = state.prompt ?? "";
+  if (state.gate?.verdict === "refuse") {
+    return { kind: "refused", prompt, checks: state.gate.checks.filter((check) => !check.pass) };
+  }
+  const own = answerOf(answer, state.runId);
+  if (own.cards.length === 0 && !hasEnded(state)) return { kind: "composing" };
+  return {
+    kind: "answer",
+    prompt,
+    line: answerLine(answer, state.runId),
+    cards: own.cards.map(({ seq, card }) => ({ seq, card, tool: cardTool(state, card) })),
+    sources: answerSources(state),
+    followUpsOf: state.status === "finished" ? state.queryId : null,
+  };
 }

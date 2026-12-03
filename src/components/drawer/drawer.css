@@ -1,7 +1,8 @@
-/* The drawer at rest — its tab bar, the status line and the four panels (spec 02 section 1, spec 03
-   section 5, spec 07 sections 3.9 to 3.11) — ported from the pinned v19 boards. Opening it, the
-   dimming behind it and the answer's choreography are U-7's. Every colour, duration and easing is
-   a token (rules 7 and 8). */
+/* The drawer — its tab bar, the status line, the four panels, opening and closing, the dimming
+   behind it and the Answer tab's cards (spec 02 section 1, spec 03 sections 5 and 6, spec 07
+   sections 3.9 to 3.11) — ported from the pinned v19 boards. DrawerTabs sets `data-drawer` and the
+   measured `--drawer-h`; everything that moves is here. Every colour, duration and easing is a
+   token (rules 7 and 8). */
 @layer components {
   /* Closed, the drawer is translated down so only its bar shows (spec 03 section 5.1). */
   .drawer {
@@ -21,6 +22,18 @@
     box-shadow: var(--shadow-inset-top), var(--shadow-drawer);
     transform: translateY(calc(var(--drawer-h) - var(--size-bar-h)));
     transition: transform var(--duration-drawer) var(--ease-standard);
+  }
+  /* Open: translated to 0 over `drawer` (spec 07 section 4.3); a change of `--drawer-h` while open
+     resizes it at once, because only `transform` transitions. */
+  .drawer[data-drawer="open"] {
+    transform: none;
+    box-shadow: var(--shadow-inset-top), var(--shadow-drawer-open);
+  }
+  .drawer[data-drawer="open"] .drawer__h {
+    border-bottom-color: var(--color-border-subtle);
+  }
+  .drawer[data-drawer="open"] .dtog {
+    transform: rotate(180deg);
   }
   .drawer__h {
     flex: none;
@@ -64,6 +77,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .dstat .ok {
+    color: var(--color-signal-eval);
+  }
+  .dstat .bad {
+    color: var(--color-signal-hitl);
+  }
   .dtog {
     width: 32px;
     height: 32px;
@@ -84,10 +103,22 @@
   /* Desktop and tablet: closed, the panels are hidden as well as translated out of view, so no
      control in them takes focus and makes the browser scroll the board to it (spec 03 section 5.1).
      The phone's drawer is always open; without JavaScript the <noscript> style lifts this. */
+  /* Closing, they stay visible until the drawer has moved down, then hide: the hidden value waits
+     `drawer` and switches at once; opening shows them at once (D-045). Under reduced motion the
+     global rule drops the transition and they hide with the drawer. */
   @media (min-width: 768px) {
     .drawer[data-drawer="closed"] .drawer__b {
       visibility: hidden;
+      transition: visibility var(--delay-none) var(--ease-standard) var(--delay-after-drawer);
     }
+    /* While it is open the board's three columns dim behind it (spec 03 section 5.1, D-043); on a
+       phone nothing dims. */
+    .board:has(> .drawer[data-drawer="open"]) > :is(.ctx, .mid, .tools) {
+      opacity: var(--opacity-behind-drawer);
+    }
+  }
+  .board > :is(.ctx, .mid, .tools) {
+    transition: opacity var(--duration-dim) var(--ease-standard);
   }
   .drawer__b .pane {
     max-width: 1180px;
@@ -125,6 +156,8 @@
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 12px;
   }
+  /* Each card lands over `card-land`, one `stagger` after the previous (`--i`, spec 07 section 4.1);
+     at once under reduced motion. */
   .card {
     display: flex;
     flex-direction: column;
@@ -133,12 +166,135 @@
     border-radius: var(--radius-card);
     background: var(--color-bg-elevated);
     border: var(--border-hairline) solid var(--color-border-subtle);
+    animation: card-land var(--duration-card-land) var(--ease-standard) both;
+    animation-delay: calc(var(--i, 0) * var(--duration-stagger));
+  }
+  /* The composing skeleton (spec 07 section 3.10): bars pulsing over `pulse`, still under reduced
+     motion. */
+  .card--sk {
+    min-height: 120px;
+  }
+  .card--sk i {
+    display: block;
+    height: 9px;
+    border-radius: var(--radius-badge);
+    background: var(--color-bg-surface);
+    animation: pulse var(--duration-pulse) var(--ease-pulse) infinite;
+  }
+  .card--sk i:nth-child(1) {
+    width: 40%;
+    height: 8px;
+  }
+  .card--sk i:nth-child(2) {
+    width: 75%;
+    height: 13px;
+  }
+  .card--sk i:nth-child(4) {
+    width: 55%;
   }
   .card__k {
     display: flex;
     justify-content: space-between;
     gap: 8px;
     color: var(--color-text-faint);
+  }
+  .card__k code {
+    font-family: var(--type-mono-tag-font-family);
+    font-size: var(--type-mono-tag-font-size);
+    line-height: var(--type-mono-tag-line-height);
+    font-weight: var(--type-mono-tag-font-weight);
+    color: var(--color-text-muted);
+  }
+  .sample {
+    margin-left: auto;
+    padding: 1px 5px;
+    border-radius: var(--radius-badge);
+    background: var(--color-bg-sunken);
+    color: var(--color-text-muted);
+  }
+  .figs {
+    display: flex;
+    gap: 16px;
+  }
+  .figs div {
+    display: flex;
+    flex-direction: column;
+  }
+  .figs b {
+    font-family: var(--type-figure-font-family);
+    font-size: var(--type-figure-font-size);
+    line-height: var(--type-figure-line-height);
+    font-weight: var(--type-figure-font-weight);
+    letter-spacing: var(--type-figure-letter-spacing);
+  }
+  .figs span,
+  .lvl em {
+    font-family: var(--type-mono-badge-font-family);
+    font-size: var(--type-mono-badge-font-size);
+    line-height: var(--type-mono-badge-line-height);
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-faint);
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .tags > * {
+    font-family: var(--type-mono-tag-font-family);
+    font-size: var(--type-mono-tag-font-size);
+    line-height: var(--type-mono-tag-line-height);
+    font-weight: var(--type-mono-tag-font-weight);
+    padding: 3px 6px;
+    border-radius: var(--radius-badge);
+    background: var(--color-bg-sunken);
+    color: var(--color-text-muted);
+  }
+  /* A skill card's levels: 13/18 sans, each level in mono `text-faint`, every level the same
+     colour (spec 07 section 3.10). */
+  .lvl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px 10px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+  }
+  .lvl em {
+    font-style: normal;
+    line-height: 18px;
+  }
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-text-faint);
+  }
+  .sources code {
+    font-family: var(--type-mono-tag-font-family);
+    font-size: var(--type-mono-tag-font-size);
+    line-height: var(--type-mono-tag-line-height);
+    font-weight: var(--type-mono-tag-font-weight);
+    padding: 3px 6px;
+    border-radius: var(--radius-badge);
+    border: var(--border-hairline) solid var(--color-border-subtle);
+    color: var(--color-text-muted);
+  }
+  /* A refused run's failing checks: each check's name and its detail (spec 03 section 6). */
+  .ans-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ans-checks code {
+    color: var(--color-text-muted);
   }
   .card h3 {
     margin: 0;
@@ -282,5 +438,13 @@
     .col-rows {
       grid-template-columns: 96px minmax(0, 1fr);
     }
+  }
+}
+
+/* v19's `land`: from below and transparent to rest. */
+@keyframes card-land {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
