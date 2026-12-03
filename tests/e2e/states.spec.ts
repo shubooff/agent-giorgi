@@ -350,3 +350,24 @@ test("/e2e/states shows the think lines and messages the board shows for the sam
     sheet.locator('[data-region="tools"] [data-tool][data-s="error"] .tool__note'),
   ).toHaveText(toolError);
 });
+
+// Review of batch b-7, finding 5: every board draws the gate's verdict as plain text, so only a
+// refusal, whose verdict holds the error icon, lays it out as a row with a gap. The verdict is a
+// flex item of the gate, so its display computes blockified (`block`, or `flex` for the row).
+test("the gate's verdict keeps its default box except where it holds the refusal's icon", async ({
+  page,
+}) => {
+  const verdict = page.locator('[data-region="gate"] [data-part="gate-verdict"]');
+  const box = () =>
+    verdict.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { display: style.display, gap: style.columnGap };
+    });
+  for (const search of ["?state=idle", "?state=running", "?state=answer"]) {
+    await page.goto(`/${search}`);
+    expect(await box(), search).toEqual({ display: "block", gap: "normal" });
+  }
+  await page.goto("/?state=answer&fixture=gate-on-topic-run");
+  await expect(page.locator('[data-region="gate"]')).toHaveAttribute("data-s", "refuse");
+  expect(await box()).toEqual({ display: "flex", gap: "6px" });
+});

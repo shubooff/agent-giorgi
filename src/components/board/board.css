@@ -183,11 +183,15 @@
   }
   .gate__v {
     flex: none;
+    color: var(--color-text-muted);
+    transition: color var(--duration-status) var(--ease-standard);
+  }
+  /* Only a refusal's verdict holds the error icon (spec 07 section 3.4); every board draws the
+     verdict as plain text, so the other statuses keep its default box. */
+  .gate[data-s="refuse"] .gate__v {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--color-text-muted);
-    transition: color var(--duration-status) var(--ease-standard);
   }
   /* Gate statuses (spec 07 section 3.4). `listen` is UI state and takes no signal colour. */
   .gate[data-s="listen"] .gate__post {
