@@ -497,7 +497,7 @@ Edge cases: an item with `sample: false` among samples is allowed and shows no t
 The read tools are pure functions over the registry: no model, no network, no clock. Spec 04 §4 wires them into the live endpoint and spec 05 §1 into MCP.
 
 - `src/lib/agent/tools.ts` exports `getAbout`, `getSkills`, `getProjects`, `getRoles` and `draftContact`, each `(input: ToolInput<K>) => Promise<ToolOutput<K>>`. The output is parsed with its schema before it is returned, so no tool leaks an unvalidated shape (rule 1). `get_lab` has a schema and no function until it is built (D-029); the snake_case name is what the SDK and MCP see, the camelCase function is the code's.
-- `src/lib/agent/results.ts` exports `resultFacts(tool, output) → { summary, itemCount, sourceIds }`, the one place a tool output becomes the fields of a `tool-result` event. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. Ported from `archive/a-agent-runtime`.
+- `src/lib/agent/results.ts` exports `resultFacts(tool: ToolName, output: unknown) → { summary, itemCount, sourceIds } | null`, the one place a tool output becomes the fields of a `tool-result` event. The output is `unknown` because the adapter's stream part and the recorder's MCP response are where the type ends; `resultFacts` parses it with the tool's output schema and returns `null` when that fails, which the evaluator's `schema` check reports. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. `sourceIds` are, per tool: for `get_about`, `about` when the story, the principles or the now line came back, each principle's id, and `contact` when the contact block did; for `get_skills` and `get_roles`, each row's id and its proof projects' ids; for `get_projects` and `get_lab`, each row's id; for `draft_contact`, none, with `itemCount` 0, because a draft is not a content item. Ported from `archive/a-agent-runtime`.
 - `src/lib/agent/cards.ts` exports `cardsFor`:
 
 ```
@@ -512,7 +512,9 @@ The card's `id` is `<callId>-<n>`, unique within a run because call ids are. Rul
 - `sourceIds` are exactly ids that `resultFacts` reports for the same output, so a card can never cite what the `tool-result` event did not carry.
 - An empty result produces no card. The evaluator's `tool-use` check still passes, and `grounding` does not require a citation when nothing came back (spec 04 §6).
 - `sample` is true when any row the card shows has `sample: true`.
-- Adding a tool means adding a builder, or deciding in review that it has none.
+- Adding a tool means adding a builder, or deciding in review that it has none. The builders are one map keyed by `ToolName`, so a missing one is a type error. `get_lab` has a builder and a `resultFacts` reader already, because its card kind and output schema exist; nothing calls them while the tool is `later` (D-029).
+- The about cards cite: `story` and `now` the about item; `principles` the about item and each principle; `contact` the contact block.
+- `cardsFor` does not parse the cards it builds: the evaluator re-parses them and reports a failure as its `schema` check rather than as a thrown run (spec 04 §6).
 
 Behaviour and edge cases:
 
