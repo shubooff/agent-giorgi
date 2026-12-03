@@ -13,7 +13,7 @@
 **How it was verified.**
 
 - unit test: `corepack pnpm check` (lint, format check, typecheck, all ten Vitest files, 235 tests) and `corepack pnpm check:rules`, on the branch cut from `ff9bc12`; both again after merging `batch/b-4` at `d2bec35` (B-5 and U-1 in it): thirteen files, 289 tests, pass.
-- unit test: the lanes snapshots were written by this session's first run and are now the committed reference; they were read once by hand against the runs' `atMs` values.
+- unit test: the lanes snapshots were written by this session's first run and are now the committed reference; the contact run's snapshot was read by hand against its `atMs` values; the others were not read line by line, and the explicit start and end assertions in `lanes.test.ts` carry them.
 - read only: the Zustand hooks. No React tree renders them yet (U-2 and U-5 mount them), so no hook was run.
 
 **Not verified.**
