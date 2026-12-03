@@ -100,7 +100,7 @@ The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On t
 - `check:content` — validates content, config and traces (with the registry's cross-references and the registry-aware trace checks) and fails on any `sample: true` item, naming each (D-016). Release only: it fails by design until W-6 replaces the samples. `--allow-samples` validates without the gate; an unknown argument exits 2.
 - `check:secrets` — gitleaks, pinned by checksum; `--range <a>..<b>` scans only that range. Pre-push, and in CI over the full history.
 - `design:source` — `--record` (the default) pins the design source's sha256 into `design/source/source.json`; `--check` fails on drift.
-- `design:tokens` — regenerates the token files from the pinned design source; `--check` fails on a difference. A stub until U-1.
+- `design:tokens` — regenerates the token files from the pinned design source; `--check` fails on a difference, and the generator refuses a source that breaks spec 07 §2.8.
 - `trace:record` — records one featured query into `traces/` against the local live endpoint. A stub until S-6.
 
 The hooks (lefthook, spec 00 §1): **pre-commit** runs `format` and `lint` on the staged files plus `design:source --check` and `design:tokens --check`; **pre-push** runs `typecheck` and `check:secrets`.
