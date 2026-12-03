@@ -216,9 +216,9 @@ The table is **total**: every event type has a row for its guard and a row for e
 | `step-finish` | otherwise | dropped |
 | `approval-request` | during the run, `calls[callId]` is `open` and its tool is `draft_contact` | that call → `awaiting-approval`; `approval = { callId, draft, state: 'pending' }` |
 | `approval-request` | otherwise | dropped |
-| `approval-response` | `calls[callId]` is `awaiting-approval`, `approved: true` | that call → `sending`; `approval.state` → `sending`. `status` is unchanged until the result arrives |
-| `approval-response` | the same, `approved: false` | that call → `denied`; `approval.state` → `denied`; if the run has finished, `status` → `finished`. **A denial leaves the run done, not awaiting approval** (the ruling on #66 and #90): nothing was sent and nothing failed |
-| `approval-response` | otherwise, during the run or idle | dropped |
+| `approval-response` | the run is `awaiting-approval` (after `run-finish`), `calls[callId]` is `awaiting-approval`, `approved: true` | that call → `sending`; `approval.state` → `sending`. `status` is unchanged until the result arrives |
+| `approval-response` | the same, `approved: false` | that call → `denied`; `approval.state` → `denied`; `status` → `finished`. **A denial leaves the run done, not awaiting approval** (the ruling on #66 and #90): nothing was sent and nothing failed |
+| `approval-response` | otherwise, during the run or idle. That includes a call already `awaiting-approval` before `run-finish`: the human answers only after the run has finished (spec 03 §8.3), so `run-finish` never meets a call in flight | dropped |
 | `text-delta`, `block` | any | ignored, by reference. The answer channel only (rule 2) |
 | `eval-result` | during the run, `source: 'web'`, `eval` is `null` | `eval` set |
 | `eval-result` | otherwise | dropped |

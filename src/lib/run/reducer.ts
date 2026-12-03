@@ -226,7 +226,13 @@ function onApprovalRequest(state: RunState, event: ApprovalRequestEvent): RunSta
 function onApprovalResponse(state: RunState, event: ApprovalResponseEvent): RunState {
   const call = state.calls[event.callId];
   const approval = state.approval;
-  if (call?.status !== "awaiting-approval" || approval?.callId !== call.callId) {
+  // The human answers only after run-finish (spec 03 §8.3): during the run the draft is not yet
+  // final, and a send that started then would let run-finish call the run done mid-send.
+  if (
+    state.status !== "awaiting-approval" ||
+    call?.status !== "awaiting-approval" ||
+    approval?.callId !== call.callId
+  ) {
     return dropped(state);
   }
   if (event.approved) {
@@ -247,7 +253,7 @@ function onApprovalResponse(state: RunState, event: ApprovalResponseEvent): RunS
     {
       calls: withCall(state, { ...call, status: "denied" }),
       approval: { ...approval, state: "denied" },
-      ...(state.status === "awaiting-approval" ? { status: "finished" as const } : {}),
+      status: "finished",
     },
     event,
   );

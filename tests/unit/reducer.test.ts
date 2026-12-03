@@ -434,6 +434,14 @@ describe("approval-response", () => {
     expectDropped(called, reduce(called, event(sample.approvalResponse("c1", true))));
   });
 
+  it("a contact call awaiting approval before run-finish: dropped, approved or denied", () => {
+    const pending = upTo(contactRun(), "approval-request");
+    expect(pending.status).toBe("running");
+    expect(pending.calls.k1?.status).toBe("awaiting-approval");
+    expectDropped(pending, reduce(pending, event(sample.approvalResponse("k1", true))));
+    expectDropped(pending, reduce(pending, event(sample.approvalResponse("k1", false))));
+  });
+
   it("a second approve while the send is in flight: ignored, nothing counted", () => {
     const sending = reduce(awaiting, event(sample.approvalResponse("k1", true)));
     expectIgnored(sending, reduce(sending, event(sample.approvalResponse("k1", true))));
