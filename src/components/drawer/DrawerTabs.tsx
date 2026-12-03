@@ -129,16 +129,15 @@ export function DrawerTabs(props: {
   // Run transitions (spec 03 section 5.1, spec 07 section 4.1): a run-start closes it, the first card
   // and the finish open it; focus stays where it is.
   //
-  // A run-start replaces what the panels show, so focus inside them (a follow-up or start chip that
+  // A new run replaces what the panels show, so focus inside them (a follow-up or start chip that
   // started the run) would fall to the page with the element it was on. It moves to the selected tab
-  // first (D-047).
+  // first (D-047), also for a query that cannot be loaded, which leaves the drawer open (D-049).
   useRunTransition((next, previous) => {
-    const move = drawerOnRun(next, previous);
-    if (move === null) return;
     if (next.runId !== previous.runId && bodyRef.current?.contains(document.activeElement)) {
       tabRefs.current[getUi().tab]?.focus();
     }
-    moveByRun(move);
+    const move = drawerOnRun(next, previous);
+    if (move !== null) moveByRun(move);
   });
 
   // `/stack` and `/rules` (spec 03 section 3.3): each new request opens the drawer on its tab as the

@@ -58,10 +58,26 @@ function wait(
 let plays = 0;
 const RUN_ID_MAX = RunStartEventSchema.shape.runId.maxLength ?? 64;
 
+function takePlay(): number {
+  plays += 1;
+  return plays;
+}
+
+function withPlay(runId: string, play: number): string {
+  const suffix = `#${play}`;
+  return `${runId.slice(0, RUN_ID_MAX - suffix.length)}${suffix}`;
+}
+
 function stamp(event: AgentEvent, play: number): AgentEvent {
   if (event.type !== "run-start") return event;
-  const suffix = `#${play}`;
-  return { ...event, runId: `${event.runId.slice(0, RUN_ID_MAX - suffix.length)}${suffix}` };
+  return { ...event, runId: withPlay(event.runId, play) };
+}
+
+// A query whose trace cannot be loaded is a run of its own (D-049): its run-error carries a runId
+// from the same count, so it can never repeat a play's, and the reducer takes it even after a run
+// has ended. `base` is the query's id.
+export function ownRunId(base: string): string {
+  return withPlay(base, takePlay());
 }
 
 export function createPlayer(options: PlayerOptions): Player {
@@ -81,8 +97,7 @@ export function createPlayer(options: PlayerOptions): Player {
   async function play(trace: Trace): Promise<PlayOutcome> {
     cancel();
     const mine = token;
-    plays += 1;
-    const number = plays;
+    const number = takePlay();
     const superseded = (): boolean => token !== mine || options.signal?.aborted === true;
 
     const { events } = trace;

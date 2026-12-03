@@ -113,6 +113,40 @@ for (const viewport of WIDTHS) {
   });
 }
 
+// #161 and D-049: a query with no recording, played after a run has finished, is a run of its own.
+// Its run-error carries a runId of its own, so the board leaves the finished run and shows the
+// loader's message, rather than keeping the old answer with no sign the click did anything.
+test.describe("after a finished run at 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a follow-up chip with no recording ends in error with the loader's message", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 30_000 });
+    const followUp = page.locator(`${drawerSel} #panel-answer [data-chip-id="projects"]`);
+    await expect(followUp).toBeVisible();
+    await followUp.click();
+
+    const message = "trace 'projects' could not be loaded: no recorded run yet";
+    await expect(page.locator(board)).toHaveAttribute("data-run", "error");
+    await expect(page.locator('[data-part="think"]')).toHaveText(message);
+    await expect(page.locator(`${drawerSel} [data-part="drawer-status"]`)).toContainText(message);
+    // The finished run's answer is gone: the drawer stays open, and its Answer tab shows the
+    // message with no question and none of `fit`'s cards; focus left the replaced chip for the
+    // tab. The failure has no mode, so the badge reads the bare word.
+    await expect(page.locator(drawerSel)).toHaveAttribute("data-drawer", "open");
+    const panel = page.locator(`${drawerSel} #panel-answer`);
+    await expect(panel.locator(".ans-line")).toBeVisible();
+    await expect(panel.locator(".ans-line")).toHaveText(message);
+    await expect(panel.locator("h2.ans-t")).toHaveCount(0);
+    await expect(panel.locator("[data-card]")).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Answer" })).toBeFocused();
+    await expect(page.locator('[data-part="replay-badge"]')).toHaveText(config.ui.top.badge);
+  });
+});
+
 test.describe("slash commands at 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 

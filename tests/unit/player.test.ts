@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadTrace, resolvePause, runErrorEvent, type TraceSource } from "@/lib/replay/load";
 import { createInstantPacer, createPacer, GAP_CAP_MS, ZERO_COSTS } from "@/lib/replay/pacer";
 import { createPlayer } from "@/lib/replay/player";
-import { reduce } from "@/lib/run/reducer";
+import { reduce, reduceAll } from "@/lib/run/reducer";
 import { initialState, type RunState } from "@/lib/run/state";
 import { AgentEventSchema, RunErrorEventSchema, type AgentEvent, type Trace } from "@/lib/schema";
 import { fixture, unstamped } from "./helpers/runs";
@@ -263,6 +263,20 @@ describe("the loader", () => {
     expect(RunErrorEventSchema.safeParse(event).success).toBe(true);
     const state = reduce(initialState(), event);
     expect(state).toMatchObject({ status: "error", errorMessage: "trace 'x' could not be loaded" });
+  });
+
+  it("given a runId, a failure is a run of its own, which replaces a finished run (D-049)", () => {
+    const done = reduceAll(initialState(), fixture("fit-run").events);
+    expect(done.status).toBe("finished");
+    const event = runErrorEvent("trace 'x' could not be loaded", "x#4");
+    expect(event.runId).toBe("x#4");
+    expect(reduce(done, event)).toMatchObject({
+      runId: "x#4",
+      status: "error",
+      prompt: null,
+      errorMessage: "trace 'x' could not be loaded",
+    });
+    expect(runErrorEvent("trace 'x' could not be loaded")).not.toHaveProperty("runId");
   });
 
   it("a message longer than the event can carry is clipped, never refused", () => {

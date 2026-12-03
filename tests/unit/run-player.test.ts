@@ -2,6 +2,8 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPacer, ZERO_COSTS } from "@/lib/replay/pacer";
 import { createPlayer } from "@/lib/replay/player";
+import { reduce, reduceAll } from "@/lib/run/reducer";
+import { initialState } from "@/lib/run/state";
 import { AgentEventSchema, type AgentEvent, type Trace } from "@/lib/schema";
 import { fixture } from "./helpers/runs";
 
@@ -137,6 +139,36 @@ describe("RunPlayer.playQuery", () => {
     expect(applied).toHaveLength(1);
     expect(applied[0]).toMatchObject({ type: "run-error" });
     expect(JSON.stringify(applied[0])).toContain("no recorded run yet");
+  });
+
+  it("the loader's run-error is a run of its own: it replaces a finished run (#161, D-049)", async () => {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    const { playQuery } = element.props.value;
+    playQuery("projects");
+    await vi.runAllTimersAsync();
+    playQuery("projects");
+    await vi.runAllTimersAsync();
+    const [first, second] = applied.map((event) => AgentEventSchema.parse(event));
+    // Each failure takes its own runId from the play count, as a play does (D-043 item 1).
+    expect(first).toMatchObject({
+      type: "run-error",
+      runId: expect.stringMatching(/^projects#\d+$/),
+    });
+    expect(second).toMatchObject({
+      type: "run-error",
+      runId: expect.stringMatching(/^projects#\d+$/),
+    });
+    expect(first?.type === "run-error" && first.runId).not.toBe(
+      second?.type === "run-error" && second.runId,
+    );
+
+    // Through the real reducer: after `fit-run` has finished, the board shows the failure.
+    const finished = reduceAll(initialState(), fixture("fit-run").events);
+    const next = reduce(finished, first as AgentEvent);
+    expect(next).toMatchObject({ status: "error", prompt: null, callOrder: [] });
+    expect(next.errorMessage).toContain("no recorded run yet");
   });
 
   it("an own key only: a query named like an object property finds no fixture", async () => {

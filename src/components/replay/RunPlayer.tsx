@@ -8,7 +8,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import { createPlayer, type Player } from "@/lib/replay/player";
+import { createPlayer, ownRunId, type Player } from "@/lib/replay/player";
 import { loadTrace, runErrorEvent } from "@/lib/replay/load";
 import { type QueryFixtures, querySource } from "@/lib/replay/query-source";
 import { useApply } from "@/lib/run/store";
@@ -57,9 +57,10 @@ export function RunPlayer(props: {
       if (!tickets.isLatest(ticket)) return;
       if (!loaded.ok) {
         // Nothing plays in the query's place (D-031): the run in progress stops, and the board
-        // shows the loader's message as the run-error the reducer takes (spec 03 section 2).
+        // shows the loader's message as a run of its own, with a runId from the play count, so the
+        // reducer takes it after a finished run too (spec 03 section 2, D-049).
         player.cancel();
-        apply(runErrorEvent(loaded.message));
+        apply(runErrorEvent(loaded.message, ownRunId(queryId)));
         return;
       }
       setMeta(traceMetaOf(loaded.trace));
