@@ -1,4 +1,6 @@
-import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "@playwright/test";
+import config from "../../agent.config";
 
 // Spec 03 section 5.1 (review of batch b-6, finding 1): on desktop and tablet the closed drawer is
 // its tab bar alone, so nothing in its panels takes focus. Tabbing through the page from the top
@@ -47,4 +49,284 @@ test("at 390 the drawer is open and its start chips are in the tab order", async
   await expect(chip).toBeVisible();
   await chip.focus();
   await expect(chip).toBeFocused();
+});
+
+// U-7 (spec 03 section 5.1): the tablist, opening and closing, the height, focus, the dim, reduced
+// motion and the phone. Everything is read from the running page; nothing waits on a timer except
+// the drawer's own transition, which `transitionend` ends.
+
+const DESKTOP = { width: 1440, height: 900 };
+const drawerSel = '[data-region="drawer"]';
+
+// Effective opacity: the element's own times every ancestor's (spec 08 section 5.1).
+async function effectiveOpacity(page: Page, selector: string): Promise<number> {
+  return page.evaluate((sel) => {
+    let opacity = 1;
+    for (let node = document.querySelector(sel); node; node = node.parentElement) {
+      opacity *= parseFloat(getComputedStyle(node).opacity);
+    }
+    return opacity;
+  }, selector);
+}
+
+async function settled(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .querySelector('[data-region="drawer"]')
+        ?.getAnimations({ subtree: false })
+        .map((animation) => animation.finished) ?? [],
+    ),
+  );
+}
+
+test.describe("the drawer's tablist", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("is a tablist whose arrows, Home and End move the selection and the tab stop", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const tablist = page.getByRole("tablist");
+    await expect(tablist).toHaveCount(1);
+    const tabs = tablist.getByRole("tab");
+    await expect(tabs).toHaveCount(4);
+    for (const tab of await tabs.all()) {
+      const panel = await tab.getAttribute("aria-controls");
+      await expect(page.locator(`#${panel}`)).toHaveAttribute("role", "tabpanel");
+      await expect(page.locator(`#${panel}`)).toHaveAttribute(
+        "aria-labelledby",
+        (await tab.getAttribute("id")) ?? "",
+      );
+    }
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.nth(1)).toHaveAttribute("tabindex", "0");
+    await expect(tabs.first()).toHaveAttribute("tabindex", "-1");
+    await expect(page.locator("#panel-trace")).toBeVisible();
+    await expect(page.locator("#panel-answer")).toBeHidden();
+    await page.keyboard.press("End");
+    await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowLeft");
+    await expect(tabs.nth(3)).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(tabs.first()).toBeFocused();
+    // Selecting a tab opens the drawer on it.
+    await expect(page.locator(drawerSel)).toHaveAttribute("data-drawer", "open");
+  });
+
+  test("passes axe, closed and open", async ({ page }) => {
+    await page.goto("/");
+    const closed = await new AxeBuilder({ page }).include(drawerSel).analyze();
+    expect(closed.violations).toEqual([]);
+    await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+    await settled(page);
+    const open = await new AxeBuilder({ page }).include(drawerSel).analyze();
+    expect(open.violations).toEqual([]);
+  });
+});
+
+for (const viewport of [DESKTOP, { width: 820, height: 1180 }]) {
+  test.describe(`opening and closing at ${viewport.width}`, () => {
+    test.use({ viewport });
+
+    test("the toggle opens it by transform alone, to a height between 260 px and the cap, and closes it", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const drawer = page.locator(drawerSel);
+      const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+      expect(await drawer.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe(
+        "transform",
+      );
+      await toggle.click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await expect(toggle).toHaveAttribute("aria-expanded", "true");
+      // Focus moves to the selected tab.
+      await expect(page.getByRole("tab", { selected: true })).toBeFocused();
+      await settled(page);
+      const open = await drawer.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        transform: getComputedStyle(el).transform,
+        board: el.parentElement?.clientHeight ?? 0,
+        fixed: getComputedStyle(el).position === "fixed",
+      }));
+      expect(open.transform).toBe("none");
+      expect(open.height).toBeGreaterThanOrEqual(260);
+      const over = open.fixed ? viewport.height - 56 : open.board;
+      expect(open.height).toBeLessThanOrEqual(Math.max(320, Math.round(over * 0.64)));
+      // The open drawer's bottom is the viewport's: it rises from the bottom edge.
+      const box = await drawer.boundingBox();
+      expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(viewport.height);
+
+      await toggle.click();
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+      await settled(page);
+      // Closed, only the bar shows and focus is back on the opener, the toggle.
+      const closed = await drawer.boundingBox();
+      expect(Math.round(closed?.y ?? 0)).toBe(viewport.height - 52);
+      await expect(toggle).toBeFocused();
+      await expect(page.locator("#panel-answer")).not.toBeInViewport();
+    });
+
+    test("Esc closes it, but not from the ask box; a click on the board outside it closes it", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const drawer = page.locator(drawerSel);
+      await page.getByRole("tab", { name: "Colophon" }).click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      const ask = page.getByRole("textbox", { name: config.ui.ask.label });
+      await ask.focus();
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await page.getByRole("tab", { name: "Colophon" }).focus();
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+      // Focus returns to the element that opened it: here the tab it was opened from.
+      await expect(page.getByRole("tab", { name: "Colophon" })).toBeFocused();
+
+      await page.getByRole("tab", { name: "Answer" }).click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      // A click on a control of the board does not close it; one on the board's empty space does.
+      await ask.click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await page.locator('[data-region="gate"]').click({ position: { x: 4, y: 4 } });
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    });
+
+    // Review of batch b-8, finding 1: `Element.checkVisibility` is Safari 17.4 and later, and Next
+    // 16's default targets include Safari 16.4. With the method gone, Esc and the outside click must
+    // still close the drawer, and nothing may throw.
+    test("Esc and an outside click close it where Element.checkVisibility does not exist", async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript(() => {
+        Reflect.deleteProperty(Element.prototype, "checkVisibility");
+      });
+      await page.goto("/");
+      expect(await page.evaluate(() => "checkVisibility" in Element.prototype)).toBe(false);
+      const drawer = page.locator(drawerSel);
+      await page.getByRole("tab", { name: "Colophon" }).click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+
+      await page.getByRole("tab", { name: "Answer" }).click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await page.locator('[data-region="gate"]').click({ position: { x: 4, y: 4 } });
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+      expect(errors).toEqual([]);
+    });
+
+    test("dims the three columns while open, over the dim token", async ({ page }) => {
+      await page.goto("/");
+      expect(await effectiveOpacity(page, '[data-region="context"]')).toBe(1);
+      await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+      await page.waitForFunction(() => {
+        const ctx = document.querySelector("section.ctx");
+        return ctx !== null && getComputedStyle(ctx).opacity === "0.5";
+      });
+      for (const region of ["context", "ask", "gate", "agent", "timeline", "tools"]) {
+        expect(await effectiveOpacity(page, `[data-region="${region}"]`)).toBe(0.5);
+      }
+      expect(await effectiveOpacity(page, drawerSel)).toBe(1);
+    });
+
+    test("is not a focus trap: Tab leaves it", async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+      await expect(page.getByRole("tab", { selected: true })).toBeFocused();
+      let left = false;
+      for (let press = 0; press < 40 && !left; press += 1) {
+        await page.keyboard.press("Tab");
+        left = await page.evaluate(
+          () => !document.activeElement?.closest('[data-region="drawer"]'),
+        );
+      }
+      expect(left).toBe(true);
+    });
+  });
+}
+
+// Review of batch b-8, finding 5: a run-driven open records no opener (spec 03 section 5.1), so
+// closing it from inside returns focus to the selected tab, never to an element that opened the
+// drawer before the run. The fixture is held back until the visitor has opened and closed it.
+test.describe("focus after a run-driven open", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("Esc returns focus to the selected tab, not to an earlier opener", async ({ page }) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/e2e/fixtures/**", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/?state=answer");
+    const drawer = page.locator(drawerSel);
+    const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+    await toggle.click();
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    await toggle.click();
+    await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    await expect(toggle).toBeFocused();
+
+    release();
+    await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "finished");
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    const chip = page.locator(`${drawerSel} #panel-answer .follow [data-chip-id]`).first();
+    await chip.focus();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    await expect(page.getByRole("tab", { name: "Answer" })).toBeFocused();
+  });
+});
+
+test.describe("under reduced motion", () => {
+  test.use({ viewport: DESKTOP, reducedMotion: "reduce" });
+
+  test("the drawer opens and closes at once and no card animates", async ({ page }) => {
+    await page.goto("/?state=answer");
+    const drawer = page.locator(drawerSel);
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    const animations = await page.evaluate(
+      () =>
+        document.querySelector('[data-region="drawer"]')?.getAnimations({ subtree: true }).length,
+    );
+    expect(animations).toBe(0);
+    expect(await drawer.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+    await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+    // No transition: the closed transform holds as soon as the attribute does.
+    await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    expect(await drawer.evaluate((el) => getComputedStyle(el).transform)).not.toBe("none");
+    expect(await drawer.evaluate((el) => el.getAnimations().length)).toBe(0);
+  });
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("it is in the page flow, always expanded, with no toggle, and its tabs still switch", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const drawer = page.locator(drawerSel);
+    expect(await drawer.evaluate((el) => getComputedStyle(el).position)).toBe("static");
+    await expect(page.getByRole("button", { name: config.ui.drawer.toggle })).toBeHidden();
+    await expect(page.locator("#panel-answer")).toBeVisible();
+    await page.getByRole("tab", { name: "MCP" }).click();
+    await expect(page.locator("#panel-mcp")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#panel-mcp")).toBeVisible();
+    // Nothing dims.
+    expect(await effectiveOpacity(page, '[data-region="context"]')).toBe(1);
+  });
 });

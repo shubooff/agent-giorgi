@@ -212,7 +212,7 @@ export function buildRegistry(config: AgentConfig, files: readonly ContentFile[]
   checkProof(files, entries);
   checkMcpQueries(config);
 
-  const items = files.map(({ item }) => item).toSorted(compare);
+  const items = files.map(({ item }) => item).sort(compare);
   const built = config.tools.filter((tool) => tool.status === "built");
 
   return {

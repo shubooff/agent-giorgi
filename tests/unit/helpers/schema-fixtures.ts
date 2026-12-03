@@ -171,6 +171,17 @@ export const config: AgentConfig = {
       startLabel: "start",
       start: ["fit"],
     },
+    answer: {
+      kicker: "answer",
+      composing: "composing",
+      refused: "refused",
+      error: "error",
+      sources: "sources",
+      next: "next",
+      sample: "sample",
+      proof: "Proof",
+      present: "now",
+    },
     trace: { empty: "No run yet." },
     mcp: {
       kicker: "MCP",

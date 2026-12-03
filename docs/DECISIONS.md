@@ -58,6 +58,10 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-040 | U-2's board stands where it and the idle and welcome boards disagree | — | — |
 | D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere; the board's heads are headings | amends spec 02 §1 and §3, spec 03 §3 and §5.1, spec 07 §5, spec 08 §4.3 | — |
 | D-042 | U-5's card states: islands render their own element; where the running, answer, trace and MCP boards and the specs disagree | amends spec 02 §4.2, §7.2, §7.4, §7.5; spec 07 §3.4, §3.5, §4.1; spec 09 §7.3 | — |
+| D-043 | Review fixes of batch b-7: each play stamps its own run id; `src/env.ts` is server only; the think line shows a run-error's message; `/e2e/states` takes its lines from a run; a design comparison reads effective opacity | amends spec 03 §2, §9.3, §9.4 and §10; spec 00 §6 and rule 19's row; spec 06 §1; spec 02 §4.2 and §7.2; spec 07 §3.5; spec 08 §4 and §5.1; D-042 items 1 and 2 | — |
+| D-044 | U-6's run timeline: the events row ticks the answer channel; a bar is as wide as its duration; where the boards and the specs disagree | amends spec 02 §2 and §8, spec 07 §3.6, spec 03 §9.3 | — |
+| D-045 | U-7's drawer and Answer tab: the accumulator resets by run id; the skeleton stays until a card; the drawer is measured always; the timeline ticks the answer channel (#157); where the boards and the specs disagree | amends spec 02 §4.2, §7.2, §8, §9.1, §9.3; spec 03 §5.1, §6, §9.2; D-042 item 2; D-043 item 3; D-044 item 1 | — |
+| D-046 | Review fixes of batch b-8: an answer card lands once, by the Web Animations API, at most one stagger after it mounts; the answer and think lines drop the run's citation markers | amends spec 03 §6, spec 07 §2.7 and §4.1, spec 02 §7.2; D-045 | — |
 
 ---
 
@@ -689,3 +693,93 @@ Known limits: the gate's, cards' and contact card's other statuses stay hand-bui
 Why: rule 3's honesty applies to verification too (rule 11), and a check that cannot see the dim reports a match the screen does not show.
 
 Known limits: the extractor itself is #151's; until it exists the by-hand check is the only one, and the effective-opacity step is in the skill.
+
+## D-044 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Where U-6's run timeline and the running, answer, trace and MCP boards disagree, and what spec 02 §8 left open. Amends spec 02 §2 and §8 (items 1 to 4), spec 07 §3.6 (items 1 to 5) and spec 03 §9.3 (item 6). Decided under the owner's standing rule (D-037, as D-040): when a board and a spec disagree, Claude decides and records it.**
+
+1. **The events row ticks the answer channel too.** Spec 02 §8 ticks `RunState.events`, which never holds `text-delta` or `block` (rule 2). Every v19 board but MCP's ticks them: 25 ticks for `fit-run`, not 19. The boards stand. `lanes()` ticks every event it is given, and `bySeq(run, answer)` merges the run store's events with the answer accumulator's in `seq` order, as the Trace tab does (spec 03 §7). No segment reads the answer channel, so rows, axis and meta are unchanged. `useLanes(answer = [])` takes the accumulator's events. The accumulator is U-7's (#107) and was not in `batch/b-8` when U-6 was built, so `RunTimeline` passes none until #157 wires it.
+2. **A bar is exactly as wide as its measured duration.** v19's segment has 6 px of padding on each side in a `border-box`, so a bar shorter than 12 px is widened to 12 px: the boards draw a 20 ms open call as wide as a 46 ms one. The padding is now `min(6px, width / 2)`, with the width repeated as `--w`, so the box equals `durationMs / axisMs` of the track, with v19's 3 px floor. This holds where it matters most: on a live run's open calls and on a short MCP call. Each such bar on a board is waived for its width and padding (`shortBars` in `design/manifest.ts`). This is meant to last.
+3. **A label that does not fit is clipped by CSS with an ellipsis**, as spec 02 §8 already said. v19 measures each bar in script and writes the label, its first word (`#1`) or nothing. The page measures nothing (rule 9). The full label, the measured duration and the offsets are in `title` and in the accessible name, with `role="img"`, because an `aria-label` on a plain `div` is not announced and axe flags it. Segment text is run-dependent and compared by style (spec 08 §5.1).
+4. **Errors are marked, and the run's openness is on the lanes.**
+   - A bar closed by a `tool-error`, and a bar still open when the run ended, carry `data-error` and take `signal-hitl`. The `Segment` type gains `error`; the second case is read from its null end.
+   - Their accessible names end `· error` and `· no result`.
+   - The lanes `<figure>` and the last tick carry `data-open` while the run is live; the now line shows only then.
+   - `Timeline` gains `totalMs`, `run-finish`'s, so the meta reads the recorded total: `1 call · 46 ms` on a 1000 ms axis, as the MCP board does.
+5. **Ticks take v18's colours, plus hitl.** `run-start` and `gate-result` take eval, `context-ready` context, `tool-call` and `tool-result` tool, and everything else agent, as the boards do. `tool-error`, `approval-request` and `run-error` take hitl, which no board shows.
+6. **`/e2e/states` draws the timeline** live, done, with a tool error, after a run-error and on an MCP run. It uses the same view as the island (`TimelineView`, D-042 item 1), over the played runs of `SHEET_RUNS`, which gains `mcp`.
+
+- Compared by hand on the 14 timeline boards at 1440, 820 and 390 against a flagged local production build, with effective opacity (D-043). Rows, segment boxes and colours, grid, now line, axis and meta match, under reduced motion too. What still differs:
+  - the answer channel's ticks (item 1, #157);
+  - the drawer's dim on the answer, trace and MCP boards (U-7, #107);
+  - the phone boards' 8 px offset (U-11, #111);
+  - the short bars (item 2, waived).
+
+Why: rule 3 (every position is a recorded `atMs`, and a box drawn wider than its duration is a number the run did not produce), and rule 9 (nothing on the page measures itself).
+
+Known limits: until #157 the events row has 19 ticks for `fit-run` where the boards have 25, so no timeline region is `enforced`. The waivers stay until `pnpm test:design` (#151) can check that each still matches an element.
+
+## D-045 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**How U-7 built the drawer, the Answer tab and the answer accumulator, and where the welcome, running and answer boards and the specs disagreed. Amends spec 02 §4.2, §7.2, §8, §9.1 and §9.3, spec 03 §5.1, §6 and §9.2, D-042 item 2, D-043 item 3 and D-044 item 1. Decided under the owner's standing rule (D-037, as D-040): when a board and a spec disagree, Claude decides and records it.**
+
+1. **The accumulator resets by run id and receives the run with each event.** Spec 02 §9.3 said a `run-start` clears it, but the run store hands it only `text-delta` and `block` (rule 2), so it never sees one. `onAnswer(event, run)` now passes the run state as it stood when the event arrived. The accumulator keys text by the step that was open then, and a `text-delta` or `block` of another `runId` clears it first. Every reader passes the current `runId` (`answerOf`), so a new run reads empty until its own answer arrives. The provider owns one per page, next to the run store, and `/e2e/states` feeds one per played run the same way.
+2. **The think line shows the current step's text only while the run is `running`.** The running board shows step 1's text; the answer board's agent card shows none after `run-finish`. The selector is `thinkLine(state, idle, answer)`. This finishes D-042 item 2 and D-043 item 3: before a run the idle sentence, after a `run-error` its message, while running the step's text, otherwise nothing.
+3. **The Answer tab stays on the skeleton until the first card lands or the run ends.** Spec 03 §6 put the answer line on "text arrives", but the running board, which has step 1's text, still shows `composing` and three skeleton cards; that text is on the think line. The board stands. After the first card the pane shows the prompt, the line (the text of the last step that wrote text), the cards, the sources and, at `run-finish`, the follow-ups. A refused gate shows only the failing checks; a `run-error` its message.
+4. **A card's head is its kind and its tool.** Spec 07 §3.10 says so; the boards' heads read content ids in places. The tool is the one whose call returned the card: a card id is `<callId>-<n>`, and the call names its tool. The difference is the run's text, compared by style.
+5. **The drawer's height is measured always, and its closed panels stay visible while it closes.**
+   - Spec 03 §5.1 measured the open height. The page measures the selected panel, the bar and the board with a `ResizeObserver` even while closed, so opening moves the drawer and resizes nothing.
+   - A closed drawer's transform holds its height, so a new height would slide it as if it were opening. The island takes a new height on a closed drawer with its transition off for that one change. It writes `--drawer-h` itself; React renders no style on the section.
+   - D-041's hidden panels now wait `delay.after-drawer` before hiding, so a closing drawer is not empty while it moves.
+   - The boards' `--drawer-h` is v18's `scrollHeight`, read while the cards were still landing and kept from an earlier pane while closed. Three waivers record what differs on purpose: `DRAWER_OPEN_HEIGHT`, `DRAWER_CLOSED_HEIGHT` and `DRAWER_CLOSED_PANELS` in `design/manifest.ts`. None shows: a few pixels of the open drawer's top edge, or what the closed transform hides.
+6. **The dim is CSS alone.** `.board:has(> .drawer[data-drawer="open"])` sets `opacity-behind-drawer` on the three column wrappers at 768 px and wider, over `dim`. The drawer itself is never dimmed, and a phone dims nothing.
+7. **Run moves are pure functions.** `drawerOnRun` closes the drawer on a new `runId` and opens it on the finish (the MCP tab for an MCP run); `drawerOnCards` opens it on the Answer tab when the run's first card lands (spec 07 §4.1). Focus stays where it is for these moves. Esc and a click outside act only where the toggle is visible, so never on a phone; Esc does nothing from a text field or while an approval is pending.
+8. **The state route applies the preset's drawer again once the fixture has played.** The run's own moves would leave `answer` open on the Answer tab whatever the preset said, and `running` closed. Spec 03 §9.2's table stands because of this.
+9. **The Answer tab's words are config.** `ui.answer` holds the kicker, `composing`, `refused`, `error`, `sources`, `next`, the `SAMPLE` tag, `Proof` and the word for a role with no end (`now`). Spec 01's `UiSchema` gains it.
+10. **The timeline ticks the answer channel (#157).** `useLanes()` reads the accumulator itself, the current run's events only, and merges them with the run's by `seq` (D-044 item 1, which said the island passed none until #157). `/e2e/states` draws its timelines the same way.
+
+- Compared by hand against the pinned boards, served locally, and a flagged local production build on port 3271. A Playwright script compared each region's boxes, the spec 08 §5.1 computed styles, effective opacity and filters (D-043), and text.
+  - **Drawer**: the welcome, answer, idle and running boards at 1440 and 820 match but for the waived heights and visibility, and text from the run (item 4).
+  - **Columns**: effective opacity is 0.5 on every column region of the welcome, answer, trace and MCP boards at 1440 and 820, and 1 at idle and running, as on the boards.
+  - **Timeline**: the running, answer, trace and MCP boards at 1440 and 820 match, ticks included, but for the short bars (waived, D-044 item 2).
+  - **Phone**: the drawer and the agent card match inside but sit 8 px high (U-11, #111).
+  - Flipped to `enforced`: listed in the session log, `2026-12-03-u-7-drawer-answer.md`.
+
+Why: rule 2 (the accumulator never sees the reducer's events, and the UI store holds no run fields), rule 3 (every word is the config's or an event's), rule 8 (the drawer moves by `transform` alone, the dim by CSS), and the owner's rule that the boards stand where a spec is silent or disagrees.
+
+Known limits:
+- The welcome's opening after the board assembles is U-11's (the boot).
+- The think line has no typewriter (`type-char`).
+- The phone does not scroll the drawer into view at `run-finish` (spec 02 §3.5).
+- The chips do not play their queries yet (U-9).
+- The draft card is U-13's.
+- When `run-start` hides a focused chip, focus is not moved.
+
+## D-046 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Fixes from the independent review of batch b-8 (pull request #156) that change what a spec said. Amends spec 03 §6 and spec 07 §2.7 and §4.1 (item 1), and D-045 (item 1: the welcome pane's cards); spec 03 §6 and spec 02 §7.2 (item 2); spec 03 §6 and spec 07 §2.7 and §4.1 (item 3). The orchestrating session ruled on each finding; this entry records the rulings that change a spec.**
+
+1. **An answer card lands once, when its block arrives, by the Web Animations API.** `card-land` was a CSS animation on `.card`, and a pane that is `hidden` (`display: none`) restarts its CSS animations when it is shown again, so every return to the Answer tab landed every card again, staggered, and the welcome pane's fact cards did the same. `AnswerPane` now animates each card it mounts, once, with `element.animate()` over `card-land` and `easing.standard` (keyframes and timing in `src/lib/ui/land.ts`); a script animation is not restarted by `display`, so a landed card stays still. Reduced motion lands nothing: the island checks the media query, because the global CSS rule cannot stop a script animation (spec 07 §7.2). The delay is still the token times the card's place when the cards mount together, in whole milliseconds; spec 07 §2.7's inline `--i` no longer applies to the cards. The welcome pane's fact cards do not land: they are the config's, the page shows them at load under a closed drawer, and the boot (U-11) decides whether opening the drawer on them moves them.
+
+- Found by the review's finding 2: on `/?state=answer` at 1440, after Trace → Answer, `document.getAnimations()` listed three running `card-land` animations with delays 0, 90 and 180 ms. The browser test `returning to the Answer tab lands no card again` failed so before the change (3 running) and passes after.
+
+Why: spec 03 §6 and spec 07 §4.1 land a card when its `block` arrives; a pane shown again is not an arrival, and rule 3 extends to motion that suggests an event that did not happen.
+
+Known limits: a card that mounts while the Answer tab is hidden lands unseen, as the run goes on behind the other tab.
+
+2. **The answer line and the think line drop the model's citation markers.** Spec 04 §4 asks the model to cite each item in brackets (`[project-checkout]`) for the evaluator's grounding check, and the line showed the text as streamed: `…teams [role-tech-lead], the architecture skills the role names [skill-architecture], …`. Spec 03 §6 was silent; the review left it open, and the orchestrating session ruled: strip them. A bracket is dropped, with the whitespace before it, when every id in it (split on `,` or `;`) is a source of the run: an id a `tool-result` of the run returned, or one a card of it carries. Any other bracket stays, so a citation of an id the run never returned, which the grounding check fails, is still visible. The think line shows the same text while its step runs and drops the same markers. The source chips below the cards already name the ids, and no board draws a marker.
+
+- `withoutCitations(text, ids)` in `src/lib/run/answer.ts`; the selectors `answerPane` and `thinkLine` apply it. The registry's ids are not used: the islands do not hold the registry, and the run's own sources are the ids its text may cite.
+- Found by the review's finding 3, on `answer@820`: the page shows `tests/fixtures/fit-run.json`'s last text, `…leading e-commerce teams [role-tech-lead], …`, where the board's line reads `…leading e-commerce teams of 4–8, …` and has no marker. The unit test `drops the run's citation markers from the answer line and the think line` failed before the change and passes after.
+
+Why: rule 3 shows what the run produced, and the ids are shown once, as sources; the markers are the evaluator's input, not the reader's.
+
+Known limits: while a marker is still streaming its closing bracket has not arrived, so a partial `[role-te` shows until it closes; the line has no typewriter (D-045), so this lasts one delta.
+
+3. **A card lands as it mounts, or one stagger after the card before it landed, whichever is later.** Item 1 kept spec 07 §4.1's `n × stagger` from the list's first mount, so a card of a later block, mounting a second after the first, still waited its place times the stagger after it arrived (the third card 180 ms). The landing is now a running maximum over the mount times (`landTimes` in `src/lib/ui/land.ts`): the first card lands as it mounts, each later one at its own mount or one `stagger` after the previous card landed. Cards that mount together, as the three blocks of a fixture played at once do, still land `n × stagger` apart, so the boards' choreography is unchanged; a card that arrives on its own waits at most one stagger.
+
+- Found by the review's finding 4. The unit test `tests/unit/land.test.ts` failed against item 1's rule (three of four cases: a card mounted 800 ms later was delayed 90 ms instead of none) and passes after.
+
+Why: spec 03 §6 lands a card when its `block` arrives; a delay that grows with the card's place, not with what is still landing, is motion for an event that already happened.
+
+Known limits: within one burst a card waits its place in the queue, so the fourth of four cards mounted together waits three staggers; that is the stagger, not a delay.

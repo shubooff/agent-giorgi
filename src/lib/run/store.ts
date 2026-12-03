@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, createElement, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
@@ -11,7 +18,8 @@ import type {
   ToolCardStatus,
   ToolName,
 } from "@/lib/schema";
-import { lanes, type Timeline } from "./lanes";
+import { type AnswerState, type AnswerStore, answerOf, createAnswerStore } from "./answer";
+import { bySeq, lanes, type Timeline } from "./lanes";
 import {
   createRunStore,
   type RunStore,
@@ -19,9 +27,12 @@ import {
   type RunStoreState,
 } from "./run-store";
 import {
+  type AnswerPaneView,
+  answerPane,
   type CardView,
   contextCard,
   drawerStatus,
+  drawerStatusParts,
   type GateCard,
   gateCard,
   loopPhase,
@@ -30,9 +41,11 @@ import {
   type RunConfig,
   type RunLabel,
   runStateLabel,
+  type StatusPart,
   stepCounter,
   thinkLine,
   toolCard,
+  traceCount,
 } from "./selectors";
 import type { RunState } from "./state";
 
@@ -44,7 +57,13 @@ export {
   type RunStoreState,
 } from "./run-store";
 
-type RunContext = { readonly store: RunStore; readonly config: RunConfig };
+type RunContext = {
+  readonly store: RunStore;
+  // The answer accumulator (spec 02 §9.3), fed by the run store's `onAnswer` and read by the think
+  // line, the Answer tab and the trace count; the run store itself never reads it.
+  readonly answers: AnswerStore;
+  readonly config: RunConfig;
+};
 
 const RunStoreContext = createContext<RunContext | null>(null);
 
@@ -55,10 +74,20 @@ export function RunStoreProvider(props: {
   options?: RunStoreOptions;
   children: ReactNode;
 }): ReactNode {
-  const [store] = useState(() => createRunStore(props.options));
+  const [stores] = useState(() => {
+    const answers = createAnswerStore();
+    const onAnswer = props.options?.onAnswer;
+    const store = createRunStore({
+      onAnswer: (event, run) => {
+        answers.getState().add(event, run);
+        onAnswer?.(event, run);
+      },
+    });
+    return { store, answers };
+  });
   return createElement(
     RunStoreContext.Provider,
-    { value: { store, config: props.config } },
+    { value: { ...stores, config: props.config } },
     props.children,
   );
 }
@@ -117,8 +146,59 @@ export function useStepCounter(): string {
   return useRun(stepCounter);
 }
 
+function useAnswerState(): AnswerState {
+  return useStore(useRunContext().answers, (state) => state.answer);
+}
+
+// The whole run state, for the islands whose view is built from the run and the accumulator
+// together; the selectors run in render, so no selector returns a fresh object to the store.
+function useRunState(): RunState {
+  return useRun((run) => run);
+}
+
 export function useThinkLine(idle: string): string {
-  return useRun((run) => thinkLine(run, idle));
+  return thinkLine(useRunState(), idle, useAnswerState());
+}
+
+export function useAnswerPane(): AnswerPaneView {
+  return answerPane(useRunState(), useAnswerState());
+}
+
+export function useDrawerStatusParts(): readonly StatusPart[] | null {
+  return drawerStatusParts(useRunState());
+}
+
+export function useTraceCount(): number {
+  return traceCount(useRunState(), useAnswerState());
+}
+
+// The latest run state, read inside an event handler (the drawer's Esc reads whether an approval is
+// pending) without re-rendering on every event.
+export function useRunSnapshot(): () => RunState {
+  const { store } = useRunContext();
+  return () => store.getState().run;
+}
+
+// Calls `listener` on every change of run state, synchronously inside `apply`, with the state
+// before and after. The drawer opens and closes on run transitions this way (spec 03 section 5.1),
+// in event order, so the state route's own drawer setting, written after its run, comes last.
+export function useRunTransition(listener: (next: RunState, previous: RunState) => void): void {
+  const { store } = useRunContext();
+  useEffect(
+    () => store.subscribe((next, previous) => listener(next.run, previous.run)),
+    [store, listener],
+  );
+}
+
+// The same for the answer channel: the drawer opens on the first card of a run (spec 07 §4.1).
+export function useAnswerTransition(
+  listener: (next: AnswerState, previous: AnswerState) => void,
+): void {
+  const { answers } = useRunContext();
+  useEffect(
+    () => answers.subscribe((next, previous) => listener(next.answer, previous.answer)),
+    [answers, listener],
+  );
 }
 
 export function useMeter(): string {
@@ -136,9 +216,16 @@ export function useToolCard(tool: ToolName): CardView<ToolCardStatus> {
 }
 
 // Selects the events, whose identity changes once per accepted event, and builds the timeline from
-// them; a selector that built the timeline would return a fresh object on every store change.
+// them; a selector that built the timeline would return a fresh object on every store change. The
+// answer channel's `text-delta` and `block` events, which never enter the run state (rule 2), come
+// from the answer accumulator, the current run's only, and are ticked on the events row (D-044,
+// #157); no segment reads them.
 export function useLanes(): Timeline {
-  return lanes(useEvents());
+  const answer = answerOf(
+    useAnswerState(),
+    useRun((run) => run.runId),
+  );
+  return lanes(bySeq(useEvents(), answer.events));
 }
 
 export function useDrawerStatus(): string | null {

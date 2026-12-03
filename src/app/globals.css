@@ -14,6 +14,7 @@
    styles of tokens.css, so a region's own rule wins over a type class and a utility wins over both. */
 @import "../components/shell/top-bar.css";
 @import "../components/board/board.css";
+@import "../components/board/timeline.css";
 @import "../components/ask/ask.css";
 @import "../components/drawer/drawer.css";
 

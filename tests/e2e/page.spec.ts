@@ -81,7 +81,12 @@ for (const viewport of [
     if (card === null) throw new Error("the last context card has no box");
     expect(card.y).toBeGreaterThanOrEqual(0);
     expect(card.y + card.height).toBeLessThanOrEqual(drawer.y + 1);
-    expect(drawer.y + drawer.height).toBeLessThanOrEqual(viewport.height + 1);
+    // The closed drawer keeps its measured open height (U-7, spec 03 section 5.1) and shows only its
+    // bar, which ends at the bottom of the viewport.
+    const bar = await page.locator('[data-region="drawer"] .drawer__h').boundingBox();
+    const barEnd = (bar?.y ?? 0) + (bar?.height ?? 0);
+    expect(barEnd).toBeGreaterThanOrEqual(viewport.height - 1);
+    expect(barEnd).toBeLessThanOrEqual(viewport.height + 1);
     // The page scrolls, never the board (spec 02 section 3.1).
     expect(
       await page.locator('[data-region="board"]').evaluate((element) => element.scrollTop),

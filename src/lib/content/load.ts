@@ -27,7 +27,7 @@ export function parseContentEntries(
   modules: Readonly<Record<string, unknown>>,
 ): readonly ContentFile[] {
   return Object.keys(modules)
-    .toSorted()
+    .sort()
     .map((path) => {
       const namespace = modules[path];
       if (typeof namespace !== "object" || namespace === null || !("default" in namespace)) {
