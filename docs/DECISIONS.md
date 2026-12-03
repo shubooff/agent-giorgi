@@ -588,7 +588,7 @@ Known limits: the waivers stay until `pnpm test:design`, which has no task yet (
 
 ## D-041 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1), spec 02 §3.1 and §3.2 (item 2).**
+**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1), spec 02 §3.1 and §3.2 (item 2), spec 03 §3 (item 3).**
 
 1. **Closed on desktop and tablet, the drawer's panels are `visibility: hidden`**, not only translated out of view. The welcome pane's start chips were in the tab order under the closed bar, and focusing one made the browser scroll the board, which never scrolls (spec 02 §3.1). `DrawerTabs` (U-7) shows the panels while the drawer is open; the `<noscript>` style shows them without JavaScript; the phone's drawer is always open and its panels are never hidden. "Nothing is made inert" (spec 03 §5.1, spec 07 §5) still holds for everything outside the drawer: hiding the drawer's own closed panels traps nothing.
 
@@ -606,4 +606,12 @@ Known limits: U-7 has to keep the panels visible until the closing `transform` e
 Why: spec 02 §3 promises every card at every width, and a card the visitor cannot reach is not on the page. The 820 × 1180 boards are unchanged, because the board still fits there.
 
 Known limits: on a short tablet the context cards pass under the fixed bar while the page scrolls, as content passes under any fixed footer.
+
+3. **The server-rendered ask form submits nowhere.** It was `action="/resume" method="get"`, so `Enter` left the page for `/resume?`, a 404 until W-3, and the input had no `name`, so the question was lost either way. The form is now `method="dialog"` with no `action`: the HTML standard ends a dialog-method submission without a request when the form has no `<dialog>` ancestor. The no-JavaScript link to `/resume` that spec 02 §4.3 asks for stays; `AskBox` handles submission once it exists (spec 03 §3.2).
+
+- Found by the review's finding 3. Dropping `action` alone would have reloaded `/?`, still losing the text; cancelling the submit needs a client island, and `AskBox` is not built yet.
+
+Why: D-031. With live questions off a typed question runs nothing, and the page must not leave the visitor on a 404 or throw away what they typed.
+
+Known limits: proven in Chromium only (`tests/e2e/ask.spec.ts`, JavaScript on and off); Safari and Firefox implement the same step of the standard but were not run.
 

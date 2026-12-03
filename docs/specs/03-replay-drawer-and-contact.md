@@ -57,7 +57,7 @@ The envelope (recording date, sample flag, fixture name) is not run state: it tr
 
 ## 3. The ask box
 
-`src/components/ask/AskBox.tsx`, a client island inside the server-rendered `<form>` (spec 02 §1). Without JavaScript the form says the box needs JavaScript and links to `/resume`.
+`src/components/ask/AskBox.tsx`, a client island inside the server-rendered `<form>` (spec 02 §1). Without JavaScript the form says the box needs JavaScript and links to `/resume`. The server's form is `method="dialog"` with no `action`: outside a `<dialog>` a submission of that method ends without a request, so before `AskBox` takes the form over, and always without JavaScript, `Enter` neither leaves the page nor drops the text (D-041). Nothing the form could send has a server to answer it while live questions are off (D-031).
 
 ### 3.1 Typing
 
