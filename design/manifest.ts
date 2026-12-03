@@ -24,7 +24,8 @@
 // and U-7 (#107) built that dim. U-7 compared those regions with their effective opacity, the
 // drawer on the idle, welcome, running and answer boards, and the running agent card's think line,
 // and enforced each that matched (D-045); the three drawer waivers below say what the boards draw
-// differently on purpose. A board is `active` only while it holds an enforced region (spec 08
+// differently on purpose, and the review of batch b-8 added two on `answer@820` for the boxes the
+// run's own card text sets there. A board is `active` only while it holds an enforced region (spec 08
 // section 4). The phone boards' regions, the drawer included, match but sit 8 px high until U-11,
 // so those boards stay `pending`.
 //
@@ -172,6 +173,34 @@ const DRAWER_OPEN_HEIGHT: Waiver = {
   property: "height",
   reason:
     "the board's --drawer-h was read mid card-land (v18 scrollHeight); the page fits the panel at rest, and on the answer boards the panel holds the run's own text",
+  ...U7_WAIVER,
+};
+
+/**
+ * The review of batch b-8 (finding 8) on `answer@820`: the fixture's cards carry the run's own text
+ * (`content/`), not v18's sample, and at 820 it wraps differently: the role card's first line and
+ * the project card's paragraph take more lines, the project card's kind label fewer. The grid row is
+ * 16 px taller, so the pane, its `.cards` and each `.card` are, and what follows a wrapped line moves
+ * down by the same. At 1440 the same text wraps alike and nothing moves. Spec 08 section 4.4 compares
+ * run-dependent text by its style; these are the boxes that text sets, waived for as long as the
+ * fixtures are not v18's run.
+ */
+const ANSWER_CARD_TEXT_HEIGHT: Waiver = {
+  region: "drawer",
+  element: "#panel-answer, its .cards, each .card and each card's text lines, at 820",
+  property: "height",
+  reason:
+    "the run's own card text (the fixture's content, not v18's sample) wraps to other line counts at 820, so the cards' row is 16 px taller",
+  ...U7_WAIVER,
+};
+
+const ANSWER_CARD_TEXT_Y: Waiver = {
+  region: "drawer",
+  element:
+    "what follows a wrapped line in a .card, and #panel-answer's .sources and .follow, at 820",
+  property: "y",
+  reason:
+    "the run's own card text wraps to other line counts at 820, so what follows it in a card, and below the cards, sits lower",
   ...U7_WAIVER,
 };
 
@@ -529,7 +558,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT],
+    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ANSWER_CARD_TEXT_HEIGHT, ANSWER_CARD_TEXT_Y],
   },
   {
     id: "trace@820",
