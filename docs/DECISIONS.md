@@ -646,7 +646,7 @@ Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the dr
 
 ## D-043 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2), D-042 item 2, spec 02 §4.2 and §7.2 and spec 07 §3.5 (item 3), spec 03 §9.3 and D-042 item 1 (item 4).**
+**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2), D-042 item 2, spec 02 §4.2 and §7.2 and spec 07 §3.5 (item 3), spec 03 §9.3 and D-042 item 1 (item 4), spec 08 §4 and §5.1 and the design-check skill (item 5).**
 
 1. **Each play stamps its own `runId` on the `run-start` it emits.** The player emitted the trace's own `run-start`, and the reducer ignores a `run-start` whose `runId` is the current one (spec 02 §6), so playing the same trace twice left the board on the first run, and restarting mid-run carried the old run on with the new events dropped. Spec 03 §2 already said a restart starts "with its own `runId`"; nothing produced one. The player now appends a play number (`fit-1#3`), counted once per page load across every player and cut to the schema's 64 characters. No other field of any event changes, so every `atMs`, count and duration on screen is still the recorded one (rule 3).
 
@@ -681,3 +681,11 @@ Known limits: a long message is cut by the line's ellipsis at desktop widths; th
 Why: rule 3 says nothing on screen is invented, and the sheet is what a design check compares.
 
 Known limits: the gate's, cards' and contact card's other statuses stay hand-built until a fixture reaches them (the contact run is U-13's); they carry no text of their own.
+
+5. **A design comparison reads effective opacity and filters, and a board's status follows its enforced regions.** U-2 and U-5 compared each region's own subtree, and the open drawer of the welcome, answer, trace and MCP boards dims all three columns on wrappers outside the regions (`opacity: 0.5` on `section.ctx`, `div.mid` and `section.tools`). So the middle column's ask, gate, agent and timeline were `enforced` on eight boards while the page drew them at full opacity. Spec 08 §5.1 now says the extractor compares an element's opacity as its own times every ancestor's, and its filters as every non-`none` filter on it and its ancestors; the design-check skill does the same by hand. Those regions are `expected-fail` on #107 (U-7 builds the drawer) again. Spec 08 §4's `pending` and `active` had no rule tying them to the regions, and six boards were `pending` while enforcing regions that would never run, and two phone boards `active` with none: `design:source --check` now fails on either, and `pending` covers a built screen whose every region still waits on an issue.
+
+- Found by the review's findings 3 and 4. Measured by hand with `agent-browser` on the pinned boards and a flagged local production build: on all eight boards the effective opacity of every column region is 0.5 on the board and 1 on the page (the MCP gate 0.19 against 0.47 mid-transition, its own 0.38 included); on idle and running at 1440 and 820 every region is 1 on both sides, and no filter is set on either side of any of the twelve.
+
+Why: rule 3's honesty applies to verification too (rule 11), and a check that cannot see the dim reports a match the screen does not show.
+
+Known limits: the extractor itself is #151's; until it exists the by-hand check is the only one, and the effective-opacity step is in the skill.

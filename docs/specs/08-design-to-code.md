@@ -89,7 +89,7 @@ Spec 07 §2.8 lists what the generator refuses. `pnpm design:tokens --check` reg
 | `route` | `/?state=<state>` (section 4.1) |
 | `viewport` | the board's `width` and `height`. A phone board is a whole scroll, so its viewport is that tall and the page lays out its full length, as the capture did |
 | `owner` | the roadmap task that makes this board pass |
-| `status` | `pending` (the screen is not built: listed, nothing runs) or `active` (its regions run) |
+| `status` | `pending` (listed, nothing runs: the screen is not built, or every region still waits on an issue) or `active` (its regions run). A `pending` board enforces no region and an `active` one enforces at least one, which `design:source --check` asserts (D-043) |
 | `reason` | why a board is `pending` |
 | `regions` | the named areas (section 4.2) |
 | `interactions` | the named interaction checks this board implies (spec 09 §7.2) |
@@ -156,6 +156,8 @@ A waiver is typed and complete or it is not a waiver:
 ### 5.1 Layout and style — the main check
 
 One extractor, `design/extract.ts`, run on the board and on the page. For every element it collects it returns the role, the accessible name, the `data-part` where there is one, the box relative to the region's origin, and the computed font family, size, weight, line height, letter spacing, colour, background colour, border widths and colours, radius, padding, gap, opacity and transform.
+
+**Opacity and filters are effective, not own (D-043).** An element's `opacity` is compared as its own times every ancestor's up to the document, and its `filter` as the list of every non-`none` filter on it and its ancestors, on both sides. A board can dim a whole column on a wrapper outside the region (the open drawer sets 0.5 on the columns of the welcome, answer, trace and MCP boards at 1440 and 820), and a comparison of the region's own subtree would pass while the two differ on screen. The same holds for a by-hand check (the design-check skill).
 
 **What it collects, and what it skips.** It walks landmarks, headings, groups, links, buttons, form controls, tabs and tab panels, tables and their cells, list items and text paragraphs. It skips an element that is `display: none`, `visibility: hidden`, `aria-hidden="true"`, `inert`, of zero area, or clipped to under 2 px in either dimension. A page element visually hidden for another reason that no board draws must be listed in the region's `hidden` with its reason, or the check fails and names it.
 
