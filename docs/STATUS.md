@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
 
-Batches `batch/b-2` (B-2, B-3) and `batch/b-3` (B-6, B-4) are in `main` (b-3 as d391ba4). **The current batch is `batch/b-4`**, in this order: B-5 (#98, tools), U-1 (#101, tokens) and U-3 (#103, run reducer) in parallel, then U-2 (#102, the server-rendered board) once U-1 is in the batch. If the batch passes about 1,500 changed lines before U-2 is in, it is marked ready without U-2, and U-2 opens the next batch. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batches `batch/b-2` (B-2, B-3) and `batch/b-3` (B-6, B-4) are in `main` (b-3 as d391ba4). **The current batch is `batch/b-4`**: B-5 (#98, tools) and U-1 (#101, tokens), both merged into the batch. U-3 (#103, run reducer) is built and green on its branch `u-3-run-reducer` but stays out of b-4: with it the batch would be about 6,300 changed lines, far past spec 10 §1.1's ~1,500. Its pull request #144 is closed until `batch/b-5` exists, then reopened into it. The next batch starts with U-3 and U-2 (#102). B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 From this batch on, the orchestrating session merges a batch into `main` itself when D-038's conditions hold.
 
