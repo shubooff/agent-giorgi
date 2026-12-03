@@ -336,12 +336,14 @@ export function generate(json) {
   // Colour: every value parses; every signal has a literal -dim partner; no signal-error (D-037).
   for (const [name, value] of families.color) {
     if (!parsesAsColour(value)) refuse(`color: ${name} is not a parseable colour (${value})`);
-    const signal = /^color-signal-([a-z]+)$/.exec(name);
-    if (signal !== null && !families.color.has(`${name}-dim`)) {
-      refuse(`color: ${name} has no -dim partner`);
-    }
-    if (/^color-signal-[a-z]+-dim$/.test(name) && !isLiteralColour(value)) {
-      refuse(`color: ${name} is not a literal colour (${value})`);
+    // Any signal name, hyphenated ones included (`color-signal-tool-call`): a name ending in `-dim`
+    // is a partner and must be literal, and every other signal must have one.
+    if (name.startsWith("color-signal-")) {
+      if (/^color-signal-.+-dim$/.test(name)) {
+        if (!isLiteralColour(value)) refuse(`color: ${name} is not a literal colour (${value})`);
+      } else if (!families.color.has(`${name}-dim`)) {
+        refuse(`color: ${name} has no -dim partner`);
+      }
     }
     if (name === "color-signal-error" || name === "color-signal-error-dim") {
       refuse(`color: ${name} exists; errors and refusals use color-signal-hitl (D-037)`);

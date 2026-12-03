@@ -149,6 +149,26 @@ describe("design:tokens refusals (spec 07 section 2.8)", () => {
     expect(refusalsOf(source)).toContain("color-signal-hitl-dim is not a literal colour");
   });
 
+  it("holds a hyphenated signal name to both -dim rules", () => {
+    const alone = pinned();
+    add(alone.color, "color-signal-tool-call", "#22d3ee");
+    expect(refusalsOf(alone)).toContain("color-signal-tool-call has no -dim partner");
+
+    const mixed = pinned();
+    add(mixed.color, "color-signal-tool-call", "#22d3ee");
+    add(
+      mixed.color,
+      "color-signal-tool-call-dim",
+      "color-mix(in srgb, var(--color-signal-tool-call) 38%, var(--color-bg-surface))",
+    );
+    expect(refusalsOf(mixed)).toContain("color-signal-tool-call-dim is not a literal colour");
+
+    const paired = pinned();
+    add(paired.color, "color-signal-tool-call", "#22d3ee");
+    add(paired.color, "color-signal-tool-call-dim", "#164e5a");
+    expect(generate(paired).refusals).toEqual([]);
+  });
+
   it("refuses a colour that does not parse", () => {
     const source = pinned();
     setValue(source.color, "color-text-muted", "grey-ish");
