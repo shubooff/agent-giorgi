@@ -25,22 +25,27 @@ export type Player = {
 };
 
 // setTimeout, not requestAnimationFrame: the pacing is in event time rather than frame time, and a
-// background tab keeps playing, so a test that switches focus does not stall.
-function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+// background tab keeps playing, so a test that switches focus does not stall. `hold` receives the
+// wait's release, so `cancel()` can end it at once rather than leave the timer pending (spec 02
+// section 10.1: "Cancel aborts the pending release").
+function wait(
+  ms: number,
+  signal: AbortSignal | undefined,
+  hold: (release: () => void) => void,
+): Promise<void> {
   return new Promise((resolve) => {
     if (ms <= 0 || signal?.aborted === true) {
       resolve();
       return;
     }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    function abort(): void {
+    const timer = setTimeout(release, ms);
+    function release(): void {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", release);
       resolve();
     }
-    signal?.addEventListener("abort", abort, { once: true });
+    signal?.addEventListener("abort", release, { once: true });
+    hold(release);
   });
 }
 
@@ -60,13 +65,17 @@ function stamp(event: AgentEvent, play: number): AgentEvent {
 }
 
 export function createPlayer(options: PlayerOptions): Player {
-  // One token per play. A second `play`, or a `cancel`, moves the token, and the run holding the
-  // old one stops at its next check without emitting anything further: the restart path of spec 03
-  // section 2. A superseded wait is not cut short; it simply applies nothing when it ends.
+  // One token per play. A second `play`, or a `cancel`, moves the token and ends the pending wait,
+  // so the run holding the old token stops at once without emitting anything further: the restart
+  // path of spec 03 section 2. No timer of a cancelled run is left pending.
   let token = 0;
+  let pending: (() => void) | null = null;
 
   function cancel(): void {
     token += 1;
+    const release = pending;
+    pending = null;
+    release?.();
   }
 
   async function play(trace: Trace): Promise<PlayOutcome> {
@@ -89,8 +98,11 @@ export function createPlayer(options: PlayerOptions): Player {
       const event = events[index];
       if (event === undefined) break;
       // Asked for every event, the first included, so the pacer knows the previous one.
-      await wait(pacer.next(event), options.signal);
+      await wait(pacer.next(event), options.signal, (release) => {
+        pending = release;
+      });
       if (superseded()) return "cancelled";
+      pending = null;
       options.apply(stamp(event, number));
     }
 

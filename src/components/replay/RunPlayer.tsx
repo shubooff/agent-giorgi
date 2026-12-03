@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, createElement, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  createElement,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { createPlayer, type Player } from "@/lib/replay/player";
 import { useApply } from "@/lib/run/store";
 import { type TraceMeta, useSetTraceMeta } from "@/components/shell/trace-meta";
@@ -20,6 +27,9 @@ export function RunPlayer(props: { children: ReactNode }): ReactNode {
   const setMeta = useSetTraceMeta();
   // The pacer is chosen per run, from the width and motion setting when the run starts.
   const [player] = useState(() => createPlayer({ apply }));
+  // A run in flight when the page unmounts the player (a soft navigation) stops there, rather than
+  // writing to a store nothing shows (spec 03 section 2).
+  useEffect(() => () => player.cancel(), [player]);
   const play: Play = (trace, meta) => {
     setMeta(meta);
     return player.play(trace);
