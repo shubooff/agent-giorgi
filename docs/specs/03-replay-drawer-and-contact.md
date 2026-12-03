@@ -253,8 +253,8 @@ At `run-finish` with an approval pending, the drawer opens on the Answer tab, wh
 | Name | Covers |
 |---|---|
 | `fit-run` | the design's main run: gate pass, context, step 1 with three parallel calls (`get_roles`, `get_skills`, `get_projects`), a `read`, step 2 with one call, the answer's text and cards, `eval-result` verified. Its `run-finish` carries one `null` token count, so the Trace tab's empty cell has a fixture |
-| `mcp-run` | an MCP call: `run-start` with `source: 'mcp'`, one `get_skills` call and result, `run-finish`; its envelope carries the recorded request and response (spec 05) |
-| `gate-<check>-run` | one per gate check that can fail (D-030, rule 24): the gate refuses on that check alone, then `run-finish` with zero steps |
+| `mcp-run` | an MCP call: `run-start` with `source: 'mcp'`, one `get_skills` call and result, `run-finish`; the recorded request is the `tool-call`'s `input` and the response its `tool-result` (spec 05 §6), so the envelope is the plain trace envelope with `model: null` |
+| `gate-<check>-run` | one per gate check that can fail (D-030, rule 24): the gate refuses on that check alone, then `run-finish` with zero steps. The one exception is `gate-length-run`: rule 24's length fixture is a whitespace-only prompt (spec 04 §7.2), which holds no topic word either, so `on-topic` fails beside `length` |
 | `eval-<check>-run` | one per evaluator check (D-019, rule 24): that check fails, the others pass; `eval-grounding-run` cites an id no tool returned |
 | `tool-error-run` | a `tool-error` mid-run; the run continues and ends with its verdict |
 
@@ -290,7 +290,8 @@ Every component state on one page, each in its own `data-region`, for the compon
 
 ### 9.4 How it stays out of production
 
-- The runner is `src/components/replay/FixtureRunner.tsx`, rendered by `page.tsx`; it renders nothing and reads `window.location.search` in an effect rather than `useSearchParams`, because that hook opts the route into dynamic rendering and `/` must prerender (rule 9).
+- The runner is `src/components/replay/FixtureRunner.tsx`, rendered by `page.tsx`; it renders nothing and reads `window.location.search` in an effect rather than `useSearchParams`, because that hook opts the route into dynamic rendering and `/` must prerender (rule 9). Its logic is `src/lib/replay/fixture-states.ts`.
+- **No client module names a fixture.** The preset table of section 9.2, the one place in `src/` a fixture is named, is `src/lib/replay/state-presets.ts`. Only the server reads it: `page.tsx` renders `<FixtureRunner presets={e2e ? STATE_PRESETS : null} />`, so in a build without the flag the runner gets `null` and does nothing, and no fixture name reaches `.next/static/`, which `pnpm check:routes` greps for.
 - **Nothing imports `tests/fixtures/`.** The archived R-1 measured three import shapes on `pnpm build` with no flag, and all three put the fixtures in `.next/static/`. So the runner fetches `/e2e/fixtures/<name>`, a route (`src/app/e2e/fixtures/[name]/route.ts`, `force-dynamic`) that reads the file from disk at request time: the name must match `^[a-z][a-z0-9-]*$`, the resolved path must stay inside `tests/fixtures/`, the trace is parsed with `TraceSchema` (a 422 when it fails), and the whole body is behind the flag, so it answers 404 without it.
 - The flag is `e2e`, exported from `src/env.ts` as `process.env.NEXT_PUBLIC_E2E === "1"` on its own, so asking whether the routes exist does not parse the whole public environment.
 - `pnpm check:routes` builds without the flag and asserts: `/e2e/states` and `/e2e/fixtures/<name>` answer 404, `/?state=answer` renders idle, and no fixture name or path appears in `.next/static/`.
