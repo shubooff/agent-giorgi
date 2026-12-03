@@ -71,6 +71,24 @@
     color: var(--color-text-primary);
     border-color: var(--color-border-active);
   }
+  /* The command chips (spec 03 section 3.3, v18's `.chip--cmd`): the command in mono, its caption
+     faint after it. */
+  .chip--cmd {
+    font-family: var(--font-mono);
+  }
+  /* An inline block, so the accessible name reads the command and its caption as two words
+     (`/whoami who Giorgi is`), as they are drawn. */
+  .chip--cmd em {
+    display: inline-block;
+    font-style: normal;
+    color: var(--color-text-faint);
+    margin-left: 6px;
+  }
+  /* A question with live mode off (spec 03 section 3.2, D-031). */
+  .ask__hint {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
 
   @media (min-width: 768px) and (max-width: 1023px) {
     .ask input,
@@ -86,7 +104,8 @@
     }
   }
 
-  /* Phone: at most three suggestion chips (spec 07 section 3.3). */
+  /* Phone: at most three suggestion chips, every command chip, and no captions (spec 07 section
+     3.3, spec 03 section 3.3). */
   @media (max-width: 767px) {
     .ask {
       gap: 8px;
@@ -106,6 +125,13 @@
       font-size: 13px;
     }
     .chips .chip:nth-child(n + 4) {
+      display: none;
+    }
+    .chips .chip--cmd:nth-child(n + 4) {
+      display: inline-flex;
+      align-items: center;
+    }
+    .chip--cmd em {
       display: none;
     }
   }

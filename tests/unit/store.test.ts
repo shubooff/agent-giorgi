@@ -56,6 +56,23 @@ describe("the run store", () => {
     expect(answered.map((event) => event.type)).toEqual(["block", "text-delta"]);
   });
 
+  it("counts each boot request, which the boot overlay replays on (spec 02 section 12)", () => {
+    const store = createUiStore();
+    expect(store.getState().bootRequest).toBe(0);
+    store.getState().requestBoot();
+    store.getState().requestBoot();
+    expect(store.getState().bootRequest).toBe(2);
+  });
+
+  it("numbers each drawer request, so the same command twice is two requests (spec 03 section 3.3)", () => {
+    const store = createUiStore();
+    expect(store.getState().drawerRequest).toBeNull();
+    store.getState().requestDrawer("colophon", null);
+    expect(store.getState().drawerRequest).toEqual({ n: 1, tab: "colophon", anchor: null });
+    store.getState().requestDrawer("colophon", "rules");
+    expect(store.getState().drawerRequest).toEqual({ n: 2, tab: "colophon", anchor: "rules" });
+  });
+
   it("two stores share nothing", () => {
     const a = createRunStore();
     const b = createRunStore();
@@ -66,12 +83,17 @@ describe("the run store", () => {
 });
 
 describe("the UI store", () => {
-  it("holds the drawer, the tab, the ask text, the boot and the trace view, and none of the run's fields", () => {
+  it("holds the drawer, the tab, the ask box, the boot and the trace view, and none of the run's fields", () => {
     const state = createUiStore().getState();
     expect(Object.keys(state).toSorted()).toEqual([
       "askText",
+      "askUnknown",
+      "bootRequest",
       "bootSeen",
       "drawerOpen",
+      "drawerRequest",
+      "requestBoot",
+      "requestDrawer",
       "set",
       "tab",
       "traceView",
@@ -89,6 +111,23 @@ describe("the UI store", () => {
     store.getState().set({ drawerOpen: true, tab: "trace", traceView: "json" });
     expect(seen).toEqual([[true, "trace", "json"]]);
     unsubscribe();
+  });
+
+  it("counts each boot request, which the boot overlay replays on (spec 02 section 12)", () => {
+    const store = createUiStore();
+    expect(store.getState().bootRequest).toBe(0);
+    store.getState().requestBoot();
+    store.getState().requestBoot();
+    expect(store.getState().bootRequest).toBe(2);
+  });
+
+  it("numbers each drawer request, so the same command twice is two requests (spec 03 section 3.3)", () => {
+    const store = createUiStore();
+    expect(store.getState().drawerRequest).toBeNull();
+    store.getState().requestDrawer("colophon", null);
+    expect(store.getState().drawerRequest).toEqual({ n: 1, tab: "colophon", anchor: null });
+    store.getState().requestDrawer("colophon", "rules");
+    expect(store.getState().drawerRequest).toEqual({ n: 2, tab: "colophon", anchor: "rules" });
   });
 
   it("two stores share nothing", () => {

@@ -127,16 +127,22 @@ export type GateCard = {
 };
 
 // The ask text is UI state (spec 02 §9.2), passed in by the gate's island: it is the one place it
-// reaches a run card, and only while no run has started (spec 02 §7.3's typing row).
-export function gateCard(state: RunState, askText = ""): GateCard {
-  if (state.source === "mcp") return { s: "quiet", verdict: "not used · mcp", checks: NO_CHECKS };
-  if (state.status === "idle" && askText.length > 0) {
+// reaches a run card, and only while no run is in progress (spec 02 §7.3's typing row, D-047): before
+// any run, or once the last one has ended. `askUnknown` is the ask box's verdict on a command that
+// matched none or several (spec 03 §3.3), shown on the same terms until the box changes.
+export function gateCard(state: RunState, askText = "", askUnknown = false): GateCard {
+  const inProgress = state.status === "running" || state.status === "awaiting-approval";
+  if (!inProgress && askUnknown) {
+    return { s: "listen", verdict: "unknown · try /help", checks: NO_CHECKS };
+  }
+  if (!inProgress && askText.length > 0) {
     return {
       s: "listen",
       verdict: askText.startsWith("/") ? "command" : `${askText.length} chars`,
       checks: NO_CHECKS,
     };
   }
+  if (state.source === "mcp") return { s: "quiet", verdict: "not used · mcp", checks: NO_CHECKS };
   const gate = state.gate;
   if (gate === null) {
     return state.status === "running"
