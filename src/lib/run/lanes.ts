@@ -258,5 +258,5 @@ export function bySeq(
   answer: readonly AgentEvent[],
 ): readonly AgentEvent[] {
   if (answer.length === 0) return run;
-  return [...run, ...answer].toSorted((a, b) => a.seq - b.seq);
+  return [...run, ...answer].sort((a, b) => a.seq - b.seq);
 }
