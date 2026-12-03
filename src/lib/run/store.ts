@@ -128,8 +128,8 @@ export function useRunStateLabel(): RunLabel {
 
 // The gate's island passes the UI store's ask text (spec 02 §7.3); the run store never reads the UI
 // store (rule 2).
-export function useGate(askText = ""): GateCard {
-  return useRunShallow((run) => gateCard(run, askText));
+export function useGate(askText = "", askUnknown = false): GateCard {
+  return useRunShallow((run) => gateCard(run, askText, askUnknown));
 }
 
 export function useLoop(): {

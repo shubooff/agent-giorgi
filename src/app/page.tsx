@@ -9,7 +9,7 @@ import { e2e } from "@/env";
 import { bootLines } from "@/lib/boot";
 import { registry } from "@/lib/content/registry";
 import { currentRelease } from "@/lib/release";
-import { STATE_PRESETS } from "@/lib/replay/state-presets";
+import { QUERY_FIXTURES, STATE_PRESETS } from "@/lib/replay/state-presets";
 import { RunStoreProvider } from "@/lib/run/store";
 import { UiStoreProvider } from "@/lib/ui/store";
 
@@ -25,7 +25,9 @@ export default function Page(): ReactNode {
     <RunStoreProvider config={{ model, tools, contextCards }}>
       <UiStoreProvider>
         <TraceMetaProvider>
-          <RunPlayer>
+          {/* Until S-6 records traces, a query plays its fixture, and only in a build made with the
+              flag (rule 19, `query-source.ts`). */}
+          <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null}>
             <TopBar />
             <Board />
             {/* Spec 02 section 12: rendered hidden and empty; the head script and the island show it. */}

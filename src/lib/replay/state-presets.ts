@@ -1,4 +1,5 @@
 import type { StatePresets } from "./fixture-states";
+import type { QueryFixtures } from "./query-source";
 
 // The eight presets of spec 03 section 9.2, and the state URLs `/e2e/states` builds its
 // run-dependent states from (spec 03 section 9.3): the one place a fixture is named in `src/`.
@@ -77,3 +78,13 @@ export const SHEET_RUNS = {
   // An MCP client's run: no gate, no context, one call.
   mcp: "?state=mcp",
 } as const;
+
+// The fixture each featured query plays until S-6 records `traces/` (spec 03 section 1; the roadmap's
+// S-6: "the chips play them instead of the fixtures"). Only the queries a fixture was written for:
+// `fit-run` is the main run's own prompt and `mcp-run` the MCP query's call, so each plays the query
+// it is a recording of. A query with no entry plays nothing and the board shows the loader's
+// `run-error` (`query-source.ts`). Read by the server only, like the presets above.
+export const QUERY_FIXTURES: QueryFixtures = {
+  fit: "fit-run",
+  "mcp-skills": "mcp-run",
+};

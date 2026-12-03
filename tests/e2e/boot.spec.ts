@@ -112,8 +112,18 @@ test("any key skips it, and the key still does its own work", async ({ page }) =
   await expect(overlay(page)).toBeHidden();
   expect(await seen(page)).toBe("1");
   // Tab moved focus to the first control, the brand, behind the overlay it skipped: the boot never
-  // consumes a key (spec 02 section 12).
+  // consumes a key (spec 02 section 12, D-048).
   await expect(page.locator('[data-region="top-bar"] .brand')).toBeFocused();
+});
+
+test("/ skips it and still focuses the ask box with the slash in it (D-048)", async ({ page }) => {
+  await page.goto("/");
+  await expect(overlay(page)).toBeVisible();
+  await page.keyboard.press("/");
+  await expect(overlay(page)).toBeHidden();
+  const input = page.locator('[data-region="ask"] input');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("/");
 });
 
 test("a click skips it, and the overlay takes no focus", async ({ page }) => {
@@ -219,6 +229,20 @@ test("the mark replays the boot, ignoring the key", async ({ page }) => {
   // The click that asked for it did not skip it, and the replay closed the drawer.
   await expect(lines(page).first()).toBeVisible();
   await expect(page.locator('[data-region="drawer"]')).not.toHaveAttribute("data-drawer", "open");
+  await expect(overlay(page)).toBeHidden({ timeout: 6000 });
+});
+
+test("/replay replays it from the ask box", async ({ page }) => {
+  await page.goto("/");
+  await overlay(page).click();
+  await expect.poll(() => boot(page), { timeout: 4000 }).toBeNull();
+  const input = page.locator('[data-region="ask"] input');
+  await input.fill("/replay");
+  await input.press("Enter");
+  await expect(overlay(page)).toBeVisible();
+  expect(await boot(page)).toBe("play");
+  // The Enter that asked for it did not skip it.
+  await expect(lines(page).first()).toBeVisible();
   await expect(overlay(page)).toBeHidden({ timeout: 6000 });
 });
 
