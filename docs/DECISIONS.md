@@ -58,6 +58,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-040 | U-2's board stands where it and the idle and welcome boards disagree | — | — |
 | D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere; the board's heads are headings | amends spec 02 §1 and §3, spec 03 §3 and §5.1, spec 07 §5, spec 08 §4.3 | — |
 | D-042 | U-5's card states: islands render their own element; where the running, answer, trace and MCP boards and the specs disagree | amends spec 02 §4.2, §7.2, §7.4, §7.5; spec 07 §3.4, §3.5, §4.1; spec 09 §7.3 | — |
+| D-044 | U-6's run timeline: the events row ticks the answer channel; a bar is as wide as its duration; where the boards and the specs disagree | amends spec 02 §2 and §8, spec 07 §3.6, spec 03 §9.3 | — |
 
 ---
 
@@ -689,3 +690,28 @@ Known limits: the gate's, cards' and contact card's other statuses stay hand-bui
 Why: rule 3's honesty applies to verification too (rule 11), and a check that cannot see the dim reports a match the screen does not show.
 
 Known limits: the extractor itself is #151's; until it exists the by-hand check is the only one, and the effective-opacity step is in the skill.
+
+## D-044 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Where U-6's run timeline and the running, answer, trace and MCP boards disagree, and what spec 02 §8 left open. Amends spec 02 §2 and §8 (items 1 to 4), spec 07 §3.6 (items 1 to 5) and spec 03 §9.3 (item 6). Decided under the owner's standing rule (D-037, as D-040): when a board and a spec disagree, Claude decides and records it.**
+
+1. **The events row ticks the answer channel too.** Spec 02 §8 ticks `RunState.events`, which never holds `text-delta` or `block` (rule 2). Every v19 board but MCP's ticks them: 25 ticks for `fit-run`, not 19. The boards stand. `lanes()` ticks every event it is given, and `bySeq(run, answer)` merges the run store's events with the answer accumulator's in `seq` order, as the Trace tab does (spec 03 §7). No segment reads the answer channel, so rows, axis and meta are unchanged. `useLanes(answer = [])` takes the accumulator's events. The accumulator is U-7's (#107) and was not in `batch/b-8` when U-6 was built, so `RunTimeline` passes none until #157 wires it.
+2. **A bar is exactly as wide as its measured duration.** v19's segment has 6 px of padding on each side in a `border-box`, so a bar shorter than 12 px is widened to 12 px: the boards draw a 20 ms open call as wide as a 46 ms one. The padding is now `min(6px, width / 2)`, with the width repeated as `--w`, so the box equals `durationMs / axisMs` of the track, with v19's 3 px floor. This holds where it matters most: on a live run's open calls and on a short MCP call. Each such bar on a board is waived for its width and padding (`shortBars` in `design/manifest.ts`). This is meant to last.
+3. **A label that does not fit is clipped by CSS with an ellipsis**, as spec 02 §8 already said. v19 measures each bar in script and writes the label, its first word (`#1`) or nothing. The page measures nothing (rule 9). The full label, the measured duration and the offsets are in `title` and in the accessible name, with `role="img"`, because an `aria-label` on a plain `div` is not announced and axe flags it. Segment text is run-dependent and compared by style (spec 08 §5.1).
+4. **Errors are marked, and the run's openness is on the lanes.**
+   - A bar closed by a `tool-error`, and a bar still open when the run ended, carry `data-error` and take `signal-hitl`. The `Segment` type gains `error`; the second case is read from its null end.
+   - Their accessible names end `· error` and `· no result`.
+   - The lanes `<figure>` and the last tick carry `data-open` while the run is live; the now line shows only then.
+   - `Timeline` gains `totalMs`, `run-finish`'s, so the meta reads the recorded total: `1 call · 46 ms` on a 1000 ms axis, as the MCP board does.
+5. **Ticks take v18's colours, plus hitl.** `run-start` and `gate-result` take eval, `context-ready` context, `tool-call` and `tool-result` tool, and everything else agent, as the boards do. `tool-error`, `approval-request` and `run-error` take hitl, which no board shows.
+6. **`/e2e/states` draws the timeline** live, done, with a tool error, after a run-error and on an MCP run. It uses the same view as the island (`TimelineView`, D-042 item 1), over the played runs of `SHEET_RUNS`, which gains `mcp`.
+
+- Compared by hand on the 14 timeline boards at 1440, 820 and 390 against a flagged local production build, with effective opacity (D-043). Rows, segment boxes and colours, grid, now line, axis and meta match, under reduced motion too. What still differs:
+  - the answer channel's ticks (item 1, #157);
+  - the drawer's dim on the answer, trace and MCP boards (U-7, #107);
+  - the phone boards' 8 px offset (U-11, #111);
+  - the short bars (item 2, waived).
+
+Why: rule 3 (every position is a recorded `atMs`, and a box drawn wider than its duration is a number the run did not produce), and rule 9 (nothing on the page measures itself).
+
+Known limits: until #157 the events row has 19 ticks for `fit-run` where the boards have 25, so no timeline region is `enforced`. The waivers stay until `pnpm test:design` (#151) can check that each still matches an element.

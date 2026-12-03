@@ -7,12 +7,14 @@ import {
   GateView,
   ToolCardView,
 } from "@/components/board/card-views";
+import { TimelineView } from "@/components/board/TimelineView";
 import { RunStateView } from "@/components/shell/RunStateLabel";
 import { e2e } from "@/env";
 import { registry } from "@/lib/content/registry";
 import { fixtureFileSource } from "@/lib/replay/fixture-file";
 import { startStateRun } from "@/lib/replay/fixture-states";
 import { SHEET_RUNS, STATE_PRESETS } from "@/lib/replay/state-presets";
+import { lanes } from "@/lib/run/lanes";
 import { createRunStore } from "@/lib/run/run-store";
 import {
   type CardView,
@@ -29,6 +31,7 @@ import {
   toolCard,
 } from "@/lib/run/selectors";
 import { type CallState, initialState, type RunState } from "@/lib/run/state";
+import { drawTimeline } from "@/lib/run/timeline";
 import {
   type CallStatus,
   type ContextCardStatus,
@@ -52,8 +55,10 @@ import {
 // (`SHEET_RUNS`): the running agent card, the finished one, the errored tool and its message, and
 // the run-error's message. The rest (the gate's and the cards' resting states, awaiting approval,
 // sending, denied) is a small hand-built run state that no fixture reaches yet, read through the same
-// selectors, so the sheet shows what the selectors say and nothing the board could not. The timeline, the answer cards, the draft
-// card and the badge's words are their own tasks' (U-6, U-7, U-13, U-4) and are added by them.
+// selectors, so the sheet shows what the selectors say and nothing the board could not. The run
+// timeline is drawn by its own view from `lanes()` over the same played runs: live, done, a tool
+// error, a run-error and an MCP run. The answer cards, the draft card and the badge's words are
+// their own tasks' (U-7, U-13, U-4) and are added by them.
 //
 // Test builds only (rule 19): without NEXT_PUBLIC_E2E the route is a prerendered 404, which
 // `pnpm check:routes` asserts, and nothing is read or played.
@@ -270,6 +275,14 @@ export default async function StatesPage(): Promise<ReactNode> {
     finished: await stateRun(SHEET_RUNS.finished),
     toolError: await stateRun(SHEET_RUNS.toolError),
     error: await stateRun(SHEET_RUNS.error),
+    mcp: await stateRun(SHEET_RUNS.mcp),
+  };
+  const timelines = {
+    live: runs.running,
+    done: runs.finished,
+    "tool error": runs.toolError,
+    error: runs.error,
+    mcp: runs.mcp,
   };
   const AGENTS = agents(runs);
   const LABEL_RUNS = labelRuns(runs);
@@ -332,6 +345,19 @@ export default async function StatesPage(): Promise<ReactNode> {
             <section className="tools w-[272px]" data-region="tools" aria-label={view.s}>
               <ToolCardView tool={tool} mcpTag={config.ui.mcp.tag} view={view} />
             </section>
+          </Status>
+        ))}
+      </Sheet>
+
+      <Sheet title="run timeline">
+        {Object.entries(timelines).map(([name, run]) => (
+          <Status key={name} name={name}>
+            <div className="w-[726px]">
+              <TimelineView
+                ui={config.ui.timeline}
+                view={drawTimeline(lanes(run.events), config.ui.timeline.idle)}
+              />
+            </div>
           </Status>
         ))}
       </Sheet>
