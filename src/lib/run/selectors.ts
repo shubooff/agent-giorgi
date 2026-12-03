@@ -93,6 +93,16 @@ export function meter(state: RunState): string {
   return `${plural(state.callOrder.length, "call", "calls")} · ${formatMs(state.totalMs)}`;
 }
 
+// The think line (spec 02 §7.2, D-042 item 2 as amended by D-043): the config's idle sentence before
+// any run; after a `run-error`, that event's message, which is the one place on the board it is
+// true (spec 07 §4.1, `run-error` 1a); otherwise empty until the answer accumulator (U-7) gives it
+// the text the model wrote in the current step. Never a phrase of its own (rule 3).
+export function thinkLine(state: RunState, idle: string): string {
+  if (state.status === "idle") return idle;
+  if (state.status === "error") return state.errorMessage ?? "";
+  return "";
+}
+
 export type GateCard = {
   readonly s: GateStatus;
   readonly verdict: string;

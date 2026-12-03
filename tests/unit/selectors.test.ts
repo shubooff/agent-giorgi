@@ -14,6 +14,7 @@ import {
   type RunConfig,
   runStateLabel,
   stepCounter,
+  thinkLine,
   toolCard,
 } from "@/lib/run/selectors";
 import { initialState, type RunState } from "@/lib/run/state";
@@ -187,6 +188,19 @@ describe("step counter and meter (7.2)", () => {
     expect(meter(at(ALL_RUNS.fit, "eval-result"))).toBe("");
     expect(meter(reduceAll(initialState(), ALL_RUNS.fit))).toBe("4 calls · 6.1 s");
     expect(meter(reduceAll(initialState(), ALL_RUNS.mcp))).toBe("1 call · 46 ms");
+  });
+
+  it("the think line: the idle sentence, empty during and after a run, a run-error's message", () => {
+    const idle = agentConfig.ui.agent.idle;
+    expect(thinkLine(initialState(), idle)).toBe(idle);
+    expect(thinkLine(at(ALL_RUNS.fit, "tool-call"), idle)).toBe("");
+    expect(thinkLine(reduceAll(initialState(), ALL_RUNS.fit), idle)).toBe("");
+    // A run-error mid-run and one with no run behind it (a trace that failed to load): the line
+    // carries the event's message, as spec 07 section 4.1's run-error row says (D-043).
+    const midRun = reduce(at(ALL_RUNS.fit, "tool-call"), runError);
+    expect(midRun.status).toBe("error");
+    expect(thinkLine(midRun, idle)).toBe("the stream broke");
+    expect(thinkLine(reduce(initialState(), runError), idle)).toBe("the stream broke");
   });
 
   it("formats as v18 does", () => {

@@ -29,6 +29,7 @@ import {
   type RunLabel,
   runStateLabel,
   stepCounter,
+  thinkLine,
   toolCard,
 } from "./selectors";
 import { initialState, type RunState } from "./state";
@@ -134,6 +135,10 @@ export function useLoop(): {
 
 export function useStepCounter(): string {
   return useRun(stepCounter);
+}
+
+export function useThinkLine(idle: string): string {
+  return useRun((run) => thinkLine(run, idle));
 }
 
 export function useMeter(): string {

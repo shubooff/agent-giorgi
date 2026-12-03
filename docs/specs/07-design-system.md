@@ -304,7 +304,7 @@ Padding 20/22/18 (16/18/14 at tablet, 14/14/12 on a phone), gap 14.
 | Model badge | `mono-badge`, `text-faint`, from the config; hidden on a phone |
 | Step counter (`data-part="round"`) | `mono-badge`, `text-muted`, right-aligned (spec 02 §7.2) |
 | Loop | four steps — Plan, Call, Read, Answer — in a row of four (two by two on a phone), gap 8. Each: `radius-chip`, `bg-sunken`, `border-subtle`, padding 12 (9/10 at tablet, 8/10 on a phone), a name in `mono-badge` and a caption from the config (v18: "which tools?", "in parallel", "enough yet?", "cards + one line") in sans 400 12/16, `text-muted` |
-| Text line (`data-part="think"`) | sans 400 13/18, `text-muted`, one line with ellipsis (wrapping on a phone), a caret `▍` in `signal-agent` that blinks while the agent is active. Before any run it shows the config's idle sentence (`config.ui.agent.idle`, spec 02 §1), as the v19 boards do; during a run it shows only text the model wrote in the current step (D-028), otherwise it is empty, never a canned phrase |
+| Text line (`data-part="think"`) | sans 400 13/18, `text-muted`, one line with ellipsis (wrapping on a phone), a caret `▍` in `signal-agent` that blinks while the agent is active. Before any run it shows the config's idle sentence (`config.ui.agent.idle`, spec 02 §1), as the v19 boards do; during a run it shows only text the model wrote in the current step (D-028); after a `run-error` it shows that event's message (section 4.1, D-043); otherwise it is empty, never a canned phrase |
 | Meter (`data-part="meter"`) | `mono-badge`, `text-faint`: `N calls · <totalMs>` from `run-finish`; hidden on a phone. v18's "sample timings" is not carried |
 
 The agent card has no `data-s` of its own (spec 02 §2); its core and caret follow the board's `data-run`:

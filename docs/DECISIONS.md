@@ -646,7 +646,7 @@ Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the dr
 
 ## D-043 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2).**
+**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2), D-042 item 2, spec 02 §4.2 and §7.2 and spec 07 §3.5 (item 3).**
 
 1. **Each play stamps its own `runId` on the `run-start` it emits.** The player emitted the trace's own `run-start`, and the reducer ignores a `run-start` whose `runId` is the current one (spec 02 §6), so playing the same trace twice left the board on the first run, and restarting mid-run carried the old run on with the new events dropped. Spec 03 §2 already said a restart starts "with its own `runId`"; nothing produced one. The player now appends a play number (`fit-1#3`), counted once per page load across every player and cut to the schema's 64 characters. No other field of any event changes, so every `atMs`, count and duration on screen is still the recorded one (rule 3).
 
@@ -665,3 +665,11 @@ Known limits: the count is per page load, so two page loads both start at `#1`; 
 Why: spec 00 §6 keeps server values out of the client, and a list of the deployment's secret names is not the browser's business.
 
 Known limits: a future island that must know whether the route is on (the boot overlay, the heartbeat) gets `enabled` from the presets as well, or a prop of its own from the server.
+
+3. **After a `run-error` the think line shows the event's message.** D-042 item 2 said the line shows the idle sentence before a run "and nothing after"; spec 07 §4.1's `run-error` row (1a) says the message goes "in the text line and the live region". The two disagreed, and on the page the message was on no element: the drawer's status line, which also shows it, is U-7's. The row stands and D-042 item 2 is amended: the selector `thinkLine(state, idle)` returns the idle sentence while `idle`, the `run-error`'s `message` while `error`, and nothing otherwise until the answer accumulator exists. The message is a field of the event (rule 3), so the line invents nothing; the caret stays off, because it shows only while `data-run` is `running`. The live region is U-8's.
+
+- Found by the review's finding 6: on `/?state=answer&fixture=no-such-run` the think line and the live region were empty while `data-run` read `error`.
+
+Why: rule 3 says the board shows what happened, and a run that failed must say why somewhere a visitor can read it.
+
+Known limits: a long message is cut by the line's ellipsis at desktop widths; the whole message is in the element, and the drawer's status line (U-7) shows it again.

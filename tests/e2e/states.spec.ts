@@ -155,21 +155,22 @@ test("pause and fixture override the preset: a rule-24 fixture reaches the page"
   await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "running");
 });
 
-for (const search of [
-  "?state=nope",
-  "?state=answer&fixture=no-such-run",
-  "?state=answer&pause=99",
-  "?state=answer&pause=soon",
-]) {
+for (const [search, message] of [
+  ["?state=nope", "state 'nope' is not one of"],
+  ["?state=answer&fixture=no-such-run", "trace 'no-such-run' could not be loaded"],
+  ["?state=answer&pause=99", "pause 99 is out of range"],
+  ["?state=answer&pause=soon", "pause 'soon' is neither a number nor 'last'"],
+] as const) {
   test(`${search} renders idle with the loader's run-error, never another state`, async ({
     page,
   }) => {
     await page.goto(`/${search}`);
     // The reducer takes the loader's run-error while idle (spec 02 section 6), so the board says
-    // error and no fixture's run is on it. The drawer's status line, which shows the message, is
-    // U-7's island.
+    // error and no fixture's run is on it. The think line carries the event's message (spec 07
+    // section 4.1, D-043); the drawer's status line is U-7's island.
     await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "error");
     await expect(page.locator('[data-part="run-state"]')).toHaveAttribute("data-s", "error");
+    await expect(page.locator('[data-part="think"]')).toContainText(message);
     await expect(page.locator('[data-part="replay-badge"]')).toHaveText("REPLAY");
   });
 }

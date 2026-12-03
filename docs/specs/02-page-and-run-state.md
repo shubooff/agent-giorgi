@@ -131,7 +131,7 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `ReplayBadge` | `src/components/shell/ReplayBadge.tsx` | `useRunMode()` and the trace envelope (spec 03 §2) | the badge text; the only reader of the mode (rule 4) |
 | `ContextCardState` | `src/components/board/ContextCardState.tsx` | `useContextCard(key)` | one card's `data-s` and line |
 | `GateState` | `src/components/board/GateState.tsx` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
-| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, the answer accumulator's current step text | the four steps' `data-s`, the counter, the think line, the meter |
+| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, `useThinkLine()` (the run-error's message; the answer accumulator's current step text once U-7 builds it) | the four steps' `data-s`, the counter, the think line, the meter |
 | `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` and line |
 | `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes()` | the rows, segments, ticks, axis and meta |
 | `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
@@ -261,7 +261,7 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 
 - **The counter** (`data-part="round"`): `idle` before a step; `step N` while step N is the last started; after `run-finish`, `N steps` (`1 step`) from `usage.steps` as `run-finish` carries it. An MCP run shows `mcp call`.
 - **The meter** (`data-part="meter"`): after `run-finish`, `<calls> calls · <totalMs>` (`1 call`), the duration formatted as v18's `fmtMs` does (`999 ms`, `2.1 s`); empty before. No "sample timings" wording (section 13).
-- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. Never a canned phrase. Until the accumulator exists (U-7), the line is empty for the whole of a run (D-042).
+- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. After a `run-error`, that event's `message` (spec 07 §4.1, D-043), including the loader's `run-error` that has no run behind it. Never a canned phrase. Until the accumulator exists (U-7), the line is empty for the whole of a run (D-042). The selector is `thinkLine(state, idle)`.
 
 ### 7.3 Gate card
 
