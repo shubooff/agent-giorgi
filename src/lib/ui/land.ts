@@ -18,8 +18,15 @@ export const CARD_LAND_TIMING = {
   fill: "backwards",
 } as const satisfies KeyframeAnimationOptions;
 
-// When each card of one list lands, from the times they mounted, in mount order: the nth one `n`
-// staggers after the list began.
+// When each card of one list lands, from the times they mounted, in mount order (D-046): the first
+// as it mounts, each later one at its mount or one stagger after the card before it landed, whichever
+// is later. A burst mounted together lands one stagger apart; a card of a later block waits at most
+// one stagger, not its place times the stagger.
 export function landTimes(mounts: readonly number[], stagger: number): readonly number[] {
-  return mounts.map((mounted, index) => mounted + index * stagger);
+  const lands: number[] = [];
+  for (const mounted of mounts) {
+    const previous = lands.at(-1);
+    lands.push(previous === undefined ? mounted : Math.max(mounted, previous + stagger));
+  }
+  return lands;
 }

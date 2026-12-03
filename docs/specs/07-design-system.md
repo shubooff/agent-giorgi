@@ -182,7 +182,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 
 **Delays are derived.** For every duration token the generator emits `--delay-after-<name>: var(--duration-<name>)` and the same in `tokens.delay`, plus `delay-none` = 0. A step that waits for an earlier step takes the delay token of what it follows; where it follows two steps that run together it takes the longer. Nothing is typed twice, and spec 08's interaction check computes the expected delay from section 4's table.
 
-**Staggers are multiples.** The nth of a staggered set has the delay `n × duration-<stagger>`, set as an inline custom property the CSS multiplies (`calc(var(--i) * var(--duration-stagger))`), so the check compares it with the token times the index. The answer cards are the one set animated by script: `AnswerPane` lands each with the Web Animations API as it mounts, with the delay in whole milliseconds, which a set mounted together reads as the token times the index (D-046).
+**Staggers are multiples.** The nth of a staggered set has the delay `n × duration-<stagger>`, set as an inline custom property the CSS multiplies (`calc(var(--i) * var(--duration-stagger))`), so the check compares it with the token times the index. The answer cards are the one set animated by script: `AnswerPane` lands each with the Web Animations API as it mounts, with the delay in whole milliseconds, which a set mounted together reads as the token times the index; a card that mounts later lands at its mount or one stagger after the card before it landed, whichever is later (D-046).
 
 The pacer's cost for each event (spec 02 §10.2) is a sum of the duration tokens of that event's rows in section 4, never a token of its own.
 
@@ -476,7 +476,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | `block` (the first) | 1 | none | the answer ticket, timeline → drawer | `offset-distance` | `ticket-answer` | `packet` | no ticket |
 | | 2 | after-ticket-answer | the drawer opens on Answer if it is closed; the skeleton goes | `transform` | `drawer` | `standard` | set at once |
 | | 3 | after-drawer | the card lands, once (WAAPI as it mounts; showing the pane again lands nothing, D-046) | `opacity` 0 → 1, `transform: translateY(6px)` → none | `card-land` | `standard` | set at once |
-| `block` (a later one) | 1 | none | the nth card lands after `n × stagger` | as above | `card-land` | `standard` | set at once |
+| `block` (a later one) | 1 | none | the card lands as it mounts, or one `stagger` after the previous card landed if that is later; cards mounted together land `n × stagger` apart (D-046) | as above | `card-land` | `standard` | set at once |
 | `eval-result` | 1 | none | the status line takes the verdict (spec 03 owns the words) | `color` | `status` | `standard` | set at once |
 | `run-finish` | 1a | none | the agent's loops stop (`data-run` becomes `finished`, `awaiting-approval` or `error`); the counter shows the step count; the meter the totals | `color` | `status` | `standard` | set at once |
 | | 1b | none | top-bar state → `done`, `busy` (awaiting approval) or `error` | `color` | `status` | `standard` | set at once |
