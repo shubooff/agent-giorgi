@@ -76,7 +76,7 @@ The style names are the design system's eight. v18's page sets most sizes direct
 | `mono-badge` | 600 10/12, 0.06em, upper case | 600 10/12, **0.08em**, upper case (`.mono-badge`): badges, tabs, loop step names, column heads |
 | `mono-code` | 400 12/18 | 400 11/18: raw JSON; 400 12/18: the MCP snippet and colophon rows |
 
-Sizes v18 uses that map to no style: 400 12/16 and 13/19 sans (tool descriptions, card text), 600 15/20 (card titles), 600 18/22 (card figures), 500 10/12 mono (tags, source ids, timeline segments), 600 9/12 mono (the `MCP` tag), 17 px (the ask input; 16 px below 1024 px, which also stops iOS zooming the field). B-6 maps each to a style or adds one; U-1 uses what is pinned.
+Sizes v18 uses that map to no style: 400 12/16 and 13/19 sans (tool captions, card text), 600 15/20 (card titles), 600 18/22 (card figures), 500 10/12 mono (tags, source ids, timeline segments), 600 9/12 mono (the `MCP` tag), 17 px (the ask input; 16 px below 1024 px, which also stops iOS zooming the field). B-6 maps each to a style or adds one; U-1 uses what is pinned.
 
 ### 2.3 Space
 
@@ -338,18 +338,18 @@ A card (padding 12/14/10, minimum 132 px high; 250 px fixed below 1024 px) with 
 
 ### 3.7 Tool cards
 
-Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab`, `draft_contact`, under a column head ("Tools · also over MCP"). Each: padding 10/12, the tool name in mono 500 12/16, an `MCP` tag (600 9/12 mono, `radius-badge`, `border-subtle`, `text-faint`) on the read tools MCP exposes, a 6 px status dot, a title in sans 500 14/18, a caption (`config.tools[n].caption`) in sans 400 12/16 `text-muted`, and a skeleton of two 7 px bars that replaces the caption while busy. Accent `signal-tool`; `draft_contact`'s accent is `signal-hitl`. Below 1024 px the descriptions and skeletons are hidden; on a phone the cards form a two-column grid, 64 px minimum height, without the `MCP` tag. At heights under 820 px the descriptions are hidden too.
+Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab`, `draft_contact`, under a column head ("Tools · also over MCP"). Each: padding 10/12, the tool name in mono 500 12/16, an `MCP` tag (600 9/12 mono, `radius-badge`, `border-subtle`, `text-faint`) on the read tools MCP exposes, a 6 px status dot, a title in sans 500 14/18, a caption (`config.tools[n].caption`) in sans 400 12/16 `text-muted`, and a skeleton of two 7 px bars that replaces the caption while busy. Accent `signal-tool`; `draft_contact`'s accent is `signal-hitl`. Below 1024 px, and at heights under 820 px from 768 px wide, the captions are hidden from view but stay in each card's accessible name (spec 02 §3.1), and the skeletons are hidden; on a phone the cards form a two-column grid, 64 px minimum height, without the `MCP` tag.
 
 | Tool `data-s` | Look |
 |---|---|
 | `idle` | dot `text-faint`; hover `border-active` |
 | `quiet` | `opacity-quiet` (a run is playing and has not called this tool) |
 | `active` | border accent at 60 %, dot accent and blinking, skeleton shown and pulsing, a 1 px accent line scanning down the card |
-| `done` | border accent at 30 %, dot accent, steady; the description returns |
-| `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the description with the error icon |
+| `done` | border accent at 30 %, dot accent, steady; the caption returns |
+| `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the caption with the error icon |
 | `awaiting` | `draft_contact` only: border and dot `signal-hitl`, the card pulsing (section 3.13) |
 | `sending` | `draft_contact` only, after **Approve and send**: border `signal-hitl` at 60 %, dot blinking, "sending" |
-| `denied` | `draft_contact` only: `border-active`, name and title `text-faint`, "denied" in place of the description |
+| `denied` | `draft_contact` only: `border-active`, name and title `text-faint`, "denied" in place of the caption |
 | `later` | `get_lab` (D-029): dashed `border-subtle`, name and title `text-faint`, "after launch"; `aria-disabled`, plays nothing, never changes state |
 
 A card's contract — input, output and MCP exposure, from the registry — shows in a tooltip on hover **and on focus** (v18: mouse only): 250 px wide, padding 10/12, `radius-card`, `bg-elevated`, `border-active`, `shadow-popover` if pinned, a 34 px label column in 600 9/15 mono `text-faint` and values in 400 11/15 mono `text-primary`. It sits beside its card and never covers it; it is not shown on a phone. Activating a card plays that tool's recorded run (spec 03).
@@ -462,7 +462,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | `tool-result` | 1a | none | the card → `done`; loops stop | `border-color`, `background-color` | `status` | `standard` | set at once |
 | | 1b | none | a result ticket, tool → agent | `offset-distance` 100 → 0 % | `ticket-result` | `packet` | no ticket |
 | | 1c | none | the segment closes at `durationMs` and takes its `-dim` colour | `background-color` | `status` | `standard` | set at once |
-| `tool-error` | 1a | none | the card → `error`; loops stop; the message and icon replace the description | `border-color`, `background-color`; `opacity` 0 → 1 of the message | `status`; `fast` | `standard` | set at once |
+| `tool-error` | 1a | none | the card → `error`; loops stop; the message and icon replace the caption | `border-color`, `background-color`; `opacity` 0 → 1 of the message | `status`; `fast` | `standard` | set at once |
 | | 1b | none | the segment closes at `durationMs` in `signal-hitl-dim` | `background-color` | `status` | `standard` | set at once |
 | | — | — | no ticket returns | — | — | — | — |
 | `step-finish` | — | — | no motion of its own; it may change the loop phase (section 4.2) | — | — | — | — |

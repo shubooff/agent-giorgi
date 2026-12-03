@@ -83,12 +83,12 @@ There is no `data-source` or `data-mode` on the root: only the badge knows wheth
 - The board's height is the viewport less the top bar (`100dvh`), and **the board never scrolls**. The context cards and the tool cards spread over the full height; inside `.mid` the ask box, gate, agent card and timeline stack, and the timeline takes the remaining height.
 - The drawer is positioned at the bottom of the board, over it, inset from both sides; closed, it is the tab bar alone (`size.bar-h`, 52 px in v18). The board reserves that bar's height in its bottom padding, so nothing is ever laid under the closed drawer.
 - All wires are drawn (section 11) and the idle heartbeat runs.
-- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' captions are hidden, so at desktop widths the board still does not scroll. A tablet's stack is taller than that and scrolls the page instead (section 3.2). The descriptions are still in the accessible name of each card (section 1).
+- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' captions are hidden, so at desktop widths the board still does not scroll. A tablet's stack is taller than that and scrolls the page instead (section 3.2). The captions are still in the accessible name of each card (section 1).
 
 ### 3.2 Tablet, 768 to 1023 px
 
 - Areas `"mid tools" / "ctx tools"`: the tools column on the right (224 px in v18), the context cards as a two-column grid under the centre column, the last card spanning both.
-- The timeline has a fixed height (250 px in v18). The owner's name in the top bar and the tool descriptions are hidden.
+- The timeline has a fixed height (250 px in v18). The owner's name in the top bar and the tool captions are hidden (still in each card's accessible name).
 - Wires: the gate, tool and answer wires only; the context cards' wires are not drawn and there is no heartbeat.
 - **The board fills the viewport under the top bar and grows past it when its content is taller.** The stack of ask box, gate, agent, timeline and context grid ends near 930 px (v19 at 820 px wide), so any tablet viewport shorter than about 1000 px would cut the context cards off. There the page scrolls, never the board (D-041), and the board's bottom padding still reserves the drawer's bar, so the last card scrolls clear of it.
 - The drawer is drawn as on desktop, but fixed to the bottom of the viewport, so its bar stays in view while the page scrolls; where the board fits the viewport, its box is the desktop one.
@@ -97,7 +97,7 @@ There is no `data-source` or `data-mode` on the root: only the badge knows wheth
 
 - One column in this order: ask box, gate, agent, timeline (250 px in v18), tool cards (two-column grid), context cards (two-column grid), drawer. The page scrolls; it never scrolls sideways (`overflow-x: clip` on the board).
 - No wires, no tickets, no heartbeat, no tool contracts (the `Wires` island renders nothing).
-- The loop is a two-by-two grid. Hidden: the owner's name, the meter, the `MCP` tags and the tool descriptions. **The REPLAY badge stays** (rule 4; v18 hides it, section 13).
+- The loop is a two-by-two grid. Hidden: the owner's name, the meter, the `MCP` tags and the tool captions. **The REPLAY badge stays** (rule 4; v18 hides it, section 13).
 - The drawer is in the page flow at the end of the column, full width and edge to edge, always expanded, with no toggle (v18; spec 03 §5.1). Safe-area insets pad the board and the drawer.
 - Controls are at least 44 px tall where v18 makes them so (the chips, the tabs, the top bar's links).
 
@@ -551,7 +551,7 @@ v18 is the design reference for layout, type, colour and motion. Its behaviour w
 23. **The gate lists three checks.** The app lists the four the gate runs, `length` included (D-030, rule 24); at narrow container widths they hide as section 3.4 says.
 24. **The phone drawer is kept as v18 has it**: in the page flow at the end of the column, full width, always expanded, with no toggle and no focus trap; its tabs still work (spec 03 §5.1).
 
-Three more, found by U-2 against the v19 idle boards and decided under spec 08 §2 until the owner rules; each is an open question in U-2's pull request, and the first two are typed waivers in `design/manifest.ts`:
+Three more, found by U-2 against the v19 idle boards and settled by D-040; the first two are typed waivers in `design/manifest.ts`, and the first ends when `get_lab` is built (#152):
 
 25. **The Tool list card says `6 tools`.** The model is given five while `get_lab` is `later`, and the card shows the config's count (rule 3): `5 tools · JSON schemas`.
 26. **The ask input inherits a 22 px line height.** The input uses the pinned `type-input` style, 17/24; its 60 px height fixes the box, so nothing moves.
