@@ -83,14 +83,15 @@ There is no `data-source` or `data-mode` on the root: only the badge knows wheth
 - The board's height is the viewport less the top bar (`100dvh`), and **the board never scrolls**. The context cards and the tool cards spread over the full height; inside `.mid` the ask box, gate, agent card and timeline stack, and the timeline takes the remaining height.
 - The drawer is positioned at the bottom of the board, over it, inset from both sides; closed, it is the tab bar alone (`size.bar-h`, 52 px in v18). The board reserves that bar's height in its bottom padding, so nothing is ever laid under the closed drawer.
 - All wires are drawn (section 11) and the idle heartbeat runs.
-- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' descriptions are hidden, so the board still does not scroll. The descriptions are still in the accessible name of each card (section 1).
+- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' captions are hidden, so at desktop widths the board still does not scroll. A tablet's stack is taller than that and scrolls the page instead (section 3.2). The descriptions are still in the accessible name of each card (section 1).
 
 ### 3.2 Tablet, 768 to 1023 px
 
 - Areas `"mid tools" / "ctx tools"`: the tools column on the right (224 px in v18), the context cards as a two-column grid under the centre column, the last card spanning both.
 - The timeline has a fixed height (250 px in v18). The owner's name in the top bar and the tool descriptions are hidden.
 - Wires: the gate, tool and answer wires only; the context cards' wires are not drawn and there is no heartbeat.
-- The drawer is positioned as on desktop.
+- **The board fills the viewport under the top bar and grows past it when its content is taller.** The stack of ask box, gate, agent, timeline and context grid ends near 930 px (v19 at 820 px wide), so any tablet viewport shorter than about 1000 px would cut the context cards off. There the page scrolls, never the board (D-041), and the board's bottom padding still reserves the drawer's bar, so the last card scrolls clear of it.
+- The drawer is drawn as on desktop, but fixed to the bottom of the viewport, so its bar stays in view while the page scrolls; where the board fits the viewport, its box is the desktop one.
 
 ### 3.3 Phone, below 768 px
 
@@ -562,7 +563,7 @@ Three more, found by U-2 against the v19 idle boards and decided under spec 08 �
 |---|---|
 | Every region is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` (spec 00 rule 9's name) with `javaScriptEnabled: false` at 1440, 820 and 390: every region of section 1 by its `data-region`, each card with its config text and idle `data-s`, the four drawer panels visible, the ask box's `/resume` link, no boot overlay. U-2's "done when" |
 | The attributes are the ones section 2 lists | `tests/e2e/attributes.spec.ts`: each attribute exists with a value from its list, at idle and in the `running` and `answer` states |
-| The layout follows the breakpoints in CSS alone | `tests/e2e/page.spec.ts` at 1440, 1024, 1023, 820, 768, 767 and 390: the grid areas, the board not scrolling at desktop widths (short screens at 1440 × 800 included), nothing laid under the closed drawer, no sideways scroll at any width from 360 to 1920 |
+| The layout follows the breakpoints in CSS alone | `tests/e2e/page.spec.ts` at 1440, 1024, 1023, 820, 768, 767 and 390: the grid areas, the board not scrolling at desktop widths (short screens at 1440 × 800 included), a short tablet (820 × 700 and 900 × 700) scrolling the page until its last context card is clear of the drawer's bar while the board itself never scrolls, nothing laid under the closed drawer, no sideways scroll at any width from 360 to 1920 |
 | The gate's container queries | the same suite resizes the gate's container across 520 and 380 px and asserts which parts are visible, and that the checks stay in the accessibility tree |
 | Every row of the reducer's table | `tests/unit/reducer.test.ts`, one case per row, named by event and guard; a totality sweep applying every event type in every status; `reduce(s, textDelta) === s` and the same for `block`; a repeated `tool-result` returns the state by reference; two calls to one tool with the first result arriving after the second call both land and nothing is dropped. U-3's "done when" |
 | The contact sequence after `run-finish` | the same suite: approve then `tool-result` → `finished`, approval `sent`; approve then `tool-error` → `finished`, approval `failed`; deny → `finished`, call `denied`, never `awaiting-approval`; any other event after `run-finish` is ignored and `dropped` stays the same |

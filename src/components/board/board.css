@@ -2,8 +2,9 @@
    from the pinned v19 boards. Every colour, duration and easing is a token (rules 7 and 8); the
    lengths are v19's layout values. The run's statuses are styled by the islands' tasks (U-5, U-6). */
 @layer components {
-  /* Desktop and tablet: the board fills the viewport under the top bar and never scrolls. */
-  @media (min-width: 768px) {
+  /* Desktop: the board fills the viewport under the top bar and never scrolls. A tablet scrolls
+     the page when the viewport is shorter than the board's content (spec 02 section 3.2, D-041). */
+  @media (min-width: 1024px) {
     body:has([data-region="board"]) {
       overflow: hidden;
     }
@@ -448,10 +449,12 @@
     }
   }
 
-  /* Tablet: the same board, one step smaller. */
+  /* Tablet: the same board, one step smaller. It fills the viewport under the top bar and grows
+     past it when its content is taller, so every context card can be reached (D-041). */
   @media (min-width: 768px) and (max-width: 1023px) {
     .board {
-      height: calc(100dvh - 52px);
+      height: auto;
+      min-height: calc(100dvh - 52px);
       row-gap: 16px;
     }
     .mid {

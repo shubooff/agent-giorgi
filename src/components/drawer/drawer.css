@@ -196,6 +196,11 @@
   }
 
   @media (min-width: 768px) and (max-width: 1023px) {
+    /* Fixed to the viewport's bottom, so its bar stays in view while a short tablet scrolls the
+       page; where the board fits the viewport this is the same box as on desktop (D-041). */
+    .drawer {
+      position: fixed;
+    }
     .drawer__b {
       padding: 16px 20px 22px;
     }

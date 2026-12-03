@@ -588,7 +588,7 @@ Known limits: the waivers stay until `pnpm test:design`, which has no task yet (
 
 ## D-041 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1).**
+**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1), spec 02 §3.1 and §3.2 (item 2).**
 
 1. **Closed on desktop and tablet, the drawer's panels are `visibility: hidden`**, not only translated out of view. The welcome pane's start chips were in the tab order under the closed bar, and focusing one made the browser scroll the board, which never scrolls (spec 02 §3.1). `DrawerTabs` (U-7) shows the panels while the drawer is open; the `<noscript>` style shows them without JavaScript; the phone's drawer is always open and its panels are never hidden. "Nothing is made inert" (spec 03 §5.1, spec 07 §5) still holds for everything outside the drawer: hiding the drawer's own closed panels traps nothing.
 
@@ -597,4 +597,13 @@ Known limits: the waivers stay until `pnpm test:design`, which has no task yet (
 Why: a control the visitor cannot see must not take focus (WCAG 2.4.7), and the board must not move under a closed drawer.
 
 Known limits: U-7 has to keep the panels visible until the closing `transform` ends, or they vanish before the drawer slides down.
+
+2. **A tablet (768 to 1023 px) shorter than the board's content scrolls the page.** The board is at least the viewport less the top bar and grows to its content; `body` no longer hides overflow below 1024 px; the drawer is fixed to the viewport's bottom, so its bar stays in view, and the board's bottom padding still reserves the bar, so the last context card scrolls clear of it. Spec 02 §3.1's "the board does not scroll" now holds at desktop widths only, as it already did in fact; at a tablet width it never held below about 980 px of height.
+
+- Found by the review's finding 2: at 820 wide the stack ends near y = 929 whatever the height, and at 900 × 700 the card "Limits" sat at y = 883 under a drawer at 648, with neither `window` nor the board able to scroll. Measured after the change on a local production build: at 820 × 700 and 900 × 700 the page scrolls 297 px and the last card ends at 630, 18 px above the drawer's bar at 648; at 820 × 1180 and 768 × 1024 nothing scrolls and the drawer's box is the one it had before.
+- Compacting further could not make it fit: ask, gate, agent, the 132 px minimum timeline and the context grid alone are taller than a 700 px tablet's board.
+
+Why: spec 02 §3 promises every card at every width, and a card the visitor cannot reach is not on the page. The 820 × 1180 boards are unchanged, because the board still fits there.
+
+Known limits: on a short tablet the context cards pass under the fixed bar while the page scrolls, as content passes under any fixed footer.
 

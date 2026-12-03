@@ -50,6 +50,44 @@ for (const viewport of [
   });
 }
 
+// Spec 02 section 3.2 and D-041 (review of batch b-6, finding 2): a tablet shorter than the board's
+// content scrolls the page, so every context card can be reached; the drawer stays at the bottom of
+// the viewport and the last card scrolls clear of its bar.
+for (const viewport of [
+  { width: 820, height: 700 },
+  { width: 900, height: 700 },
+]) {
+  test(`every context card is reachable at ${viewport.width} x ${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    const last = page.locator("[data-context]").last();
+    await last.scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 2000);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollHeight -
+            document.documentElement.clientHeight -
+            window.scrollY,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
+    const card = await last.boundingBox();
+    const drawer = await box(page, "drawer");
+    if (card === null) throw new Error("the last context card has no box");
+    expect(card.y).toBeGreaterThanOrEqual(0);
+    expect(card.y + card.height).toBeLessThanOrEqual(drawer.y + 1);
+    expect(drawer.y + drawer.height).toBeLessThanOrEqual(viewport.height + 1);
+    // The page scrolls, never the board (spec 02 section 3.1).
+    expect(
+      await page.locator('[data-region="board"]').evaluate((element) => element.scrollTop),
+    ).toBe(0);
+  });
+}
+
 test("at 1440 the columns are context, the middle, then tools", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
