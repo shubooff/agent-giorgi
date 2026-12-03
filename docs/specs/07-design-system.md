@@ -234,7 +234,7 @@ A named element inside a region that has no accessible name carries one of spec 
 | Part | Look | Source |
 |---|---|---|
 | Brand (`button`) | squared-G mark (14 px) and `agent://giorgi-shubitidze` in mono 500 13/16; mark in `text-primary`, not amber (section 7). Activating it replays the boot | the URI from the config (rule 15) |
-| Version tag (`a`) | `mono-badge`, 1 px `border-subtle`, `radius-badge`, `text-muted`; hover `text-primary` and `border-active`. On a phone, borderless with a 36 px hit area | `src/lib/version.ts` (D-035): the latest tag, or `untagged`; links to that tag's release |
+| Version tag (`a`, or `span` when untagged) | `mono-badge`, 1 px `border-subtle`, `radius-badge`, `text-muted`; the link's hover `text-primary` and `border-active`. On a phone, borderless with a 36 px hit area | `src/lib/version.ts` (D-035, D-048): the latest release tag (`v…`), a link to that tag's release titled from `config.ui.top.versionTitle`; or `untagged` (`config.ui.top.untagged`), a plain span, because there is no release to open |
 | Who | sans 500 13/18, `text-muted`, ellipsis; hidden below 1024 px | config |
 | Repository link | GitHub mark (15 px) and the repository name in mono 500 12/16, `text-muted`; the name hidden on a phone | config |
 | Run state | `mono-badge` with a 6 px dot; see below; its word visually hidden below 380 px | run store |
@@ -414,7 +414,7 @@ A full-width panel at the bottom of the board (16 px from each side, honouring s
 
 ### 3.12 The boot overlay
 
-In the HTML but `hidden` (spec 02 §12), fixed over the whole viewport, `bg-canvas`, a centred column `min(520px, 100vw − 40px)` wide: the mark (16 px) and the URI in mono 500 14/18, the lines in mono 400 12/18 `text-muted` (190 px minimum), a 2 px progress bar on `border-subtle` filled in `text-primary`, and a skip hint in `mono-badge` `text-faint` ("Press any key to skip", or "Tap to skip" on a coarse pointer). Each line's dotted leader is `text-faint`; its value is `text-primary` — not green or amber (section 7) — and is a count or a name from the registry, the config or `version.ts`, never a claim such as `ok` or `signed` (spec 02 §12 owns the lines; U-11). The mark is `text-primary` and blinks while the lines run.
+In the HTML but `hidden` (spec 02 §12), fixed over the whole viewport, `bg-canvas`, a centred column `min(520px, 100vw − 40px)` wide: the mark (16 px) and the URI in mono 500 14/18, the lines in mono 400 12/18 `text-muted` (190 px minimum), a 2 px progress bar on `border-subtle` filled in `text-primary`, and a skip hint in `mono-badge` `text-faint` ("Press any key to skip", or "Tap to skip" on a coarse pointer). Each line's dotted leader is `text-faint`; its value is `text-primary` — not green or amber (section 7) — and is a count or a name from the registry, the config or `version.ts`, never a claim such as `ok` or `signed` (spec 02 §12 owns the lines; U-11). The mark is `text-primary` and blinks while the lines run; in the state route's held frame nothing moves, the mark included (spec 03 §9.2, D-048). The hint is "Tap to skip" under `(hover: none) and (pointer: coarse)`, as v18 has it.
 
 It runs once per tab, never by itself under reduced motion (`/replay` then shows every line at once with no animation), and never without JavaScript: the overlay is `hidden` in the HTML and only spec 02 §12's inline head script shows it, so a page without JavaScript shows the board at once. Any key or click skips it.
 

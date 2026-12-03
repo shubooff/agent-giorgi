@@ -13,7 +13,11 @@ import type { DrawerTab } from "@/lib/schema";
 // U-4 creates it because the state route (spec 03 section 9.2) sets the drawer and its tab. The
 // drawer's tabs (U-7, DrawerTabs) read and write `drawerOpen` and `tab`; the ask box (U-9) writes
 // `askText` and `askUnknown`, and asks the drawer and the boot for what its commands do through the
-// two requests below; the boot (U-11) extends it with its own fields.
+// two requests below.
+//
+// `bootRequest` is the one seam between the boot (U-11) and the slash commands (U-9): a counter
+// that `requestBoot()` raises. The overlay replays the boot when it changes, unless a run is in
+// progress (spec 02 section 12); the mark and `/replay` call it and know nothing else.
 
 export type TraceView = "events" | "json";
 
@@ -117,4 +121,14 @@ export function useRequestDrawer(): (tab: DrawerTab, anchor: string | null) => v
 export function useUiSnapshot(): () => UiFields {
   const store = useUiStore();
   return () => store.getState();
+}
+
+// Call `listener` whenever `bootRequest` changes, outside React's render: the overlay replays from
+// here, so a request is never lost to a render that batched two of them. Returns the unsubscribe.
+export function useBootRequests(): (listener: () => void) => () => void {
+  const store = useUiStore();
+  return (listener) =>
+    store.subscribe((state, previous) => {
+      if (state.bootRequest !== previous.bootRequest) listener();
+    });
 }

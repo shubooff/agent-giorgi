@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./helpers/boot-seen";
 import config from "../../agent.config";
 
 // Spec 03 section 3 and D-031 (review of batch b-6, finding 3): with live questions off, submitting

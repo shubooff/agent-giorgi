@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./helpers/boot-seen";
 import config from "../../agent.config";
 import { tokens } from "../../src/lib/motion/tokens";
 

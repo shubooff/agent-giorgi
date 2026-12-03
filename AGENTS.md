@@ -85,18 +85,18 @@ _Filled in as each command comes into existence. Keep this section current._
 
 The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On this machine call each as `corepack pnpm <script>`.
 
-- `dev` — `next dev` on port 3000 (the preview pane starts this).
-- `build` — `next build`. Writing `src/lib/version.ts` first (D-035, `scripts/write-version.mjs`) arrives with U-11.
+- `dev` — writes `src/lib/version.ts` offline, then `next dev` on port 3000 (the preview pane starts this).
+- `build` — writes `src/lib/version.ts` (`scripts/write-version.mjs`: the latest `v…` release tag, or `untagged`; a shallow clone fetches its tags once; D-035 as amended by D-048), then `next build`. The module is git-ignored.
 - `start` — `next start`.
 - `lint` — `oxlint` over `src`, `agent.config.ts`, `tests`.
 - `format` — `oxfmt` write. `format:check` — `oxfmt` check, no writes.
-- `typecheck` — `tsc --noEmit`.
-- `test` — `vitest run`: the unit tests, including the rule-fixture test of spec 00 §4.
-- `test:e2e` — `next build` with `NEXT_PUBLIC_E2E=1`, then `playwright test` (Chromium; `corepack pnpm exec playwright install chromium` once).
+- `typecheck` — writes the version module offline, then `tsc --noEmit`.
+- `test` — writes the version module offline, then `vitest run`: the unit tests, including the rule-fixture test of spec 00 §4.
+- `test:e2e` — `build` with `NEXT_PUBLIC_E2E=1`, then `playwright test` (Chromium; `corepack pnpm exec playwright install chromium` once).
 - `test:design` — the design suite (spec 08); `--board <id>` runs one board, `--region <name>` one region. A stub until the first region is built.
 - `check` — `lint` + `format:check` + `typecheck` + `test`, in that order. Run it before opening a pull request.
 - `check:rules` — the rules script of spec 00 §4, over `src/`, `agent.config.ts`, `content/`, `docs/log/`.
-- `check:routes` — rule 19's build half over a build made without `NEXT_PUBLIC_E2E`; `--build` makes that build first.
+- `check:routes` — rule 19's build half over a build made without `NEXT_PUBLIC_E2E`; `--build` writes the version module and makes that build first.
 - `check:content` — validates content, config and traces (with the registry's cross-references and the registry-aware trace checks) and fails on any `sample: true` item, naming each (D-016). Release only: it fails by design until W-6 replaces the samples. `--allow-samples` validates without the gate; an unknown argument exits 2.
 - `check:secrets` — gitleaks, pinned by checksum; `--range <a>..<b>` scans only that range. Pre-push, and in CI over the full history.
 - `design:source` — `--record` (the default) pins the design source's sha256 into `design/source/source.json`; `--check` fails on drift.

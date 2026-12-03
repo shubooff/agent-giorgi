@@ -1,22 +1,42 @@
 import type { ReactNode } from "react";
 import { registry } from "@/lib/content/registry";
+import { currentRelease } from "@/lib/release";
+import { BootReplay } from "./BootReplay";
 import { Mark } from "./Mark";
 import { ReplayBadge } from "./ReplayBadge";
 import { RunStateLabel } from "./RunStateLabel";
 
 // Spec 02 section 1, spec 07 section 3.1. The top bar at rest, from the config. The run state and
 // the REPLAY badge are their islands (RunStateLabel, ReplayBadge, U-4), which render the rest state
-// on the server; the version tag arrives with U-11 (D-035). The badge is visible at every width
-// (rule 4).
+// on the server. The brand replays the boot (BootReplay, U-11). The version tag is the release the
+// page was built from (D-035, D-048): a link to that release, or `untagged`, which links nowhere
+// because there is no release to show. The badge is visible at every width (rule 4).
 export function TopBar(): ReactNode {
   const { identity, repository, links, ui } = registry.config;
   const source = links.find((link) => link.kind === "github") ?? links[0];
+  const release = currentRelease(repository);
   return (
     <header className="top" data-region="top-bar">
-      <button className="brand type-mono-uri" type="button" title={ui.top.replayTitle}>
+      <BootReplay title={ui.top.replayTitle}>
         <Mark className="brand__mark" />
         {identity.uri}
-      </button>
+      </BootReplay>
+      {release.href === null ? (
+        <span className="ver type-mono-badge" data-part="version">
+          {ui.top.untagged}
+        </span>
+      ) : (
+        <a
+          className="ver type-mono-badge"
+          data-part="version"
+          href={release.href}
+          target="_blank"
+          rel="noopener"
+          title={ui.top.versionTitle}
+        >
+          {release.tag}
+        </a>
+      )}
       <div className="who type-label">
         {identity.name} · {identity.role.toLowerCase()}
       </div>
