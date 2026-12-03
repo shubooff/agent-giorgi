@@ -292,7 +292,8 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 
 | Card | Status | Line |
 |---|---|---|
-| all seven | `idle` before `gate-result`, and after a refusal; `active` from a `pass` to `context-ready`; `done` after it; `quiet` for an MCP run | the config's idle line unless named below |
+| all seven | `idle` before `gate-result`, and after a refusal; `active` from a `pass` to `context-ready` while the run is `running`; `done` after it; `quiet` for an MCP run | the config's idle line unless named below |
+| all seven, a web run that ended after a `pass` with no `context-ready` (a `run-error` first) | `idle`: nothing was assembled, and no card stays live after the run (as the gate card, section 7.3) | the config's idle line |
 | `question` | as above | after `context-ready`: `<promptChars> / <promptMax> chars · no history` |
 | `profile` | as above | the config's idle line, which says nothing about a cache, until a `step-finish` reports `usage.cachedInputTokens` above zero; from then on `cache hit · <tokens> tokens`, the sum over the steps that reported it. The provider reports cached input only at a step's end, so `context-ready` carries no cache field; a `null` or zero says nothing (section 13, item 8) |
 | `tools` | `active` while the loop phase is `plan`, else as above | after `context-ready`: `<toolCount> tools` |

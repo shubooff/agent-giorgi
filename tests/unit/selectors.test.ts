@@ -282,6 +282,14 @@ describe("context cards (7.5)", () => {
     expect(contextCard(at(run, "context-ready"), "who", config).s).toBe("done");
   });
 
+  it("a run that ended between the gate and context-ready leaves every card idle", () => {
+    const ended = reduce(at(ALL_RUNS.fit, "gate-result"), runError);
+    expect(ended.status).toBe("error");
+    for (const card of config.contextCards) {
+      expect(contextCard(ended, card.id, config)).toEqual({ s: "idle", line: card.caption });
+    }
+  });
+
   it("the question and tools lines come from context-ready", () => {
     const ready = at(ALL_RUNS.fit, "context-ready");
     expect(contextCard(ready, "question", config).line).toBe("33 / 300 chars · no history");

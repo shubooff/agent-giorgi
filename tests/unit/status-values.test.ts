@@ -54,7 +54,8 @@ import {
 const config: RunConfig = agentConfig;
 
 // Every state of every stand-in run, from the first event on, plus the cases no whole run reaches:
-// a run-error mid-run and a call left open by run-finish.
+// a run-error mid-run, a run-error between a passing gate and context-ready, and a call left open
+// by run-finish.
 function corpus(): RunState[] {
   const runs: AgentEvent[][] = [
     fitRun(),
@@ -83,6 +84,13 @@ function corpus(): RunState[] {
     reduce(
       midRun,
       AgentEventSchema.parse({ type: "run-error", seq: 50, atMs: 999, message: "it broke" }),
+    ),
+  );
+  const gatePassed = reduceAll(initialState(), fit.slice(0, indexOf(fit, "gate-result") + 1));
+  states.push(
+    reduce(
+      gatePassed,
+      AgentEventSchema.parse({ type: "run-error", seq: 51, atMs: 60, message: "it broke" }),
     ),
   );
   const oneCall = reduceAll(initialState(), fit.slice(0, indexOf(fit, "tool-call") + 1));

@@ -164,7 +164,10 @@ export function toolCardStatus(state: RunState, tool: ToolName, config: RunConfi
 function contextBase(state: RunState): ContextCardStatus {
   if (state.source === "mcp") return "quiet";
   if (state.gate === null || state.gate.verdict === "refuse") return "idle";
-  return state.context === null ? "active" : "done";
+  if (state.context !== null) return "done";
+  // Assembling is live only while the run is: a run that ended between the gate and context-ready
+  // assembled nothing, as the gate card says of a run that ended before its gate (§7.3).
+  return state.status === "running" ? "active" : "idle";
 }
 
 function cachedTokens(state: RunState): number {
