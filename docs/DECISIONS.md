@@ -527,3 +527,24 @@ Known limits: each automatic review uses premium requests from the pull request 
 - A later change to any of the four changes the design system or canvas, re-pins it (`pnpm design:source --record`) and amends this entry, in one pull request.
 
 Why: each choice is what the pinned boards already show and what spec 02, 07 and 08 already say, so keeping them needs no new design work and leaves no board and spec in disagreement.
+
+## D-038 · 2026-12-03 · Accepted · Owner
+
+**The orchestrating session may merge a batch pull request into `main` itself, when every condition below holds. The same holds for a `.github/` task, whose reviewer is always a separate session (spec 10 §6). Amends D-024 and D-034 ("only the owner merges into `main`"); D-025's batch flow is otherwise unchanged.**
+
+The conditions, all of them:
+
+1. CI on the batch head is green: `static`, `test`, `browser` and the Vercel deployment.
+2. A review ran on the batch (spec 10 §5: the workflow, or the fallback when the workflow did not run), and every finding is fixed by a commit pushed to the batch branch or answered with a reply that gives the reason. Every reply names the commit.
+3. CI is green again on the head that contains the fixes.
+4. `gh pr list --base batch/<name> --state open` is empty.
+5. The batch description's five headings are filled in honestly, with one `Closes #<n>` per merged task.
+
+How: `gh pr merge <n> --merge` (a merge commit, never squash or rebase). Then the batch branch and its merged task branches are deleted, each only after `git merge-base --is-ancestor <branch> origin/main` confirms it is in `main`.
+
+- The owner's words (2026-12-03): "I now let you merge a batch pull request into main yourself."
+- The owner still merges anything outside these conditions, and still owns the ruleset, the secrets, the Vercel settings and the milestone tags.
+
+Why: the owner was the only step between a reviewed, green batch and `main`, so every batch waited on a person who would merge it anyway.
+
+Known limits: the session that merges also orchestrated the batch, so the review by a session that wrote none of it is the only independent check before `main`. The ruleset (zero approvals, `static` and `test` required) does not enforce conditions 2 to 5; this entry does.
