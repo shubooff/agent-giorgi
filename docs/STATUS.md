@@ -6,11 +6,11 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 **Restart on the agent-v18 design (D-027, 2026-12-01).** The graph build was paused on 2026-11-28 and is superseded. The design is `docs/design/concepts/agent-v18.html`: context cards, an input gate, the agent loop, a run timeline, the tool cards and a drawer. The decisions that settle it are D-027 to D-035; `docs/ARCHITECTURE.md` and the specs describe it.
 
-Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
+Milestone **B — Base** is done except B-7 (the owner's) and #73. Milestone **U — The board on replay** is under way.
 
-Batches `batch/b-2` (B-2, B-3) and `batch/b-3` (B-6, B-4) are in `main` (b-3 as d391ba4). **The current batch is `batch/b-4`**: B-5 (#98, tools) and U-1 (#101, tokens), both merged into the batch. U-3 (#103, run reducer) is built and green on its branch `u-3-run-reducer` but stays out of b-4: with it the batch would be about 6,300 changed lines, far past spec 10 §1.1's ~1,500. Its pull request #144 is closed until `batch/b-5` exists, then reopened into it. The next batch starts with U-3 and U-2 (#102). B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batches `batch/b-2` (B-2, B-3), `batch/b-3` (B-6, B-4) and `batch/b-4` (B-5, U-1) are in `main` (b-4 as 6b8d744). Milestone B's session tasks are done. **The current batch is `batch/b-5`**: U-3 (#103, run reducer, built on `u-3-run-reducer`, pull request #144 reopened into this batch), then #145 (the status values of spec 01 §1.2 and the schemas against spec 02 §2), which builds on U-3. U-2 (#102) opens the batch after this one. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
-From this batch on, the orchestrating session merges a batch into `main` itself when D-038's conditions hold.
+The orchestrating session merges a batch into `main` itself when D-038's conditions hold.
 
 What the old build left, and where:
 

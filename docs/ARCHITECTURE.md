@@ -51,7 +51,7 @@ The page itself (`/`) is rendered on the server from the config and the registry
 
 | Event | Carries | What it drives |
 |---|---|---|
-| `run-start` | run id, mode (`replay`, `live`), source (`web`, `mcp`), prompt, query id | state → working; everything resets |
+| `run-start` | run id, mode (`replay`, `live`), source (`web`, `mcp`), prompt, query id | state → `running`; everything resets |
 | `gate-result` | verdict, checks `{name, pass}` | gate card; gate lane |
 | `context-ready` | prompt characters, tool count | context cards; context lane |
 | `step-start` | step number | agent lane; Plan on step 1, end of Read after it |
@@ -63,8 +63,8 @@ The page itself (`/`) is rendered on the server from the config and the registry
 | `approval-response` | call id, approved | approve or deny; emitted by the browser (section 8) |
 | `text-delta`, `block` | text, or one typed answer card | **answer channel only**; never run state |
 | `eval-result` | checks with pass or fail, verdict | the drawer's status line |
-| `run-finish` | usage, steps, total ms | state → done, or awaiting approval |
-| `run-error` | message | state → error |
+| `run-finish` | usage, steps, total ms | state → `finished`, or `awaiting-approval` |
+| `run-error` | message | state → `error` |
 
 Rules:
 

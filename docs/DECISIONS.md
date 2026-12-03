@@ -548,3 +548,20 @@ How: `gh pr merge <n> --merge` (a merge commit, never squash or rebase). Then th
 Why: the owner was the only step between a reviewed, green batch and `main`, so every batch waited on a person who would merge it anyway.
 
 Known limits: the session that merges also orchestrated the batch, so the review by a session that wrote none of it is the only independent check before `main`. The ruleset (zero approvals, `static` and `test` required) does not enforce conditions 2 to 5; this entry does.
+
+## D-039 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Two of spec 02 §7's loop and card rules follow the live state rather than what a run reached earlier. Amends spec 02 §7.1 as U-3 wrote it and the order of spec 02 §7.4 (both within D-028).**
+
+1. **Answer is reached only by a step that finished for a reason other than `tool-calls`.** U-3 counted Answer as reached as soon as a step after the first started, so on the main run the loop showed Answer `done` while step 2 was still calling tools and nothing had been answered. A later step with no call is still Answer `active` while it is open (spec 02 §7.1, rule 7); if it then calls a tool, Answer is `idle` again.
+
+- The pinned v19 `running` boards (1440, 820 and 390) show step 1 only: Plan `done`, Call `active`, Read and Answer with no status. No board shows a second step, so none contradicts either reading. v18's `step()` (`docs/design/concepts/agent-v18.html`) leaves Answer idle through every calling round, and spec 07 §4.2 and D-028 say Answer runs "from the last step to `run-finish`": a step that calls a tool is not the last step.
+- Found by the independent review of batch b-5 (pull request #146, finding 3). The owner's standing rule (D-037) is to decide by default and keep design and spec in sync; this entry keeps them in sync without re-pinning anything.
+
+2. **A tool card with a call open during the run is `active`, ahead of an earlier error on the same tool.** Spec 02 §7.4 put any errored call ahead of an open one, so when the model retried a tool after an error the card showed `error` while the retry was running. The rule now reads: awaiting, sending, then a call open while the run is `running`, then error (which still covers a call left open by `run-finish`), denied, done.
+
+- No pinned board shows a tool in `error`, and none shows a retry, so the boards do not decide it. Rule 7 does: signal colours mark live states, and a call in flight is the live state of that card. Found by the same review (finding 4).
+
+Why: rule 3. A loop step marked `done` says the agent did it, and on that state no answer existed. A card that says `error` while its tool is running hides the live call.
+
+Known limits: once a retry succeeds, the card shows the earlier `error` again, because §7.4 still ranks an error above `done`; that order is unchanged here. Read stays `done` while a later step calls tools, because a step did finish on tool calls. v18's positional loop clears it; nothing pinned shows that moment, so the spec's "reached earlier" reading stands for Read.

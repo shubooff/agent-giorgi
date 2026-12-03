@@ -1,0 +1,314 @@
+import type {
+  AgentConfig,
+  ContextCardId,
+  ContextCardStatus,
+  GateCheck,
+  GateStatus,
+  LoopStep,
+  LoopStepStatus,
+  RunLabelStatus,
+  ToolCardStatus,
+  ToolName,
+} from "@/lib/schema";
+import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from "./state";
+
+// Spec 02 §7. Pure functions of run state and, where named, of the config. Every number and label
+// here is read from a field an event carried (rule 3); nothing is stored, timed or estimated.
+
+// The parts of the config the selectors read: limits, the tools' `later` flags and the cards' idle
+// lines. The page hands the client exactly this slice.
+export type RunConfig = Pick<AgentConfig, "model" | "tools" | "contextCards">;
+
+// Every status a selector returns is a type of spec 01 §1.2's schemas, and nothing here spells
+// another list (rule 12); tests/unit/status-values.test.ts checks the two cannot drift apart. The
+// loop's order, where a component needs it, is LoopStepSchema.options.
+
+const NO_CHECKS: readonly GateCheck[] = [];
+
+// v18's own formatter (agent-v18.html, fmtMs), applied to recorded values only.
+export function formatMs(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function anyCall(state: RunState, test: (call: CallState) => boolean): boolean {
+  return Object.values(state.calls).some(test);
+}
+
+function stepHasCall(state: RunState, step: number): boolean {
+  return anyCall(state, (call) => call.step === step);
+}
+
+export function loopPhase(state: RunState): LoopStep | null {
+  if (state.status === "idle" || hasEnded(state)) return null;
+  if (anyCall(state, (call) => call.status === "open")) return "call";
+  const last = lastStep(state);
+  // The gate and context moments, a refused gate, and an MCP run outside its one call.
+  if (last === null) return null;
+  if (last.finishMs !== null) return last.finishReason === "tool-calls" ? "read" : "answer";
+  if (!stepHasCall(state, last.step)) return last.step === 1 ? "plan" : "answer";
+  return "call";
+}
+
+// Which phases this run has reached, read from what the events left in state: Plan once step 1
+// started, Call once any tool was called, Read once a step finished on tool calls, Answer once a
+// step finished for any other reason. A later step that has not called a tool yet is Answer while
+// it is open (loopPhase), but it has answered nothing until it finishes without calling one, so a
+// step that goes on to call a tool leaves Answer idle (D-039).
+function reached(state: RunState): Record<LoopStep, boolean> {
+  const finished = (step: RunState["steps"][number]): boolean => step.finishMs !== null;
+  return {
+    plan: state.steps.length > 0,
+    call: state.callOrder.length > 0,
+    read: state.steps.some((step) => finished(step) && step.finishReason === "tool-calls"),
+    answer: state.steps.some((step) => finished(step) && step.finishReason !== "tool-calls"),
+  };
+}
+
+export function loopSteps(state: RunState): Record<LoopStep, LoopStepStatus> {
+  const phase = loopPhase(state);
+  const seen = reached(state);
+  const status = (step: LoopStep): LoopStepStatus =>
+    step === phase ? "active" : seen[step] ? "done" : "idle";
+  return {
+    plan: status("plan"),
+    call: status("call"),
+    read: status("read"),
+    answer: status("answer"),
+  };
+}
+
+export function stepCounter(state: RunState): string {
+  if (state.source === "mcp") return "mcp call";
+  if (state.usage !== null) return plural(state.usage.steps, "step", "steps");
+  const last = lastStep(state);
+  return last === null ? "idle" : `step ${last.step}`;
+}
+
+export function meter(state: RunState): string {
+  if (state.totalMs === null) return "";
+  return `${plural(state.callOrder.length, "call", "calls")} · ${formatMs(state.totalMs)}`;
+}
+
+export type GateCard = {
+  readonly s: GateStatus;
+  readonly verdict: string;
+  readonly checks: readonly GateCheck[];
+};
+
+// The ask text is UI state (spec 02 §9.2), passed in by the gate's island: it is the one place it
+// reaches a run card, and only while no run has started (spec 02 §7.3's typing row).
+export function gateCard(state: RunState, askText = ""): GateCard {
+  if (state.source === "mcp") return { s: "quiet", verdict: "not used · mcp", checks: NO_CHECKS };
+  if (state.status === "idle" && askText.length > 0) {
+    return {
+      s: "listen",
+      verdict: askText.startsWith("/") ? "command" : `${askText.length} chars`,
+      checks: NO_CHECKS,
+    };
+  }
+  const gate = state.gate;
+  if (gate === null) {
+    return state.status === "running"
+      ? { s: "active", verdict: "screening", checks: NO_CHECKS }
+      : { s: "idle", verdict: "armed", checks: NO_CHECKS };
+  }
+  if (gate.verdict === "pass") {
+    return {
+      s: "pass",
+      verdict: `pass · ${plural(gate.checks.length, "check", "checks")}`,
+      checks: gate.checks,
+    };
+  }
+  const failing = gate.checks.find((check) => !check.pass);
+  return {
+    s: "refuse",
+    verdict: failing === undefined ? "refused" : `refused · ${failing.name}`,
+    checks: gate.checks,
+  };
+}
+
+export type CardView<S extends string> = { readonly s: S; readonly line: string | null };
+
+export function toolCard(
+  state: RunState,
+  tool: ToolName,
+  config: RunConfig,
+): CardView<ToolCardStatus> {
+  if (config.tools.find((entry) => entry.name === tool)?.status === "later") {
+    return { s: "later", line: null };
+  }
+  const calls = callsInOrder(state).filter((call) => call.tool === tool);
+  const has = (status: CallState["status"]): boolean =>
+    calls.some((call) => call.status === status);
+  if (has("awaiting-approval")) return { s: "awaiting", line: null };
+  if (has("sending")) return { s: "sending", line: null };
+  // A live call wins over an earlier error, so a retry shows as running (rule 7, D-039).
+  if (!hasEnded(state) && has("open")) return { s: "active", line: null };
+  // An open call after the run finished never got its result: the card says so.
+  const failed = calls.find(
+    (call) => call.status === "error" || (call.status === "open" && hasEnded(state)),
+  );
+  if (failed !== undefined) return { s: "error", line: failed.message ?? "no result" };
+  if (has("denied")) return { s: "denied", line: null };
+  if (has("done")) return { s: "done", line: null };
+  return { s: state.status === "idle" ? "idle" : "quiet", line: null };
+}
+
+export function toolCardStatus(state: RunState, tool: ToolName, config: RunConfig): ToolCardStatus {
+  return toolCard(state, tool, config).s;
+}
+
+function contextBase(state: RunState): ContextCardStatus {
+  if (state.source === "mcp") return "quiet";
+  if (state.gate === null || state.gate.verdict === "refuse") return "idle";
+  if (state.context !== null) return "done";
+  // Assembling is live only while the run is: a run that ended between the gate and context-ready
+  // assembled nothing, as the gate card says of a run that ended before its gate (§7.3).
+  return state.status === "running" ? "active" : "idle";
+}
+
+function cachedTokens(state: RunState): number {
+  let total = 0;
+  for (const step of state.steps) {
+    const cached = step.usage?.cachedInputTokens;
+    if (typeof cached === "number") total += cached;
+  }
+  return total;
+}
+
+export function contextCard(
+  state: RunState,
+  key: ContextCardId,
+  config: RunConfig,
+): CardView<ContextCardStatus> {
+  const caption = config.contextCards.find((card) => card.id === key)?.caption ?? null;
+  const base = contextBase(state);
+  const finished = state.totalMs !== null;
+  const assembled = base !== "quiet" && base !== "idle";
+  const context = state.context;
+
+  switch (key) {
+    case "question":
+      return {
+        s: base,
+        line:
+          context === null
+            ? caption
+            : `${context.promptChars} / ${config.model.maxPromptChars} chars · no history`,
+      };
+    case "profile": {
+      // The provider reports cached input only at a step's end; a null or a zero says nothing.
+      const cached = cachedTokens(state);
+      return { s: base, line: cached > 0 ? `cache hit · ${cached} tokens` : caption };
+    }
+    case "tools":
+      return {
+        s: assembled && loopPhase(state) === "plan" ? "active" : base,
+        line: context === null ? caption : plural(context.toolCount, "tool", "tools"),
+      };
+    case "limits": {
+      const last = lastStep(state);
+      const open = last !== null && last.finishMs === null && state.status === "running";
+      return {
+        s: !assembled ? base : open ? "active" : finished ? "done" : base,
+        line:
+          context === null
+            ? caption
+            : `step ${last?.step ?? 0} / ${config.model.maxSteps} · ${config.model.maxOutputTokens.toLocaleString("en-US")} tokens out`,
+      };
+    }
+    case "format":
+      return {
+        s: !assembled ? base : loopPhase(state) === "answer" ? "active" : finished ? "done" : base,
+        line: caption,
+      };
+    default:
+      return { s: base, line: caption };
+  }
+}
+
+export type RunLabel = { readonly s: RunLabelStatus; readonly text: string };
+
+export function runStateLabel(state: RunState): RunLabel {
+  switch (state.status) {
+    case "idle":
+      return { s: "idle", text: "ready" };
+    case "running":
+      return { s: "busy", text: state.source === "mcp" ? "mcp call" : "working" };
+    case "awaiting-approval":
+      return { s: "busy", text: "awaiting approval" };
+    case "error":
+      return { s: "error", text: "error" };
+    case "finished":
+      break;
+  }
+  if (state.source === "mcp") return { s: "done", text: "returned" };
+  if (state.gate?.verdict === "refuse") return { s: "done", text: "refused" };
+  if (state.approval?.state === "denied") return { s: "done", text: "not sent" };
+  if (state.approval?.state === "failed") return { s: "error", text: "not sent" };
+  if (state.eval?.verdict === "failed") return { s: "error", text: "answered · failed checks" };
+  if (state.eval?.verdict === "ungrounded") return { s: "error", text: "answered · ungrounded" };
+  return { s: "done", text: "answered" };
+}
+
+// The evaluator's verdict and never more (D-019). Null before any run: the server renders the
+// config's sentence there, and nothing here repeats it.
+export function drawerStatus(state: RunState): string | null {
+  if (state.status === "idle") return null;
+  if (state.status === "error") return `error · ${state.errorMessage ?? "no message"}`;
+  if (state.source === "mcp") return `mcp · ${plural(state.callOrder.length, "call", "calls")}`;
+  if (state.gate?.verdict === "refuse") {
+    const failing = state.gate.checks.find((check) => !check.pass);
+    return failing === undefined ? "refused" : `refused · ${failing.name}: ${failing.detail}`;
+  }
+  const evaluation = state.eval;
+  if (evaluation === null) {
+    const last = lastStep(state);
+    return last === null ? "working" : `working · step ${last.step}`;
+  }
+  if (evaluation.verdict === "verified") {
+    const sources = plural(sourceCount(state), "source", "sources");
+    return `verified · ${sources} · ${plural(state.callOrder.length, "call", "calls")}`;
+  }
+  if (evaluation.verdict === "ungrounded") {
+    const toolUse = evaluation.checks.find((check) => check.name === "tool-use");
+    return toolUse === undefined ? "ungrounded" : `ungrounded · ${toolUse.detail}`;
+  }
+  const failing = evaluation.checks.find((check) => !check.pass);
+  return failing === undefined ? "failed" : `failed · ${failing.name}: ${failing.detail}`;
+}
+
+export type Counters = {
+  readonly calls: number;
+  readonly sources: number;
+  readonly step: number;
+  readonly maxSteps: number;
+};
+
+function sourceCount(state: RunState): number {
+  const sources = new Set<string>();
+  for (const call of Object.values(state.calls)) {
+    if (call.status === "done") for (const id of call.sourceIds) sources.add(id);
+  }
+  return sources.size;
+}
+
+export function counters(state: RunState, config: RunConfig): Counters {
+  return {
+    calls: state.callOrder.length,
+    sources: sourceCount(state),
+    step: lastStep(state)?.step ?? 0,
+    maxSteps: config.model.maxSteps,
+  };
+}
+
+// A call's number on its ticket and timeline segment: its place in callOrder, from 1. Null for a
+// call the run never made.
+export function callNumber(state: RunState, callId: string): number | null {
+  const index = state.callOrder.indexOf(callId);
+  return index === -1 ? null : index + 1;
+}
