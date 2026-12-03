@@ -11,9 +11,13 @@ for (const javaScriptEnabled of [true, false]) {
 
     test("Enter in the ask box stays on the page and keeps the text", async ({ page }) => {
       await page.goto("/");
+      // A submission that goes anywhere is a navigation request for the main frame. The router's
+      // own history.replaceState on hydration is a same-document navigation and makes no request.
       const navigations: string[] = [];
-      page.on("framenavigated", (frame) => {
-        if (frame === page.mainFrame()) navigations.push(frame.url());
+      page.on("request", (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+          navigations.push(request.url());
+        }
       });
       const input = page.locator('[data-region="ask"] input');
       await input.fill("Is he a fit?");
