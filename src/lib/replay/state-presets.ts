@@ -1,6 +1,7 @@
 import type { StatePresets } from "./fixture-states";
 
-// The eight presets of spec 03 section 9.2, the one place a fixture is named in `src/`.
+// The eight presets of spec 03 section 9.2, and the state URLs `/e2e/states` builds its
+// run-dependent states from (spec 03 section 9.3): the one place a fixture is named in `src/`.
 //
 // Read by the server only: `page.tsx` passes the table to the runner as a prop in a build made
 // with `NEXT_PUBLIC_E2E=1`, and passes null otherwise. A client module that imported it would put
@@ -60,3 +61,17 @@ export const STATE_PRESETS: StatePresets = {
     boot: false,
   },
 };
+
+// What `/e2e/states` plays, on the server, through the state route's own runner, so the sheet shows
+// only states a run reaches and words the run produced (review of batch b-7, finding 10). Each is
+// the URL a visitor of a flagged build would open to see the same thing on the board.
+export const SHEET_RUNS = {
+  // The running board: the agent card mid-call.
+  running: "?state=running",
+  // The finished main run.
+  finished: "?state=answer",
+  // A tool that errored, with the message the run carries.
+  toolError: "?state=answer&fixture=tool-error-run",
+  // A request the route refuses: the loader's run-error and its message, as the board shows it.
+  error: "?state=unknown",
+} as const;

@@ -646,7 +646,7 @@ Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the dr
 
 ## D-043 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2), D-042 item 2, spec 02 §4.2 and §7.2 and spec 07 §3.5 (item 3).**
+**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2), D-042 item 2, spec 02 §4.2 and §7.2 and spec 07 §3.5 (item 3), spec 03 §9.3 and D-042 item 1 (item 4).**
 
 1. **Each play stamps its own `runId` on the `run-start` it emits.** The player emitted the trace's own `run-start`, and the reducer ignores a `run-start` whose `runId` is the current one (spec 02 §6), so playing the same trace twice left the board on the first run, and restarting mid-run carried the old run on with the new events dropped. Spec 03 §2 already said a restart starts "with its own `runId`"; nothing produced one. The player now appends a play number (`fit-1#3`), counted once per page load across every player and cut to the schema's 64 characters. No other field of any event changes, so every `atMs`, count and duration on screen is still the recorded one (rule 3).
 
@@ -673,3 +673,11 @@ Known limits: a future island that must know whether the route is on (the boot o
 Why: rule 3 says the board shows what happened, and a run that failed must say why somewhere a visitor can read it.
 
 Known limits: a long message is cut by the line's ellipsis at desktop widths; the whole message is in the element, and the drawer's status line (U-7) shows it again.
+
+4. **`/e2e/states` takes every message and think line from a run.** The sheet built its run states by hand, and two of its values no run produces: the running agent card's think line was a featured question, and the errored tool card's message was written for the page. The sheet is a design reference (spec 08), so a made-up value is drawn as if the board could show it. Where a fixture reaches a status, the page now plays it at render, through the state route's runner and a run store's `apply`, and reads the fixture from disk through `src/lib/replay/fixture-file.ts`, which the fixture route uses too. The URLs are `SHEET_RUNS` in `state-presets.ts`, still the one place a fixture is named. `createRunStore` moves to `src/lib/run/run-store.ts`, a module with no client directive, so the server page can use the store's `apply` instead of importing `reduce` (rule 2); `store.ts` re-exports it. D-042 item 1 said the sheet renders the views "from the selectors"; it still does, now over real states where a fixture has one.
+
+- Found by the review's finding 10. On the rebuilt sheet the running think line is empty (as `thinkLine` returns while running), the error line is the loader's message for `?state=unknown`, and the tool error reads the `tool-error-run` fixture's `get_projects did not answer: the projects index could not be read`.
+
+Why: rule 3 says nothing on screen is invented, and the sheet is what a design check compares.
+
+Known limits: the gate's, cards' and contact card's other statuses stay hand-built until a fixture reaches them (the contact run is U-13's); they carry no text of their own.

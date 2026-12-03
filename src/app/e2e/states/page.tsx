@@ -10,16 +10,22 @@ import {
 import { RunStateView } from "@/components/shell/RunStateLabel";
 import { e2e } from "@/env";
 import { registry } from "@/lib/content/registry";
+import { fixtureFileSource } from "@/lib/replay/fixture-file";
+import { startStateRun } from "@/lib/replay/fixture-states";
+import { SHEET_RUNS, STATE_PRESETS } from "@/lib/replay/state-presets";
+import { createRunStore } from "@/lib/run/run-store";
 import {
   type CardView,
   contextCard,
   type GateCard,
   gateCard,
+  loopSteps,
   meter,
   type RunConfig,
   type RunLabel,
   runStateLabel,
   stepCounter,
+  thinkLine,
   toolCard,
 } from "@/lib/run/selectors";
 import { type CallState, initialState, type RunState } from "@/lib/run/state";
@@ -29,8 +35,6 @@ import {
   ContextCardStatusSchema,
   type GateStatus,
   GateStatusSchema,
-  type LoopStep,
-  type LoopStepStatus,
   type RunLabelStatus,
   RunLabelStatusSchema,
   type RunStatus,
@@ -43,12 +47,16 @@ import {
 // Spec 03 section 9.3: every status of the gate, the loop, the context cards, the tool cards and
 // the top bar's run state on one page, each in its own `data-region`, for the component sheets of
 // spec 08. A status here is drawn by the same view the board's island renders (card-views.tsx), and
-// its words come from the run selectors applied to a small hand-built run state, so the sheet shows
-// what the selectors say and nothing the board could not. The timeline, the answer cards, the draft
+// its words come from the run selectors. Where a fixture reaches the status, the run state is the
+// one the state route reaches, played here on the server through the route's own runner
+// (`SHEET_RUNS`): the running agent card, the finished one, the errored tool and its message, and
+// the run-error's message. The rest (the gate's and the cards' resting states, awaiting approval,
+// sending, denied) is a small hand-built run state that no fixture reaches yet, read through the same
+// selectors, so the sheet shows what the selectors say and nothing the board could not. The timeline, the answer cards, the draft
 // card and the badge's words are their own tasks' (U-6, U-7, U-13, U-4) and are added by them.
 //
 // Test builds only (rule 19): without NEXT_PUBLIC_E2E the route is a prerendered 404, which
-// `pnpm check:routes` asserts.
+// `pnpm check:routes` asserts, and nothing is read or played.
 
 const { config } = registry;
 const runConfig: RunConfig = {
@@ -127,7 +135,7 @@ const CONTEXT_RUNS: Readonly<Record<ContextCardStatus, RunState>> = {
   quiet: MCP_RUN,
 };
 
-function call(tool: ToolConfig, status: CallStatus, message: string | null = null): CallState {
+function call(tool: ToolConfig, status: CallStatus): CallState {
   return {
     callId: "k1",
     tool: tool.name,
@@ -141,7 +149,7 @@ function call(tool: ToolConfig, status: CallStatus, message: string | null = nul
     summary: null,
     itemCount: null,
     sourceIds: [],
-    message,
+    message: null,
   };
 }
 
@@ -155,15 +163,47 @@ const readTool = runConfig.tools.find((tool) => tool.status === "built" && tool.
 const humanTool = runConfig.tools.find((tool) => tool.mcp === "never");
 const laterTool = runConfig.tools.find((tool) => tool.status === "later");
 
-function toolStates(): readonly { tool: ToolConfig; view: CardView<ToolCardStatus> }[] {
-  if (readTool === undefined || humanTool === undefined || laterTool === undefined) return [];
+// The state the route reaches for a URL of `SHEET_RUNS`, played to its pause with the instant pacer
+// and the fixture read from disk, through a run store's own `apply` (rule 2).
+async function stateRun(search: string): Promise<RunState> {
+  const store = createRunStore();
+  await startStateRun({
+    search,
+    presets: STATE_PRESETS,
+    apply: store.getState().apply,
+    setUi: () => {},
+    setMeta: () => {},
+    source: fixtureFileSource,
+  });
+  return store.getState().run;
+}
+
+type Runs = { readonly [K in keyof typeof SHEET_RUNS]: RunState };
+
+// The tool whose call errored in the tool-error run, and that run.
+function erroredTool(runs: Runs): [ToolConfig, RunState] | null {
+  const failed = Object.values(runs.toolError.calls).find((entry) => entry.status === "error");
+  const tool = runConfig.tools.find((entry) => entry.name === failed?.tool);
+  return tool === undefined ? null : [tool, runs.toolError];
+}
+
+function toolStates(runs: Runs): readonly { tool: ToolConfig; view: CardView<ToolCardStatus> }[] {
+  const errored = erroredTool(runs);
+  if (
+    readTool === undefined ||
+    humanTool === undefined ||
+    laterTool === undefined ||
+    errored === null
+  ) {
+    return [];
+  }
   const finished: RunState = { ...ASSEMBLED, status: "finished", totalMs: 0 };
-  const runs: Readonly<Record<ToolCardStatus, [ToolConfig, RunState]>> = {
+  const runsByStatus: Readonly<Record<ToolCardStatus, [ToolConfig, RunState]>> = {
     idle: [readTool, IDLE],
     quiet: [readTool, ASSEMBLED],
     active: [readTool, withCall(ASSEMBLED, call(readTool, "open"))],
     done: [readTool, withCall(finished, call(readTool, "done"))],
-    error: [readTool, withCall(finished, call(readTool, "error", "the index could not be read"))],
+    error: errored,
     awaiting: [
       humanTool,
       withCall({ ...finished, status: "awaiting-approval" }, call(humanTool, "awaiting-approval")),
@@ -173,48 +213,37 @@ function toolStates(): readonly { tool: ToolConfig; view: CardView<ToolCardStatu
     later: [laterTool, IDLE],
   };
   return ToolCardStatusSchema.options.map((status) => {
-    const [tool, run] = runs[status];
+    const [tool, run] = runsByStatus[status];
     return { tool, view: toolCard(run, tool.name, runConfig) };
   });
 }
 
-// The agent card under each run status: the core and the caret follow `data-run` (spec 07
-// section 3.5), and the steps show the loop's three statuses between them.
-const ALL: (status: LoopStepStatus) => Record<LoopStep, LoopStepStatus> = (status) => ({
-  plan: status,
-  call: status,
-  read: status,
-  answer: status,
-});
-const AGENTS: Readonly<Record<RunStatus, AgentView>> = {
-  idle: { steps: ALL("idle"), round: stepCounter(IDLE), think: config.ui.agent.idle, meter: "" },
-  running: {
-    steps: { plan: "done", call: "active", read: "idle", answer: "idle" },
-    round: stepCounter({ ...ASSEMBLED, steps: [STEP] }),
-    think: TYPED,
-    meter: "",
-  },
-  "awaiting-approval": {
-    steps: ALL("done"),
-    round: stepCounter(FINISHED),
-    think: "",
-    meter: meter(FINISHED),
-  },
-  finished: { steps: ALL("done"), round: stepCounter(FINISHED), think: "", meter: meter(FINISHED) },
-  error: {
-    steps: { plan: "done", call: "done", read: "idle", answer: "idle" },
-    round: stepCounter({ ...ASSEMBLED, steps: [STEP], status: "error" }),
-    think: "",
-    meter: "",
-  },
-};
+// The agent card under each run status, every field from the selectors (spec 02 sections 7.1 and
+// 7.2): the core and the caret follow `data-run` (spec 07 section 3.5), and the steps show the
+// loop's three statuses between them. No fixture reaches awaiting approval yet (the contact run is
+// U-13's), so that one is the hand-built finished state with its status.
+function agentView(run: RunState): AgentView {
+  return {
+    steps: loopSteps(run),
+    round: stepCounter(run),
+    think: thinkLine(run, config.ui.agent.idle),
+    meter: meter(run),
+  };
+}
 
-const LABEL_RUNS: Readonly<Record<RunLabelStatus, RunState>> = {
-  idle: IDLE,
-  busy: WEB_RUN,
-  done: FINISHED,
-  error: { ...WEB_RUN, status: "error", errorMessage: "the index could not be read" },
-};
+function agents(runs: Runs): Readonly<Record<RunStatus, AgentView>> {
+  return {
+    idle: agentView(IDLE),
+    running: agentView(runs.running),
+    "awaiting-approval": agentView({ ...FINISHED, status: "awaiting-approval" }),
+    finished: agentView(runs.finished),
+    error: agentView(runs.error),
+  };
+}
+
+function labelRuns(runs: Runs): Readonly<Record<RunLabelStatus, RunState>> {
+  return { idle: IDLE, busy: WEB_RUN, done: FINISHED, error: runs.error };
+}
 
 function Sheet(props: { readonly title: string; readonly children: ReactNode }): ReactNode {
   return (
@@ -234,8 +263,16 @@ function Status(props: { readonly name: string; readonly children: ReactNode }):
   );
 }
 
-export default function StatesPage(): ReactNode {
+export default async function StatesPage(): Promise<ReactNode> {
   if (!e2e) notFound();
+  const runs: Runs = {
+    running: await stateRun(SHEET_RUNS.running),
+    finished: await stateRun(SHEET_RUNS.finished),
+    toolError: await stateRun(SHEET_RUNS.toolError),
+    error: await stateRun(SHEET_RUNS.error),
+  };
+  const AGENTS = agents(runs);
+  const LABEL_RUNS = labelRuns(runs);
   const labels: readonly RunLabel[] = RunLabelStatusSchema.options.map((status) =>
     runStateLabel(LABEL_RUNS[status]),
   );
@@ -290,7 +327,7 @@ export default function StatesPage(): ReactNode {
       </Sheet>
 
       <Sheet title="tool cards">
-        {toolStates().map(({ tool, view }) => (
+        {toolStates(runs).map(({ tool, view }) => (
           <Status key={view.s} name={view.s}>
             <section className="tools w-[272px]" data-region="tools" aria-label={view.s}>
               <ToolCardView tool={tool} mcpTag={config.ui.mcp.tag} view={view} />

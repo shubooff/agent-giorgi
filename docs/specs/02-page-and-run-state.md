@@ -398,7 +398,7 @@ Zustand 5: `createStore` from `zustand/vanilla` for each store, `useStore` from 
 apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns the same state
 ```
 
-`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. The store is made by `createRunStore({ onAnswer })`: `onAnswer(event)` receives each `text-delta` and `block`, and nothing else does, so U-3 needs no accumulator and §9.3's task plugs it in there. `RunStoreProvider` takes the config's `model`, `tools` and `contextCards` (`RunConfig`, the slice the selectors read) from the server-rendered page and creates the store once. Hooks, each on the narrowest slice:
+`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. The store is made by `createRunStore({ onAnswer })`, which lives in `src/lib/run/run-store.ts` (no client directive, so `/e2e/states` can play a fixture through `apply` on the server; D-043) and is re-exported from `store.ts`: `onAnswer(event)` receives each `text-delta` and `block`, and nothing else does, so U-3 needs no accumulator and §9.3's task plugs it in there. `RunStoreProvider` takes the config's `model`, `tools` and `contextCards` (`RunConfig`, the slice the selectors read) from the server-rendered page and creates the store once. Hooks, each on the narrowest slice:
 
 | Hook | Returns | Used by |
 |---|---|---|

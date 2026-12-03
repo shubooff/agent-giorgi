@@ -4,7 +4,7 @@ Scope: what drives a run and what the visitor does with the page — the run sou
 
 Serves: **U-4** replay player and named states (with spec 02's pacer), **U-7** drawer and Answer tab, **U-8** Trace tab and accessible run log, **U-9** ask box, chips and slash commands, **U-12** MCP and Colophon tabs, **U-13** contact draft, approve and deny, and the replay half of **S-6** recorded traces. **S-5** replaces the contact mock of section 8.4.
 
-Relies on: **D-005** (recorded traces, labelled, gaps capped), **D-006** and **D-018** as amended by **D-029** (`draft_contact` only drafts; `POST /api/contact` is the only sender; the events after `run-finish`), **D-007** (one prompt, one run), **D-013** as amended by **D-031** (launch is recorded runs plus contact; with live off the ask box takes slash commands only), **D-016** (sample content), **D-021** and **D-022** as amended by **D-032** (named fixture states, test-only routes, the 24 boards), **D-027** (the drawer and its tabs), **D-030** (the gate), **D-035** (the version tag), **D-043** (a play's own `runId`; `env.ts` is server only).
+Relies on: **D-005** (recorded traces, labelled, gaps capped), **D-006** and **D-018** as amended by **D-029** (`draft_contact` only drafts; `POST /api/contact` is the only sender; the events after `run-finish`), **D-007** (one prompt, one run), **D-013** as amended by **D-031** (launch is recorded runs plus contact; with live off the ask box takes slash commands only), **D-016** (sample content), **D-021** and **D-022** as amended by **D-032** (named fixture states, test-only routes, the 24 boards), **D-027** (the drawer and its tabs), **D-030** (the gate), **D-035** (the version tag), **D-043** (a play's own `runId`; `env.ts` is server only; `/e2e/states` plays its fixtures).
 
 Durations and easings are named by their token (rule 8); figures quoted are v18's and spec 07 owns the values. Attributes are spec 02 §2's and no others.
 
@@ -288,6 +288,8 @@ Each state is a preset — a fixture, a pause index and the drawer's tab — and
 ### 9.3 `/e2e/states`
 
 Every component state on one page, each in its own `data-region`, for the component sheets of spec 08: each context-card, gate, loop-step and tool-card status of spec 02 §2; the timeline live and done; every answer card kind with and without `SAMPLE`; the draft card empty, invalid, valid, sending, sent, not sent and denied; every run-state label and badge text. These are not reachable by a `pause` value, which is why the page exists.
+
+**The sheet shows only what a run can produce (D-043).** Where a fixture reaches a status, the page plays it: on the server, at render, through the state route's own runner (`startStateRun` with the instant pacer) and a run store's `apply`, reading the file through `src/lib/replay/fixture-file.ts` (server only, the reader the fixture route uses too). The URLs are `SHEET_RUNS` in `state-presets.ts`, so that file stays the one place in `src/` a fixture is named: the running, finished and error agent cards come from `?state=running`, `?state=answer` and `?state=unknown`, the run-state label's error from the last, and the tool card's `error` from `?state=answer&fixture=tool-error-run`, its message the fixture's. The statuses no fixture reaches yet (the gate's and the cards' resting and active states, awaiting approval, the contact card's) are a small hand-built run state read through the same selectors, and none of them carries a message or a think line of its own.
 
 ### 9.4 How it stays out of production
 
