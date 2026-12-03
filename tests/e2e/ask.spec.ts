@@ -232,6 +232,35 @@ test.describe("slash commands at 1440", () => {
     else await expect(page.getByRole("tab", { name: "Colophon" })).toBeFocused();
   });
 
+  // D-047 item 6 (review of batch b-9, finding 1): the anchor survives the switch of tab. The
+  // house rules arrive with U-12, so until then the test gives the Colophon panel a `#rules`
+  // heading of its own, as the review did; once U-12 renders one, the test uses that.
+  test("/rules from another tab ends with focus on the house rules, not on the tab", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const panel = document.querySelector("#panel-colophon");
+      if (panel === null || panel.querySelector("#rules") !== null) return;
+      const heading = document.createElement("h3");
+      heading.id = "rules";
+      heading.textContent = "house rules";
+      panel.append(heading);
+    });
+    for (const start of ["Answer", "Trace"]) {
+      await page.getByRole("tab", { name: start }).click();
+      await expect(page.getByRole("tab", { name: start })).toHaveAttribute("aria-selected", "true");
+      const input = page.locator(`${ask} input`);
+      await input.fill("/rules");
+      await input.press("Enter");
+      await expect(page.getByRole("tab", { name: "Colophon" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(page.locator("#panel-colophon #rules")).toBeFocused();
+    }
+  });
+
   test("/replay clears the box and starts no run", async ({ page }) => {
     await open(page);
     const input = page.locator(`${ask} input`);

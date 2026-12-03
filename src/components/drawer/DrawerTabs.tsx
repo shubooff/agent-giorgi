@@ -72,9 +72,11 @@ export function DrawerTabs(props: {
   // every close and on a run-driven open, so a close after the run opened the drawer falls back to the
   // selected tab instead of an opener from an earlier open (review of batch b-8, finding 5).
   const openerRef = useRef<Element | null>(null);
-  // The last drawer request acted on, and the anchor it still has to focus once its panel shows.
+  // The last drawer request acted on, and the anchor it still has to focus once its tab's panel
+  // shows. The tab is kept with the anchor: the request's own render still has the previous tab, so
+  // the anchor waits for the render that selects its tab (review of batch b-9, finding 1).
   const handledRequest = useRef(0);
-  const pendingAnchor = useRef<string | null>(null);
+  const pendingAnchor = useRef<{ readonly tab: DrawerTab; readonly anchor: string } | null>(null);
 
   const order = props.tabs.map((entry) => entry.tab);
 
@@ -111,10 +113,12 @@ export function DrawerTabs(props: {
     const next = tabForKey(order, getUi().tab, event.key);
     if (next === null) return;
     event.preventDefault();
+    pendingAnchor.current = null;
     openByVisitor(next);
   };
 
   const onToggle = (): void => {
+    pendingAnchor.current = null;
     if (getUi().drawerOpen) closeByVisitor();
     else openByVisitor(getUi().tab);
   };
@@ -146,19 +150,23 @@ export function DrawerTabs(props: {
   useEffect(() => {
     if (drawerRequest === null || drawerRequest.n === handledRequest.current) return;
     handledRequest.current = drawerRequest.n;
-    pendingAnchor.current = drawerRequest.anchor;
+    pendingAnchor.current =
+      drawerRequest.anchor === null
+        ? null
+        : { tab: drawerRequest.tab, anchor: drawerRequest.anchor };
     openByVisitor(drawerRequest.tab);
   });
 
-  // The request's anchor takes focus, scrolled into view, once its panel is no longer hidden. An
-  // anchor the panel does not have leaves focus on the tab: the Colophon's house rules arrive with
-  // U-12.
+  // The request's anchor takes focus, scrolled into view, once its own tab is selected and its
+  // panel is no longer hidden. An anchor the panel does not have leaves focus on the tab: the
+  // Colophon's house rules arrive with U-12. A tab the visitor picks drops it (`onTabKey`, a click).
   useEffect(() => {
-    const anchor = pendingAnchor.current;
+    const pending = pendingAnchor.current;
+    if (pending === null || pending.tab !== tab) return;
     const pane = paneRefs.current[tab];
-    if (anchor === null || pane == null || pane.hidden) return;
+    if (pane == null || pane.hidden) return;
     pendingAnchor.current = null;
-    const target = pane.querySelector<HTMLElement>(`#${CSS.escape(anchor)}`);
+    const target = pane.querySelector<HTMLElement>(`#${CSS.escape(pending.anchor)}`);
     if (target === null) return;
     if (!target.hasAttribute("tabindex") && target.tabIndex < 0) target.tabIndex = -1;
     target.focus();
@@ -295,6 +303,7 @@ export function DrawerTabs(props: {
                 tabRefs.current[entry.tab] = element;
               }}
               onClick={() => {
+                pendingAnchor.current = null;
                 openByVisitor(entry.tab);
               }}
               onKeyDown={onTabKey}
