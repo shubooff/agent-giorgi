@@ -1,7 +1,9 @@
 import * as z from "zod";
 import {
   ContextCardIdSchema,
+  GateCheckNameSchema,
   IdSchema,
+  LoopStepSchema,
   QueryIdSchema,
   SampleSchema,
   ToolNameSchema,
@@ -22,6 +24,9 @@ export const AgentLinkSchema = z.strictObject({
 export const ToolConfigSchema = z.strictObject({
   name: ToolNameSchema,
   title: z.string().min(1).max(32),
+  // The card's short line on the board (spec 02 section 1). The description is the model's and
+  // MCP's, and too long for a card.
+  caption: z.string().min(1).max(32),
   description: z.string().min(1).max(240),
   // 'later': no implementation yet, and the card says so at all times (D-029).
   status: z.enum(["built", "later"]),
@@ -57,6 +62,70 @@ export const FeaturedQuerySchema = z.strictObject({
 });
 
 export const DrawerTabSchema = z.enum(["answer", "trace", "mcp", "colophon"]);
+
+// A line of interface copy: every title, caption and sentence the board shows comes from the config
+// (spec 02 section 1, rule 15), never from a literal in a component.
+function copy(max: number) {
+  return z.string().min(1).max(max);
+}
+
+// A column: its accessible name and the two-part head drawn above its cards.
+const HeadingSchema = z.strictObject({ label: copy(60), title: copy(24), note: copy(24) });
+const PaneHeadSchema = z.strictObject({ kicker: copy(60), title: copy(80), line: copy(320) });
+
+// The board's interface copy (spec 01 section 1.3, spec 02 section 1). Lists are in screen order.
+export const UiSchema = z.strictObject({
+  top: z.strictObject({
+    replayTitle: copy(60), // the brand button's title: it replays the boot (spec 02 section 12)
+    sourceLabel: copy(60), // the repository link's accessible name
+    badge: copy(16), // the REPLAY badge before any run (spec 03 section 2)
+    badgeTitle: copy(80),
+  }),
+  context: HeadingSchema,
+  ask: z.strictObject({
+    region: copy(32), // the region's accessible name
+    label: copy(60), // the input's accessible name
+    placeholder: copy(80),
+    submit: copy(16),
+    chips: z.array(QueryIdSchema).min(1).max(5), // the suggestion chips under the box
+    noScript: copy(120), // what the box says without JavaScript (spec 02 section 4.3)
+    noScriptLink: copy(40),
+  }),
+  agent: z.strictObject({
+    label: copy(32), // the region's accessible name
+    name: copy(32),
+    idle: copy(80), // the think line at rest
+    loop: z
+      .array(z.strictObject({ step: LoopStepSchema, name: copy(16), caption: copy(32) }))
+      .length(LoopStepSchema.options.length),
+  }),
+  timeline: z.strictObject({ title: copy(32), idle: copy(32), empty: copy(160) }),
+  tools: HeadingSchema,
+  drawer: z.strictObject({
+    label: copy(80),
+    tabsLabel: copy(32),
+    tabs: z
+      .array(z.strictObject({ tab: DrawerTabSchema, label: copy(16) }))
+      .length(DrawerTabSchema.options.length),
+    status: copy(60), // the status line before any run
+    toggle: copy(60), // the toggle's accessible name
+  }),
+  welcome: z.strictObject({
+    kicker: copy(24),
+    title: copy(80),
+    line: copy(320),
+    cards: z.array(z.strictObject({ kicker: copy(24), title: copy(60), text: copy(120) })).max(3),
+    startLabel: copy(16),
+    start: z.array(QueryIdSchema).max(3),
+  }),
+  trace: z.strictObject({ empty: copy(160) }),
+  mcp: z.strictObject({
+    ...PaneHeadSchema.shape,
+    tag: copy(8), // the tag on a tool card MCP exposes
+    exposure: z.strictObject({ exposed: copy(16), later: copy(16), never: copy(16) }),
+  }),
+  colophon: z.strictObject({ ...PaneHeadSchema.shape, sourceLabel: copy(24) }),
+});
 
 export const CommandActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("replay"), queryId: QueryIdSchema }),
@@ -106,6 +175,11 @@ export const AgentConfigSchema = z
     tools: z.array(ToolConfigSchema).length(ToolNameSchema.options.length),
     contextCards: z.array(ContextCardSchema).length(ContextCardIdSchema.options.length),
     gate: z.strictObject({
+      label: z.string().min(1).max(24), // the gate card's label
+      // The four checks in the card's order, each with its label (spec 02 section 1).
+      checks: z
+        .array(z.strictObject({ name: GateCheckNameSchema, label: z.string().min(1).max(24) }))
+        .length(GateCheckNameSchema.options.length),
       injectionPhrases: z.array(z.string().min(4).max(80)).min(1),
       topicKeywords: z.array(z.string().min(2).max(40)).min(1),
     }),
@@ -116,6 +190,7 @@ export const AgentConfigSchema = z
       mcp: z.boolean(),
       idleHeartbeat: z.boolean(),
     }),
+    ui: UiSchema,
   })
   .superRefine((config, ctx) => {
     // 1. Every tool exactly once.
@@ -255,6 +330,48 @@ export const AgentConfigSchema = z
         });
       }
     }
+
+    // 8. Each gate check, loop step and drawer tab exactly once; the chips name featured queries.
+    const once = (path: string[], names: readonly string[], all: readonly string[]): void => {
+      for (const name of duplicates(names)) {
+        ctx.addIssue({ code: "custom", path, message: `'${name}' is listed twice` });
+      }
+      for (const name of all) {
+        if (!names.includes(name)) {
+          ctx.addIssue({ code: "custom", path, message: `'${name}' is missing` });
+        }
+      }
+    };
+    once(
+      ["gate", "checks"],
+      config.gate.checks.map((check) => check.name),
+      GateCheckNameSchema.options,
+    );
+    once(
+      ["ui", "agent", "loop"],
+      config.ui.agent.loop.map((step) => step.step),
+      LoopStepSchema.options,
+    );
+    once(
+      ["ui", "drawer", "tabs"],
+      config.ui.drawer.tabs.map((tab) => tab.tab),
+      DrawerTabSchema.options,
+    );
+    const chipLists = [
+      ["ask", config.ui.ask.chips],
+      ["welcome", config.ui.welcome.start],
+    ] as const;
+    for (const [list, ids] of chipLists) {
+      ids.forEach((id, index) => {
+        if (!queryIds.includes(id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["ui", list, list === "ask" ? "chips" : "start", index],
+            message: `chip '${id}' names no featured query`,
+          });
+        }
+      });
+    }
   });
 
 export type AgentLink = z.infer<typeof AgentLinkSchema>;
@@ -263,6 +380,7 @@ export type ContextCard = z.infer<typeof ContextCardSchema>;
 export type McpQueryInput = z.infer<typeof McpQueryInputSchema>;
 export type FeaturedQuery = z.infer<typeof FeaturedQuerySchema>;
 export type DrawerTab = z.infer<typeof DrawerTabSchema>;
+export type Ui = z.infer<typeof UiSchema>;
 export type CommandAction = z.infer<typeof CommandActionSchema>;
 export type Command = z.infer<typeof CommandSchema>;
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;

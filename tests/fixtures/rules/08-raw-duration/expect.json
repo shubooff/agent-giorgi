@@ -1,0 +1,7 @@
+{
+  "rule": 8,
+  "reports": [
+    { "file": "src/components/board/Pulse.tsx", "rule": 8 },
+    { "file": "src/components/board/raw.css", "rule": 8 }
+  ]
+}

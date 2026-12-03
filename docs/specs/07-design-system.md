@@ -304,7 +304,7 @@ Padding 20/22/18 (16/18/14 at tablet, 14/14/12 on a phone), gap 14.
 | Model badge | `mono-badge`, `text-faint`, from the config; hidden on a phone |
 | Step counter (`data-part="round"`) | `mono-badge`, `text-muted`, right-aligned (spec 02 §7.2) |
 | Loop | four steps — Plan, Call, Read, Answer — in a row of four (two by two on a phone), gap 8. Each: `radius-chip`, `bg-sunken`, `border-subtle`, padding 12 (9/10 at tablet, 8/10 on a phone), a name in `mono-badge` and a caption from the config (v18: "which tools?", "in parallel", "enough yet?", "cards + one line") in sans 400 12/16, `text-muted` |
-| Text line (`data-part="think"`) | sans 400 13/18, `text-muted`, one line with ellipsis (wrapping on a phone), a caret `▍` in `signal-agent` that blinks while the agent is active. It shows only text the model wrote in the current step (D-028); otherwise it is empty, never a canned phrase |
+| Text line (`data-part="think"`) | sans 400 13/18, `text-muted`, one line with ellipsis (wrapping on a phone), a caret `▍` in `signal-agent` that blinks while the agent is active. Before any run it shows the config's idle sentence (`config.ui.agent.idle`, spec 02 §1), as the v19 boards do; during a run it shows only text the model wrote in the current step (D-028), otherwise it is empty, never a canned phrase |
 | Meter (`data-part="meter"`) | `mono-badge`, `text-faint`: `N calls · <totalMs>` from `run-finish`; hidden on a phone. v18's "sample timings" is not carried |
 
 The agent card has no `data-s` of its own (spec 02 §2); its core and caret follow the board's `data-run`:
@@ -338,7 +338,7 @@ A card (padding 12/14/10, minimum 132 px high; 250 px fixed below 1024 px) with 
 
 ### 3.7 Tool cards
 
-Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab`, `draft_contact`, under a column head ("Tools · also over MCP"). Each: padding 10/12, the tool name in mono 500 12/16, an `MCP` tag (600 9/12 mono, `radius-badge`, `border-subtle`, `text-faint`) on the read tools MCP exposes, a 6 px status dot, a title in sans 500 14/18, a description in sans 400 12/16 `text-muted`, and a skeleton of two 7 px bars that replaces the description while busy. Accent `signal-tool`; `draft_contact`'s accent is `signal-hitl`. Below 1024 px the descriptions and skeletons are hidden; on a phone the cards form a two-column grid, 64 px minimum height, without the `MCP` tag. At heights under 820 px the descriptions are hidden too.
+Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab`, `draft_contact`, under a column head ("Tools · also over MCP"). Each: padding 10/12, the tool name in mono 500 12/16, an `MCP` tag (600 9/12 mono, `radius-badge`, `border-subtle`, `text-faint`) on the read tools MCP exposes, a 6 px status dot, a title in sans 500 14/18, a caption (`config.tools[n].caption`) in sans 400 12/16 `text-muted`, and a skeleton of two 7 px bars that replaces the caption while busy. Accent `signal-tool`; `draft_contact`'s accent is `signal-hitl`. Below 1024 px the descriptions and skeletons are hidden; on a phone the cards form a two-column grid, 64 px minimum height, without the `MCP` tag. At heights under 820 px the descriptions are hidden too.
 
 | Tool `data-s` | Look |
 |---|---|

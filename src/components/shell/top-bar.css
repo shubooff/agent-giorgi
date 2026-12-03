@@ -1,0 +1,144 @@
+/* The top bar (spec 02 section 1, spec 07 section 3.1), ported from the pinned v19 boards. Every
+   colour, duration and easing is a token (rules 7 and 8); lengths are v19's layout values. */
+@layer components {
+  .top {
+    height: var(--size-top-h);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+    padding-left: max(24px, env(safe-area-inset-left, 0px));
+    padding-right: max(24px, env(safe-area-inset-right, 0px));
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .brand .mark {
+    width: 14px;
+    height: 14px;
+    color: var(--color-text-primary);
+  }
+  .mark {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+  }
+  .who {
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top .sp {
+    flex: 1;
+  }
+  .src {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--color-text-muted);
+    text-decoration: none;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+  .src:hover {
+    color: var(--color-text-primary);
+  }
+  .gh {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+  }
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+  }
+  .state i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  /* Visible at every width (rule 4; spec 02 section 13). */
+  .badge {
+    color: var(--color-text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .top {
+      height: 52px;
+    }
+    .who {
+      display: none;
+    }
+  }
+
+  /* Phone: the bar wraps to two rows so the REPLAY badge keeps its place (D-037). */
+  @media (max-width: 767px) {
+    .top {
+      height: auto;
+      min-height: 52px;
+      flex-wrap: wrap;
+      gap: 8px;
+      row-gap: 0;
+      padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px
+        max(16px, env(safe-area-inset-left, 0px));
+    }
+    .brand {
+      order: 1;
+      flex: none;
+      font-size: 12px;
+      padding: 12px 0;
+      margin: -12px 0;
+    }
+    .who {
+      display: none;
+    }
+    .src {
+      order: 3;
+      margin: -11px -4px -11px auto;
+      padding: 11px;
+    }
+    .src span {
+      display: none;
+    }
+    .top .sp {
+      order: 4;
+      flex-basis: 100%;
+      height: 8px;
+    }
+    .state {
+      order: 5;
+      flex: none;
+      font-size: 10px;
+    }
+    .badge {
+      order: 6;
+      margin-left: auto;
+    }
+  }
+
+  @media (max-width: 380px) {
+    .state__t {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+}

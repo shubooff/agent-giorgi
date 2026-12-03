@@ -1,0 +1,4 @@
+{
+  "rule": 9,
+  "reports": [{ "file": "src/components/board/Sparkle.tsx", "rule": 9 }]
+}
