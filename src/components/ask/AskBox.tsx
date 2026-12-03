@@ -125,7 +125,9 @@ export function AskBox(props: {
   };
 
   // `/` outside a text field focuses the box with the slash in it (spec 03 section 3.4). A keydown
-  // another handler has claimed, such as the boot overlay's skip (U-11), is left alone.
+  // another handler has claimed (`defaultPrevented`) is left alone. The boot overlay's skip claims
+  // none: the first key both ends the boot and does its own work, so a `/` that skips the boot also
+  // focuses the box (D-048 item 5).
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent): void => {
       const input = inputRef.current;
