@@ -381,6 +381,51 @@ describe("AgentConfigSchema (spec 01 §1.3)", () => {
       "'ai' is listed twice",
     );
   });
+
+  it("8. names each gate check, loop step and drawer tab once, and chips name featured queries", () => {
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.gate = {
+          ...draft.gate,
+          checks: draft.gate.checks.map((check) => ({ ...check, name: "length" })),
+        };
+      }),
+      "'length' is listed twice",
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.ui.agent.loop = draft.ui.agent.loop.map((step) =>
+          step.step === "call" ? { ...step, step: "plan" } : step,
+        );
+      }),
+      "'call' is missing",
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.ui.drawer.tabs = draft.ui.drawer.tabs.map((tab) =>
+          tab.tab === "colophon" ? { ...tab, tab: "mcp" } : tab,
+        );
+      }),
+      "'colophon' is missing",
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.ui.ask.chips = ["roles"];
+      }),
+      "chip 'roles' names no featured query",
+    );
+    bad(
+      AgentConfigSchema,
+      broken((draft) => {
+        draft.ui.welcome.start = ["nowhere"];
+      }),
+      "chip 'nowhere' names no featured query",
+    );
+  });
 });
 
 describe("content kinds (spec 01 §1.4)", () => {

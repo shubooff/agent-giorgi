@@ -3,9 +3,10 @@
 // Ported from archive/batch-m1 by B-2, with the changes spec 00 section 4.3 lists for the agent-v18
 // restart. The parser-backed checks (oxc-parser) arrive with the code each one guards: rules 12 and
 // 13 came with the schemas (B-3), read from comment-stripped text until the parser arrives; rule 1
-// with the first route handler, whose first statement it checks; rules 3, 8, 17 and 18 and rule 9's
-// island list with the board (U-2 onwards), rules 4 and 5 with the runtime (S-1 onwards), and rule
-// 15's tool-name clause with B-5's registry. Each arrives with its fixture under tests/fixtures/rules/<slug>/, and
+// with the first route handler, whose first statement it checks; rules 3, 17 and 18 with the
+// board's later tasks, rules 4 and 5 with the runtime (S-1 onwards), and rule 15's tool-name clause
+// with B-5's registry. Rule 8 and rule 9's island list came with the board (U-2), read from
+// comment-stripped text like rules 12 and 13 until the parser arrives. Each arrives with its fixture under tests/fixtures/rules/<slug>/, and
 // tests/unit/rules.test.ts proves each check still reports. Rule 24 is enforced by tests, not here.
 //
 // What is here is what can be decided from file names and file text alone, with no parser:
@@ -15,8 +16,14 @@
 //   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
 //            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css; the colour
 //            checks skip comments, where `#142` is an issue reference (rule 22)
+//   rule  8  outside src/lib/motion/ and the generated src/app/tokens.css, no duration or easing
+//            literal in a transition or animation declaration (CSS, or a style property in
+//            TS/TSX); no Tailwind duration-<n>, delay-<n>, duration-[…], delay-[…] or ease-[…];
+//            no numeric duration, delay or easing in an animate( options argument; no <animate,
+//            <animateMotion or <set element in TSX; no requestAnimationFrame under src/components/
 //   rule  9  package.json depends on no graph, canvas or chart library; no <canvas element in
-//            TSX and no getContext( under src/
+//            TSX and no getContext( under src/; 'use client' only in the island files of spec 02
+//            section 4.2, which CLIENT_FILES below repeats
 //   rule 10  no .env* file in the repository other than .env.example;
 //            every variable src/env.ts reads has a row in .env.example;
 //            no read of process.env under src/ outside src/env.ts, dotted or bracketed or
@@ -278,6 +285,146 @@ if (atRepoRoot) {
         );
       }
     });
+  }
+}
+
+// Rule 9's island half: `'use client'` appears only in the files spec 02 section 4.2 lists, so
+// client code stays the run's islands and everything else renders on the server. The list is the
+// spec's File column, repeated here because a test cannot read a spec; a new island changes both.
+const CLIENT_FILES = new Set([
+  "src/lib/run/store.ts",
+  "src/lib/ui/store.ts",
+  "src/lib/run/answer.ts",
+  "src/components/board/RunAttributes.tsx",
+  "src/components/shell/RunStateLabel.tsx",
+  "src/components/shell/ReplayBadge.tsx",
+  "src/components/board/ContextCardState.tsx",
+  "src/components/board/GateState.tsx",
+  "src/components/board/LoopState.tsx",
+  "src/components/board/ToolCardState.tsx",
+  "src/components/board/RunTimeline.tsx",
+  "src/components/board/Wires.tsx",
+  "src/components/drawer/AnswerPane.tsx",
+  "src/components/drawer/TracePane.tsx",
+  "src/components/drawer/DrawerTabs.tsx",
+  "src/components/ask/AskBox.tsx",
+  "src/components/shell/BootOverlay.tsx",
+  "src/components/replay/RunPlayer.tsx",
+  "src/components/replay/FixtureRunner.tsx",
+]);
+const USE_CLIENT = /^\s*["']use client["']/m;
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts|js|jsx|mjs)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/") || CLIENT_FILES.has(relative)) continue;
+    if (USE_CLIENT.test(withoutComments(readFileSync(file, "utf8")))) {
+      report(file, 9, "'use client' outside the island files of spec 02 section 4.2");
+    }
+  }
+}
+
+// Rule 8 — durations and easings come from the motion tokens (spec 00 section 4).
+//
+// A token is a custom property (`var(--duration-fast)`, `var(--ease-standard)`) in CSS, the
+// Tailwind form `duration-(--duration-fast)` in a class, or `tokens.duration.fast` from
+// src/lib/motion/tokens.ts in code. What this catches is the literal written instead: `200ms` or
+// `ease-in-out` in a transition, `duration-300` or `ease-[cubic-bezier(…)]` in a class name, and
+// `{ duration: 300 }` in an animate( call. `transition: none` and `animation: none` are not
+// literals, which is how globals.css's reduced-motion rule is written. Read from text with
+// comments removed, so a header naming `duration-300` does not report itself.
+const MOTION_EXEMPT = (relative) =>
+  relative.startsWith("src/lib/motion/") || relative === "src/app/tokens.css";
+const MOTION_PROPERTY = /(?:^|[\s;{])((?:transition|animation)(?:-[a-z-]+)?)\s*:([^;}]*)/g;
+const STYLE_PROPERTY = /\b((?:transition|animation)(?:[A-Z]\w*)?)\s*:\s*(["'`])([^"'`]*)\2/g;
+const DURATION_LITERAL = /(?<![\w.-])(?:\d+\.?\d*|\.\d+)m?s\b/;
+const EASING_LITERAL =
+  /\b(?:cubic-bezier|steps|linear)\(|(?<![\w-])(?:ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)(?![\w-])/;
+const TAILWIND_MOTION = /(?<![\w-])(?:(?:duration|delay)-(?:\d|\[)|ease-\[)/;
+const SMIL = /<(?:animate|animateMotion|animateTransform|set)\b/;
+
+/**
+ * A declaration's value with its plain var(--name) calls removed: a token's name is not a literal.
+ * A fallback is kept and tested, so `var(--duration-fast, 120ms)` still reports its 120ms.
+ */
+function withoutVars(value) {
+  return value.replace(/var\(\s*--[\w-]+\s*\)/g, " ");
+}
+
+function motionLiteral(value) {
+  const bare = withoutVars(value);
+  if (DURATION_LITERAL.test(bare)) return "a duration literal";
+  if (EASING_LITERAL.test(bare)) return "an easing literal";
+  return null;
+}
+
+{
+  for (const file of allFiles) {
+    if (!/\.(css|ts|tsx|mts|cts)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/") || MOTION_EXEMPT(relative)) continue;
+    const code = withoutCommentsKeepingLines(readFileSync(file, "utf8"));
+
+    if (file.endsWith(".css")) {
+      for (const match of code.matchAll(MOTION_PROPERTY)) {
+        const why = motionLiteral(match[2]);
+        if (why !== null) {
+          report(
+            file,
+            8,
+            `line ${lineOf(code, match.index)}: ${why} in ${match[1]}; use a motion token (var(--duration-…), var(--ease-…))`,
+          );
+        }
+      }
+      continue;
+    }
+
+    code.split("\n").forEach((line, index) => {
+      const at = `line ${index + 1}`;
+      for (const match of line.matchAll(STYLE_PROPERTY)) {
+        const why = motionLiteral(match[3]);
+        if (why !== null) report(file, 8, `${at}: ${why} in ${match[1]}; use a motion token`);
+      }
+      if (TAILWIND_MOTION.test(line)) {
+        report(
+          file,
+          8,
+          `${at}: a Tailwind duration, delay or easing literal; use duration-(--duration-…) or ease-(--ease-…)`,
+        );
+      }
+      if (relative.endsWith(".tsx") && SMIL.test(line)) {
+        report(
+          file,
+          8,
+          `${at}: an SVG animation element; animate with CSS or the Web Animations API (D-010)`,
+        );
+      }
+      if (relative.startsWith("src/components/") && /\brequestAnimationFrame\b/.test(line)) {
+        report(
+          file,
+          8,
+          `${at}: requestAnimationFrame in a component; use CSS or the Web Animations API`,
+        );
+      }
+    });
+
+    // animate( and .animate( — the options object (or a bare number) after the keyframes.
+    for (const match of code.matchAll(/\banimate\s*\(/g)) {
+      const open = match.index + match[0].length - 1;
+      const end = closingParen(code, open);
+      const args = code.slice(open, end === -1 ? undefined : end);
+      if (
+        /\b(?:duration|delay|endDelay)\s*:\s*[\d.]/.test(args) ||
+        /\beasing\s*:\s*["'`]/.test(args) ||
+        /,\s*\d[\d.]*\s*\)$/.test(args)
+      ) {
+        report(
+          file,
+          8,
+          `line ${lineOf(code, match.index)}: a numeric duration, delay or easing in animate(; read it from src/lib/motion/tokens.ts`,
+        );
+      }
+    }
   }
 }
 
@@ -637,5 +784,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 7, 9, 10, 11, 12, 13, 15, 16, 19 and 22 pass. The other parser-backed rules (1, 3, 4, 5, 8, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
+  "check:rules: rules 2, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19 and 22 pass. The other parser-backed rules (1, 3, 4, 5, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
 );

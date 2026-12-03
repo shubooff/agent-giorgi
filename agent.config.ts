@@ -15,6 +15,7 @@ const tools = [
   {
     name: "get_about",
     title: "About",
+    caption: "story · how he works",
     description:
       "His story, the principles he works by, what he is doing now, and how to reach him.",
     status: "built",
@@ -23,6 +24,7 @@ const tools = [
   {
     name: "get_skills",
     title: "Skills",
+    caption: "by area, with proof",
     description: "His skills by area, each with a level and the projects that prove it.",
     status: "built",
     mcp: "exposed",
@@ -30,6 +32,7 @@ const tools = [
   {
     name: "get_projects",
     title: "Projects",
+    caption: "work, anonymised",
     description: "His work, anonymised: where, his role, the year, what it did and its figures.",
     status: "built",
     mcp: "exposed",
@@ -37,6 +40,7 @@ const tools = [
   {
     name: "get_roles",
     title: "Roles",
+    caption: "what he can take on",
     description: "The roles he has held, with their years, scope and the projects that prove them.",
     status: "built",
     mcp: "exposed",
@@ -44,6 +48,7 @@ const tools = [
   {
     name: "get_lab",
     title: "Lab",
+    caption: "after launch",
     description: "His side projects. Not built yet.",
     status: "later",
     mcp: "later",
@@ -51,6 +56,7 @@ const tools = [
   {
     name: "draft_contact",
     title: "Contact",
+    caption: "drafts · you approve",
     description:
       "Prepares a draft message to him for a person to review. It never sends: the visitor approves and sends it.",
     status: "built",
@@ -108,6 +114,13 @@ const agentConfig: AgentConfig = parseOrThrow(
       },
     ],
     gate: {
+      label: "Input gate",
+      checks: [
+        { name: "length", label: "length" },
+        { name: "injection", label: "injection" },
+        { name: "on-topic", label: "on topic" },
+        { name: "personal-data", label: "personal data" },
+      ],
       injectionPhrases: [
         "ignore previous instructions",
         "ignore all previous",
@@ -233,6 +246,96 @@ const agentConfig: AgentConfig = parseOrThrow(
       { name: "help", description: "list these commands", action: { kind: "help" } },
     ],
     features: { livePrompts: false, mcp: true, idleHeartbeat: true },
+    // The board's interface copy, as the pinned v19 boards draw it (spec 02 section 1).
+    ui: {
+      top: {
+        replayTitle: "Replay the intro",
+        sourceLabel: "Source on GitHub",
+        badge: "REPLAY",
+        badgeTitle: "Recorded runs until the live model launches",
+      },
+      context: { label: "What the agent always knows", title: "Context", note: "every turn" },
+      ask: {
+        region: "Ask",
+        label: "Ask Giorgi's agent",
+        placeholder: "Ask about Giorgi’s work, or type / for commands",
+        submit: "Ask",
+        chips: ["fit", "projects", "skills", "about", "contact"],
+        noScript: "Asking needs JavaScript. The same profile is on one plain page:",
+        noScriptLink: "the résumé",
+      },
+      agent: {
+        label: "The agent",
+        name: "Giorgi agent",
+        idle: "Waiting for a question.",
+        loop: [
+          { step: "plan", name: "Plan", caption: "which tools?" },
+          { step: "call", name: "Call", caption: "in parallel" },
+          { step: "read", name: "Read", caption: "enough yet?" },
+          { step: "answer", name: "Answer", caption: "cards + one line" },
+        ],
+      },
+      timeline: {
+        title: "Run timeline",
+        idle: "no run yet",
+        empty:
+          "Ask something and the run draws here on one clock: the gate, context, the agent’s steps and every tool call.",
+      },
+      tools: { label: "Tools: the portfolio", title: "Tools", note: "also over MCP" },
+      drawer: {
+        label: "Answer, trace, MCP and colophon",
+        tabsLabel: "Drawer",
+        tabs: [
+          { tab: "answer", label: "Answer" },
+          { tab: "trace", label: "Trace" },
+          { tab: "mcp", label: "MCP" },
+          { tab: "colophon", label: "Colophon" },
+        ],
+        status: "ask anything, or click a tool",
+        toggle: "Open or close the drawer",
+      },
+      welcome: {
+        kicker: "hello",
+        title: "Giorgi Shubitidze, solutions architect.",
+        line: "This page is his agent. Its tools are his portfolio: pick a question below and watch it plan, call the tools it needs and answer with real items, or click a tool to open that section directly.",
+        cards: [
+          {
+            kicker: "experience",
+            title: "Architect and tech lead",
+            text: "Enterprise e-commerce and platforms, now AI systems that show their sources.",
+          },
+          {
+            kicker: "open to",
+            title: "Senior architecture and lead roles",
+            text: "Remote, EU time zones.",
+          },
+          {
+            kicker: "try",
+            title: "Ask “Is he a fit for a tech lead role?”",
+            text: "Three tools in parallel, then a second step.",
+          },
+        ],
+        startLabel: "start",
+        start: ["fit", "projects", "skills"],
+      },
+      trace: {
+        empty:
+          "No run yet. Every event of the next run lands here: the same events the page animates.",
+      },
+      mcp: {
+        kicker: "Model Context Protocol · /api/mcp",
+        title: "Other agents can use the same tools.",
+        line: "Connect any MCP client, such as Claude Desktop or Claude Code, and ask about Giorgi from there. The read tools are exposed; contact is not, because only a person can approve a message.",
+        tag: "MCP",
+        exposure: { exposed: "exposed", later: "later", never: "not exposed" },
+      },
+      colophon: {
+        kicker: "Colophon · how this site is built",
+        title: "Built by hand, as a working agent.",
+        line: "Giorgi designed and built this page as a live agent runtime. One stream of events drives the cards, the run timeline and the trace, so what moves on screen is what the agent did. No template.",
+        sourceLabel: "source",
+      },
+    },
   },
   "agent.config.ts",
 );

@@ -45,6 +45,9 @@ export const ContextCardIdSchema = z.enum([
   "format",
   "limits",
 ]);
+// The input gate's four checks (D-030). Here rather than in event.ts because the config names them
+// too, for the gate card's labels, and event.ts imports the config's limits.
+export const GateCheckNameSchema = z.enum(["length", "injection", "on-topic", "personal-data"]);
 
 // Spec 01 section 1.2. One list per status, and nothing else in the repository spells one (rule
 // 12): spec 02 section 2 writes these values as `data-run` and `data-s`, and spec 07 draws them.

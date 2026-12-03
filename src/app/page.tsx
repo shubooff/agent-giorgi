@@ -1,10 +1,17 @@
 import type { ReactNode } from "react";
+import { Board } from "@/components/board/Board";
+import { TopBar } from "@/components/shell/TopBar";
 
-// Rule 9's build half: `/` must prerender, and with `dynamic = "error"` a request-time API
-// anywhere under this page fails `pnpm build` instead of quietly turning `/` dynamic.
+// Spec 02 section 1: `/` is a static Server Component, complete in its first HTML (rule 9). The
+// islands of spec 02 section 4.2 mount beside these as their tasks land.
 export const dynamic = "error";
 
-// The empty board. U-2 renders the regions of ARCHITECTURE section 5 here, from the config.
 export default function Page(): ReactNode {
-  return <main id="board" data-region="board" />;
+  return (
+    <>
+      <TopBar />
+      <Board />
+      <div className="boot" data-region="boot" aria-hidden="true" hidden />
+    </>
+  );
 }
