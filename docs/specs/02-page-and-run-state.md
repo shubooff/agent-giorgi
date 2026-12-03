@@ -122,7 +122,7 @@ Two phone behaviours, and nothing else, read the viewport in JavaScript, each in
 
 ### 4.2 Client islands
 
-Each island subscribes to one slice through one selector hook (section 9) and writes `data-s` or text on its own region. It reaches its element from its own ref, never with a document query. The look of each status is CSS.
+Each island subscribes to one slice through one selector hook (section 9) and writes `data-s` or text on its own region. It renders that region's element itself, from a view component that `/e2e/states` renders too (`src/components/board/card-views.tsx`; D-042), and never reaches an element with a document query. The look of each status is CSS.
 
 | Island | File | Subscribes to | Writes |
 |---|---|---|---|
@@ -132,7 +132,7 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `ContextCardState` | `src/components/board/ContextCardState.tsx` | `useContextCard(key)` | one card's `data-s` and line |
 | `GateState` | `src/components/board/GateState.tsx` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
 | `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, the answer accumulator's current step text | the four steps' `data-s`, the counter, the think line, the meter |
-| `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` |
+| `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` and line |
 | `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes()` | the rows, segments, ticks, axis and meta |
 | `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
 | `AskBox`, `DrawerTabs` | `src/components/ask/AskBox.tsx`, `src/components/drawer/DrawerTabs.tsx` | the UI store; spec 03 | the ask box, the drawer's state |
@@ -261,7 +261,7 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 
 - **The counter** (`data-part="round"`): `idle` before a step; `step N` while step N is the last started; after `run-finish`, `N steps` (`1 step`) from `usage.steps` as `run-finish` carries it. An MCP run shows `mcp call`.
 - **The meter** (`data-part="meter"`): after `run-finish`, `<calls> calls · <totalMs>` (`1 call`), the duration formatted as v18's `fmtMs` does (`999 ms`, `2.1 s`); empty before. No "sample timings" wording (section 13).
-- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. Never a canned phrase.
+- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. Never a canned phrase. Until the accumulator exists (U-7), the line is empty for the whole of a run (D-042).
 
 ### 7.3 Gate card
 
@@ -293,7 +293,7 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 
 **Quiet is what the run has not used yet**, derived from the calls so far; it is never decided in advance from the recorded run (section 13, item 9). A card leaves `quiet` on its first `tool-call`.
 
-`toolCard(state, tool, config)` returns `{ s, line }`. `line` is `null` except for `error`, where it is the call's `message` or `no result`; `null` keeps the card's server-rendered description.
+`toolCard(state, tool, config)` returns `{ s, line }`. `line` is `null` except for `error`, where it is the call's `message` or `no result`, and for `sending` and `denied`, where it is that word (D-042). A line takes the caption's place on screen and the caption stays in the card's accessible name; `null` keeps the card's server-rendered description.
 
 ### 7.5 Context cards
 
@@ -302,8 +302,8 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 | all seven | `idle` before `gate-result`, and after a refusal; `active` from a `pass` to `context-ready` while the run is `running`; `done` after it; `quiet` for an MCP run | the config's idle line unless named below |
 | all seven, a web run that ended after a `pass` with no `context-ready` (a `run-error` first) | `idle`: nothing was assembled, and no card stays live after the run (as the gate card, section 7.3) | the config's idle line |
 | `question` | as above | after `context-ready`: `<promptChars> / <promptMax> chars · no history` |
-| `profile` | as above | the config's idle line, which says nothing about a cache, until a `step-finish` reports `usage.cachedInputTokens` above zero; from then on `cache hit · <tokens> tokens`, the sum over the steps that reported it. The provider reports cached input only at a step's end, so `context-ready` carries no cache field; a `null` or zero says nothing (section 13, item 8) |
-| `tools` | `active` while the loop phase is `plan`, else as above | after `context-ready`: `<toolCount> tools` |
+| `profile` | as above | the config's idle line, which says nothing about a cache, until a `step-finish` reports `usage.cachedInputTokens` above zero; from then on `cache hit · <tokens> tokens`, the sum over the steps that reported it, its digits grouped in en-US (`7,130`; D-042). The provider reports cached input only at a step's end, so `context-ready` carries no cache field; a `null` or zero says nothing (section 13, item 8) |
+| `tools` | `active` while the loop phase is `plan`, else as above | after `context-ready`: `<toolCount> tools · JSON schemas` (D-042) |
 | `limits` | `active` while a step is open, `done` after `run-finish` | `step <last step> / <maxSteps> · <maxOutputTokens> tokens out` |
 | `format` | `active` while the loop phase is `answer`, `done` after `run-finish` | the config's line |
 

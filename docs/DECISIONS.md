@@ -57,6 +57,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-039 | The loop's Answer and an errored tool's retry follow the live state | amends spec 02 §7.1, §7.4 | — |
 | D-040 | U-2's board stands where it and the idle and welcome boards disagree | — | — |
 | D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere; the board's heads are headings | amends spec 02 §1 and §3, spec 03 §3 and §5.1, spec 07 §5, spec 08 §4.3 | — |
+| D-042 | U-5's card states: islands render their own element; where the running, answer, trace and MCP boards and the specs disagree | amends spec 02 §4.2, §7.2, §7.4, §7.5; spec 07 §3.4, §3.5, §4.1; spec 09 §7.3 | — |
 
 ---
 
@@ -623,3 +624,22 @@ Why: screen reader users navigate by headings, and the boards' styles stay exact
 
 Known limits: the design suite (#151) has to implement the exception when it is built.
 
+## D-042 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**How U-5's islands write their regions, and where the running, answer, trace and MCP boards and the specs disagree. Amends spec 02 §4.2 (item 1), §7.2 (item 2), §7.4 (item 3), §7.5 (item 4); spec 07 §3.4 (item 6), §3.5 (items 2 and 5), §4.1 (item 7); spec 09 §7.3 (item 7).**
+
+1. **An island renders its own element; it does not reach one through a ref.** `GateState`, `LoopState`, `ContextCardState` and `ToolCardState` render the card's whole markup from one view component each (`src/components/board/card-views.tsx`, no hooks, no directive), as `RunAttributes` does. The server renders the island with the store's idle state, so the HTML without JavaScript is the same idle page. `/e2e/states` renders the same view components from the selectors, so a status cannot look one way on the sheet and another on the board. Spec 02 §4.2's "from its own ref" said how to write without a document query; rendering the element keeps that rule with less code.
+2. **During a run the think line is empty until the answer accumulator exists** (spec 02 §9.3, `src/lib/run/answer.ts`, built with the Answer tab by U-7). `LoopState` shows the config's idle sentence before a run (D-040, item 5) and nothing after; it never writes a phrase of its own (rule 3). The caret shows only beside text, so it waits for the accumulator too. The running agent card therefore stays `expected-fail` on U-7.
+3. **`toolCard` gives `sending` and `denied` a line**, the words `sending` and `denied`, which take the caption's place as spec 07 §3.7 already drew them. Spec 02 §7.4 said `line` is `null` except for `error`. The caption stays in the button's accessible name.
+4. **Two context lines take the boards' words.** The profile card groups its digits (`cache hit · 7,130 tokens`, en-US, so the server and every browser agree), and the tools card reads `<n> tools · JSON schemas` after `context-ready`, as at rest (D-040, item 1). Both are the event's numbers, formatted.
+5. **The agent card's border follows `data-run`**: the agent accent at 60 % while `running`, at 30 % over `border-subtle` when `finished`, `border-subtle` otherwise (the boards draw it so; awaiting approval keeps the plain border, as the v19 board does). Spec 07 §3.5 named only the core and the caret.
+6. **The failing gate check's box is filled `signal-hitl` without a ✗**, as the boards draw it; its name turns `text-primary` and the verdict carries the triangle icon (spec 07 §3.13). A 6 px box has no room for a legible ✗.
+7. **A quiet card stays quiet after `run-finish` and `run-error`.** Spec 02 §7.4 (rule 7: no call, `quiet` while the run is running, awaiting approval or finished) and the answer, trace and MCP boards keep the tools the run never called at `opacity-quiet`; spec 07 §4.1's rows `run-finish` 1c and `run-error` 1b said they return. The rows, and spec 09 §7.3's `run-finish` row, now say quiet cards stay. Over the drawer's dim the boards also show them at 50 %; that dim is U-7's.
+8. **The gate's scan line runs once when `data-s` becomes `pass` or `refuse`**, a CSS animation on the gate's `::after` over `gate-scan` and `packet`. v19 adds a `data-scan` attribute for the length of the scan and removes it; a CSS animation that runs once needs no attribute and no timer, and reduced motion removes it with the rest.
+
+- The owner's standing rule (D-037; the orchestration brief of 2026-12-03): "When a board and a spec disagree, decide yourself by default", keep design and spec in sync, and record the choice as a decision.
+- Compared by hand against a local production build (`NEXT_PUBLIC_E2E=1`), region by region with computed styles, at 1440 and 820 on the running, answer (`Main.dc.html` at 1440), trace and MCP boards and at 390 on the same states; the session log of 2026-12-03 lists every region.
+
+Why: each item keeps rule 3 (every word comes from an event or the config) and the boards as pinned, so nothing is re-pinned.
+
+Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the draft card and the contact run are U-13's. The delays that tie a card's change to a ticket's arrival (`after-ticket-call`, `after-gate-scan`) wait for the tickets (U-10); until then a card changes when its event is applied.

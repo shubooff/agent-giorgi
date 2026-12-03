@@ -145,7 +145,7 @@ export function toolCard(
   const has = (status: CallState["status"]): boolean =>
     calls.some((call) => call.status === status);
   if (has("awaiting-approval")) return { s: "awaiting", line: null };
-  if (has("sending")) return { s: "sending", line: null };
+  if (has("sending")) return { s: "sending", line: "sending" };
   // A live call wins over an earlier error, so a retry shows as running (rule 7, D-039).
   if (!hasEnded(state) && has("open")) return { s: "active", line: null };
   // An open call after the run finished never got its result: the card says so.
@@ -153,7 +153,7 @@ export function toolCard(
     (call) => call.status === "error" || (call.status === "open" && hasEnded(state)),
   );
   if (failed !== undefined) return { s: "error", line: failed.message ?? "no result" };
-  if (has("denied")) return { s: "denied", line: null };
+  if (has("denied")) return { s: "denied", line: "denied" };
   if (has("done")) return { s: "done", line: null };
   return { s: state.status === "idle" ? "idle" : "quiet", line: null };
 }
@@ -203,12 +203,18 @@ export function contextCard(
     case "profile": {
       // The provider reports cached input only at a step's end; a null or a zero says nothing.
       const cached = cachedTokens(state);
-      return { s: base, line: cached > 0 ? `cache hit · ${cached} tokens` : caption };
+      return {
+        s: base,
+        line: cached > 0 ? `cache hit · ${cached.toLocaleString("en-US")} tokens` : caption,
+      };
     }
     case "tools":
       return {
         s: assembled && loopPhase(state) === "plan" ? "active" : base,
-        line: context === null ? caption : plural(context.toolCount, "tool", "tools"),
+        line:
+          context === null
+            ? caption
+            : `${plural(context.toolCount, "tool", "tools")} · JSON schemas`,
       };
     case "limits": {
       const last = lastStep(state);

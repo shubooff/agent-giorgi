@@ -215,7 +215,7 @@ For each event the **transition** is a hand-written expectation in `tests/unit/`
 | `text-delta` | `event-text-delta-no-run-change`: run state identical by reference; the answer channel receives it | check 1 | PR |
 | `block` | `event-block-no-run-change`: run state identical; the answer channel validates and keeps the card | check 1 | PR |
 | `eval-result` | `event-eval-result`: the verdict and each check kept from the event; one passing and one failing case per check (section 7.5) | check 1 | PR |
-| `run-finish` | `event-run-finish`: `data-run` `finished`, or `awaiting-approval` with an approval pending; quiet cards return; totals from the event, whose usage fields may be null | check 1; the smoke | PR |
+| `run-finish` | `event-run-finish`: `data-run` `finished`, or `awaiting-approval` with an approval pending; quiet cards stay quiet (D-042); totals from the event, whose usage fields may be null | check 1; the smoke | PR |
 | `run-error` | `event-run-error`: `data-run` `error`, the event's message, every open, awaiting or sending call `error`, open segments closed | check 1 | PR |
 
 Three checks over the whole union:
