@@ -138,10 +138,10 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `AskBox`, `DrawerTabs` | `src/components/ask/AskBox.tsx`, `src/components/drawer/DrawerTabs.tsx` | the UI store; spec 03 | the ask box, the drawer's state |
 | `BootOverlay` | `src/components/shell/BootOverlay.tsx` | the UI store's `bootSeen` | section 12 |
 | `Wires` | `src/components/board/Wires.tsx` | `useTicketEvents()` and the rendered boxes | section 11 |
-| `RunPlayer` | `src/components/replay/RunPlayer.tsx` | — (renders nothing) | runs sources through the pacer into `apply` (spec 03 §1) |
+| `RunPlayer` | `src/components/replay/RunPlayer.tsx` | — (renders nothing of its own; wraps the page) | holds the page's one player, runs traces through the pacer into `apply` and writes the badge's envelope (spec 03 §1); the controls that start a run call `usePlayTrace()` |
 | `FixtureRunner` | `src/components/replay/FixtureRunner.tsx` | — (renders nothing) | the test-only state route (spec 03 §9) |
 
-**`'use client'` appears in these files and nowhere else** (rule 9), plus the three store modules the islands share: `src/lib/run/store.ts`, `src/lib/ui/store.ts` and `src/lib/run/answer.ts`. `scripts/check-rules.mjs` holds the same list as `CLIENT_FILES`; a new island changes this table and that list in one pull request. Every other component is a Server Component.
+**`'use client'` appears in these files and nowhere else** (rule 9), plus the four store modules the islands share: `src/lib/run/store.ts`, `src/lib/ui/store.ts`, `src/lib/run/answer.ts` and `src/components/shell/trace-meta.ts` (the trace's envelope, which the player writes and the badge reads, spec 03 §2). `scripts/check-rules.mjs` holds the same list as `CLIENT_FILES`; a new island changes this table and that list in one pull request. Every other component is a Server Component.
 
 ### 4.3 Without JavaScript
 

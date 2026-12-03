@@ -23,8 +23,7 @@ import {
   contactDenied,
   contactRun,
   contactSendFailed,
-  evaluatedRun,
-  evalWith,
+  evalRun,
   fitRun,
   indexOf,
   mcpRun,
@@ -61,9 +60,10 @@ const runError = AgentEventSchema.parse({
 
 const ALL_RUNS = {
   fit: fitRun(),
-  evaluated: evaluatedRun(),
-  failed: evaluatedRun(evalWith("grounding", "cited project-x, which no tool returned")),
-  ungrounded: evaluatedRun(evalWith("tool-use", "no tool was called")),
+  schema: evalRun("schema"),
+  failed: evalRun("grounding"),
+  ungrounded: evalRun("tool-use"),
+  completion: evalRun("completion"),
   refused: refusedRun(),
   toolError: toolErrorRun(),
   mcp: mcpRun(),
@@ -80,20 +80,24 @@ describe("loop phase (7.1)", () => {
       null, // gate-result
       null, // context-ready
       "plan", // step 1 starts, no call yet (rule 6)
+      "plan", // text-delta: the answer channel moves nothing
       "call", // three calls open (rule 2)
       "call",
       "call",
       "call", // one result in, two open
       "call",
       "call", // every result in, step 1 still open (rule 7)
-      "call", // block: the answer channel moves nothing
       "read", // step 1 finished on tool calls (rule 4)
       "answer", // step 2 starts with no call (rule 6)
+      "answer", // text-delta
       "call", // and then calls: the model looked again
       "call", // its result is in, step 2 still open (rule 7)
       "read",
       "answer", // step 3 starts with no call
       "answer", // text-delta
+      "answer", // three blocks
+      "answer",
+      "answer",
       "answer", // step 3 finished on stop (rule 5)
       "answer", // eval-result
       null, // run-finish (rule 3)
@@ -181,8 +185,8 @@ describe("step counter and meter (7.2)", () => {
 
   it("the meter is empty until run-finish, then calls and the recorded totalMs", () => {
     expect(meter(at(ALL_RUNS.fit, "eval-result"))).toBe("");
-    expect(meter(reduceAll(initialState(), ALL_RUNS.fit))).toBe("4 calls · 2.1 s");
-    expect(meter(reduceAll(initialState(), ALL_RUNS.mcp))).toBe("1 call · 43 ms");
+    expect(meter(reduceAll(initialState(), ALL_RUNS.fit))).toBe("4 calls · 6.1 s");
+    expect(meter(reduceAll(initialState(), ALL_RUNS.mcp))).toBe("1 call · 46 ms");
   });
 
   it("formats as v18 does", () => {
@@ -237,23 +241,31 @@ describe("gate card (7.3)", () => {
 
 describe("tool cards (7.4)", () => {
   it("idle before a run, quiet until the first call, active, then done", () => {
-    expect(toolCard(initialState(), "get_about", config).s).toBe("idle");
+    expect(toolCard(initialState(), "get_roles", config).s).toBe("idle");
     const run = ALL_RUNS.fit;
-    expect(toolCard(at(run, "step-start"), "get_about", config).s).toBe("quiet");
-    expect(toolCard(at(run, "tool-call", 3), "get_about", config).s).toBe("active");
-    expect(toolCard(at(run, "tool-result", 3), "get_about", config).s).toBe("done");
-    expect(toolCard(reduceAll(initialState(), run), "get_about", config)).toEqual({
+    expect(toolCard(at(run, "step-start"), "get_roles", config).s).toBe("quiet");
+    expect(toolCard(at(run, "tool-call"), "get_roles", config).s).toBe("active");
+    expect(toolCard(at(run, "tool-result"), "get_roles", config).s).toBe("done");
+    expect(toolCard(reduceAll(initialState(), run), "get_roles", config)).toEqual({
       s: "done",
       line: null,
     });
+    expect(toolCard(reduceAll(initialState(), run), "get_about", config).s).toBe("quiet");
     expect(toolCard(reduceAll(initialState(), run), "draft_contact", config).s).toBe("quiet");
   });
 
   it("a card is never quiet because of what the recorded run will do later", () => {
     const run = ALL_RUNS.fit;
-    for (const state of states(run).slice(1, indexOf(run, "tool-call", 3))) {
-      expect(toolCard(state, "get_about", config).s).toBe("quiet");
+    for (const state of states(run).slice(1, indexOf(run, "tool-call", 2))) {
+      expect(toolCard(state, "get_projects", config).s).toBe("quiet");
     }
+  });
+
+  it("a second call to a done tool is active again while it runs", () => {
+    const run = ALL_RUNS.fit;
+    expect(toolCard(at(run, "step-finish"), "get_projects", config).s).toBe("done");
+    expect(toolCard(at(run, "tool-call", 3), "get_projects", config).s).toBe("active");
+    expect(toolCard(at(run, "tool-result", 3), "get_projects", config).s).toBe("done");
   });
 
   it("get_lab is later, always", () => {
@@ -266,7 +278,7 @@ describe("tool cards (7.4)", () => {
     const errored = reduceAll(initialState(), ALL_RUNS.toolError);
     expect(toolCard(errored, "get_projects", config)).toEqual({
       s: "error",
-      line: "the projects index did not load",
+      line: "get_projects did not answer: the projects index could not be read",
     });
     expect(toolCard(errored, "get_roles", config).s).toBe("done");
     const finish = AgentEventSchema.parse({
@@ -307,7 +319,7 @@ describe("tool cards (7.4)", () => {
     });
     expect(toolCard(at(run, "tool-result", 1), "get_projects", config)).toEqual({
       s: "error",
-      line: "the projects index did not load",
+      line: "get_projects did not answer: the projects index could not be read",
     });
   });
 
@@ -363,12 +375,15 @@ describe("context cards (7.5)", () => {
 
   it("profile says cache hit only once a step reported cached tokens above zero", () => {
     const run = ALL_RUNS.fit;
-    expect(contextCard(at(run, "step-finish"), "profile", config).line).toBe(caption("profile"));
+    expect(contextCard(at(run, "tool-result", 2), "profile", config).line).toBe(caption("profile"));
+    expect(contextCard(at(run, "step-finish"), "profile", config).line).toBe(
+      "cache hit · 1840 tokens",
+    );
     expect(contextCard(at(run, "step-finish", 1), "profile", config).line).toBe(
-      "cache hit · 1024 tokens",
+      "cache hit · 4150 tokens",
     );
     expect(contextCard(at(run, "step-finish", 2), "profile", config).line).toBe(
-      "cache hit · 3072 tokens",
+      "cache hit · 7130 tokens",
     );
     for (const state of states(ALL_RUNS.contact)) {
       expect(contextCard(state, "profile", config).line).toBe(caption("profile"));
@@ -420,6 +435,9 @@ describe("run state label (7.6)", () => {
       s: "error",
       text: "answered · failed checks",
     });
+    for (const run of [ALL_RUNS.schema, ALL_RUNS.completion]) {
+      expect(runStateLabel(end(run))).toEqual({ s: "error", text: "answered · failed checks" });
+    }
     expect(runStateLabel(end(ALL_RUNS.ungrounded))).toEqual({
       s: "error",
       text: "answered · ungrounded",
@@ -443,13 +461,19 @@ describe("drawer status (7.6)", () => {
     expect(drawerStatus(initialState())).toBeNull();
     expect(drawerStatus(at(ALL_RUNS.fit, "gate-result"))).toBe("working");
     expect(drawerStatus(at(ALL_RUNS.fit, "step-start", 1))).toBe("working · step 2");
-    expect(drawerStatus(end(ALL_RUNS.fit))).toBe("verified · 5 sources · 4 calls");
+    expect(drawerStatus(end(ALL_RUNS.fit))).toBe("verified · 4 sources · 4 calls");
     expect(drawerStatus(end(ALL_RUNS.failed))).toBe(
-      "failed · grounding: cited project-x, which no tool returned",
+      "failed · grounding: cited role-tech-lead, project-migration; not returned: project-migration",
     );
-    expect(drawerStatus(end(ALL_RUNS.ungrounded))).toBe("ungrounded · no tool was called");
+    expect(drawerStatus(end(ALL_RUNS.schema))).toBe(
+      "failed · schema: 1 output and 1 card checked; card c1-0 failed at proof.0.title",
+    );
+    expect(drawerStatus(end(ALL_RUNS.completion))).toBe(
+      "failed · completion: final reason length · 2 / 4 steps · largest step 1200 / 1200 tokens",
+    );
+    expect(drawerStatus(end(ALL_RUNS.ungrounded))).toBe("ungrounded · 0 tool results and no draft");
     expect(drawerStatus(end(ALL_RUNS.refused))).toBe(
-      "refused · on-topic: no topic keyword matched",
+      "refused · on-topic: no topic word from the list",
     );
     expect(drawerStatus(end(ALL_RUNS.mcp))).toBe("mcp · 1 call");
     expect(drawerStatus(reduce(at(ALL_RUNS.fit, "step-start"), runError))).toBe(
@@ -479,12 +503,12 @@ describe("counters (7.7)", () => {
     });
     expect(counters(reduceAll(initialState(), ALL_RUNS.fit), config)).toEqual({
       calls: 4,
-      sources: 5,
+      sources: 4,
       step: 3,
       maxSteps: 4,
     });
     // An errored call contributes no sources.
-    expect(counters(reduceAll(initialState(), ALL_RUNS.toolError), config).sources).toBe(1);
+    expect(counters(reduceAll(initialState(), ALL_RUNS.toolError), config).sources).toBe(2);
   });
 
   it("a call's number is its place in call order, from 1", () => {
