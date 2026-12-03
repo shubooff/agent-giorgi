@@ -46,3 +46,25 @@ export function useTraceMeta(): TraceMeta | null {
 export function useSetTraceMeta(): (next: TraceMeta | null) => void {
   return useContext(TraceMetaContext).setMeta;
 }
+
+// The badge's words (spec 03 section 2's table), after the config's `REPLAY`. Kept here, beside
+// the envelope it reads, so the words are testable without rendering; the mode is a parameter, and
+// only ReplayBadge passes it (rule 4).
+export function badgeText(
+  word: string,
+  mode: "replay" | "live" | null,
+  meta: TraceMeta | null,
+): string {
+  if (mode === "live") return "LIVE";
+  if (mode === null || meta === null) return word;
+  switch (meta.kind) {
+    case "recorded":
+      return `${word} · recorded ${meta.recordedAt}`;
+    case "sample":
+      return `${word} · sample run`;
+    case "scripted":
+      return `${word} · scripted`;
+    case "fixture":
+      return `${word} · fixture ${meta.name}`;
+  }
+}

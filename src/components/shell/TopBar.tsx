@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
 import { registry } from "@/lib/content/registry";
-import { initialState } from "@/lib/run/state";
-import { runStateLabel } from "@/lib/run/selectors";
 import { Mark } from "./Mark";
+import { ReplayBadge } from "./ReplayBadge";
+import { RunStateLabel } from "./RunStateLabel";
 
 // Spec 02 section 1, spec 07 section 3.1. The top bar at rest, from the config. The run state and
-// the REPLAY badge are written by their islands once a run starts (RunStateLabel, ReplayBadge); the
-// version tag arrives with U-11 (D-035). The badge is visible at every width (rule 4).
+// the REPLAY badge are their islands (RunStateLabel, ReplayBadge, U-4), which render the rest state
+// on the server; the version tag arrives with U-11 (D-035). The badge is visible at every width
+// (rule 4).
 export function TopBar(): ReactNode {
   const { identity, repository, links, ui } = registry.config;
-  const label = runStateLabel(initialState());
   const source = links.find((link) => link.kind === "github") ?? links[0];
   return (
     <header className="top" data-region="top-bar">
@@ -33,13 +33,8 @@ export function TopBar(): ReactNode {
         </svg>
         <span>{source?.label}</span>
       </a>
-      <span className="state type-mono-badge" data-part="run-state" data-s={label.s}>
-        <i />
-        <span className="state__t">{label.text}</span>
-      </span>
-      <span className="badge type-mono-badge" data-part="replay-badge" title={ui.top.badgeTitle}>
-        {ui.top.badge}
-      </span>
+      <RunStateLabel />
+      <ReplayBadge word={ui.top.badge} title={ui.top.badgeTitle} />
     </header>
   );
 }
