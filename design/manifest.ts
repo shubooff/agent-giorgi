@@ -104,7 +104,7 @@ function enforced(name: RegionName): Region {
 
 /**
  * The two disagreements U-2 (#102) found between the idle boards and the specs, decided under
- * spec 08 section 2 until the owner rules: each suppresses one property of one element.
+ * decided by D-040 under the owner's standing rule: each suppresses one property of one element.
  */
 const U2_WAIVERS: readonly Waiver[] = [
   {
@@ -113,7 +113,7 @@ const U2_WAIVERS: readonly Waiver[] = [
     property: "text",
     reason:
       "the board says 6 tools; the model has 5 (get_lab is later), and rule 3 shows the config's count",
-    approvedBy: "Claude, pending the owner (spec 08 section 2; U-2's pull request)",
+    approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
     approvedOn: "2026-12-03",
   },
   {
@@ -122,7 +122,7 @@ const U2_WAIVERS: readonly Waiver[] = [
     property: "lineHeight",
     reason:
       "the board's input inherits 22px; the pinned type-input style is 17/24 and the input's 60px height fixes its box",
-    approvedBy: "Claude, pending the owner (spec 08 section 2; U-2's pull request)",
+    approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
     approvedOn: "2026-12-03",
   },
 ];

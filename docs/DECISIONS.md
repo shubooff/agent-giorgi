@@ -565,3 +565,19 @@ Known limits: the session that merges also orchestrated the batch, so the review
 Why: rule 3. A loop step marked `done` says the agent did it, and on that state no answer existed. A card that says `error` while its tool is running hides the live call.
 
 Known limits: once a retry succeeds, the card shows the earlier `error` again, because §7.4 still ranks an error above `done`; that order is unchanged here. Read stays `done` while a later step calls tools, because a step did finish on tool calls. v18's positional loop clears it; nothing pinned shows that moment, so the spec's "reached earlier" reading stands for Read.
+
+## D-040 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Where U-2's board and the idle and welcome boards disagree, the app's version stands and the boards are not re-pinned. The two waivers U-2 added to `design/manifest.ts` are approved under this entry; spec 02 §13 items 25 to 27 and spec 07 §3.5 record the rest.**
+
+1. **The Tool list context card reads `5 tools · JSON schemas`, not the boards' `6 tools`.** The model is given five tools while `get_lab` is `later` (D-029), and the card shows the config's count (rule 3). Waived on `card-line of data-context="tools"`, property `text`. When `get_lab` is built the count becomes 6 and the waiver is removed.
+2. **The ask input uses the pinned `type-input` style, 17/24,** not the 22 px line height the board's input inherits. The input's 60 px height fixes its box, so nothing moves. Waived on the ask textbox, property `lineHeight`.
+3. **One placeholder at every width,** the config's long one. The phone board's shorter text would need the ask box's client code (spec 03 §3) to swap it; nothing asks for that.
+4. **The `get_lab` tool card's caption reads `after launch`,** the boards' words, while the config status stays `later` (D-029).
+5. **The idle think line shows the config's sentence, `Waiting for a question.`,** as the boards do. Spec 07 §3.5's "never a canned phrase" applies to a running step, whose think line comes from the answer accumulator; at idle no step exists, so the config's sentence is not invented telemetry.
+
+- The owner's standing rule (D-037; the orchestration brief of 2026-12-03): "When a board and a spec disagree, decide yourself by default", keep design and spec in sync, and record the choice as a decision.
+
+Why: each choice keeps rule 3 (nothing invented on screen) or the static page (rule 9), and none needs a design change.
+
+Known limits: the waivers stay until `pnpm test:design`, which has no task yet (#151), can check that each still matches an element.
