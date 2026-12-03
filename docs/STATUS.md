@@ -8,7 +8,9 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
 
-Batch `batch/b-2` (B-2, B-3) is in `main`. **The current batch is `batch/b-3`**: B-6 (#99, the pinned design and its boards, merged into the batch) and B-4 (#97, content). The owner stopped the batch after B-4 (2026-12-01), so B-5 (#98, tools) waits for the next batch, which branches from `main` after b-3 merges. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batches `batch/b-2` (B-2, B-3) and `batch/b-3` (B-6, B-4) are in `main` (b-3 as d391ba4). **The current batch is `batch/b-4`**: B-5 (#98, tools) and U-1 (#101, tokens), both merged into the batch. U-3 (#103, run reducer) is built and green on its branch `u-3-run-reducer` but stays out of b-4: with it the batch would be about 6,300 changed lines, far past spec 10 §1.1's ~1,500. Its pull request #144 is closed until `batch/b-5` exists, then reopened into it. The next batch starts with U-3 and U-2 (#102). B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+
+From this batch on, the orchestrating session merges a batch into `main` itself when D-038's conditions hold.
 
 What the old build left, and where:
 
@@ -18,7 +20,7 @@ What the old build left, and where:
 
 ## How work runs
 
-1. One issue, one branch, one pull request into the current batch branch, reviewed once by Copilot and merged there by its author once CI is green. A task depends only on what is already in its batch branch. A batch is three to five tasks, opened as a draft pull request into `main` when it starts, reviewed once by Claude and Copilot, and merged by the owner.
+1. One issue, one branch, one pull request into the current batch branch, reviewed once by Copilot and merged there by its author once CI is green. A task depends only on what is already in its batch branch. A batch is three to five tasks, opened as a draft pull request into `main` when it starts, reviewed once by Claude and Copilot, and merged into `main` by the owner or, under D-038's conditions, by the orchestrating session.
 2. A session reads this file, the issue, the spec the issue names, and the decisions that spec cites. `docs/specs/00-conventions.md` before writing code.
 3. Every pull request says how it was verified. Every session adds `docs/log/YYYY-MM-DD-<slug>.md`.
 4. Three check levels, named the same everywhere: **commit level** (git hooks), **pull request level** (CI's `static` and `test`, about a minute each, plus the touched design boards), **milestone level** (the deep pass, spec 09).
@@ -36,12 +38,11 @@ What the old build left, and where:
 
 ## Waiting on the owner
 
-1. **Merge batch b-3** (#138) when its review is done. B-6's design questions are settled (D-037).
-2. **Switch on "Item closed" and "Pull request merged"** in the project's Workflows page. Both are off, which is why closed issues never reached Done. They cannot be set through the API (B-7).
-3. Add `CONTACT_TO=<the owner's address>` to `.env.local` and to the Vercel project before S-5.
-4. Review the input gate's lists in spec 04 before S-4 merges (D-030).
-5. Look at the corrected boards when B-6 has them.
-6. Real content in place of the samples (W-6).
+1. **Switch on "Item closed" and "Pull request merged"** in the project's Workflows page. Both are off, which is why closed issues never reached Done. They cannot be set through the API (B-7).
+2. Add `CONTACT_TO=<the owner's address>` to `.env.local` and to the Vercel project before S-5.
+3. Review the input gate's lists in spec 04 before S-4 merges (D-030).
+4. Look at the corrected boards when B-6 has them.
+5. Real content in place of the samples (W-6).
 
 ## What has been verified, and how
 

@@ -213,7 +213,7 @@ export function webEvents(): AgentEvent[] {
         title: "Tech lead",
         period: { from: "2022", to: null },
         scope: "e-commerce, teams of 4–8",
-        proof: [{ id: "project-checkout", title: "Checkout rebuild" }],
+        proof: [{ id: "project-checkout", title: "Checkout rebuild", sample: true }],
       },
     },
     {

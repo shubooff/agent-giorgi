@@ -1,8 +1,8 @@
 # Spec 10 — Workflow: batches, pull requests, CI and review
 
-This spec is how work moves from an issue to `main`: branches, batches, what a pull request says, what CI runs on each push, the review, what to do when something fails, and the owner's steps. One rule holds it together: **nothing reaches `main` without one review by sessions and reviewers that did not write it, and only the owner merges into `main`.** Tasks are grouped into short batches so that one review covers three to five of them.
+This spec is how work moves from an issue to `main`: branches, batches, what a pull request says, what CI runs on each push, the review, what to do when something fails, and the owner's steps. One rule holds it together: **nothing reaches `main` without one review by sessions and reviewers that did not write it, and only the owner, or the orchestrating session under D-038's conditions, merges into `main`.** Tasks are grouped into short batches so that one review covers three to five of them.
 
-Decisions: **D-034** (short batches opened as a draft pull request into `main` at creation; no stacked task pull requests; only `.github/` skips the batch; the runtime and contact batch also gets `/security-review`), which amends **D-025** (tasks merge into a batch on CI alone; one review per batch); **D-023** (the repository is public and CI is the gate); **D-024** (a ruleset protects `main`; Copilot reviews alongside Claude) as amended by **D-036** (Copilot also reviews each task pull request into a batch, once); **D-022** as amended by **D-032** (the author runs the touched boards; the reviewer re-runs them); **D-033** (the restart in place).
+Decisions: **D-034** (short batches opened as a draft pull request into `main` at creation; no stacked task pull requests; only `.github/` skips the batch; the runtime and contact batch also gets `/security-review`), which amends **D-025** (tasks merge into a batch on CI alone; one review per batch); **D-023** (the repository is public and CI is the gate); **D-024** (a ruleset protects `main`; Copilot reviews alongside Claude) as amended by **D-036** (Copilot also reviews each task pull request into a batch, once); **D-022** as amended by **D-032** (the author runs the touched boards; the reviewer re-runs them); **D-033** (the restart in place); **D-038** (the orchestrating session may merge a batch or a `.github/` task into `main` when its conditions hold; amends D-024 and D-034).
 Roadmap tasks: B-1 (this rewrite), B-2 (the scaffold and the hooks reach `main`), B-7 (owner: the project's workflows), issue #73 (the CI tidy, a `.github/` task), and the milestone deep passes (spec 09).
 Sections 4 and 5 describe `.github/workflows/ci.yml`, `.github/workflows/claude-code-review.yml` and `.github/actions/setup/action.yml` exactly as they are; `ruby .github/check-workflows.rb` checks the files against them. A change to either side changes both, in a `.github/` pull request (section 1.3).
 
@@ -17,13 +17,13 @@ Sections 4 and 5 describe `.github/workflows/ci.yml`, `.github/workflows/claude-
 7. **Push and open the pull request** into the batch branch (`--base batch/<name>`). The title is the issue title (`<ID> · <title>`). The body starts with `Refs #<n>` and follows section 3. It is `Refs`, not `Closes`: GitHub ignores closing keywords in a pull request whose base is not the default branch, so the issue is closed by the batch pull request.
 8. **Set the status** to `In review`: `python3 tools/project_item.py <n> --status "In review"`.
 9. **Merge into the batch** when CI is green (section 1.1). Copilot is asked to review the task pull request once when it opens (section 5.2, D-036); if it does, answer or fix its findings before merging, as in section 5.4. **As of 2026-12-01 Copilot has reviewed no pull request here** (D-036), so a task merges on CI alone until it does. No other review happens here. The issue stays open and `In review` until the batch reaches `main`.
-10. **The batch is reviewed and the owner merges it** into `main` (section 5). `Done` follows from the project's workflows (section 9) and is never set by hand or by a script.
+10. **The batch is reviewed and merged** into `main` (section 5), by the owner or by the orchestrating session under D-038's conditions (section 1.1). `Done` follows from the project's workflows (section 9) and is never set by hand or by a script.
 
 A session that cannot finish a task says so in the pull request and leaves the issue open. It does not merge, and it does not close the issue.
 
 ### 1.1 Batches
 
-A batch is three to five tasks that belong together, reviewed once as one pull request into `main`, and merged by the owner within a day or two of its last task (D-034). The owner's words (2026-11-28): "do multiple prs and then review once to work fast and cost less".
+A batch is three to five tasks that belong together, reviewed once as one pull request into `main`, and merged within a day or two of its last task (D-034), by the owner or by the orchestrating session (D-038). The owner's words (2026-11-28): "do multiple prs and then review once to work fast and cost less".
 
 - **Starting a batch.** The orchestrating session creates the branch from `main` and opens its pull request straight away, as a **draft**, so the batch has CI from its first push:
   1. `git push origin origin/main:refs/heads/batch/<name>`. The name is the milestone letter and a number, lower case: `batch/b-1`, `batch/u-2`.
@@ -36,10 +36,10 @@ A batch is three to five tasks that belong together, reviewed once as one pull r
 - **Ready for review.** When the batch's tasks are in, the orchestrating session checks the batch pull request's body against `gh pr list --base batch/<name> --state merged` (one `Closes #<n>` per merged task, taken from that list and not from memory), fills the five headings by summarising the tasks' own descriptions, and marks it ready: `gh pr ready <n>`. Marking it ready is what starts the Claude review (section 5).
 - **No task pull request may be open against a batch when it merges.** Before marking the batch ready, `gh pr list --base batch/<name> --state open` must be empty: each open one is merged into the batch or closed first. GitHub retargets an open pull request to `main` when its base branch is deleted, and there it would get no review.
 - **Findings** on the batch are fixed by commits pushed to the batch branch, each reply naming the commit. Nobody rewrites the batch branch's history.
-- **The owner merges the batch** with a merge commit, so each task's commits stay visible on `main`. The batch branch is deleted afterwards.
+- **Merging the batch.** The owner merges it, or the orchestrating session does when every condition of D-038 holds: CI green on the batch head (`static`, `test`, `browser` and the Vercel deployment); a review ran (section 5) and every finding is fixed by a commit on the batch branch or answered with a reason, each reply naming the commit; CI green again after the fixes; `gh pr list --base batch/<name> --state open` empty; the five headings filled in honestly with one `Closes #<n>` per merged task. Always `gh pr merge <n> --merge`, a merge commit, so each task's commits stay visible on `main`; never squash or rebase. Afterwards the batch branch and its merged task branches are deleted, each after `git merge-base --is-ancestor <branch> origin/main` confirms it.
 - **Size.** Three to five tasks. If a batch's diff passes about 1,500 changed lines of code before its tasks are all in, mark it ready with what is there and start a new batch for the rest. A very large diff is read less carefully.
 
-What this costs: a problem can be found after later tasks have built on it, and a short batch means more owner merges than a long one (D-034).
+What this costs: a problem can be found after later tasks have built on it, and a short batch means more merges into `main` than a long one (D-034).
 
 ### 1.2 The runtime and contact batch
 
@@ -51,7 +51,7 @@ A task that changes anything under `.github/` skips the batch, because the revie
 
 - It branches from `origin/main` and opens its pull request into `main`, not as a draft. Its body starts with `Closes #<n>`.
 - It is reviewed there by Claude and Copilot when it opens (section 5), and the session fixes the findings. A pull request that changes `claude-code-review.yml` carries the `skip-review` label and is reviewed by a separate session instead (section 6).
-- It is never merged by a session: the owner merges it.
+- The owner merges it, or the orchestrating session under D-038's conditions; its reviewer is always a separate session (section 6), never the one that wrote it.
 - If it needs work that is still in an open batch, it waits for that batch to reach `main`.
 
 ## 2. Branches, commits and hooks
@@ -195,7 +195,7 @@ Per batch the review is one pass at `high` over the batch's diff, plus `/securit
 3. **Actions billing**, if a block ever recurs (section 6).
 4. **Copilot.** Confirm the plan includes automatic code review (section 5.2).
 5. **A milestone tag after each deep pass**: `milestone/<letter>` (section 8).
-6. **Merging into `main`.** Every batch and every `.github/` task, with a merge commit.
+6. **Merging into `main`.** Every batch and every `.github/` task, with a merge commit, unless the orchestrating session merged it under D-038.
 7. **The ruleset on `main`** (D-024), which exists (id 28295549, created 2026-11-28):
    - a pull request is required before merging, with **zero** required approvals, because every pull request is opened under the owner's account and GitHub does not let an author approve their own,
    - the status checks `static` and `test` are required,

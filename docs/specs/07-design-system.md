@@ -31,7 +31,7 @@ Rules that bind every component here:
 
 **This section is the single definition of the token set.** The values live in the pinned design system's `tokens.json` (`design/source/design-system/tokens.json`, spec 08 §2), which B-6 brings up to the values below. `pnpm design:tokens` generates two files from it (spec 08 §3):
 
-- `src/app/tokens.css` — `color-scheme: dark` and the custom properties on `:root`: `--color-*`, `--font-sans`, `--font-mono`, `--type-*`, `--space-*`, `--radius-*`, `--border-*`, `--shadow-*`, `--size-*`, `--duration-*`, `--delay-after-*`, `--ease-*` and the numeric motion values; plus one `.type-<style>` class per type style.
+- `src/app/tokens.css` — `color-scheme: dark` and the custom properties on `:root`: `--color-*`, `--font-sans`, `--font-mono`, `--type-*`, `--space-*`, `--radius-*`, `--border-*`, `--shadow-*`, `--size-*`, `--duration-*`, `--delay-after-*`, `--ease-*` and the numeric motion values; plus one `.type-<style>` class per type style, in Tailwind's `components` layer so a utility overrides it (spec 08 §3).
 - `src/lib/motion/tokens.ts` — a frozen, typed object exported as `tokens`: `tokens.duration`, `tokens.delay` and `tokens.value` as numbers (milliseconds for times), `tokens.easing` as strings. Each key is the token's name without its family prefix: `duration-ticket-call` is `tokens.duration["ticket-call"]`. The interaction checks read expected values from here and from nowhere else.
 
 **The file's shape.** The pinned file is a Claude Design System artifact. Every family except `type` is `{ "tokens": [{ "name", "value", "usage" }] }`, each `name` being the custom property's name without `--`. `type` holds `families` (`sans`, `mono`) and `groups[].styles[]`, each style with `fontSize`, `lineHeight`, `fontWeight` and `letterSpacing`. This was established by G-1 on the graph build's design system, and B-6's v19 file has the same shape. Its families are `color`, `type`, `spacing`, `radius`, `shadow`, `border` (borders and wire strokes), `size`, `duration`, `ease` and `motion` (opacities and the ticket values); `type` also lists `fonts[]`, the two variable Geist files the system holds.
@@ -191,9 +191,13 @@ The pacer's cost for each event (spec 02 §10.2) is a sum of the duration tokens
 - `tokens.json` does not validate against the generator's Zod schema;
 - a token this section names is missing (the generator holds the list);
 - a signal colour without its `-dim` partner, or a `-dim` that is not a literal colour;
-- a duration that is not an integer number of milliseconds, a value that is not a number, a colour that does not parse;
+- a duration that is not an integer number of milliseconds, a value that is not a number, a colour that does not parse, an easing that is not a CSS easing function;
+- a `color-signal-error` token: errors and refusals use `signal-hitl` (D-037);
+- a token listed twice, or one whose name lacks its family's prefix (`color-`, `space-`, `radius-`, `border-` or `stroke-`, `shadow-`, `size-`, `duration-`, `ease-`, `opacity-` or `value-`), since the generated keys are the names without it (`opacity-quiet` is `tokens.value.quiet`), and two names that would become one key (`opacity-x` and `value-x`);
 - a type style missing, a style naming an undefined family, or a family with no self-hosted `next/font` variable;
 - a delay token written by hand instead of derived.
+
+The required list is section 2's tokens and the twenty-three type styles of sections 2.2 and 2.9. `color-grid-dot` is not on it: the pinned design keeps no dot grid (section 7.1). `mono-badge` is the one style the generator also makes upper case, because the design system says so in prose rather than in a field.
 
 There are no springs: the drawer is a CSS transition, and the camera and the stage spring of the graph build are gone with D-027.
 

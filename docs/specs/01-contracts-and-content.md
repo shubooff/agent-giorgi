@@ -353,9 +353,9 @@ CardBase = {
 | `principles` | `principles: [{ id, text }]` (1–5) | `get_about` with `principles` | `principlesCard` |
 | `now` | `now` | `get_about` with `now` | `nowCard` |
 | `contact` | `email` (nullable), `availability`, `links: [{ label, href, kind }]` | `get_about` with `contact` | `contactCard` |
-| `skill` | `area`, `items: [{ name, level }]`, `proof: [{ id, title }]` | `get_skills`, one card per area | `skillCard` |
+| `skill` | `area`, `items: [{ name, level }]`, `proof: [{ id, title, sample }]` | `get_skills`, one card per area | `skillCard` |
 | `project` | `title`, `where`, `role`, `year`, `text`, `figures`, `tags` | `get_projects`, one card per project | `projectCard`; `text` is the detail when the call asked for it |
-| `role` | `title`, `period`, `scope`, `proof: [{ id, title }]` | `get_roles`, one card per role | `roleCard` |
+| `role` | `title`, `period`, `scope`, `proof: [{ id, title, sample }]` | `get_roles`, one card per role | `roleCard` |
 | `lab` | `title`, `summary`, `status`, `href` | `get_lab`, one per item, once built | — |
 | `draft` | `callId`, `draft: ContactDraftSchema` (visitor fields empty) | `draft_contact` | `draftCard`, without its pre-written message (spec 04 §5) |
 
@@ -363,6 +363,7 @@ CardBase = {
 
 - `sourceIds` is the item's own id plus every id the card names: a `skill` card's `sourceIds` are the skill and its proof projects, because the tool returned their titles.
 - `sourceIds` names at least the card's own item, so a content card can never cite nothing. The `principles`, `skill` and `role` cards check by `.superRefine` that every id they name (a principle's or a proof's) is in their `sourceIds`.
+- A proof row carries its project's own `sample` flag, because the card shows that project's title. The `skill` and `role` cards check by `.superRefine` that a card citing a sample project has `sample: true`, whatever its own row says.
 - `draft` always has empty `sourceIds` and `sample: false`, enforced by the schema (`.length(0)` and `z.literal(false)`): a visitor's draft is not a content item.
 - **The `draft` card has no state field.** Whether it is awaiting a human, sent, denied or failed is derived from `approval-response`, `tool-result` and `tool-error` (section 1.2), not stored on the card (rule 2).
 - **Not here:** `skillMatch`. It showed a match count and a gap that no content records, and a tool cannot return them (v18 notes, rule 3).
@@ -406,7 +407,7 @@ The browser parses every response it reads with these schemas, and each NDJSON l
 
 ### 1.9 Tool inputs and outputs
 
-In `src/lib/schema/tool.ts`, one `…InputSchema` and one `…OutputSchema` per tool, collected in `toolSchemas` keyed by `ToolName`. Every read tool's output carries `itemCount`, checked by `.superRefine` against what came back, and every row a tool returns carries `sample` so the pure card builder can set the card's own flag (section 4). `draft_contact` returns a draft and no count.
+In `src/lib/schema/tool.ts`, one `…InputSchema` and one `…OutputSchema` per tool, collected in `toolSchemas` keyed by `ToolName`. Every read tool's output carries `itemCount`, checked by `.superRefine` against what came back, and every row a tool returns carries `sample` so the pure card builder can set the card's own flag (section 4). So does every proof row: `get_skills` and `get_roles` copy each cited project's `sample` into its `{ id, title, sample }`, since a skill or role that is not a sample may still cite a project that is. `draft_contact` returns a draft and no count.
 
 ```
 get_about
@@ -417,7 +418,7 @@ get_about
 
 get_skills
   input  { area: z.string().min(1).max(40).optional() }          // case-insensitive exact match on the area
-  output { skills: [{ id, area, items, proof: [{ id, title }], sample }], itemCount }
+  output { skills: [{ id, area, items, proof: [{ id, title, sample }], sample }], itemCount }
 
 get_projects
   input  { id: IdSchema.regex(/^project-/).optional(), role: z.string().min(2).max(40).optional(), detail: z.boolean().default(false) }
@@ -425,7 +426,7 @@ get_projects
 
 get_roles
   input  { role: z.string().min(2).max(40).optional() }          // case-insensitive substring of the title
-  output { roles: [{ id, title, period, scope, proof: [{ id, title }], sample }], itemCount }
+  output { roles: [{ id, title, period, scope, proof: [{ id, title, sample }], sample }], itemCount }
 
 get_lab                                                           // declared; no implementation while 'later' (D-029)
   input  {}
@@ -497,7 +498,7 @@ Edge cases: an item with `sample: false` among samples is allowed and shows no t
 The read tools are pure functions over the registry: no model, no network, no clock. Spec 04 §4 wires them into the live endpoint and spec 05 §1 into MCP.
 
 - `src/lib/agent/tools.ts` exports `getAbout`, `getSkills`, `getProjects`, `getRoles` and `draftContact`, each `(input: ToolInput<K>) => Promise<ToolOutput<K>>`. The output is parsed with its schema before it is returned, so no tool leaks an unvalidated shape (rule 1). `get_lab` has a schema and no function until it is built (D-029); the snake_case name is what the SDK and MCP see, the camelCase function is the code's.
-- `src/lib/agent/results.ts` exports `resultFacts(tool, output) → { summary, itemCount, sourceIds }`, the one place a tool output becomes the fields of a `tool-result` event. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. Ported from `archive/a-agent-runtime`.
+- `src/lib/agent/results.ts` exports `resultFacts(tool: ToolName, output: unknown) → { summary, itemCount, sourceIds } | null`, the one place a tool output becomes the fields of a `tool-result` event. The output is `unknown` because the adapter's stream part and the recorder's MCP response are where the type ends; `resultFacts` parses it with the tool's output schema and returns `null` when that fails, which the evaluator's `schema` check reports. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. `sourceIds` are, per tool: for `get_about`, `about` when the story, the principles or the now line came back, each principle's id, and `contact` when the contact block did; for `get_skills` and `get_roles`, each row's id and its proof projects' ids; for `get_projects` and `get_lab`, each row's id; for `draft_contact`, none, with `itemCount` 0, because a draft is not a content item. Ported from `archive/a-agent-runtime`.
 - `src/lib/agent/cards.ts` exports `cardsFor`:
 
 ```
@@ -511,8 +512,10 @@ The card's `id` is `<callId>-<n>`, unique within a run because call ids are. Rul
 - A builder is pure: it reads only its arguments, never the registry, so a card cannot contain anything the tool did not return (D-003).
 - `sourceIds` are exactly ids that `resultFacts` reports for the same output, so a card can never cite what the `tool-result` event did not carry.
 - An empty result produces no card. The evaluator's `tool-use` check still passes, and `grounding` does not require a citation when nothing came back (spec 04 §6).
-- `sample` is true when any row the card shows has `sample: true`.
-- Adding a tool means adding a builder, or deciding in review that it has none.
+- `sample` is true when any row the card shows has `sample: true`, proof rows included: a `skill` or `role` card is a sample when its row or any proof project it cites is one (`skill.sample || skill.proof.some((p) => p.sample)`).
+- Adding a tool means adding a builder, or deciding in review that it has none. The builders are one map keyed by `ToolName`, so a missing one is a type error. `get_lab` has a builder and a `resultFacts` reader already, because its card kind and output schema exist; nothing calls them while the tool is `later` (D-029).
+- The about cards cite: `story` and `now` the about item; `principles` the about item and each principle; `contact` the contact block.
+- `cardsFor` does not parse the cards it builds: the evaluator re-parses them and reports a failure as its `schema` check rather than as a thrown run (spec 04 §6).
 
 Behaviour and edge cases:
 
@@ -522,7 +525,7 @@ Behaviour and edge cases:
 - `get_roles` with no `role` returns every role.
 - `draft_contact` **never sends** (D-018). It parses its input, returns `{ draft: { intent, name: '', email: '', message: message ?? '' } }` and touches nothing else. It has no recipient to set, and its input has no name or address field to fill. It is never exposed over MCP (spec 05 §1).
 
-Unit tests (`tests/unit/tools.test.ts`, `tests/unit/cards.test.ts`): each tool with a valid input returns an output that parses and cards that parse against `AnswerCardSchema`; each input schema rejects an invalid input; every card's `sourceIds` is a subset of `resultFacts(…).sourceIds`; an empty result gives no card; `draftContact` returns a draft and imports nothing from `dispatch.ts`.
+Unit tests (`tests/unit/tools.test.ts`, `tests/unit/cards.test.ts`): each tool with a valid input returns an output that parses and cards that parse against `AnswerCardSchema`; a skill or role row that is not a sample but cites a sample project builds a sample card; each input schema rejects an invalid input; every card's `sourceIds` is a subset of `resultFacts(…).sourceIds`; an empty result gives no card; `draftContact` returns a draft and imports nothing from `dispatch.ts`.
 
 ## 5. Release gate for sample content
 

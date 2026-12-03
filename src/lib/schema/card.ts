@@ -16,10 +16,12 @@ import { CallIdSchema, IdSchema } from "./shared";
 // `<callId>-<n>`: a call id of up to 64 characters, a hyphen and the card's index.
 export const CardIdSchema = z.string().min(1).max(72);
 
-// A project a skill or role cites, with the title the tool returned for it.
+// A project a skill or role cites, with the title the tool returned for it and the project's own
+// sample flag: the card shows that title, so a sample project makes the card a sample (D-016).
 export const ProofSchema = z.strictObject({
   id: ProjectIdSchema,
   title: ProjectSchema.shape.title,
+  sample: ProjectSchema.shape.sample,
 });
 
 // Rule 14: a card records the content ids it shows, so the evaluator's grounding check is a set
@@ -29,6 +31,21 @@ const cardBase = {
   sourceIds: z.array(IdSchema).min(1).max(50).readonly(),
   sample: z.boolean(),
 };
+
+// Spec 01 section 4: a card that shows a sample is a sample, so a skill or role card citing a sample
+// project carries `sample: true` even when its own row is not one.
+function flagsSampleProof(
+  card: { readonly sample: boolean; readonly proof: readonly { readonly sample: boolean }[] },
+  ctx: z.RefinementCtx,
+): void {
+  if (!card.sample && card.proof.some((proof) => proof.sample)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["sample"],
+      message: "the card cites a sample project, so it is a sample",
+    });
+  }
+}
 
 function citesEverythingItNames(
   named: readonly string[],
@@ -94,6 +111,7 @@ export const SkillCardSchema = z
       card.sourceIds,
       ctx,
     );
+    flagsSampleProof(card, ctx);
   });
 
 export const ProjectCardSchema = z.strictObject({
@@ -124,6 +142,7 @@ export const RoleCardSchema = z
       card.sourceIds,
       ctx,
     );
+    flagsSampleProof(card, ctx);
   });
 
 export const LabCardSchema = z.strictObject({
