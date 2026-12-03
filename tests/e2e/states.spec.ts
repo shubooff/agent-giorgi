@@ -320,3 +320,33 @@ test("/e2e/states shows every gate, loop, context, tool and run-state status", a
   ).toHaveText("pass · 4 checks");
   await expect(sheet.locator('[data-tool][data-s="denied"] .tool__note')).toHaveText("denied");
 });
+
+// Review of batch b-7, finding 10 (D-043 item 4): the sheet's messages and think lines are the
+// ones the board shows for the same run, never words written for the sheet.
+test("/e2e/states shows the think lines and messages the board shows for the same run", async ({
+  page,
+}) => {
+  const boardText = async (search: string, selector: string): Promise<string> => {
+    await page.goto(`/${search}`);
+    await expect(page.locator("[data-run]").first()).not.toHaveAttribute("data-run", "idle");
+    return (await page.locator(selector).first().textContent()) ?? "";
+  };
+  const running = await boardText("?state=running", '[data-region="agent"] [data-part="think"]');
+  const error = await boardText("?state=unknown", '[data-region="agent"] [data-part="think"]');
+  const toolError = await boardText(
+    "?state=answer&fixture=tool-error-run",
+    '[data-tool][data-s="error"] .tool__note',
+  );
+  expect(error).not.toBe("");
+  expect(toolError).toContain("did not answer");
+
+  await page.goto("/e2e/states");
+  const sheet = page.getByTestId("states");
+  const think = (run: string) =>
+    sheet.locator(`[data-run="${run}"] [data-region="agent"] [data-part="think"]`);
+  await expect(think("running")).toHaveText(running);
+  await expect(think("error")).toHaveText(error);
+  await expect(
+    sheet.locator('[data-region="tools"] [data-tool][data-s="error"] .tool__note'),
+  ).toHaveText(toolError);
+});
