@@ -1,0 +1,6 @@
+/* Deliberately wrong (rule 8): the literals moved into a custom property, which the transition then
+   reads as a var(). Never imported by the application. */
+.tool {
+  --t: 300ms ease-in;
+  transition: opacity var(--t);
+}

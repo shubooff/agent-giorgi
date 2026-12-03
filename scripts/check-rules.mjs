@@ -329,26 +329,31 @@ const USE_CLIENT = /^\s*["']use client["']/m;
 // A token is a custom property (`var(--duration-fast)`, `var(--ease-standard)`) in CSS, the
 // Tailwind form `duration-(--duration-fast)` in a class, or `tokens.duration.fast` from
 // src/lib/motion/tokens.ts in code. What this catches is the literal written instead: `200ms` or
-// `ease-in-out` in a transition, `duration-300` or `ease-[cubic-bezier(…)]` in a class name, and
-// `{ duration: 300 }` in an animate( call. `transition: none` and `animation: none` are not
+// `ease-in-out` in a transition or in a custom property a transition could read, `duration-300` or
+// `ease-[cubic-bezier(…)]` in a class name or a stylesheet's `@apply`, and `{ duration: 300 }` in an
+// animate( call. A template literal's `${…}` is code, not a literal, so
+// `` `opacity ${tokens.duration.fast}ms ${tokens.ease.standard}` `` is the token form. `transition: none` and `animation: none` are not
 // literals, which is how globals.css's reduced-motion rule is written. Read from text with
 // comments removed, so a header naming `duration-300` does not report itself.
 const MOTION_EXEMPT = (relative) =>
   relative.startsWith("src/lib/motion/") || relative === "src/app/tokens.css";
 const MOTION_PROPERTY = /(?:^|[\s;{])((?:transition|animation)(?:-[a-z-]+)?)\s*:([^;}]*)/g;
+const CUSTOM_PROPERTY = /(?:^|[\s;{])(--[\w-]+)\s*:([^;}]*)/g;
+const APPLY = /@apply\s+([^;}]*)/g;
 const STYLE_PROPERTY = /\b((?:transition|animation)(?:[A-Z]\w*)?)\s*:\s*(["'`])([^"'`]*)\2/g;
 const DURATION_LITERAL = /(?<![\w.-])(?:\d+\.?\d*|\.\d+)m?s\b/;
 const EASING_LITERAL =
-  /\b(?:cubic-bezier|steps|linear)\(|(?<![\w-])(?:ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)(?![\w-])/;
+  /\b(?:cubic-bezier|steps|linear)\(|(?<![\w.-])(?:ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)(?![\w-])/;
 const TAILWIND_MOTION = /(?<![\w-])(?:(?:duration|delay)-(?:\d|\[)|ease-\[)/;
 const SMIL = /<(?:animate|animateMotion|animateTransform|set)\b/;
 
 /**
- * A declaration's value with its plain var(--name) calls removed: a token's name is not a literal.
+ * A declaration's value with its plain var(--name) calls and its template literal's `${…}`
+ * interpolations removed: a token's name, and code that reads one, are not literals.
  * A fallback is kept and tested, so `var(--duration-fast, 120ms)` still reports its 120ms.
  */
 function withoutVars(value) {
-  return value.replace(/var\(\s*--[\w-]+\s*\)/g, " ");
+  return value.replace(/var\(\s*--[\w-]+\s*\)/g, " ").replace(/\$\{[^}]*\}/g, " ");
 }
 
 function motionLiteral(value) {
@@ -366,13 +371,26 @@ function motionLiteral(value) {
     const code = withoutCommentsKeepingLines(readFileSync(file, "utf8"));
 
     if (file.endsWith(".css")) {
-      for (const match of code.matchAll(MOTION_PROPERTY)) {
-        const why = motionLiteral(match[2]);
-        if (why !== null) {
+      // A custom property holding a literal is checked like a transition: a transition that reads
+      // it through var() would otherwise carry the literal past the check.
+      for (const pattern of [MOTION_PROPERTY, CUSTOM_PROPERTY]) {
+        for (const match of code.matchAll(pattern)) {
+          const why = motionLiteral(match[2]);
+          if (why !== null) {
+            report(
+              file,
+              8,
+              `line ${lineOf(code, match.index)}: ${why} in ${match[1]}; use a motion token (var(--duration-…), var(--ease-…))`,
+            );
+          }
+        }
+      }
+      for (const match of code.matchAll(APPLY)) {
+        if (TAILWIND_MOTION.test(match[1])) {
           report(
             file,
             8,
-            `line ${lineOf(code, match.index)}: ${why} in ${match[1]}; use a motion token (var(--duration-…), var(--ease-…))`,
+            `line ${lineOf(code, match.index)}: a Tailwind duration, delay or easing literal in @apply; use duration-(--duration-…) or ease-(--ease-…)`,
           );
         }
       }
