@@ -3,7 +3,14 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CSS_FILE, SOURCE_FILE, TS_FILE, drift, generate } from "../../scripts/design-tokens.mjs";
+import {
+  CSS_FILE,
+  REQUIRED_TYPE_STYLES,
+  SOURCE_FILE,
+  TS_FILE,
+  drift,
+  generate,
+} from "../../scripts/design-tokens.mjs";
 import { tokens } from "@/lib/motion/tokens";
 
 // Spec 08 section 3 and spec 07 section 2.8: `pnpm design:tokens` generates src/app/tokens.css and
@@ -92,6 +99,21 @@ describe("design:tokens generation", () => {
     expect(css).toMatch(/--font-mono: var\(--font-geist-mono\), "Geist Mono",/);
     expect(css).toMatch(/\.type-mono-badge \{[^}]*text-transform: uppercase;/);
     expect(css).toContain("color-scheme: dark;");
+  });
+
+  // Spec 08 section 3: a utility overrides design CSS, so `type-body text-xs` is 12px. The custom
+  // properties stay outside every layer, so they still beat Tailwind's `@layer theme`.
+  it("puts the type classes in the components layer and the custom properties outside every layer", () => {
+    const { css } = generate(pinned());
+    if (css === null) throw new Error("the pinned source was refused");
+    expect(css.match(/@layer\b/g)).toEqual(["@layer"]);
+    const layer = css.indexOf("@layer components {");
+    expect(layer).toBeGreaterThan(css.indexOf(":root {"));
+    expect(css.slice(0, layer)).not.toMatch(/^\s*\.type-/m);
+    for (const name of REQUIRED_TYPE_STYLES) {
+      expect(css.slice(layer)).toContain(`\n  .type-${name} {\n`);
+    }
+    expect(css.endsWith("  }\n}\n")).toBe(true);
   });
 });
 

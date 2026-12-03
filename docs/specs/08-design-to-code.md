@@ -65,7 +65,7 @@ Formatter and linter ignore `design/source/` and `design/reference/`, so the pin
 
 `pnpm design:tokens` reads `design/source/design-system/tokens.json` through a Zod schema and writes two files **in full**, each with a "generated, do not edit" header, so `--check` compares the whole text:
 
-- `src/app/tokens.css` — the custom properties of spec 07 §2, including the derived `--delay-after-*` group emitted as `var(--duration-<name>)`, `color-scheme: dark`, and one `.type-<style>` class per type style.
+- `src/app/tokens.css` — the custom properties of spec 07 §2, including the derived `--delay-after-*` group emitted as `var(--duration-<name>)`, `color-scheme: dark`, and one `.type-<style>` class per type style. The custom properties sit outside every layer, so they beat Tailwind's `theme` layer; the type classes sit in its `components` layer, so a utility on the same element still overrides them (`type-body text-xs` is 12px), as the component CSS below does. `globals.css` puts its reset and focus ring in the `base` layer for the same reason.
 - `src/lib/motion/tokens.ts` — the frozen `tokens` object: durations and delays in milliseconds, easings as strings, the numeric values. The interaction checks read their expected values from here and nowhere else.
 
 Neither generated file is formatted by `oxfmt`: the generator is their formatter and `design:tokens --check` is the single authority on their contents.

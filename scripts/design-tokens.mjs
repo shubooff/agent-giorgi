@@ -418,18 +418,27 @@ function cssText(source, families, styles) {
   block("motion", "Motion values.");
   lines.push("}", "");
 
-  for (const style of styles) {
+  // The custom properties above stay outside every layer, so they beat Tailwind's `@layer theme`;
+  // the classes go into its `components` layer, so a utility on the same element still overrides
+  // them (`type-body text-xs` is 12px), as spec 08 section 3 asks of design CSS.
+  lines.push(
+    "/* The type classes, in Tailwind's components layer so a utility still overrides them. */",
+    "@layer components {",
+  );
+  styles.forEach((style, index) => {
+    if (index > 0) lines.push("");
     lines.push(
-      `.type-${style.name} {`,
-      `  font-family: var(--type-${style.name}-font-family);`,
-      `  font-size: var(--type-${style.name}-font-size);`,
-      `  line-height: var(--type-${style.name}-line-height);`,
-      `  font-weight: var(--type-${style.name}-font-weight);`,
-      `  letter-spacing: var(--type-${style.name}-letter-spacing);`,
+      `  .type-${style.name} {`,
+      `    font-family: var(--type-${style.name}-font-family);`,
+      `    font-size: var(--type-${style.name}-font-size);`,
+      `    line-height: var(--type-${style.name}-line-height);`,
+      `    font-weight: var(--type-${style.name}-font-weight);`,
+      `    letter-spacing: var(--type-${style.name}-letter-spacing);`,
     );
-    if (UPPER_CASE_STYLES.has(style.name)) lines.push("  text-transform: uppercase;");
-    lines.push("}", "");
-  }
+    if (UPPER_CASE_STYLES.has(style.name)) lines.push("    text-transform: uppercase;");
+    lines.push("  }");
+  });
+  lines.push("}", "");
 
   return `${lines.join("\n").trimEnd()}\n`;
 }
