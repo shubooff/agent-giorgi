@@ -1,0 +1,657 @@
+// The board manifest of spec 08 section 4: one entry per board of the pinned canvas
+// (design/source/canvas/canvas.json), the eight states of D-032 at 1440, 820 and 390 px.
+//
+// Written by B-6 (#99). Every board is `pending` and every region `expected-fail` with the issue of
+// the U task whose "done when" names that board (docs/ROADMAP.md). A region is often finished by
+// more than one task (the top bar's run state is U-5's, its version tag U-11's and its badge U-4's);
+// the issue named is the one expected to make the last check pass. Whichever pull request makes a
+// region pass flips it to `enforced` (spec 08 section 4.2).
+//
+// The boards are captured agent-v19 markup and carry no `data-region`, so `boardSelector` is
+// v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
+// task that builds them (spec 09 section 7.2); none is listed yet.
+
+export type BoardState =
+  | "boot"
+  | "idle"
+  | "welcome"
+  | "running"
+  | "answer"
+  | "trace"
+  | "mcp"
+  | "colophon";
+export type BoardWidth = 1440 | 820 | 390;
+export type RegionName =
+  | "top-bar"
+  | "context"
+  | "ask"
+  | "gate"
+  | "agent"
+  | "timeline"
+  | "tools"
+  | "drawer"
+  | "boot";
+
+export type Region =
+  | {
+      region: RegionName;
+      boardSelector: string;
+      pageSelector: string;
+      status: "enforced";
+      hidden?: readonly { selector: string; reason: string }[];
+    }
+  | {
+      region: RegionName;
+      boardSelector: string;
+      pageSelector: string;
+      status: "expected-fail";
+      issue: number;
+      hidden?: readonly { selector: string; reason: string }[];
+    };
+
+export type Waiver = {
+  region: RegionName;
+  element: string;
+  property: string;
+  reason: string;
+  approvedBy: string;
+  approvedOn: string;
+  issue?: number;
+};
+
+export type Board = {
+  id: `${BoardState}@${BoardWidth}`;
+  board: string;
+  name: string;
+  width: BoardWidth;
+  height: number;
+  route: `/?state=${BoardState}`;
+  viewport: { width: number; height: number };
+  owner: string;
+  status: "pending" | "active";
+  reason?: string;
+  regions: readonly Region[];
+  interactions: readonly string[];
+  waived: readonly Waiver[];
+};
+
+/** v19's own selector for each region on a board (spec 08 section 4.2). */
+export const BOARD_SELECTOR: Readonly<Record<RegionName, string>> = {
+  "top-bar": "header",
+  context: '[aria-label="What the agent always knows"]',
+  ask: '[aria-label="Ask"]',
+  gate: "#guard",
+  agent: "#agent",
+  timeline: "#run",
+  tools: '[aria-label="Tools: the portfolio"]',
+  drawer: "#drawer",
+  boot: "#boot",
+};
+
+function region(name: RegionName, issue: number): Region {
+  return {
+    region: name,
+    boardSelector: BOARD_SELECTOR[name],
+    pageSelector: `[data-region="${name}"]`,
+    status: "expected-fail",
+    issue,
+  };
+}
+
+export const boards: readonly Board[] = [
+  {
+    id: "boot@1440",
+    board: "Desktop-boot.dc.html",
+    name: "Desktop · boot",
+    width: 1440,
+    height: 900,
+    route: "/?state=boot",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-11",
+    status: "pending",
+    reason: "the page is not built yet: U-11 (#111) builds this state",
+    regions: [
+      region("boot", 111), // U-11
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "idle@1440",
+    board: "Desktop-idle.dc.html",
+    name: "Desktop · idle",
+    width: 1440,
+    height: 900,
+    route: "/?state=idle",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-2",
+    status: "pending",
+    reason: "the page is not built yet: U-2 (#102) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "welcome@1440",
+    board: "Desktop-welcome.dc.html",
+    name: "Desktop · welcome",
+    width: 1440,
+    height: 900,
+    route: "/?state=welcome",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-7",
+    status: "pending",
+    reason: "the page is not built yet: U-7 (#107) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "running@1440",
+    board: "Desktop-running.dc.html",
+    name: "Desktop · running, step 1 calls",
+    width: 1440,
+    height: 900,
+    route: "/?state=running",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-5",
+    status: "pending",
+    reason: "the page is not built yet: U-5 (#105) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "answer@1440",
+    board: "Main.dc.html",
+    name: "Desktop · answer",
+    width: 1440,
+    height: 900,
+    route: "/?state=answer",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-7",
+    status: "pending",
+    reason: "the page is not built yet: U-7 (#107) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "trace@1440",
+    board: "Desktop-trace.dc.html",
+    name: "Desktop · trace, raw JSON",
+    width: 1440,
+    height: 900,
+    route: "/?state=trace",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-8",
+    status: "pending",
+    reason: "the page is not built yet: U-8 (#108) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 108), // U-8
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "mcp@1440",
+    board: "Desktop-mcp.dc.html",
+    name: "Desktop · MCP",
+    width: 1440,
+    height: 900,
+    route: "/?state=mcp",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-12",
+    status: "pending",
+    reason: "the page is not built yet: U-12 (#112) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 112), // U-12
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "colophon@1440",
+    board: "Desktop-colophon.dc.html",
+    name: "Desktop · colophon",
+    width: 1440,
+    height: 900,
+    route: "/?state=colophon",
+    viewport: { width: 1440, height: 900 },
+    owner: "U-12",
+    status: "pending",
+    reason: "the page is not built yet: U-12 (#112) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 112), // U-12
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "boot@820",
+    board: "Tablet-boot.dc.html",
+    name: "Tablet · boot",
+    width: 820,
+    height: 1180,
+    route: "/?state=boot",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-11",
+    status: "pending",
+    reason: "the page is not built yet: U-11 (#111) builds this state",
+    regions: [
+      region("boot", 111), // U-11
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "idle@820",
+    board: "Tablet-idle.dc.html",
+    name: "Tablet · idle",
+    width: 820,
+    height: 1180,
+    route: "/?state=idle",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-2",
+    status: "pending",
+    reason: "the page is not built yet: U-2 (#102) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "welcome@820",
+    board: "Tablet-welcome.dc.html",
+    name: "Tablet · welcome",
+    width: 820,
+    height: 1180,
+    route: "/?state=welcome",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-7",
+    status: "pending",
+    reason: "the page is not built yet: U-7 (#107) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "running@820",
+    board: "Tablet-running.dc.html",
+    name: "Tablet · running, step 1 calls",
+    width: 820,
+    height: 1180,
+    route: "/?state=running",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-5",
+    status: "pending",
+    reason: "the page is not built yet: U-5 (#105) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "answer@820",
+    board: "Tablet-answer.dc.html",
+    name: "Tablet · answer",
+    width: 820,
+    height: 1180,
+    route: "/?state=answer",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-7",
+    status: "pending",
+    reason: "the page is not built yet: U-7 (#107) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "trace@820",
+    board: "Tablet-trace.dc.html",
+    name: "Tablet · trace, raw JSON",
+    width: 820,
+    height: 1180,
+    route: "/?state=trace",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-8",
+    status: "pending",
+    reason: "the page is not built yet: U-8 (#108) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 108), // U-8
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "mcp@820",
+    board: "Tablet-mcp.dc.html",
+    name: "Tablet · MCP",
+    width: 820,
+    height: 1180,
+    route: "/?state=mcp",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-12",
+    status: "pending",
+    reason: "the page is not built yet: U-12 (#112) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 112), // U-12
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "colophon@820",
+    board: "Tablet-colophon.dc.html",
+    name: "Tablet · colophon",
+    width: 820,
+    height: 1180,
+    route: "/?state=colophon",
+    viewport: { width: 820, height: 1180 },
+    owner: "U-12",
+    status: "pending",
+    reason: "the page is not built yet: U-12 (#112) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 112), // U-12
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "boot@390",
+    board: "Phone-boot.dc.html",
+    name: "Phone · boot",
+    width: 390,
+    height: 844,
+    route: "/?state=boot",
+    viewport: { width: 390, height: 844 },
+    owner: "U-11",
+    status: "pending",
+    reason: "the page is not built yet: U-11 (#111) builds this state",
+    regions: [
+      region("boot", 111), // U-11
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "idle@390",
+    board: "Phone-idle.dc.html",
+    name: "Phone · idle, full scroll",
+    width: 390,
+    height: 1954,
+    route: "/?state=idle",
+    viewport: { width: 390, height: 1954 },
+    owner: "U-2",
+    status: "pending",
+    reason: "the page is not built yet: U-2 (#102) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "welcome@390",
+    board: "Phone-welcome.dc.html",
+    name: "Phone · welcome, full scroll",
+    width: 390,
+    height: 1954,
+    route: "/?state=welcome",
+    viewport: { width: 390, height: 1954 },
+    owner: "U-7",
+    status: "pending",
+    reason: "the page is not built yet: U-7 (#107) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "running@390",
+    board: "Phone-running.dc.html",
+    name: "Phone · running, step 1 calls, full scroll",
+    width: 390,
+    height: 1797,
+    route: "/?state=running",
+    viewport: { width: 390, height: 1797 },
+    owner: "U-5",
+    status: "pending",
+    reason: "the page is not built yet: U-5 (#105) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "answer@390",
+    board: "Phone-answer.dc.html",
+    name: "Phone · answer, full scroll",
+    width: 390,
+    height: 2111,
+    route: "/?state=answer",
+    viewport: { width: 390, height: 2111 },
+    owner: "U-7",
+    status: "pending",
+    reason: "the page is not built yet: U-7 (#107) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 107), // U-7
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "trace@390",
+    board: "Phone-trace.dc.html",
+    name: "Phone · trace, raw JSON, full scroll",
+    width: 390,
+    height: 3375,
+    route: "/?state=trace",
+    viewport: { width: 390, height: 3375 },
+    owner: "U-8",
+    status: "pending",
+    reason: "the page is not built yet: U-8 (#108) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 108), // U-8
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "mcp@390",
+    board: "Phone-mcp.dc.html",
+    name: "Phone · MCP, full scroll",
+    width: 390,
+    height: 2536,
+    route: "/?state=mcp",
+    viewport: { width: 390, height: 2536 },
+    owner: "U-12",
+    status: "pending",
+    reason: "the page is not built yet: U-12 (#112) builds this state",
+    regions: [
+      region("top-bar", 105), // U-5
+      region("context", 105), // U-5
+      region("ask", 102), // U-2
+      region("gate", 105), // U-5
+      region("agent", 105), // U-5
+      region("timeline", 106), // U-6
+      region("tools", 105), // U-5
+      region("drawer", 112), // U-12
+    ],
+    interactions: [],
+    waived: [],
+  },
+  {
+    id: "colophon@390",
+    board: "Phone-colophon.dc.html",
+    name: "Phone · colophon, full scroll",
+    width: 390,
+    height: 2480,
+    route: "/?state=colophon",
+    viewport: { width: 390, height: 2480 },
+    owner: "U-12",
+    status: "pending",
+    reason: "the page is not built yet: U-12 (#112) builds this state",
+    regions: [
+      region("top-bar", 111), // U-11
+      region("context", 102), // U-2
+      region("ask", 102), // U-2
+      region("gate", 102), // U-2
+      region("agent", 102), // U-2
+      region("timeline", 102), // U-2
+      region("tools", 102), // U-2
+      region("drawer", 112), // U-12
+    ],
+    interactions: [],
+    waived: [],
+  },
+];

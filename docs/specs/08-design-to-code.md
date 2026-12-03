@@ -5,16 +5,16 @@
 > Lessons carried from the graph build's rulings: comparing board and page by role, name and `data-part`, never text boxes (R20); reading animations with a collector installed before the action (R21); test-only routes are checked on a local build, never a deployment (R6).
 > Assumes spec 00 (the scripts and the rules), spec 02 (the regions, the attributes tests may read), spec 03 (the state route and its presets), spec 07 (the tokens, the components and the choreography), spec 09 (the levels and their budgets), spec 10 (the pull request rules).
 
-The design lives in two Claude artifacts: the v18 design system and the canvas of boards. This spec says how they become files in the repository, how the tokens become code, how a board becomes a check, and what a session does when a check fails. It is deliberately light: twenty-four boards, no Docker browser, and no pixel gate on a local run.
+The design lives in two Claude artifacts: the v19 design system and the canvas of boards (both made by B-6 from `agent-v19.html`, v18 with its corrections). This spec says how they become files in the repository, how the tokens become code, how a board becomes a check, and what a session does when a check fails. It is deliberately light: twenty-four boards, no Docker browser, and no pixel gate on a local run.
 
 ---
 
 ## 1. Source of truth
 
-1. **The design system** — the tokens of spec 07 §2 (including a machine-readable `tokens.json`), type and component anatomy. B-6 brings it up to v18's values with spec 07 §7's corrections; the canvas currently carries a copy of the graph build's design system (`ds/agent-giorgi`, version `1795879576-fe3b`, copied 2026-11-30), whose tokens disagree with v18 (spec 07 §2.9).
-2. **The canvas** — <https://claude.ai/artifact/HGk4E4MDxxzfBq8j4jdfZr>, "Agent Giorgi v18 boards". It holds **twelve** boards captured from v18's own page states: `boot`, `welcome`, `running`, `answer`, `trace`, `mcp` and `colophon` at 1440 × 900; `running` and `answer` at 820 × 1180; `idle`, `running` and `answer` at 390 wide, each the whole phone scroll. **B-6 adds the missing twelve** — `idle@1440`; `boot`, `idle`, `welcome`, `trace`, `mcp` and `colophon` at 820; `boot`, `welcome`, `trace`, `mcp` and `colophon` at 390 — so all **24 = 8 states × 1440, 820 and 390** exist, and re-captures any existing board a correction of spec 07 §7 or spec 02 §13 changes: every static signal colour, and the REPLAY badge on the phone boards. The phone drawer needs no re-capture: v18 draws it in the page flow, always expanded, which is what the app builds (spec 02 §13.24).
+1. **The design system** — <https://claude.ai/artifact/D83pnsedzWnELbRa2oMk2o>, "Agent Giorgi v19": the tokens of spec 07 §2 (a machine-readable `tokens.json`), the README, `motion.md` and the Geist font files. B-6 made it from v18's page values with spec 07 §7's corrections; it publishes no component CSS. The graph build's system (<https://claude.ai/artifact/37L9Qo3uyUnAAQpC4cVsSR>, "Agent Giorgi", version `1795879576-fe3b`) is kept as it was and is no longer the source.
+2. **The canvas** — <https://claude.ai/artifact/6CdDbV5VMsicxyYJfSFMA1>, "Agent Giorgi v19 boards". It holds all **24 boards = 8 states × 1440, 820 and 390**, captured by B-6 from `agent-v19.html`'s `#state=` fixtures: 1440 × 900, 820 × 1180, and at 390 the whole phone scroll, except `boot@390`, which is the 390 × 844 viewport the overlay covers. The canvas installs the v19 design system (`designSystems[]` in `canvas.json`, a copy of its `tokens.json` under `ds/agent-giorgi-v19/`). The v18 canvas (<https://claude.ai/artifact/HGk4E4MDxxzfBq8j4jdfZr>, twelve boards) is kept as it was and is no longer the source.
 
-`docs/design/concepts/agent-v18.html` is the prototype the boards were captured from. It is a reference for behaviour the boards cannot show, never a board itself.
+`docs/design/concepts/agent-v19.html` is the prototype the boards were captured from (v18 with the corrections, listed in `docs/design/concepts/README.md`). It is a reference for behaviour the boards cannot show, never a board itself.
 
 Where a board and a spec disagree, neither silently wins. The owner decides; until then the region carries a waiver (section 4.3) naming the disagreement, so the check passes and the question stays visible.
 
@@ -43,11 +43,19 @@ design/
 1. Reads each artifact with the Artifact tool's `read` action, `paths` for the files it needs and `out_dir` set to `design/source/design-system/` or `design/source/canvas/`.
 2. Runs `pnpm design:source --record`, which writes `source.json` from the files on disk and fetches nothing.
 
-**A board must render offline from `design/source/canvas/`.** The captured boards load a `support.js` beside them and a stylesheet by an absolute `/_blob/<hash>` path, and v18 loads Geist from Google Fonts. B-6 pulls every runtime file a board loads, and records how the board server maps those paths (the `design-check` skill serves the folder). A board that still needs the network is not pinned; it is a B-6 failure, not a skill problem.
+**A board must render offline from `design/source/canvas/`.** Each board loads `./support.js`, its width's stylesheet `assets/v19-<width>.css` by a relative path, and the two Geist fonts by absolute `/_blob/<id>` paths from an `@font-face` in its `<helmet>`; nothing else, and no Google Fonts. B-6 pinned every one of them, and `source.json` records how the paths map (`pathMap`):
 
-**Version ids.** The graph build found that a design system artifact publishes no version a session can read. The v18 canvas does name the design system's version in `canvas.json` (`designSystems[].version`), so `source.json` records it beside the URL; the sha256 per file is still what detects drift.
+- the artifacts keep their files under `project/`; pinning drops that prefix (`project/Main.dc.html` → `canvas/Main.dc.html`, `project/tokens.json` → `design-system/tokens.json`);
+- `./support.js` is the canvas type's `artifact-type/dc-runtime.js` (React and the board runtime), which the canvas page serves to every board under that name; it is pinned as `canvas/support.js`;
+- `/_blob/<id>` is an uploaded asset; it is pinned as `canvas/_blob/<id>`, with no extension, so a plain static server rooted at `design/source/canvas/` serves the board's absolute path unchanged (Chrome loads a font served as `application/octet-stream`).
 
-`pnpm design:source --check` fails when any file under `source/` no longer matches its recorded sha256, when a file has been added or removed, when `canvas.json` and the manifest disagree about the set of boards or any board's id or size, when an `expected-fail` region names no issue, or when a waiver is incomplete or matches nothing. It runs at the **commit level** (the pre-commit hook, spec 00 §1) and costs a few hashes and no browser.
+So the board server is `python3 -m http.server --directory design/source/canvas` and nothing more (the `design-check` skill). A board that still needs the network is not pinned; it is a B-6 failure, not a skill problem.
+
+**Version ids.** The graph build found that a design system artifact publishes no version a session can read. The Artifact tool's `read` reports the version it read, and the canvas names the design system's version in `canvas.json` (`designSystems[].version`), so `source.json` records both beside their URLs; the sha256 per file is still what detects drift.
+
+**How the boards were captured** (B-6, for the next capture). The prototype runs in an iframe of the board's size inside headless Chrome, a state is opened by `#state=`, and after it settles the overlay, the top bar, the board and the live region are serialized as they are; the page's stylesheet is resolved for that viewport (media queries that match are unwrapped and the rest dropped, `vw` and `vh` become pixels, `html` and `body` become `.ag-root`) into one stylesheet per width. This is the v18 canvas's capture style, done from the stylesheet's text rather than the CSS object model, which had dropped the drawer's border. A phone board is re-laid at its full height before it is serialized, so no scrollbar takes width.
+
+`pnpm design:source --check` fails when any file under `source/` no longer matches its recorded sha256, when a file has been added or removed, when `canvas.json` and the manifest disagree about the set of boards or any board's id or size, when an `expected-fail` region names no issue, or when a waiver is incomplete or names a region the board does not list. Whether a waiver still matches an element needs the board's DOM, so `pnpm test:design` checks that when it runs the board (section 4.3). It runs at the **commit level** (the pre-commit hook, spec 00 §1) and costs a few hashes and no browser.
 
 Formatter and linter ignore `design/source/` and `design/reference/`, so the pinned copies stay byte for byte.
 
@@ -139,7 +147,7 @@ A waiver is typed and complete or it is not a waiver:
   approvedBy: 'owner', approvedOn: '2026-12-02', issue: 142 }
 ```
 
-`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them, and on a waiver that matches nothing — a waiver that has quietly stopped applying is noise. A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix.
+`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them or naming a region the board does not list; `pnpm test:design` fails on a waiver that matches no element of its board — a waiver that has quietly stopped applying is noise. (The second check arrives with the extractor; until then no waiver exists.) A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix.
 
 ---
 
@@ -267,7 +275,7 @@ The scripts are spec 00 §2's; this spec adds none.
 | Command | What it does |
 |---|---|
 | `pnpm design:source` (`--record` is the default) | write `design/source/source.json` from the files on disk |
-| `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete or unused waiver |
+| `pnpm design:source --check` | fail on drift, on a board set that disagrees with the manifest, on an `expected-fail` region with no issue, or on an incomplete waiver or one naming a region the board lacks |
 | `pnpm design:tokens` | generate `src/app/tokens.css` and `src/lib/motion/tokens.ts` |
 | `pnpm design:tokens --check` | fail when either generated file drifts |
 | `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.3 and 5.4. `--board` takes `<state>@<width>` (`answer@1440`). With no narrowing, every active board |
@@ -283,7 +291,8 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 |---|---|---|
 | The pinned source matches the artifacts it came from | `pnpm design:source --check` against the recorded sha256 | commit |
 | The manifest lists exactly the canvas's 24 boards, with their ids and sizes | the same check, reading `canvas.json` | commit |
-| Every `expected-fail` region names an issue, every waiver is complete and still matches | the same check | commit |
+| Every `expected-fail` region names an issue, every waiver is complete and names a listed region | the same check | commit |
+| Every waiver still matches an element of its board | `pnpm test:design`, when it runs the board | pull request |
 | The code's tokens equal the design source, delays included | `pnpm design:tokens --check` | commit |
 | Each `enforced` region of a touched board matches its board | check 5.1, separate tests, run by the author and re-run at the batch review when a region flips | PR, batch |
 | Each `expected-fail` region is still failing | one test marked expected to fail; the run fails when it starts passing | PR |

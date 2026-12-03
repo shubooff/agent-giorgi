@@ -1,0 +1,248 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-01T17:40:00Z"
+ },
+ "title": "Agent Giorgi v19 boards",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Desktop-boot.dc.html": {
+   "x": 0,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · boot"
+  },
+  "Desktop-idle.dc.html": {
+   "x": 1520,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · idle"
+  },
+  "Desktop-welcome.dc.html": {
+   "x": 3040,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · welcome"
+  },
+  "Desktop-running.dc.html": {
+   "x": 4560,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · running, step 1 calls"
+  },
+  "Main.dc.html": {
+   "x": 6080,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · answer"
+  },
+  "Desktop-trace.dc.html": {
+   "x": 7600,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · trace, raw JSON"
+  },
+  "Desktop-mcp.dc.html": {
+   "x": 9120,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · MCP"
+  },
+  "Desktop-colophon.dc.html": {
+   "x": 10640,
+   "y": 260,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · colophon"
+  },
+  "Tablet-boot.dc.html": {
+   "x": 0,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · boot"
+  },
+  "Tablet-idle.dc.html": {
+   "x": 900,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · idle"
+  },
+  "Tablet-welcome.dc.html": {
+   "x": 1800,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · welcome"
+  },
+  "Tablet-running.dc.html": {
+   "x": 2700,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · running, step 1 calls"
+  },
+  "Tablet-answer.dc.html": {
+   "x": 3600,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · answer"
+  },
+  "Tablet-trace.dc.html": {
+   "x": 4500,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · trace, raw JSON"
+  },
+  "Tablet-mcp.dc.html": {
+   "x": 5400,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · MCP"
+  },
+  "Tablet-colophon.dc.html": {
+   "x": 6300,
+   "y": 1940,
+   "w": 820,
+   "h": 1180,
+   "title": "Tablet · colophon"
+  },
+  "Phone-boot.dc.html": {
+   "x": 0,
+   "y": 3540,
+   "w": 390,
+   "h": 844,
+   "title": "Phone · boot"
+  },
+  "Phone-idle.dc.html": {
+   "x": 470,
+   "y": 3540,
+   "w": 390,
+   "h": 1954,
+   "title": "Phone · idle, full scroll"
+  },
+  "Phone-welcome.dc.html": {
+   "x": 940,
+   "y": 3540,
+   "w": 390,
+   "h": 1954,
+   "title": "Phone · welcome, full scroll"
+  },
+  "Phone-running.dc.html": {
+   "x": 1410,
+   "y": 3540,
+   "w": 390,
+   "h": 1797,
+   "title": "Phone · running, step 1 calls, full scroll"
+  },
+  "Phone-answer.dc.html": {
+   "x": 1880,
+   "y": 3540,
+   "w": 390,
+   "h": 2111,
+   "title": "Phone · answer, full scroll"
+  },
+  "Phone-trace.dc.html": {
+   "x": 2350,
+   "y": 3540,
+   "w": 390,
+   "h": 3375,
+   "title": "Phone · trace, raw JSON, full scroll"
+  },
+  "Phone-mcp.dc.html": {
+   "x": 2820,
+   "y": 3540,
+   "w": 390,
+   "h": 2536,
+   "title": "Phone · MCP, full scroll"
+  },
+  "Phone-colophon.dc.html": {
+   "x": 3290,
+   "y": 3540,
+   "w": 390,
+   "h": 2480,
+   "title": "Phone · colophon, full scroll"
+  }
+ },
+ "order": [
+  "Desktop-boot.dc.html",
+  "Desktop-idle.dc.html",
+  "Desktop-welcome.dc.html",
+  "Desktop-running.dc.html",
+  "Main.dc.html",
+  "Desktop-trace.dc.html",
+  "Desktop-mcp.dc.html",
+  "Desktop-colophon.dc.html",
+  "Tablet-boot.dc.html",
+  "Tablet-idle.dc.html",
+  "Tablet-welcome.dc.html",
+  "Tablet-running.dc.html",
+  "Tablet-answer.dc.html",
+  "Tablet-trace.dc.html",
+  "Tablet-mcp.dc.html",
+  "Tablet-colophon.dc.html",
+  "Phone-boot.dc.html",
+  "Phone-idle.dc.html",
+  "Phone-welcome.dc.html",
+  "Phone-running.dc.html",
+  "Phone-answer.dc.html",
+  "Phone-trace.dc.html",
+  "Phone-mcp.dc.html",
+  "Phone-colophon.dc.html"
+ ],
+ "notes": {
+  "desktop": {
+   "x": 0,
+   "y": 0,
+   "text": "Desktop · 1440 × 900",
+   "kind": "title1",
+   "maxW": 12080
+  },
+  "tablet": {
+   "x": 0,
+   "y": 1680,
+   "text": "Tablet · 820 × 1180",
+   "kind": "title1",
+   "maxW": 7120
+  },
+  "phone": {
+   "x": 0,
+   "y": 3280,
+   "text": "Phone · 390, the whole scroll",
+   "kind": "title1",
+   "maxW": 3680
+  },
+  "about": {
+   "x": 12240,
+   "y": 260,
+   "w": 420,
+   "size": "m",
+   "fill": "gray",
+   "text": "The eight states of agent-v19.html (#state=boot, idle, welcome, running, answer, trace, mcp, colophon) at 1440, 820 and 390 px, captured from the page. Phone boards are the whole scroll, except boot, which is the 390 × 844 viewport the overlay covers.\n\nv19 is v18 with the corrections of spec 02 §13 and spec 07 §7: no invented values (no skill-match card, no \"sample timings\", no canned think lines, no cache hit without a provider figure, boot lines are counts and names), the REPLAY badge on every width, signal colours only for live states, no dot grid, shadows as tokens, Deny on the contact draft, four gate checks, real tabs and panels, the drawer moved by transform.\n\nThe tokens are the design system Agent Giorgi v19."
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Agent Giorgi v19",
+   "namespace": "agent-giorgi-v19",
+   "artifact": "https://claude.ai/artifact/D83pnsedzWnELbRa2oMk2o",
+   "version": "1796134891-c992",
+   "copiedAt": "2026-12-01T17:40:00Z"
+  }
+ ]
+}

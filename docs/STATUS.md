@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base**. B-1 (the restart's documents and the GitHub clean-up) is in `main`.
 
-**Batch `batch/b-2` is in review** (pull request #135): B-2 (#95) and B-3 (#96). Its code diff passed spec 10's 1,500-line size rule, so it was marked ready with those two. **The next batch is `batch/b-3`**: B-6 (#99, design, branch `b-6-pin-v18-design` already pushed), then B-4 (#97) and B-5 (#98). B-4 needs B-3's schemas, so the batch branches from `main` after the owner merges b-2. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batch `batch/b-2` (B-2, B-3) is in `main`. **The current batch is `batch/b-3`**: B-6 (#99, the pinned design and its boards, merged into the batch) and B-4 (#97, content). The owner stopped the batch after B-4 (2026-12-01), so B-5 (#98, tools) waits for the next batch, which branches from `main` after b-3 merges. B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 What the old build left, and where:
 
@@ -18,12 +18,11 @@ What the old build left, and where:
 
 ## How work runs
 
-1. One issue, one branch, one pull request into the current batch branch, merged there by its author once CI is green. A task depends only on what is already in its batch branch. A batch is three to five tasks, opened as a draft pull request into `main` when it starts, reviewed once by Claude and Copilot, and merged by the owner.
+1. One issue, one branch, one pull request into the current batch branch, reviewed once by Copilot and merged there by its author once CI is green. A task depends only on what is already in its batch branch. A batch is three to five tasks, opened as a draft pull request into `main` when it starts, reviewed once by Claude and Copilot, and merged by the owner.
 2. A session reads this file, the issue, the spec the issue names, and the decisions that spec cites. `docs/specs/00-conventions.md` before writing code.
 3. Every pull request says how it was verified. Every session adds `docs/log/YYYY-MM-DD-<slug>.md`.
 4. Three check levels, named the same everywhere: **commit level** (git hooks), **pull request level** (CI's `static` and `test`, about a minute each, plus the touched design boards), **milestone level** (the deep pass, spec 09).
 5. Behaviour change updates the spec in the same pull request. Architectural change adds an entry to `docs/DECISIONS.md` naming what it supersedes.
-6. Until B-2 puts `package.json` and lefthook on `main`, commits use `LEFTHOOK=0` and the pull request says so.
 
 ## Next
 
@@ -37,7 +36,7 @@ What the old build left, and where:
 
 ## Waiting on the owner
 
-1. **Merge pull request #93** (the design concepts), then the restart pull request.
+1. **Merge batch b-3** (#138) when its review is done. B-6's design questions are settled (D-037).
 2. **Switch on "Item closed" and "Pull request merged"** in the project's Workflows page. Both are off, which is why closed issues never reached Done. They cannot be set through the API (B-7).
 3. Add `CONTACT_TO=<the owner's address>` to `.env.local` and to the Vercel project before S-5.
 4. Review the input gate's lists in spec 04 before S-4 merges (D-030).
