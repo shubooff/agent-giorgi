@@ -59,6 +59,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere; the board's heads are headings | amends spec 02 §1 and §3, spec 03 §3 and §5.1, spec 07 §5, spec 08 §4.3 | — |
 | D-042 | U-5's card states: islands render their own element; where the running, answer, trace and MCP boards and the specs disagree | amends spec 02 §4.2, §7.2, §7.4, §7.5; spec 07 §3.4, §3.5, §4.1; spec 09 §7.3 | — |
 | D-044 | U-6's run timeline: the events row ticks the answer channel; a bar is as wide as its duration; where the boards and the specs disagree | amends spec 02 §2 and §8, spec 07 §3.6, spec 03 §9.3 | — |
+| D-045 | U-7's drawer and Answer tab: the accumulator resets by run id; the skeleton stays until a card; the drawer is measured always; the timeline ticks the answer channel (#157); where the boards and the specs disagree | amends spec 02 §4.2, §7.2, §8, §9.1, §9.3; spec 03 §5.1, §6, §9.2; D-042 item 2; D-043 item 3; D-044 item 1 | — |
 
 ---
 
@@ -715,3 +716,40 @@ Known limits: the extractor itself is #151's; until it exists the by-hand check 
 Why: rule 3 (every position is a recorded `atMs`, and a box drawn wider than its duration is a number the run did not produce), and rule 9 (nothing on the page measures itself).
 
 Known limits: until #157 the events row has 19 ticks for `fit-run` where the boards have 25, so no timeline region is `enforced`. The waivers stay until `pnpm test:design` (#151) can check that each still matches an element.
+
+## D-045 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**How U-7 built the drawer, the Answer tab and the answer accumulator, and where the welcome, running and answer boards and the specs disagreed. Amends spec 02 §4.2, §7.2, §8, §9.1 and §9.3, spec 03 §5.1, §6 and §9.2, D-042 item 2, D-043 item 3 and D-044 item 1. Decided under the owner's standing rule (D-037, as D-040): when a board and a spec disagree, Claude decides and records it.**
+
+1. **The accumulator resets by run id and receives the run with each event.** Spec 02 §9.3 said a `run-start` clears it, but the run store hands it only `text-delta` and `block` (rule 2), so it never sees one. `onAnswer(event, run)` now passes the run state as it stood when the event arrived. The accumulator keys text by the step that was open then, and a `text-delta` or `block` of another `runId` clears it first. Every reader passes the current `runId` (`answerOf`), so a new run reads empty until its own answer arrives. The provider owns one per page, next to the run store, and `/e2e/states` feeds one per played run the same way.
+2. **The think line shows the current step's text only while the run is `running`.** The running board shows step 1's text; the answer board's agent card shows none after `run-finish`. The selector is `thinkLine(state, idle, answer)`. This finishes D-042 item 2 and D-043 item 3: before a run the idle sentence, after a `run-error` its message, while running the step's text, otherwise nothing.
+3. **The Answer tab stays on the skeleton until the first card lands or the run ends.** Spec 03 §6 put the answer line on "text arrives", but the running board, which has step 1's text, still shows `composing` and three skeleton cards; that text is on the think line. The board stands. After the first card the pane shows the prompt, the line (the text of the last step that wrote text), the cards, the sources and, at `run-finish`, the follow-ups. A refused gate shows only the failing checks; a `run-error` its message.
+4. **A card's head is its kind and its tool.** Spec 07 §3.10 says so; the boards' heads read content ids in places. The tool is the one whose call returned the card: a card id is `<callId>-<n>`, and the call names its tool. The difference is the run's text, compared by style.
+5. **The drawer's height is measured always, and its closed panels stay visible while it closes.**
+   - Spec 03 §5.1 measured the open height. The page measures the selected panel, the bar and the board with a `ResizeObserver` even while closed, so opening moves the drawer and resizes nothing.
+   - A closed drawer's transform holds its height, so a new height would slide it as if it were opening. The island takes a new height on a closed drawer with its transition off for that one change. It writes `--drawer-h` itself; React renders no style on the section.
+   - D-041's hidden panels now wait `delay.after-drawer` before hiding, so a closing drawer is not empty while it moves.
+   - The boards' `--drawer-h` is v18's `scrollHeight`, read while the cards were still landing and kept from an earlier pane while closed. Three waivers record what differs on purpose: `DRAWER_OPEN_HEIGHT`, `DRAWER_CLOSED_HEIGHT` and `DRAWER_CLOSED_PANELS` in `design/manifest.ts`. None shows: a few pixels of the open drawer's top edge, or what the closed transform hides.
+6. **The dim is CSS alone.** `.board:has(> .drawer[data-drawer="open"])` sets `opacity-behind-drawer` on the three column wrappers at 768 px and wider, over `dim`. The drawer itself is never dimmed, and a phone dims nothing.
+7. **Run moves are pure functions.** `drawerOnRun` closes the drawer on a new `runId` and opens it on the finish (the MCP tab for an MCP run); `drawerOnCards` opens it on the Answer tab when the run's first card lands (spec 07 §4.1). Focus stays where it is for these moves. Esc and a click outside act only where the toggle is visible, so never on a phone; Esc does nothing from a text field or while an approval is pending.
+8. **The state route applies the preset's drawer again once the fixture has played.** The run's own moves would leave `answer` open on the Answer tab whatever the preset said, and `running` closed. Spec 03 §9.2's table stands because of this.
+9. **The Answer tab's words are config.** `ui.answer` holds the kicker, `composing`, `refused`, `error`, `sources`, `next`, the `SAMPLE` tag, `Proof` and the word for a role with no end (`now`). Spec 01's `UiSchema` gains it.
+10. **The timeline ticks the answer channel (#157).** `useLanes()` reads the accumulator itself, the current run's events only, and merges them with the run's by `seq` (D-044 item 1, which said the island passed none until #157). `/e2e/states` draws its timelines the same way.
+
+- Compared by hand against the pinned boards, served locally, and a flagged local production build on port 3271. A Playwright script compared each region's boxes, the spec 08 §5.1 computed styles, effective opacity and filters (D-043), and text.
+  - **Drawer**: the welcome, answer, idle and running boards at 1440 and 820 match but for the waived heights and visibility, and text from the run (item 4).
+  - **Columns**: effective opacity is 0.5 on every column region of the welcome, answer, trace and MCP boards at 1440 and 820, and 1 at idle and running, as on the boards.
+  - **Timeline**: the running, answer, trace and MCP boards at 1440 and 820 match, ticks included, but for the short bars (waived, D-044 item 2).
+  - **Phone**: the drawer and the agent card match inside but sit 8 px high (U-11, #111).
+  - Flipped to `enforced`: listed in the session log, `2026-12-03-u-7-drawer-answer.md`.
+
+Why: rule 2 (the accumulator never sees the reducer's events, and the UI store holds no run fields), rule 3 (every word is the config's or an event's), rule 8 (the drawer moves by `transform` alone, the dim by CSS), and the owner's rule that the boards stand where a spec is silent or disagrees.
+
+Known limits:
+- The welcome's opening after the board assembles is U-11's (the boot).
+- The think line has no typewriter (`type-char`).
+- The phone does not scroll the drawer into view at `run-finish` (spec 02 §3.5).
+- The chips do not play their queries yet (U-9).
+- The draft card is U-13's.
+- When `run-start` hides a focused chip, focus is not moved.
+

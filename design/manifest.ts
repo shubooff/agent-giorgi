@@ -30,11 +30,11 @@
 //
 // U-6 (#106) built the run timeline and compared its region by hand on the running, answer, trace
 // and MCP boards at every width, against a flagged local production build, with effective opacity.
-// The rows, the segments' boxes and colours, the grid, the now line, the axis and the meta match. No
-// timeline region is enforced yet, for three reasons. Every board but MCP's also ticks the answer
-// channel's `text-delta` and `block` events, which wait for U-7's accumulator (#157, D-044). The open
-// drawer dims the column (U-7). The phone boards sit 8 px high (U-11). A bar shorter than the board's
-// padding is drawn at its measured width; that is waived under D-044 (`shortBars`).
+// The rows, the segments' boxes and colours, the grid, the now line, the axis and the meta match.
+// U-7 fed the answer channel's `text-delta` and `block` events to its events row (#157, D-044) and
+// compared the region again on those boards at 1440 and 820: it matches, the ticks included, and is
+// enforced there. The phone boards sit 8 px high (U-11). A bar shorter than the board's padding is
+// drawn at its measured width; that is waived under D-044 (`shortBars`).
 //
 // The boards are captured agent-v19 markup and carry no `data-region`, so `boardSelector` is
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
@@ -302,7 +302,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 157), // U-6 built it; the boards also tick the answer channel's events, which wait for U-7's accumulator (#157)
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-5
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -334,7 +334,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -358,7 +358,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
       region("drawer", 108), // U-8
     ],
@@ -382,7 +382,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 107), // U-6 built it; the open drawer dims the column (U-7)
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
       region("drawer", 112), // U-12
     ],
@@ -492,7 +492,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 157), // U-6 built it; the boards also tick the answer channel's events, which wait for U-7's accumulator (#157)
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-5
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -524,7 +524,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -548,7 +548,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 157), // U-6 built it; the open drawer dims the column (U-7), and the answer channel's ticks wait for #157
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
       region("drawer", 108), // U-8
     ],
@@ -572,7 +572,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      region("timeline", 107), // U-6 built it; the open drawer dims the column (U-7)
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
       region("drawer", 112), // U-12
     ],
@@ -686,8 +686,8 @@ export const boards: readonly Board[] = [
       region("context", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
-      region("agent", 111), // U-5 built it; 8 px high until U-11, and the think line's text waits for the answer accumulator (U-7)
-      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row, and the answer channel's ticks wait for #157
+      region("agent", 111), // U-5 built it; U-7 wired the think line; matches but for the 8 px the top bar adds until U-11's version tag
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row; the answer channel's ticks match (#157)
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 111), // U-7 built it; matches but for the 8 px the top bar adds until U-11's version tag
     ],
@@ -718,7 +718,7 @@ export const boards: readonly Board[] = [
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
-      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row, and the answer channel's ticks wait for #157
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row; the answer channel's ticks match (#157)
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 111), // U-7 built it; matches but for the 8 px the top bar adds until U-11's version tag
     ],
@@ -742,7 +742,7 @@ export const boards: readonly Board[] = [
       region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
-      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row, and the answer channel's ticks wait for #157
+      region("timeline", 111), // U-6 built it; 8 px high until U-11's version tag sets the top bar's first row; the answer channel's ticks match (#157)
       region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 108), // U-8
     ],

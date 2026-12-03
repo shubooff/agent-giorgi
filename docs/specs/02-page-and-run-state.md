@@ -131,7 +131,7 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `ReplayBadge` | `src/components/shell/ReplayBadge.tsx` | `useRunMode()` and the trace envelope (spec 03 §2) | the badge text; the only reader of the mode (rule 4) |
 | `ContextCardState` | `src/components/board/ContextCardState.tsx` | `useContextCard(key)` | one card's `data-s` and line |
 | `GateState` | `src/components/board/GateState.tsx` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
-| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, `useThinkLine()` (the run-error's message; the answer accumulator's current step text once U-7 builds it) | the four steps' `data-s`, the counter, the think line, the meter |
+| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, `useThinkLine()` (the run-error's message; the answer accumulator's text for the current step while the run is `running`, D-045) | the four steps' `data-s`, the counter, the think line, the meter |
 | `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` and line |
 | `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes(answer)` | the rows, segments, ticks, axis and meta, drawn by `drawTimeline()` (`src/lib/run/timeline.ts`) through `TimelineView`, which `/e2e/states` renders too |
 | `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
@@ -261,7 +261,7 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 
 - **The counter** (`data-part="round"`): `idle` before a step; `step N` while step N is the last started; after `run-finish`, `N steps` (`1 step`) from `usage.steps` as `run-finish` carries it. An MCP run shows `mcp call`.
 - **The meter** (`data-part="meter"`): after `run-finish`, `<calls> calls · <totalMs>` (`1 call`), the duration formatted as v18's `fmtMs` does (`999 ms`, `2.1 s`); empty before. No "sample timings" wording (section 13).
-- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. After a `run-error`, that event's `message` (spec 07 §4.1, D-043), including the loader's `run-error` that has no run behind it. Never a canned phrase. Until the accumulator exists (U-7), the line is empty for the whole of a run (D-042). The selector is `thinkLine(state, idle)`.
+- **The think line** (`data-part="think"`): the text the model wrote in the current step, read from the answer accumulator (section 9.3) by step; empty when it wrote none (D-028). The config's idle sentence before any run. After a `run-error`, that event's `message` (spec 07 §4.1, D-043), including the loader's `run-error` that has no run behind it. Never a canned phrase. The line shows the current step's text only while the run is `running`, and is empty once it finishes, as the answer board's agent card is (D-045). The selector is `thinkLine(state, idle, answer)`.
 
 ### 7.3 Gate card
 
@@ -368,7 +368,7 @@ Segment = { kind: 'gate' | 'context' | 'plan' | 'read' | 'compose' | 'tool' | 'h
    - while the run is live and the last step finished on `tool-calls`, an open `read` from that `step-finish`: the model is reading before step k starts. A finished run draws none, because no later step came (a run that stopped at `maxSteps`).
    Absent when no step started.
 4. **tools** — one bar per `tool-call`, from its `atMs` to the `atMs` of its `tool-result` or `tool-error`, labelled `#n <tool>`, keyed `tools-1`, `tools-2`, … from 1. Bars are packed greedily: a call goes in the first lane whose last bar ended at or before its start, and a new lane opens otherwise; an open bar never ends. The first lane is labelled `tools`, the others are unlabelled. A `draft_contact` bar has kind `hitl` and ends at its `approval-request`: the draft is the tool's work, and the human's time deciding is not run time.
-5. **events** — one tick per event it is given, at its `atMs`. The island passes the run store's events and the answer accumulator's `text-delta` and `block` events merged in `seq` order by `bySeq(run, answer)`, as the boards tick them (D-044); no segment reads the answer channel. Until #157 wires the accumulator in, the answer channel is not ticked.
+5. **events** — one tick per event it is given, at its `atMs`. The island passes the run store's events and the answer accumulator's `text-delta` and `block` events merged in `seq` order by `bySeq(run, answer)`, as the boards tick them (D-044); no segment reads the answer channel. `useLanes()` reads the accumulator itself, the current run's events only (#157, D-045).
 
 **Axis.** While the run is live, `axisMs = max(1500, nowMs × 1.12)`; once it is done, `max(1000, totalMs ?? nowMs)` (v18's constants, which are layout values, not timings). `nowMs` is the last released event's `atMs`, never the wall clock, so an open segment is drawn to the last thing that happened. The axis shows `0 ms`, `axisMs / 2` and `axisMs`.
 
@@ -401,7 +401,7 @@ Zustand 5: `createStore` from `zustand/vanilla` for each store, `useStore` from 
 apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns the same state
 ```
 
-`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. The store is made by `createRunStore({ onAnswer })`, which lives in `src/lib/run/run-store.ts` (no client directive, so `/e2e/states` can play a fixture through `apply` on the server; D-043) and is re-exported from `store.ts`: `onAnswer(event)` receives each `text-delta` and `block`, and nothing else does, so U-3 needs no accumulator and §9.3's task plugs it in there. `RunStoreProvider` takes the config's `model`, `tools` and `contextCards` (`RunConfig`, the slice the selectors read) from the server-rendered page and creates the store once. Hooks, each on the narrowest slice:
+`apply` is called only by the pacer's output (section 10), and also hands `text-delta` and `block` to the answer accumulator. The store is made by `createRunStore({ onAnswer })`, which lives in `src/lib/run/run-store.ts` (no client directive, so `/e2e/states` can play a fixture through `apply` on the server; D-043) and is re-exported from `store.ts`: `onAnswer(event, run)` receives each `text-delta` and `block` with the run state as it stood when the event arrived, and nothing else does; the provider feeds it to the accumulator of §9.3 (D-045). `RunStoreProvider` takes the config's `model`, `tools` and `contextCards` (`RunConfig`, the slice the selectors read) from the server-rendered page and creates the store once. Hooks, each on the narrowest slice:
 
 | Hook | Returns | Used by |
 |---|---|---|
@@ -427,7 +427,7 @@ A hook that builds an object compares it with `useShallow`, so every object a ho
 
 ### 9.3 The answer accumulator
 
-`src/lib/run/answer.ts`. Holds the answer channel of the current run: the text from `text-delta`, keyed by the step that was open when it arrived, and the cards from `block` events, each with its `seq`. A `run-start` with a new `runId` clears it. The Answer tab and the think line read it; the run store does not.
+`src/lib/run/answer.ts`. Holds the answer channel of the current run: the text from `text-delta`, keyed by the step that was open when it arrived, the cards from `block` events, each with its `seq`, and every such event in arrival order (for the Trace tab and the timeline's ticks). It never sees a `run-start`: a `text-delta` or `block` of another `runId` than the one it holds clears it first, and every reader passes the current `runId`, so a new run reads empty until its own answer arrives (D-045). The Answer tab, the think line and the timeline read it; the run store does not. The provider owns one per page, next to the run store.
 
 ## 10. The pacer
 

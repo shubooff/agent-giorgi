@@ -16,10 +16,11 @@ const FIT = trace("fit-run");
 const MCP = trace("mcp-run");
 const TOOL_ERROR = trace("tool-error-run");
 
-// The answer channel never enters the run state (rule 2), so until #157 the events row ticks the
-// rest.
+// The events row ticks every event of the run, the answer channel's `text-delta` and `block`
+// included: they never enter the run state (rule 2), and the island takes them from the answer
+// accumulator (D-044, #157).
 function ticked(events: readonly AgentEvent[]): readonly AgentEvent[] {
-  return events.filter((event) => event.type !== "text-delta" && event.type !== "block");
+  return events;
 }
 
 function seconds(ms: number): string {
@@ -289,4 +290,29 @@ test("/e2e/states draws the timeline live, done, with a tool error, after a run-
   await expect(sheet("tool error").locator(".seg[data-error]")).toHaveCount(1);
   await expect(sheet("error").locator(".seg")).toHaveCount(0);
   await expect(sheet("mcp").locator('[data-part="run-meta"]')).toHaveText("1 call · 46 ms");
+});
+
+// #157 (D-044 item 1): the answer channel's events are ticked on the events row, one tick each, at
+// their recorded atMs, alongside the run's own; a new run's ticks never include an earlier run's.
+test("the events row ticks the answer channel's text-delta and block events", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=answer");
+  const answer = FIT.events.filter(
+    (event) => event.type === "text-delta" || event.type === "block",
+  );
+  expect(answer.length).toBeGreaterThan(0);
+  await expect(meta(page)).toHaveText(/ calls · /);
+  const titles = await ticks(page);
+  expect(titles).toHaveLength(FIT.events.length);
+  for (const event of answer) expect(titles).toContain(`${event.atMs} ms · ${event.type}`);
+  await expect(timeline(page).locator('[data-lane="events"] .tick[title$="· block"]')).toHaveCount(
+    FIT.events.filter((event) => event.type === "block").length,
+  );
+
+  // Mid-run the row holds the answer events played so far and no others.
+  await page.goto("/?state=running&pause=14");
+  await expect(meta(page)).toHaveText(/^running · /);
+  expect(await ticks(page)).toEqual(
+    FIT.events.slice(0, 15).map((event) => `${event.atMs} ms · ${event.type}`),
+  );
 });

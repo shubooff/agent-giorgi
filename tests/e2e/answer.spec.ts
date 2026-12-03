@@ -101,6 +101,15 @@ test.describe("the Answer tab", () => {
     // The status line carries the eval's verdict.
     await expect(page.locator('[data-part="drawer-status"] .ok')).toBeVisible();
 
+    // axe reads colours as drawn, so it runs once the cards have landed.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished),
+      ),
+    );
     const axe = await new AxeBuilder({ page }).include(pane).analyze();
     expect(axe.violations).toEqual([]);
   });
