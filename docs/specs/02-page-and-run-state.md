@@ -278,8 +278,8 @@ Each check's `data-pass` is the event's own `pass` for that name. A check the ev
 
 1. `get_lab` while `config.tools` marks it `later` → `later`, always.
 2. Any call `awaiting-approval` → `awaiting`; any `sending` → `sending`.
-3. Any call `error`, or a call still `open` after the run finished (no result arrived) → `error`; the card's line says which, from `message` or the words `no result`.
-4. Any call `open` → `active`.
+3. Any call `open` while the run is `running` → `active`. A live call wins over an earlier error, so a tool the model retries after an error shows as running while the retry runs (rule 7; D-039).
+4. Any call `error`, or a call still `open` after the run finished (no result arrived) → `error`; the card's line says which, from `message` or the words `no result`. Once the retry settles, the earlier error shows again.
 5. Any call `denied` and none of the above → `denied`.
 6. Any call `done` → `done`.
 7. No call: `quiet` while the run is `running`, `awaiting-approval` or finished; `idle` when no run has started.

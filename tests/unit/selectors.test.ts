@@ -29,6 +29,7 @@ import {
   indexOf,
   mcpRun,
   refusedRun,
+  sequence,
   toolErrorRun,
 } from "./helpers/runs";
 
@@ -277,6 +278,37 @@ describe("tool cards (7.4)", () => {
     });
     const unanswered = reduce(at(ALL_RUNS.fit, "tool-call"), finish);
     expect(toolCard(unanswered, "get_roles", config)).toEqual({ s: "error", line: "no result" });
+  });
+
+  it("a retry after an error is active while it runs; the error shows again once it settles", () => {
+    const errored = toolErrorRun();
+    const prefix = errored.slice(0, indexOf(errored, "tool-result") + 2); // to step-finish 1
+    const retry = sequence(
+      [
+        { type: "step-start", atMs: 420, step: 2 },
+        { type: "tool-call", atMs: 440, callId: "e3", step: 2, tool: "get_projects", input: {} },
+        {
+          type: "tool-result",
+          atMs: 500,
+          callId: "e3",
+          tool: "get_projects",
+          summary: "2 projects",
+          durationMs: 60,
+          itemCount: 2,
+          sourceIds: ["project-checkout"],
+        },
+      ],
+      prefix.length,
+    );
+    const run = [...prefix, ...retry];
+    expect(toolCard(at(run, "tool-call", 2), "get_projects", config)).toEqual({
+      s: "active",
+      line: null,
+    });
+    expect(toolCard(at(run, "tool-result", 1), "get_projects", config)).toEqual({
+      s: "error",
+      line: "the projects index did not load",
+    });
   });
 
   it("draft_contact: awaiting, sending, done, error after a failed send, denied", () => {
