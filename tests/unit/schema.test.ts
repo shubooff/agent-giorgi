@@ -936,7 +936,7 @@ const cards: AnswerCard[] = [
     sample: true,
     area: skill.area,
     items: skill.items,
-    proof: [{ id: "project-checkout", title: "Checkout rebuild" }],
+    proof: [{ id: "project-checkout", title: "Checkout rebuild", sample: true }],
   },
   {
     card: "project",
@@ -959,7 +959,7 @@ const cards: AnswerCard[] = [
     title: role.title,
     period: role.period,
     scope: role.scope,
-    proof: [{ id: "project-checkout", title: "Checkout rebuild" }],
+    proof: [{ id: "project-checkout", title: "Checkout rebuild", sample: true }],
   },
   {
     card: "lab",
@@ -1012,6 +1012,17 @@ describe("AnswerCardSchema (spec 01 §1.7)", () => {
       { ...cards[6], sourceIds: ["role-tech-lead"] },
       "names 'project-checkout'",
     );
+  });
+
+  it("a skill or role card that cites a sample project is a sample (spec 01 §4, D-016)", () => {
+    for (const card of [cards[4], cards[6]]) {
+      bad(AnswerCardSchema, { ...card, sample: false }, "cites a sample project");
+      ok(AnswerCardSchema, {
+        ...card,
+        sample: false,
+        proof: [{ id: "project-checkout", title: "Checkout rebuild", sample: false }],
+      });
+    }
   });
 
   it("a draft card cites nothing and is never a sample", () => {
@@ -1109,7 +1120,7 @@ describe("tool inputs and outputs (spec 01 §1.9)", () => {
             id: skill.id,
             area: skill.area,
             items: skill.items,
-            proof: [{ id: "project-checkout", title: "Checkout rebuild" }],
+            proof: [{ id: "project-checkout", title: "Checkout rebuild", sample: true }],
             sample: true,
           },
         ],

@@ -24,6 +24,9 @@ type CardBuilder<K extends ToolName> = (
   context: CardContext,
 ) => readonly AnswerCard[];
 
+// A card is a sample when any row it shows is one: a skill or role card shows its proof projects'
+// titles, so their flags count as well as the row's own (spec 01 section 4, D-016).
+//
 // Adding a tool means adding a builder here, or deciding in review that it has none; the mapped type
 // makes a missing one a type error.
 const builders: { readonly [K in ToolName]: CardBuilder<K> } = {
@@ -55,7 +58,7 @@ const builders: { readonly [K in ToolName]: CardBuilder<K> } = {
       output.skills.map((skill) => ({
         card: "skill",
         sourceIds: [skill.id, ...skill.proof.map((proof) => proof.id)],
-        sample: skill.sample,
+        sample: skill.sample || skill.proof.some((proof) => proof.sample),
         area: skill.area,
         items: skill.items,
         proof: skill.proof,
@@ -79,7 +82,7 @@ const builders: { readonly [K in ToolName]: CardBuilder<K> } = {
       output.roles.map((role) => ({
         card: "role",
         sourceIds: [role.id, ...role.proof.map((proof) => proof.id)],
-        sample: role.sample,
+        sample: role.sample || role.proof.some((proof) => proof.sample),
         title: role.title,
         period: role.period,
         scope: role.scope,

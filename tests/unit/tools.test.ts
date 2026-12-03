@@ -57,15 +57,15 @@ describe("get_about", () => {
 });
 
 describe("get_skills", () => {
-  it("returns every area with no filter, with proof titles from the projects", async () => {
+  it("returns every area with no filter, with proof titles and sample flags from the projects", async () => {
     const output = await getSkills({});
     parses("get_skills", output);
     expect(output.skills.map((skill) => skill.id)).toEqual(registry.skills.map((s) => s.id));
     for (const skill of output.skills) {
       for (const proof of skill.proof) {
-        expect(registry.projects.find((project) => project.id === proof.id)?.title).toBe(
-          proof.title,
-        );
+        const project = registry.projects.find((candidate) => candidate.id === proof.id);
+        expect(project?.title).toBe(proof.title);
+        expect(project?.sample).toBe(proof.sample);
       }
     }
   });
