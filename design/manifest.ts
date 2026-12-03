@@ -930,7 +930,7 @@ export const boards: readonly Board[] = [
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       region("context", 102), // U-2
-      region("ask", 111), // U-9 compared it; 8 px high until U-11's version tag sets the top bar's first row
+      enforced("ask"), // U-9 and U-11 compared it: no longer 8 px high (D-048)
       region("gate", 102), // U-2
       region("agent", 102), // U-2
       region("timeline", 102), // U-2
@@ -938,6 +938,6 @@ export const boards: readonly Board[] = [
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: [...UNTAGGED],
+    waived: [...UNTAGGED, ...U2_WAIVERS.filter((waiver) => waiver.region === "ask")],
   },
 ];
