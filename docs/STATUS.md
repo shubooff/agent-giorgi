@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base** is done except B-7 (the owner's) and #73. Milestone **U — The board on replay** is under way.
 
-Batches `batch/b-2` to `batch/b-6` are in `main` (b-6, U-2, as 456dddd). **The current batch is `batch/b-7`**: U-4 (#104, replay player, pacer and named states; built on `u-4-replay-player`, now mounted and given its state tests), then U-5 (#105, gate, loop and card states), which needs it. The owner chose this pair knowing it is about 5,000 changed lines, past spec 10 §1.1's ~1,500 (2026-12-03), because each U task alone is 2,500 to 4,000. The design suite has no task yet (#151). B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
+Batches `batch/b-2` to `batch/b-7` are in `main` (b-7, U-4 and U-5, as 2f26d03). **The current batch is `batch/b-8`**: U-6 (#106, run timeline) and U-7 (#107, drawer and the Answer tab). Each needs only U-5, which is in `main`, so the two are built side by side, each from the batch branch; the second to merge brings the batch into its branch first. The owner chose this pair over U-7 with #151 (2026-12-03), knowing it is about 5,000 changed lines, past spec 10 §1.1's ~1,500, because each U task alone is 2,500 to 4,000; U-7 also clears the regions that sit `expected-fail` on #107. The design suite has no task yet (#151). B-7 (#100) is the owner's; #73 changes `.github/` and goes to `main` alone.
 
 The orchestrating session merges a batch into `main` itself when D-038's conditions hold.
 
