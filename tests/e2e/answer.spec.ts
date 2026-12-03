@@ -62,9 +62,19 @@ test.describe("the Answer tab", () => {
     await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "finished");
     await expect(page.locator(`${pane} .ans-k`)).toHaveText(config.ui.answer.kicker);
     await expect(page.locator(`${pane} .ans-t`)).toHaveText(fit.prompt);
-    // The line is the text of the last step that wrote text: the last text-delta here.
+    // The line is the text of the last step that wrote text, the last text-delta here, without the
+    // bracketed citations of the ids the run's tools returned (D-046).
     const texts = fit.events.filter((event) => event.type === "text-delta");
-    await expect(page.locator(`${pane} .ans-line`)).toHaveText(texts.at(-1)?.text ?? "");
+    const returned = new Set(
+      fit.events.flatMap((event) => (event.type === "tool-result" ? (event.sourceIds ?? []) : [])),
+    );
+    const raw = texts.at(-1)?.text ?? "";
+    expect(raw).toMatch(/\[[^\]]+\]/);
+    const line = raw.replace(/\s*\[([^[\]]+)\]/g, (marker, inner: string) =>
+      inner.split(/[,;]/).every((id) => returned.has(id.trim())) ? "" : marker,
+    );
+    await expect(page.locator(`${pane} .ans-line`)).toHaveText(line);
+    await expect(page.locator(`${pane} .ans-line`)).not.toContainText("[");
 
     // The cards, in the order their block events arrived, each headed by its kind and its tool.
     const blocks = fit.events.flatMap((event) => (event.block === undefined ? [] : [event.block]));

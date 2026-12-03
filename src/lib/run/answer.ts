@@ -71,6 +71,20 @@ export function answerLine(state: AnswerState, runId: string | null): string {
   return answerOf(state, runId).texts.at(-1)?.text ?? "";
 }
 
+// The model cites the content ids it uses in brackets (`[project-checkout]`, spec 04 section 4),
+// for the evaluator's grounding check. The answer line and the think line show the text without a
+// marker whose every id is in `ids`, the run's own sources, with the space before it; the source
+// chips already name them, and the boards show no markers (D-046). A bracket that names anything
+// else, an id the run never returned included, is the model's text and stays.
+const MARKER = /\s*\[([^[\]]+)\]/g;
+
+export function withoutCitations(text: string, ids: ReadonlySet<string>): string {
+  if (ids.size === 0) return text;
+  return text.replace(MARKER, (marker, inner: string) =>
+    inner.split(/[,;]/).every((id) => ids.has(id.trim())) ? "" : marker,
+  );
+}
+
 export type AnswerStoreState = {
   readonly answer: AnswerState;
   readonly add: (event: AnswerEvent, run: RunState) => void;

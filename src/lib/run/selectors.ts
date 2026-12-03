@@ -11,7 +11,14 @@ import type {
   ToolCardStatus,
   ToolName,
 } from "@/lib/schema";
-import { type AnswerState, answerLine, answerOf, emptyAnswer, stepText } from "./answer";
+import {
+  type AnswerState,
+  answerLine,
+  answerOf,
+  emptyAnswer,
+  stepText,
+  withoutCitations,
+} from "./answer";
 import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from "./state";
 
 // Spec 02 §7. Pure functions of run state and, where named, of the config. Every number and label
@@ -109,7 +116,8 @@ export function thinkLine(
   if (state.status === "idle") return idle;
   if (state.status === "error") return state.errorMessage ?? "";
   if (state.status !== "running") return "";
-  return stepText(answer, state.runId, lastStep(state)?.step ?? null);
+  const text = stepText(answer, state.runId, lastStep(state)?.step ?? null);
+  return withoutCitations(text, citedIds(state, answer));
 }
 
 export type GateCard = {
@@ -326,6 +334,19 @@ export function answerSources(state: RunState): readonly string[] {
   return [...sources];
 }
 
+// The ids the run's text may cite and the lines drop (D-046): every id a tool returned in this run,
+// and every id one of its cards carries.
+function citedIds(state: RunState, answer: AnswerState): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const event of state.events) {
+    if (event.type === "tool-result") for (const id of event.sourceIds) ids.add(id);
+  }
+  for (const { card } of answerOf(answer, state.runId).cards) {
+    for (const id of card.sourceIds) ids.add(id);
+  }
+  return ids;
+}
+
 function sourceCount(state: RunState): number {
   return answerSources(state).length;
 }
@@ -431,7 +452,7 @@ export function answerPane(state: RunState, answer: AnswerState): AnswerPaneView
   return {
     kind: "answer",
     prompt,
-    line: answerLine(answer, state.runId),
+    line: withoutCitations(answerLine(answer, state.runId), citedIds(state, answer)),
     cards: own.cards.map(({ seq, card }) => ({ seq, card, tool: cardTool(state, card) })),
     sources: answerSources(state),
     followUpsOf: state.status === "finished" ? state.queryId : null,

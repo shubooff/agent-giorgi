@@ -60,7 +60,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-042 | U-5's card states: islands render their own element; where the running, answer, trace and MCP boards and the specs disagree | amends spec 02 §4.2, §7.2, §7.4, §7.5; spec 07 §3.4, §3.5, §4.1; spec 09 §7.3 | — |
 | D-044 | U-6's run timeline: the events row ticks the answer channel; a bar is as wide as its duration; where the boards and the specs disagree | amends spec 02 §2 and §8, spec 07 §3.6, spec 03 §9.3 | — |
 | D-045 | U-7's drawer and Answer tab: the accumulator resets by run id; the skeleton stays until a card; the drawer is measured always; the timeline ticks the answer channel (#157); where the boards and the specs disagree | amends spec 02 §4.2, §7.2, §8, §9.1, §9.3; spec 03 §5.1, §6, §9.2; D-042 item 2; D-043 item 3; D-044 item 1 | — |
-| D-046 | Review fixes of batch b-8: an answer card lands once, by the Web Animations API | amends spec 03 §6, spec 07 §2.7 and §4.1; D-045 | — |
+| D-046 | Review fixes of batch b-8: an answer card lands once, by the Web Animations API; the answer and think lines drop the run's citation markers | amends spec 03 §6, spec 07 §2.7 and §4.1, spec 02 §7.2; D-045 | — |
 
 ---
 
@@ -756,7 +756,7 @@ Known limits:
 
 ## D-046 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Fixes from the independent review of batch b-8 (pull request #156) that change what a spec said. Amends spec 03 §6 and spec 07 §2.7 and §4.1 (item 1), and D-045 (item 1: the welcome pane's cards). The orchestrating session ruled on each finding; this entry records the rulings that change a spec.**
+**Fixes from the independent review of batch b-8 (pull request #156) that change what a spec said. Amends spec 03 §6 and spec 07 §2.7 and §4.1 (item 1), and D-045 (item 1: the welcome pane's cards); spec 03 §6 and spec 02 §7.2 (item 2). The orchestrating session ruled on each finding; this entry records the rulings that change a spec.**
 
 1. **An answer card lands once, when its block arrives, by the Web Animations API.** `card-land` was a CSS animation on `.card`, and a pane that is `hidden` (`display: none`) restarts its CSS animations when it is shown again, so every return to the Answer tab landed every card again, staggered, and the welcome pane's fact cards did the same. `AnswerPane` now animates each card it mounts, once, with `element.animate()` over `card-land` and `easing.standard` (keyframes and timing in `src/lib/ui/land.ts`); a script animation is not restarted by `display`, so a landed card stays still. Reduced motion lands nothing: the island checks the media query, because the global CSS rule cannot stop a script animation (spec 07 §7.2). The delay is still the token times the card's place when the cards mount together, in whole milliseconds; spec 07 §2.7's inline `--i` no longer applies to the cards. The welcome pane's fact cards do not land: they are the config's, the page shows them at load under a closed drawer, and the boot (U-11) decides whether opening the drawer on them moves them.
 
@@ -765,3 +765,12 @@ Known limits:
 Why: spec 03 §6 and spec 07 §4.1 land a card when its `block` arrives; a pane shown again is not an arrival, and rule 3 extends to motion that suggests an event that did not happen.
 
 Known limits: a card that mounts while the Answer tab is hidden lands unseen, as the run goes on behind the other tab.
+
+2. **The answer line and the think line drop the model's citation markers.** Spec 04 §4 asks the model to cite each item in brackets (`[project-checkout]`) for the evaluator's grounding check, and the line showed the text as streamed: `…teams [role-tech-lead], the architecture skills the role names [skill-architecture], …`. Spec 03 §6 was silent; the review left it open, and the orchestrating session ruled: strip them. A bracket is dropped, with the whitespace before it, when every id in it (split on `,` or `;`) is a source of the run: an id a `tool-result` of the run returned, or one a card of it carries. Any other bracket stays, so a citation of an id the run never returned, which the grounding check fails, is still visible. The think line shows the same text while its step runs and drops the same markers. The source chips below the cards already name the ids, and no board draws a marker.
+
+- `withoutCitations(text, ids)` in `src/lib/run/answer.ts`; the selectors `answerPane` and `thinkLine` apply it. The registry's ids are not used: the islands do not hold the registry, and the run's own sources are the ids its text may cite.
+- Found by the review's finding 3, on `answer@820`: the page read `…teams [ro…` where the board reads `…teams of 4–8…`. The unit test `drops the run's citation markers from the answer line and the think line` failed before the change and passes after.
+
+Why: rule 3 shows what the run produced, and the ids are shown once, as sources; the markers are the evaluator's input, not the reader's.
+
+Known limits: while a marker is still streaming its closing bracket has not arrived, so a partial `[role-te` shows until it closes; the line has no typewriter (D-045), so this lasts one delta.

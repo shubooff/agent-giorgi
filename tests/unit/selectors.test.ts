@@ -562,6 +562,10 @@ function playBoth(
   return { run, answer };
 }
 
+// fit-run's last text, as the answer board's line reads it: its markers dropped (D-046).
+const FIT_LINE =
+  "Three years leading e-commerce teams, the architecture skills the role names, and a checkout rebuild that held peak load.";
+
 describe("the answer channel's selectors (U-7, D-045)", () => {
   const idle = agentConfig.ui.agent.idle;
 
@@ -593,9 +597,9 @@ describe("the answer channel's selectors (U-7, D-045)", () => {
     const done = playBoth(fit);
     const view = answerPane(done.run, done.answer);
     if (view.kind !== "answer") throw new Error("a finished run answers");
-    const lastText = fit.filter((event) => event.type === "text-delta").at(-1);
     expect(view.prompt).toBe(done.run.prompt);
-    expect(view.line).toBe(lastText?.type === "text-delta" ? lastText.text : null);
+    // The last step's text, without the citation markers of the run's sources (D-046).
+    expect(view.line).toBe(FIT_LINE);
     const blocks = fit.filter((event) => event.type === "block");
     expect(view.cards.map((item) => item.card.id)).toEqual(
       blocks.map((event) => (event.type === "block" ? event.block.id : "")),
@@ -607,6 +611,40 @@ describe("the answer channel's selectors (U-7, D-045)", () => {
       "get_projects",
     ]);
     expect(view.followUpsOf).toBe(done.run.queryId);
+  });
+
+  // Review of batch b-8, finding 3 (D-046): the model cites in brackets (spec 04 section 4); the
+  // line and the think line drop a marker whose ids are the run's sources, and keep any other.
+  it("drops the run's citation markers from the answer line and the think line", () => {
+    const fit = ALL_RUNS.fit;
+    const last = indexOf(fit, "text-delta", 2);
+    const raw = fit[last];
+    if (raw?.type !== "text-delta") throw new Error("fit-run writes three texts");
+    expect(raw.text).toMatch(/\[role-tech-lead\]/);
+
+    const done = playBoth(fit);
+    const view = answerPane(done.run, done.answer);
+    if (view.kind !== "answer") throw new Error("a finished run answers");
+    expect(view.line).toBe(FIT_LINE);
+    expect(view.line).not.toMatch(/\[/);
+
+    // While step 3 plays, the think line shows the same text, also without the markers.
+    const writing = playBoth(fit, last + 1);
+    expect(thinkLine(writing.run, idle, writing.answer)).toBe(FIT_LINE);
+
+    // A bracket that names no source of the run is the model's text and stays, as does a marker
+    // that mixes a source with an unknown id.
+    const edited = fit.map((event, index) =>
+      index === last && event.type === "text-delta"
+        ? {
+            ...event,
+            text: "Led teams [role-tech-lead] [project-unknown] [note 1] [role-tech-lead, x] [project-checkout; skill-architecture].",
+          }
+        : event,
+    );
+    const mixed = answerPane(playBoth(edited).run, playBoth(edited).answer);
+    if (mixed.kind !== "answer") throw new Error("a finished run answers");
+    expect(mixed.line).toBe("Led teams [project-unknown] [note 1] [role-tech-lead, x].");
   });
 
   it("lists the done calls' sources once each, in the order they returned", () => {

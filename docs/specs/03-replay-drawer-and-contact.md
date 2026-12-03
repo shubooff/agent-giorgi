@@ -162,7 +162,7 @@ Section 6.
 | Moment | The pane shows |
 |---|---|
 | `run-start` (web) | the kicker `composing` and a skeleton of three cards, pulsing over `skeleton` (v18: 1100 ms); still under reduced motion, without the pulse. The skeleton stays until the first card lands or the run ends, as the running board shows it mid-step; the step's text is on the think line meanwhile (D-045) |
-| text arrives | once the pane has left the skeleton, the answer line: the text of the run's last step that wrote text, as it accumulates. No typewriter |
+| text arrives | once the pane has left the skeleton, the answer line: the text of the run's last step that wrote text, as it accumulates, **without the model's citation markers**: a bracket whose every id a tool returned in this run, or a card of it carries, is dropped with the space before it (`withoutCitations`); any other bracket stays (D-046). The sources below name the same ids. No typewriter |
 | each `block` | its card, in arrival order, built by the card registry from the block's typed fields (spec 01), headed by its kind and the tool whose call returned it (`<callId>-<n>` names the call; spec 07 §3.10, D-045). Each lands over `card-land`, one `stagger` after the previous (v18: 420 ms, 90 ms), **once**: `AnswerPane` runs it with the Web Animations API as it mounts the card, so showing the pane again lands nothing (D-046); at once under reduced motion. A card whose items are samples carries the `SAMPLE` tag (D-016) |
 | after the cards | **Sources**: the distinct content ids of the run's `done` calls' `sourceIds`, as code chips, in first-returned order. Nothing is shown when there are none |
 | `run-finish` | **Follow-up chips** from the featured query's `followUps`, under a `next` label |
