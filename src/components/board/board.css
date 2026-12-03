@@ -78,7 +78,29 @@
     box-shadow: var(--shadow-inset-top);
     transition:
       border-color var(--duration-status) var(--ease-standard),
-      opacity var(--duration-status) var(--ease-standard);
+      opacity var(--duration-dim) var(--ease-standard);
+  }
+  /* A card's live border is its accent over transparent (active) or over the hairline (done); a
+     card the run has not used is quiet (spec 07 sections 3 and 4.1). */
+  .node[data-s="active"] {
+    border-color: color-mix(in srgb, var(--acc) 60%, transparent);
+  }
+  .node[data-s="done"] {
+    border-color: color-mix(in srgb, var(--acc) 30%, var(--color-border-subtle));
+  }
+  .node[data-s="quiet"] {
+    opacity: var(--opacity-quiet);
+  }
+  /* The triangle of a refusal or an error (spec 07 section 3.13), in the colour of its words. */
+  .ico {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linejoin: round;
+    stroke-linecap: round;
   }
 
   /* Context cards: spread over the column's height on desktop. */
@@ -161,8 +183,56 @@
   }
   .gate__v {
     flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     color: var(--color-text-muted);
     transition: color var(--duration-status) var(--ease-standard);
+  }
+  /* Gate statuses (spec 07 section 3.4). `listen` is UI state and takes no signal colour. */
+  .gate[data-s="listen"] .gate__post {
+    background: var(--color-text-primary);
+  }
+  .gate[data-s="active"] .gate__post,
+  .gate[data-s="pass"] .gate__post {
+    background: var(--color-signal-eval);
+  }
+  .gate[data-s="refuse"] .gate__post {
+    background: var(--color-signal-hitl);
+  }
+  .gate__checks li[data-pass="true"] {
+    color: var(--color-text-muted);
+  }
+  .gate__checks li[data-pass="true"]::before {
+    background: var(--color-signal-eval);
+    border-color: var(--color-signal-eval);
+  }
+  .gate__checks li[data-pass="false"] {
+    color: var(--color-text-primary);
+  }
+  .gate__checks li[data-pass="false"]::before {
+    background: var(--color-signal-hitl);
+    border-color: var(--color-signal-hitl);
+  }
+  .gate[data-s="pass"] .gate__v {
+    color: var(--color-signal-eval);
+  }
+  .gate[data-s="refuse"] .gate__v {
+    color: var(--color-signal-hitl);
+  }
+  /* The scan line sweeps the gate once when the result lands: choreography over a result already
+     shown (spec 07 section 4.1, gate-result 1b). */
+  .gate::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-left: var(--border-hairline) solid var(--color-signal-eval);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .gate[data-s="pass"]::after,
+  .gate[data-s="refuse"]::after {
+    animation: gate-scan var(--duration-gate-scan) var(--ease-packet) forwards;
   }
   @container (max-width: 520px) {
     .gate b {
@@ -212,6 +282,29 @@
     color: var(--color-text-faint);
     transition: color var(--duration-status) var(--ease-standard);
   }
+  /* The agent card has no status of its own: its border, core and caret follow the board's run
+     status (spec 07 section 3.5, D-042). Written on the attribute alone, so /e2e/states can set it
+     on a wrapper. */
+  [data-run="running"] .agent {
+    border-color: color-mix(in srgb, var(--acc) 60%, transparent);
+  }
+  [data-run="finished"] .agent {
+    border-color: color-mix(in srgb, var(--acc) 30%, var(--color-border-subtle));
+  }
+  [data-run="running"] .core {
+    color: var(--color-signal-agent);
+    animation: blink var(--duration-blink) var(--ease-blink) infinite;
+  }
+  [data-run="awaiting-approval"] .core {
+    color: var(--color-signal-hitl);
+    animation: await var(--duration-status) var(--ease-standard) alternate infinite;
+  }
+  [data-run="finished"] .core {
+    color: var(--color-signal-eval);
+  }
+  [data-run="error"] .core {
+    color: var(--color-signal-hitl);
+  }
   .loop {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -232,6 +325,26 @@
     display: block;
     color: var(--color-text-faint);
     transition: color var(--duration-status) var(--ease-standard);
+  }
+  .step[data-s="active"] {
+    border-color: var(--color-signal-agent);
+    background: color-mix(in srgb, var(--color-signal-agent) 8%, var(--color-bg-sunken));
+  }
+  .step[data-s="active"] b {
+    color: var(--color-signal-agent);
+  }
+  .step[data-s="active"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 40%;
+    background: var(--color-signal-agent);
+    animation: sweep var(--duration-sweep) var(--ease-standard) infinite;
+  }
+  .step[data-s="done"] b {
+    color: var(--color-text-muted);
   }
   .step span {
     display: block;
@@ -254,6 +367,17 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* The caret shows while the agent is running and the line holds the step's text. */
+  .think::after {
+    content: "\258D";
+    margin-left: 2px;
+    color: var(--color-signal-agent);
+    opacity: 0;
+  }
+  [data-run="running"] .think:not(:empty)::after {
+    opacity: 1;
+    animation: blink var(--duration-blink) var(--ease-blink) infinite;
   }
 
   /* The run timeline: one clock, drawn from the events (U-6). At rest, the empty sentence. */
@@ -379,8 +503,89 @@
     border-radius: var(--radius-badge);
     padding: 1px 4px;
   }
+  /* Tool statuses (spec 07 section 3.7). */
+  .tool[data-s="active"] .tool__h i {
+    background: var(--acc);
+    animation: blink var(--duration-blink) var(--ease-blink) infinite;
+  }
+  .tool[data-s="done"] .tool__h i {
+    background: var(--acc);
+  }
+  .tool[data-s="error"] {
+    border-color: var(--color-signal-hitl);
+  }
+  .tool[data-s="error"] .tool__h i,
+  .tool[data-s="awaiting"] .tool__h i {
+    background: var(--color-signal-hitl);
+  }
+  .tool[data-s="awaiting"] {
+    border-color: var(--color-signal-hitl);
+    animation: await var(--duration-status) var(--ease-standard) alternate infinite;
+  }
+  .tool[data-s="sending"] {
+    border-color: color-mix(in srgb, var(--color-signal-hitl) 60%, transparent);
+  }
+  .tool[data-s="sending"] .tool__h i {
+    background: var(--color-signal-hitl);
+    animation: blink var(--duration-blink) var(--ease-blink) infinite;
+  }
+  .tool[data-s="denied"] {
+    border-color: var(--color-border-active);
+  }
+  .tool[data-s="denied"] b,
+  .tool[data-s="denied"] code {
+    color: var(--color-text-faint);
+  }
+  /* A status's line (the error's message, "sending", "denied") takes the caption's place, and the
+     skeleton takes it while a call runs. The caption leaves the view only: it stays in the card's
+     accessible name (spec 02 section 3.1). */
+  .tool__note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-text-muted);
+  }
+  .tool[data-s="error"] .ico {
+    color: var(--color-signal-hitl);
+  }
+  .tool[data-note] .tool__line,
+  .tool[data-s="active"] .tool__line {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .sk {
     display: none;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 3px;
+  }
+  .sk i {
+    display: block;
+    height: 7px;
+    border-radius: var(--radius-badge);
+    background: var(--color-bg-elevated);
+    animation: pulse var(--duration-pulse) var(--ease-pulse) infinite;
+  }
+  .sk i:nth-child(2) {
+    width: 62%;
+    animation-delay: var(--duration-pulse-offset);
+  }
+  .tool[data-s="active"] .sk {
+    display: flex;
+  }
+  .tool[data-s="active"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: var(--border-hairline);
+    background: var(--acc);
+    animation: scan var(--duration-tool-scan) var(--ease-linear) infinite;
   }
 
   /* Desktop, short screens: the lanes tighten. */
@@ -492,7 +697,11 @@
 
   /* Below 1024 px, and on short screens, the tool captions are hidden from view only. */
   @media (max-width: 1023px), (max-height: 820px) and (min-width: 768px) {
-    .tool__line {
+    .tool[data-s="active"] .sk {
+      display: none;
+    }
+    .tool__line,
+    .tool__note {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -592,5 +801,56 @@
     [data-part="meter"] {
       display: none;
     }
+  }
+}
+
+/* The keyframes of the live states (spec 07 sections 2.7, 3 and 4), v19's own. Each animation that
+   names one takes its duration and easing from the motion tokens; the reduced-motion rule in
+   globals.css switches every one of them off. The top bar's run state uses `blink` too. */
+@keyframes blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* Approval pending: opacity 1 to 0.6, alternating (spec 07 section 3.13). */
+@keyframes await {
+  to {
+    opacity: 0.6;
+  }
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@keyframes scan {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(78px);
+    opacity: 0;
+  }
+}
+@keyframes gate-scan {
+  0% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
   }
 }

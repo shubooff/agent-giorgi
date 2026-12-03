@@ -326,14 +326,18 @@ describe("tool cards (7.4)", () => {
   it("draft_contact: awaiting, sending, done, error after a failed send, denied", () => {
     const contact = ALL_RUNS.approved;
     expect(toolCard(at(contact, "approval-request"), "draft_contact", config).s).toBe("awaiting");
-    expect(toolCard(at(contact, "approval-response"), "draft_contact", config).s).toBe("sending");
+    expect(toolCard(at(contact, "approval-response"), "draft_contact", config)).toEqual({
+      s: "sending",
+      line: "sending",
+    });
     expect(toolCard(reduceAll(initialState(), contact), "draft_contact", config).s).toBe("done");
     expect(
       toolCard(reduceAll(initialState(), ALL_RUNS.sendFailed), "draft_contact", config).s,
     ).toBe("error");
-    expect(toolCard(reduceAll(initialState(), ALL_RUNS.denied), "draft_contact", config).s).toBe(
-      "denied",
-    );
+    expect(toolCard(reduceAll(initialState(), ALL_RUNS.denied), "draft_contact", config)).toEqual({
+      s: "denied",
+      line: "denied",
+    });
   });
 });
 
@@ -362,7 +366,7 @@ describe("context cards (7.5)", () => {
   it("the question and tools lines come from context-ready", () => {
     const ready = at(ALL_RUNS.fit, "context-ready");
     expect(contextCard(ready, "question", config).line).toBe("33 / 300 chars · no history");
-    expect(contextCard(ready, "tools", config).line).toBe("5 tools");
+    expect(contextCard(ready, "tools", config).line).toBe("5 tools · JSON schemas");
     expect(contextCard(at(ALL_RUNS.fit, "gate-result"), "question", config).line).toBe(
       caption("question"),
     );
@@ -377,13 +381,13 @@ describe("context cards (7.5)", () => {
     const run = ALL_RUNS.fit;
     expect(contextCard(at(run, "tool-result", 2), "profile", config).line).toBe(caption("profile"));
     expect(contextCard(at(run, "step-finish"), "profile", config).line).toBe(
-      "cache hit · 1840 tokens",
+      "cache hit · 1,840 tokens",
     );
     expect(contextCard(at(run, "step-finish", 1), "profile", config).line).toBe(
-      "cache hit · 4150 tokens",
+      "cache hit · 4,150 tokens",
     );
     expect(contextCard(at(run, "step-finish", 2), "profile", config).line).toBe(
-      "cache hit · 7130 tokens",
+      "cache hit · 7,130 tokens",
     );
     for (const state of states(ALL_RUNS.contact)) {
       expect(contextCard(state, "profile", config).line).toBe(caption("profile"));

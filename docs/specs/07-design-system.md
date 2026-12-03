@@ -288,7 +288,7 @@ A 40 px bar (44 px on a phone) docked under the ask box: `radius-card`, padding 
 | `listen` | `text-primary` | the character count, `text-muted` | unchanged |
 | `active` | `signal-eval` | "screening" | boxes unchanged; nothing moves until the event |
 | `pass` | `signal-eval` | "pass · 4 checks", `signal-eval` | each box filled `signal-eval`, name `text-muted` |
-| `refuse` | `signal-hitl` | "refused · <check>", `signal-hitl`, error icon | passing boxes `signal-eval`; the failing box `signal-hitl` with ✗, its name `text-primary` |
+| `refuse` | `signal-hitl` | "refused · <check>", `signal-hitl`, error icon | passing boxes `signal-eval`; the failing box filled `signal-hitl` (no ✗, as the boards draw it; D-042), its name `text-primary` |
 | `quiet` | `opacity-quiet` | unchanged | unchanged |
 
 `listen` is UI state from the ask box (typing), not a run state, so it takes no signal colour (v18 paints it cyan; section 7). An MCP run has no gate (spec 01): the gate is `quiet` for its whole length, and v18's "checking the call / tool allowed" is not carried.
@@ -312,10 +312,12 @@ The agent card has no `data-s` of its own (spec 02 §2); its core and caret foll
 | Board `data-run` | Core | Caret |
 |---|---|---|
 | `idle` | `text-faint` | hidden |
-| `running` | `signal-agent`, blinking | blinking while a step is open |
+| `running` | `signal-agent`, blinking | blinking while the text line holds the step's text |
 | `awaiting-approval` | `signal-hitl`, pulsing (section 3.13) | hidden |
 | `finished` | `signal-eval` | hidden |
 | `error` | `signal-hitl`, steady | hidden |
+
+The card's border follows `data-run` too, as the boards draw it (D-042): the agent accent at 60 % while `running`, at 30 % over `border-subtle` when `finished`, and `border-subtle` otherwise, awaiting approval included.
 
 | Loop step `data-s` | Look |
 |---|---|
@@ -453,7 +455,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | — | — | no ticket; `run-finish` follows with no steps (spec 01) | — | — | — | — |
 | `context-ready` | 1 | none | one context ticket per card, card → agent, the nth after `n × stagger` (desktop only) | `offset-distance` | `ticket-short` | `packet` | no tickets |
 | | 2 | after the last ticket | the context cards → `done`; their detail lines take the event's values | `border-color` | `status` | `standard` | set at once |
-| `step-start` | 1a | none | the agent's core blinks and the caret shows | `color`; `opacity` (blink) | `status`; `blink`, infinite | `standard`; `blink` | colour only, no blink |
+| `step-start` | 1a | none | the agent's core blinks and the caret shows beside the step's text (D-042) | `color`; `opacity` (blink) | `status`; `blink`, infinite | `standard`; `blink` | colour only, no blink |
 | | 1b | none | the step counter and the limits card's detail take the step number; the limits card → `active` | text; `border-color` | `status` | `standard` | set at once |
 | `tool-call` | 1 | none | a call ticket, agent → tool, with its lit wire | `offset-distance` | `ticket-call` | `packet` | no ticket |
 | | 1b | none | a new open segment on its lane | none: placed at once | — | — | the same |
@@ -478,11 +480,11 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | `eval-result` | 1 | none | the status line takes the verdict (spec 03 owns the words) | `color` | `status` | `standard` | set at once |
 | `run-finish` | 1a | none | the agent's loops stop (`data-run` becomes `finished`, `awaiting-approval` or `error`); the counter shows the step count; the meter the totals | `color` | `status` | `standard` | set at once |
 | | 1b | none | top-bar state → `done`, `busy` (awaiting approval) or `error` | `color` | `status` | `standard` | set at once |
-| | 1c | none | every `quiet` card returns | `opacity` → 1 | `dim` | `standard` | set at once |
+| | 1c | none | a `quiet` card stays quiet: the run never called it (spec 02 §7.4; D-042) | — | — | — | — |
 | | 1d | none | context cards and limits → `done`; the axis takes its final end | `border-color` | `status` | `standard` | set at once |
 | | 2 | after-status | the drawer opens on Answer if it is still closed (an MCP run on MCP); with an approval pending, focus moves to the draft's first empty or invalid field, or to **Approve and send** on the live path (spec 03 §8.2) | `transform` | `drawer` | `standard` | set at once |
 | `run-error` | 1a | none | `data-run` → `error`; the core turns steady coral; loops stop; the message in the text line and the live region | `color` | `status` | `standard` | set at once |
-| | 1b | none | top-bar state → `error`; open segments close in `signal-hitl-dim`; quiet cards return | `color`, `background-color`, `opacity` | `status` | `standard` | set at once |
+| | 1b | none | top-bar state → `error`; open segments close in `signal-hitl-dim`; quiet cards stay quiet (D-042) | `color`, `background-color` | `status` | `standard` | set at once |
 | | 1c | none | tickets in flight fade | `opacity` → 0 | `fast` | `exit` | none were in flight |
 
 The contact run's order is spec 03's (draft, then approve, D-018): `tool-call` on `draft_contact`, `approval-request`, the answer, `eval-result`, `run-finish` with the run `awaiting-approval`, then — after the human — `approval-response`, and `tool-result` or `tool-error` with the duration the browser measured, after which the top bar moves to `done` or `error` over `status`. These rows do not change; only their order does. **Deny** ends the run `finished` with the card `denied`, never awaiting approval (spec 02 §6).
