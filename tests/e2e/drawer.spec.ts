@@ -199,6 +199,32 @@ for (const viewport of [DESKTOP, { width: 820, height: 1180 }]) {
       await expect(drawer).toHaveAttribute("data-drawer", "closed");
     });
 
+    // Review of batch b-8, finding 1: `Element.checkVisibility` is Safari 17.4 and later, and Next
+    // 16's default targets include Safari 16.4. With the method gone, Esc and the outside click must
+    // still close the drawer, and nothing may throw.
+    test("Esc and an outside click close it where Element.checkVisibility does not exist", async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.addInitScript(() => {
+        Reflect.deleteProperty(Element.prototype, "checkVisibility");
+      });
+      await page.goto("/");
+      expect(await page.evaluate(() => "checkVisibility" in Element.prototype)).toBe(false);
+      const drawer = page.locator(drawerSel);
+      await page.getByRole("tab", { name: "Colophon" }).click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+
+      await page.getByRole("tab", { name: "Answer" }).click();
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await page.locator('[data-region="gate"]').click({ position: { x: 4, y: 4 } });
+      await expect(drawer).toHaveAttribute("data-drawer", "closed");
+      expect(errors).toEqual([]);
+    });
+
     test("dims the three columns while open, over the dim token", async ({ page }) => {
       await page.goto("/");
       expect(await effectiveOpacity(page, '[data-region="context"]')).toBe(1);

@@ -58,8 +58,13 @@ export function DrawerTabs(props: {
 
   const order = props.tabs.map((entry) => entry.tab);
 
-  // Desktop and tablet only: a phone hides the toggle, and its drawer has no closed state.
-  const closes = (): boolean => toggleRef.current?.checkVisibility() ?? false;
+  // Desktop and tablet only: a phone hides the toggle (`display: none`), and its drawer has no
+  // closed state. Read from the toggle's computed style, not `checkVisibility()`, which Safari has
+  // only from 17.4 while Next 16's default targets include 16.4 (review of batch b-8, finding 1).
+  const closes = (): boolean => {
+    const toggle = toggleRef.current;
+    return toggle !== null && getComputedStyle(toggle).display !== "none";
+  };
 
   const openByVisitor = (next: DrawerTab): void => {
     if (!getUi().drawerOpen) openerRef.current = document.activeElement;
