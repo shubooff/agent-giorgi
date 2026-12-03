@@ -209,12 +209,26 @@ const AGENT_BOARD_TO_RUN: Readonly<Record<string, string>> = {
   error: "error",
 };
 
-function boardStatuses(): Map<string, Set<string>> {
+// Classes v19 styles by `data-s` that are not a card kind but are shared by several kinds: a
+// `.node[data-s="done"]` rule styles every card that carries `node`. A kind with no `data-s` rule of
+// its own looks the way the shared rule says, so the shared rule's statuses are that kind's
+// statuses too (v19 styles the context cards only this way).
+const SHARED_CLASSES = ["node"];
+
+type BoardScan = {
+  readonly statuses: Map<string, Set<string>>;
+  // The kinds that take each shared class's statuses, and every class styled by `data-s` that is
+  // neither a kind nor shared (which this test cannot place, so it fails on it).
+  readonly sharedBy: Map<string, Set<string>>;
+  readonly unmapped: Set<string>;
+};
+
+function boardStatuses(): BoardScan {
   const found = new Map<string, Set<string>>();
-  const add = (kind: string, value: string): void => {
-    const set = found.get(kind) ?? new Set<string>();
+  const add = (map: Map<string, Set<string>>, key: string, value: string): void => {
+    const set = map.get(key) ?? new Set<string>();
     set.add(value);
-    found.set(kind, set);
+    map.set(key, set);
   };
   const kinds = ["agent", ...BOARD_KINDS.map(([kind]) => kind)];
   const files = [
@@ -225,12 +239,14 @@ function boardStatuses(): Map<string, Set<string>> {
       .filter((name) => name.endsWith(".css"))
       .map((name) => path.join(CANVAS, "assets", name)),
   ];
+  const styled = new Map<string, Set<string>>(); // class → statuses its CSS rules name
+  const covers = new Map<string, Set<string>>(); // shared class → the kinds that carry it
   for (const file of files) {
     const text = readFileSync(file, "utf8");
-    // CSS: `.gate[data-s="refuse"]` and the like.
-    for (const match of text.matchAll(/\.([a-z]+)\[data-s="([a-z-]+)"\]/g)) {
-      const [, kind = "", value = ""] = match;
-      if (kinds.includes(kind)) add(kind, value);
+    // CSS: `.gate[data-s="refuse"]`, `.node[data-s="done"]` and the like.
+    for (const match of text.matchAll(/\.([a-z][a-z0-9_-]*)\[data-s="([a-z-]+)"\]/g)) {
+      const [, name = "", value = ""] = match;
+      add(styled, name, value);
     }
     // HTML: an element's class tokens and its `data-s`.
     for (const match of text.matchAll(/<[a-z]+\b[^>]*>/g)) {
@@ -238,14 +254,40 @@ function boardStatuses(): Map<string, Set<string>> {
       const value = /\bdata-s="([a-z-]+)"/.exec(tag)?.[1];
       const classes = /\bclass="([^"]*)"/.exec(tag)?.[1]?.split(/\s+/) ?? [];
       const kind = kinds.find((name) => classes.includes(name));
-      if (value !== undefined && kind !== undefined) add(kind, value);
+      if (value !== undefined && kind !== undefined) add(found, kind, value);
+      for (const shared of SHARED_CLASSES) {
+        if (kind !== undefined && classes.includes(shared)) add(covers, shared, kind);
+      }
     }
   }
-  return found;
+  const sharedBy = new Map<string, Set<string>>();
+  const unmapped = new Set<string>();
+  for (const [name, values] of styled) {
+    if (kinds.includes(name)) {
+      for (const value of values) add(found, name, value);
+    } else if (SHARED_CLASSES.includes(name)) {
+      for (const kind of covers.get(name) ?? []) {
+        if (styled.has(kind)) continue; // styled by its own rules
+        add(sharedBy, name, kind);
+        for (const value of values) add(found, kind, value);
+      }
+    } else {
+      unmapped.add(name);
+    }
+  }
+  return { statuses: found, sharedBy, unmapped };
 }
 
 describe("status values: the pinned boards (spec 07 §3, D-037)", () => {
-  const boards = boardStatuses();
+  const { statuses: boards, sharedBy, unmapped } = boardStatuses();
+
+  it("every class a board styles by data-s is a card kind or a shared class", () => {
+    expect(sorted(unmapped)).toEqual([]);
+  });
+
+  it("the shared .node rules reach the context cards, which have no data-s rules of their own", () => {
+    expect(sorted(sharedBy.get("node") ?? [])).toEqual(["cx"]);
+  });
 
   it("the boards carry statuses for every card kind", () => {
     expect(sorted(boards.keys())).toEqual(sorted(["agent", ...BOARD_KINDS.map(([kind]) => kind)]));
