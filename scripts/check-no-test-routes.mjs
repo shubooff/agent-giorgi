@@ -24,7 +24,8 @@
 //
 // The route list comes from `src/app/e2e/**/{page.tsx,route.ts}` on disk, and the fixture names
 // from `tests/fixtures/*.json`, so a route or fixture added later is covered without editing this
-// script. Until U-4 adds them there are none, and steps 3 and 4 have only the markers to check.
+// script. A dynamic segment is asked for with a real fixture's name, so its 404 can only come from
+// the flag check and not from a missing file. The directory is listed, never imported (rule 19).
 //
 // `--build` runs `next build` first, with the variable removed from the child's environment.
 // Without it the existing `.next` is used, which is how it runs after a build step that already
@@ -69,22 +70,27 @@ function walk(dir, files = []) {
 /**
  * `/e2e/states` for `src/app/e2e/states/page.tsx`, and whatever else lands under src/app/e2e/ —
  * a route handler as well as a page, since the fixtures are served from one
- * (`src/app/e2e/fixtures/[name]/route.ts`, spec 03 section 9.4). A dynamic segment is given a plain name to ask for,
- * because what is being checked is that the route answers 404 at all.
+ * (`src/app/e2e/fixtures/[name]/route.ts`, spec 03 section 9.4).
+ *
+ * A dynamic segment is filled with a real fixture's name (`probe`, the first of `fixtureNames()`).
+ * A made-up name would answer 404 whether or not the flag check is there, because no such file
+ * exists, so the assertion could never fail (review of batch b-7, finding 2). With a real name a
+ * route that dropped its `if (!e2e)` serves the fixture with a 200, and the check below fails.
  */
-function testOnlyRoutes() {
+function testOnlyRoutes(probe) {
   const root = path.join(repoRoot, "src", "app", "e2e");
   if (!existsSync(root) || !statSync(root).isDirectory()) return [];
-  return walk(root)
+  const routes = walk(root)
     .filter((file) => /[\\/](page\.tsx|route\.ts)$/.test(file))
     .map((file) => `/${path.relative(path.join(repoRoot, "src", "app"), path.dirname(file))}`)
-    .map((route) =>
-      route
-        .split(path.sep)
-        .join("/")
-        .replaceAll(/\[[^\]]+\]/g, "probe"),
-    )
-    .sort();
+    .map((route) => route.split(path.sep).join("/"));
+  const dynamic = routes.filter((route) => /\[[^\]]+\]/.test(route));
+  if (dynamic.length > 0 && probe === undefined) {
+    throw new Error(
+      `no fixture in tests/fixtures/ to probe ${dynamic.join(", ")} with; a made-up name proves nothing`,
+    );
+  }
+  return routes.map((route) => route.replaceAll(/\[[^\]]+\]/g, probe ?? "")).sort();
 }
 
 /** The fixture traces' names, `fit-run` for `tests/fixtures/fit-run.json`. */
@@ -190,7 +196,8 @@ if (build) {
   process.exit(2);
 }
 
-const routes = testOnlyRoutes();
+const fixtures = fixtureNames();
+const routes = testOnlyRoutes(fixtures[0]);
 console.log(`check:routes: ${routes.length} test-only route(s): ${routes.join(", ") || "none"}`);
 
 check(
@@ -213,7 +220,6 @@ for (const route of routes) {
   check(status === 404, `${route} is prerendered with status 404 (was ${JSON.stringify(status)})`);
 }
 
-const fixtures = fixtureNames();
 const leaked = grepFiles(path.join(nextDir, "static"), [...PAGE_MARKERS, ...fixtures]);
 check(
   leaked.length === 0,
