@@ -18,7 +18,7 @@ function proofOf(ids: readonly string[]): Proof[] {
   return ids.map((id) => {
     const project = registry.projects.find((candidate) => candidate.id === id);
     if (project === undefined) throw new Error(`proof names '${id}', which is not a project`);
-    return { id: project.id, title: project.title };
+    return { id: project.id, title: project.title, sample: project.sample };
   });
 }
 

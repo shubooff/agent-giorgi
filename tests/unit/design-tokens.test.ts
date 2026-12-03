@@ -3,7 +3,15 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CSS_FILE, SOURCE_FILE, TS_FILE, drift, generate } from "../../scripts/design-tokens.mjs";
+import {
+  CSS_FILE,
+  REQUIRED_TYPE_STYLES,
+  SOURCE_FILE,
+  TS_FILE,
+  drift,
+  generate,
+  parseArgs,
+} from "../../scripts/design-tokens.mjs";
 import { tokens } from "@/lib/motion/tokens";
 
 // Spec 08 section 3 and spec 07 section 2.8: `pnpm design:tokens` generates src/app/tokens.css and
@@ -80,8 +88,10 @@ describe("design:tokens generation", () => {
     expect(tokens.duration["ticket-call"]).toBe(950);
     expect(tokens.duration.blink).toBe(700);
     expect(tokens.easing.standard).toBe("cubic-bezier(0.2, 0, 0, 1)");
-    expect(tokens.value["opacity-quiet"]).toBe(0.38);
-    expect(tokens.value["value-ticket-lane"]).toBe(44);
+    expect(tokens.value.quiet).toBe(0.38);
+    expect(tokens.value["behind-drawer"]).toBe(0.5);
+    expect(tokens.value["ticket-dot-r"]).toBe(4.5);
+    expect(tokens.value["ticket-lane"]).toBe(44);
     expect(Object.isFrozen(tokens)).toBe(true);
     expect(Object.isFrozen(tokens.duration)).toBe(true);
   });
@@ -92,6 +102,21 @@ describe("design:tokens generation", () => {
     expect(css).toMatch(/--font-mono: var\(--font-geist-mono\), "Geist Mono",/);
     expect(css).toMatch(/\.type-mono-badge \{[^}]*text-transform: uppercase;/);
     expect(css).toContain("color-scheme: dark;");
+  });
+
+  // Spec 08 section 3: a utility overrides design CSS, so `type-body text-xs` is 12px. The custom
+  // properties stay outside every layer, so they still beat Tailwind's `@layer theme`.
+  it("puts the type classes in the components layer and the custom properties outside every layer", () => {
+    const { css } = generate(pinned());
+    if (css === null) throw new Error("the pinned source was refused");
+    expect(css.match(/@layer\b/g)).toEqual(["@layer"]);
+    const layer = css.indexOf("@layer components {");
+    expect(layer).toBeGreaterThan(css.indexOf(":root {"));
+    expect(css.slice(0, layer)).not.toMatch(/^\s*\.type-/m);
+    for (const name of REQUIRED_TYPE_STYLES) {
+      expect(css.slice(layer)).toContain(`\n  .type-${name} {\n`);
+    }
+    expect(css.endsWith("  }\n}\n")).toBe(true);
   });
 });
 
@@ -124,6 +149,26 @@ describe("design:tokens refusals (spec 07 section 2.8)", () => {
     expect(refusalsOf(source)).toContain("color-signal-hitl-dim is not a literal colour");
   });
 
+  it("holds a hyphenated signal name to both -dim rules", () => {
+    const alone = pinned();
+    add(alone.color, "color-signal-tool-call", "#22d3ee");
+    expect(refusalsOf(alone)).toContain("color-signal-tool-call has no -dim partner");
+
+    const mixed = pinned();
+    add(mixed.color, "color-signal-tool-call", "#22d3ee");
+    add(
+      mixed.color,
+      "color-signal-tool-call-dim",
+      "color-mix(in srgb, var(--color-signal-tool-call) 38%, var(--color-bg-surface))",
+    );
+    expect(refusalsOf(mixed)).toContain("color-signal-tool-call-dim is not a literal colour");
+
+    const paired = pinned();
+    add(paired.color, "color-signal-tool-call", "#22d3ee");
+    add(paired.color, "color-signal-tool-call-dim", "#164e5a");
+    expect(generate(paired).refusals).toEqual([]);
+  });
+
   it("refuses a colour that does not parse", () => {
     const source = pinned();
     setValue(source.color, "color-text-muted", "grey-ish");
@@ -152,6 +197,14 @@ describe("design:tokens refusals (spec 07 section 2.8)", () => {
     const source = pinned();
     setValue(source["motion"] as Family, "opacity-quiet", "quiet");
     expect(refusalsOf(source)).toContain("opacity-quiet is not a number");
+  });
+
+  it("refuses two motion values that lose their prefixes to the same key", () => {
+    const source = pinned();
+    add(source["motion"] as Family, "value-quiet", "0.5");
+    expect(refusalsOf(source)).toContain(
+      'motion: opacity-quiet and value-quiet both become the key "quiet"',
+    );
   });
 
   it("refuses an easing that does not parse", () => {
@@ -187,6 +240,43 @@ describe("design:tokens refusals (spec 07 section 2.8)", () => {
     source.type.families["serif"] = "Georgia, serif";
     expect(refusalsOf(source)).toContain("the family serif has no self-hosted next/font variable");
   });
+});
+
+describe("design:tokens arguments", () => {
+  function run(args: string[]): { status: number | null; output: string } {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  }
+
+  it("reads --check and --root <dir> in either order", () => {
+    expect(parseArgs([])).toEqual({ ok: true, check: false, root: null });
+    expect(parseArgs(["--check", "--root", "x"])).toEqual({ ok: true, check: true, root: "x" });
+    expect(parseArgs(["--root", "x", "--check"])).toEqual({ ok: true, check: true, root: "x" });
+  });
+
+  it.each([
+    [["--root"], "--root needs a directory after it"],
+    [["--root", "--check"], "--root needs a directory after it"],
+    [["--root", ""], "--root needs a directory after it"],
+    [["--chek"], "unknown argument: --chek"],
+    [["--check", "extra"], "unknown argument: extra"],
+    [["--check", "--check"], "--check is given twice"],
+    [["--root", "a", "--root", "b"], "--root is given twice"],
+  ])("refuses %j", (args, error) => {
+    expect(parseArgs(args)).toEqual({ ok: false, error });
+  });
+
+  // Exit 2 before anything is read or written, so a mistyped flag cannot write the files instead
+  // of checking them, and cannot look like a pass.
+  it.each([[["--root"]], [["--root", "--check"]], [["--chek"]]])(
+    "exits 2 with the usage line on %j",
+    (args) => {
+      const result = run(args);
+      expect(result.status).toBe(2);
+      expect(result.output).toContain("usage: pnpm design:tokens [--check] [--root <dir>]");
+      expect(result.output).not.toContain("wrote");
+    },
+  );
 });
 
 describe("design:tokens --check (drift)", () => {

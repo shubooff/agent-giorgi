@@ -14,7 +14,8 @@
 // The generation is a pure function, `generate(json)`, exported for tests/unit/design-tokens.test.ts;
 // the command line around it reads and writes files. `--root <dir>` reads the source from and
 // writes or compares the generated files under another tree, which is how the test proves that
-// `--check` fails on drift without touching the repository.
+// `--check` fails on drift without touching the repository. An unknown argument, or `--root`
+// without a directory, exits 2 before anything is read or written.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -207,6 +208,15 @@ export const FONT_VARIABLE = Object.freeze({
   mono: "--font-geist-mono",
 });
 
+/** The key a token has in the generated TypeScript: its name without its family's prefix. */
+function keyOf(family, name) {
+  const prefix = PREFIX[family].find((candidate) => name.startsWith(candidate)) ?? "";
+  return name.slice(prefix.length);
+}
+
+// The families src/lib/motion/tokens.ts carries, by the key of the `tokens` object they fill.
+const TS_FAMILIES = Object.freeze({ duration: "duration", easing: "ease", value: "motion" });
+
 // ---- Parsing values --------------------------------------------------------------------------
 
 const LITERAL_COLOUR = [
@@ -304,6 +314,19 @@ export function generate(json) {
     }
   }
 
+  // Two names that lose different prefixes to the same key (`opacity-x` and `value-x`) would be one
+  // key in the generated TypeScript.
+  for (const family of Object.values(TS_FAMILIES)) {
+    const seen = new Map();
+    for (const name of families[family].keys()) {
+      const key = keyOf(family, name);
+      if (seen.has(key)) {
+        refuse(`${family}: ${seen.get(key)} and ${name} both become the key "${key}"`);
+      }
+      seen.set(key, name);
+    }
+  }
+
   for (const [family, names] of Object.entries(REQUIRED)) {
     for (const name of names) {
       if (!families[family].has(name)) refuse(`${family}: the token ${name} is missing`);
@@ -313,12 +336,14 @@ export function generate(json) {
   // Colour: every value parses; every signal has a literal -dim partner; no signal-error (D-037).
   for (const [name, value] of families.color) {
     if (!parsesAsColour(value)) refuse(`color: ${name} is not a parseable colour (${value})`);
-    const signal = /^color-signal-([a-z]+)$/.exec(name);
-    if (signal !== null && !families.color.has(`${name}-dim`)) {
-      refuse(`color: ${name} has no -dim partner`);
-    }
-    if (/^color-signal-[a-z]+-dim$/.test(name) && !isLiteralColour(value)) {
-      refuse(`color: ${name} is not a literal colour (${value})`);
+    // Any signal name, hyphenated ones included (`color-signal-tool-call`): a name ending in `-dim`
+    // is a partner and must be literal, and every other signal must have one.
+    if (name.startsWith("color-signal-")) {
+      if (/^color-signal-.+-dim$/.test(name)) {
+        if (!isLiteralColour(value)) refuse(`color: ${name} is not a literal colour (${value})`);
+      } else if (!families.color.has(`${name}-dim`)) {
+        refuse(`color: ${name} has no -dim partner`);
+      }
     }
     if (name === "color-signal-error" || name === "color-signal-error-dim") {
       refuse(`color: ${name} exists; errors and refusals use color-signal-hitl (D-037)`);
@@ -418,18 +443,27 @@ function cssText(source, families, styles) {
   block("motion", "Motion values.");
   lines.push("}", "");
 
-  for (const style of styles) {
+  // The custom properties above stay outside every layer, so they beat Tailwind's `@layer theme`;
+  // the classes go into its `components` layer, so a utility on the same element still overrides
+  // them (`type-body text-xs` is 12px), as spec 08 section 3 asks of design CSS.
+  lines.push(
+    "/* The type classes, in Tailwind's components layer so a utility still overrides them. */",
+    "@layer components {",
+  );
+  styles.forEach((style, index) => {
+    if (index > 0) lines.push("");
     lines.push(
-      `.type-${style.name} {`,
-      `  font-family: var(--type-${style.name}-font-family);`,
-      `  font-size: var(--type-${style.name}-font-size);`,
-      `  line-height: var(--type-${style.name}-line-height);`,
-      `  font-weight: var(--type-${style.name}-font-weight);`,
-      `  letter-spacing: var(--type-${style.name}-letter-spacing);`,
+      `  .type-${style.name} {`,
+      `    font-family: var(--type-${style.name}-font-family);`,
+      `    font-size: var(--type-${style.name}-font-size);`,
+      `    line-height: var(--type-${style.name}-line-height);`,
+      `    font-weight: var(--type-${style.name}-font-weight);`,
+      `    letter-spacing: var(--type-${style.name}-letter-spacing);`,
     );
-    if (UPPER_CASE_STYLES.has(style.name)) lines.push("  text-transform: uppercase;");
-    lines.push("}", "");
-  }
+    if (UPPER_CASE_STYLES.has(style.name)) lines.push("    text-transform: uppercase;");
+    lines.push("  }");
+  });
+  lines.push("}", "");
 
   return `${lines.join("\n").trimEnd()}\n`;
 }
@@ -439,23 +473,27 @@ function entries(pairs) {
 }
 
 function tsText(families) {
-  const durations = [...families.duration].map(([name, value]) => [
-    name.slice("duration-".length),
+  const durations = [...families[TS_FAMILIES.duration]].map(([name, value]) => [
+    keyOf(TS_FAMILIES.duration, name),
     String(millisecondsOf(value)),
   ]);
   const delays = [["none", "0"], ...durations.map(([name, value]) => [`after-${name}`, value])];
-  const easings = [...families.ease].map(([name, value]) => [
-    name.slice("ease-".length),
+  const easings = [...families[TS_FAMILIES.easing]].map(([name, value]) => [
+    keyOf(TS_FAMILIES.easing, name),
     JSON.stringify(value),
   ]);
-  const values = [...families.motion].map(([name, value]) => [name, String(numberOf(value))]);
+  const values = [...families[TS_FAMILIES.value]].map(([name, value]) => [
+    keyOf(TS_FAMILIES.value, name),
+    String(numberOf(value)),
+  ]);
 
   return `/* ${HEADER} */
 //
 // Durations and delays are milliseconds, easings are CSS easing functions, and the values are
 // numbers (opacities, and pixels for the ticket values). Each key is the token's name without its
-// family prefix: \`duration-ticket-call\` is \`tokens.duration["ticket-call"]\`. The interaction checks
-// read their expected values from here and from nowhere else.
+// family prefix: \`duration-ticket-call\` is \`tokens.duration["ticket-call"]\`, and
+// \`opacity-quiet\` is \`tokens.value.quiet\`. The interaction checks read their expected values from
+// here and from nowhere else.
 
 export const tokens = Object.freeze({
   duration: Object.freeze({
@@ -494,11 +532,48 @@ export function drift(root, wanted) {
   return problems;
 }
 
+const USAGE = "design:tokens: usage: pnpm design:tokens [--check] [--root <dir>]";
+
+/**
+ * Reads the command line. A mistyped flag must not silently write the files instead of checking
+ * them, so anything unknown is refused, as `check:content` does.
+ *
+ * @param {readonly string[]} argv the arguments after the script's path
+ * @returns {{ ok: true, check: boolean, root: string | null } | { ok: false, error: string }}
+ */
+export function parseArgs(argv) {
+  let check = false;
+  let root = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--check" && !check) {
+      check = true;
+    } else if (arg === "--root" && root === null) {
+      const value = argv[i + 1];
+      if (value === undefined || value === "" || value.startsWith("--")) {
+        return { ok: false, error: "--root needs a directory after it" };
+      }
+      root = value;
+      i += 1;
+    } else if (arg === "--check" || arg === "--root") {
+      return { ok: false, error: `${arg} is given twice` };
+    } else {
+      return { ok: false, error: `unknown argument: ${arg}` };
+    }
+  }
+  return { ok: true, check, root };
+}
+
 function main(argv) {
-  const rootFlag = argv.indexOf("--root");
+  const args = parseArgs(argv);
+  if (!args.ok) {
+    console.error(`design:tokens: ${args.error}`);
+    console.error(USAGE);
+    return 2;
+  }
   const root =
-    rootFlag === -1 ? path.resolve(import.meta.dirname, "..") : path.resolve(argv[rootFlag + 1]);
-  const check = argv.includes("--check");
+    args.root === null ? path.resolve(import.meta.dirname, "..") : path.resolve(args.root);
+  const check = args.check;
 
   let json;
   try {

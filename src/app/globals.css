@@ -10,10 +10,18 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-/* Tailwind's defaults that would put a raw colour, shadow, blur, duration or easing into a class
-   name — its palette (`bg-red-500`), its shadows and blurs, its easings and its keyframe
-   animations — are removed, so a utility can only reach a token (rules 7 and 8). Its other
-   namespaces (font sizes, weights, breakpoints, containers) hold no colour or motion and stay. */
+/* Tailwind's named defaults for colour, shadow, blur and motion are removed, so their utilities
+   compile to nothing: its palette (`bg-red-500`), its shadows and blurs (`shadow-md`, `blur-sm`),
+   its named easings (`ease-in-out`) and its keyframe animations (`animate-spin`). Its other
+   namespaces (font sizes, weights, breakpoints, containers) hold no colour or motion and stay.
+
+   This does not make every utility a token. Tailwind resolves a bare number without a theme
+   lookup, so `duration-300` and `delay-150` still compile to 300ms and 150ms, and arbitrary values
+   (`duration-[250ms]`, `ease-[cubic-bezier(…)]`, `bg-[#f00]`) compile as written. Rule 7's script
+   check reports a colour literal such as `bg-[#f00]` in a class name; rule 8's check, which
+   arrives with U-2 (spec 00 section 4.3), is what must report `duration-<n>`, `delay-<n>` and
+   `ease-[…]`. Until then review catches them. The token forms are `duration-(--duration-fast)`
+   and `ease-(--ease-standard)`. */
 @theme {
   --color-*: initial;
   --shadow-*: initial;
@@ -74,38 +82,45 @@
   --default-transition-timing-function: var(--ease-standard);
 }
 
-/* The reset. Tailwind's preflight already normalises margins, borders and media elements; what is
+/* The reset and the focus ring sit in Tailwind's `base` layer, after its preflight, so a utility
+   on the same element still wins: a rule outside every layer would beat `@layer utilities` whatever
+   its specificity, and `min-w-*` or `outline-none` would do nothing (spec 08 section 3).
+
+   The reset. Tailwind's preflight already normalises margins, borders and media elements; what is
    left is what this interface needs on top of it. */
-*,
-*::before,
-*::after {
-  min-width: 0;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    min-width: 0;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--color-bg-canvas);
+  }
+
+  body {
+    background-color: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--type-body-font-size);
+    line-height: var(--type-body-line-height);
+    font-weight: var(--type-body-font-weight);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* The focus ring: 2px in `--color-focus-ring` at a 2px offset, on every focusable thing (the
+     design system's `color-focus-ring`). Its colour changes over `fast` (spec 07 section 4.3). */
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
 }
 
-html {
-  -webkit-text-size-adjust: 100%;
-  background-color: var(--color-bg-canvas);
-}
-
-body {
-  background-color: var(--color-bg-canvas);
-  color: var(--color-text-primary);
-  font-family: var(--font-sans);
-  font-size: var(--type-body-font-size);
-  line-height: var(--type-body-line-height);
-  font-weight: var(--type-body-font-weight);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-/* The focus ring: 2px in `--color-focus-ring` at a 2px offset, on every focusable thing (the
-   design system's `color-focus-ring`). Its colour changes over `fast` (spec 07 section 4.3). */
-:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-/* Reduced motion (spec 07 section 4; spec 08 section 5.3): `animation: none` and
+/* Reduced motion (spec 07 section 4; spec 08 section 5.3), outside every layer and `!important`
+   on purpose: it must beat any utility or component rule. `animation: none` and
    `transition: none`, never a zeroed duration. A zeroed duration still creates an Animation
    object, and a looping one zeroed to 0s still reports infinite iterations, so the check's second
    run would pass on a heartbeat that is still running; with `none` no object is created. This rule

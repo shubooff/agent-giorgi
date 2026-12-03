@@ -132,6 +132,52 @@ describe("cardsFor", () => {
     const cards = validCards(cardsFor("get_projects", mixed, context));
     expect(cards.map((card) => card.sample)).toEqual(mixed.projects.map((row) => row.sample));
   });
+
+  // The W-6 case: the owner marks a skill or role real while a project it cites is still a sample.
+  // The card shows that project's title, so it is a sample (spec 01 section 4, D-016).
+  it("marks a skill or role card sample when its row is not but a proof project it cites is", async () => {
+    const skills = await getSkills({});
+    const skill = skills.skills.find((row) => row.proof.length > 0);
+    if (skill === undefined) throw new Error("the sample content has a skill with proof");
+    const proof = skill.proof.map((row, n) => ({ ...row, sample: n === 0 }));
+    const skillCards = validCards(
+      cardsFor(
+        "get_skills",
+        { skills: [{ ...skill, sample: false, proof }], itemCount: 1 },
+        context,
+      ),
+    );
+    expect(skillCards.map((card) => card.sample)).toEqual([true]);
+
+    const roles = await getRoles({});
+    const role = roles.roles.find((row) => row.proof.length > 0);
+    if (role === undefined) throw new Error("the sample content has a role with proof");
+    const roleProof = role.proof.map((row, n) => ({ ...row, sample: n === 0 }));
+    const roleCards = validCards(
+      cardsFor(
+        "get_roles",
+        { roles: [{ ...role, sample: false, proof: roleProof }], itemCount: 1 },
+        context,
+      ),
+    );
+    expect(roleCards.map((card) => card.sample)).toEqual([true]);
+
+    const real = (rows: typeof proof) => rows.map((row) => ({ ...row, sample: false }));
+    expect(
+      cardsFor(
+        "get_skills",
+        { skills: [{ ...skill, sample: false, proof: real(proof) }], itemCount: 1 },
+        context,
+      ).map((card) => card.sample),
+    ).toEqual([false]);
+    expect(
+      cardsFor(
+        "get_roles",
+        { roles: [{ ...role, sample: false, proof: real(roleProof) }], itemCount: 1 },
+        context,
+      ).map((card) => card.sample),
+    ).toEqual([false]);
+  });
 });
 
 describe("resultFacts", () => {

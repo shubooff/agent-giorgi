@@ -267,187 +267,190 @@
   --value-ticket-lane: 44px;
 }
 
-.type-display {
-  font-family: var(--type-display-font-family);
-  font-size: var(--type-display-font-size);
-  line-height: var(--type-display-line-height);
-  font-weight: var(--type-display-font-weight);
-  letter-spacing: var(--type-display-letter-spacing);
-}
+/* The type classes, in Tailwind's components layer so a utility still overrides them. */
+@layer components {
+  .type-display {
+    font-family: var(--type-display-font-family);
+    font-size: var(--type-display-font-size);
+    line-height: var(--type-display-line-height);
+    font-weight: var(--type-display-font-weight);
+    letter-spacing: var(--type-display-letter-spacing);
+  }
 
-.type-title {
-  font-family: var(--type-title-font-family);
-  font-size: var(--type-title-font-size);
-  line-height: var(--type-title-line-height);
-  font-weight: var(--type-title-font-weight);
-  letter-spacing: var(--type-title-letter-spacing);
-}
+  .type-title {
+    font-family: var(--type-title-font-family);
+    font-size: var(--type-title-font-size);
+    line-height: var(--type-title-line-height);
+    font-weight: var(--type-title-font-weight);
+    letter-spacing: var(--type-title-letter-spacing);
+  }
 
-.type-body {
-  font-family: var(--type-body-font-family);
-  font-size: var(--type-body-font-size);
-  line-height: var(--type-body-line-height);
-  font-weight: var(--type-body-font-weight);
-  letter-spacing: var(--type-body-letter-spacing);
-}
+  .type-body {
+    font-family: var(--type-body-font-family);
+    font-size: var(--type-body-font-size);
+    line-height: var(--type-body-line-height);
+    font-weight: var(--type-body-font-weight);
+    letter-spacing: var(--type-body-letter-spacing);
+  }
 
-.type-body-answer {
-  font-family: var(--type-body-answer-font-family);
-  font-size: var(--type-body-answer-font-size);
-  line-height: var(--type-body-answer-line-height);
-  font-weight: var(--type-body-answer-font-weight);
-  letter-spacing: var(--type-body-answer-letter-spacing);
-}
+  .type-body-answer {
+    font-family: var(--type-body-answer-font-family);
+    font-size: var(--type-body-answer-font-size);
+    line-height: var(--type-body-answer-line-height);
+    font-weight: var(--type-body-answer-font-weight);
+    letter-spacing: var(--type-body-answer-letter-spacing);
+  }
 
-.type-label {
-  font-family: var(--type-label-font-family);
-  font-size: var(--type-label-font-size);
-  line-height: var(--type-label-line-height);
-  font-weight: var(--type-label-font-weight);
-  letter-spacing: var(--type-label-letter-spacing);
-}
+  .type-label {
+    font-family: var(--type-label-font-family);
+    font-size: var(--type-label-font-size);
+    line-height: var(--type-label-line-height);
+    font-weight: var(--type-label-font-weight);
+    letter-spacing: var(--type-label-letter-spacing);
+  }
 
-.type-label-tool {
-  font-family: var(--type-label-tool-font-family);
-  font-size: var(--type-label-tool-font-size);
-  line-height: var(--type-label-tool-line-height);
-  font-weight: var(--type-label-tool-font-weight);
-  letter-spacing: var(--type-label-tool-letter-spacing);
-}
+  .type-label-tool {
+    font-family: var(--type-label-tool-font-family);
+    font-size: var(--type-label-tool-font-size);
+    line-height: var(--type-label-tool-line-height);
+    font-weight: var(--type-label-tool-font-weight);
+    letter-spacing: var(--type-label-tool-letter-spacing);
+  }
 
-.type-chip {
-  font-family: var(--type-chip-font-family);
-  font-size: var(--type-chip-font-size);
-  line-height: var(--type-chip-line-height);
-  font-weight: var(--type-chip-font-weight);
-  letter-spacing: var(--type-chip-letter-spacing);
-}
+  .type-chip {
+    font-family: var(--type-chip-font-family);
+    font-size: var(--type-chip-font-size);
+    line-height: var(--type-chip-line-height);
+    font-weight: var(--type-chip-font-weight);
+    letter-spacing: var(--type-chip-letter-spacing);
+  }
 
-.type-caption {
-  font-family: var(--type-caption-font-family);
-  font-size: var(--type-caption-font-size);
-  line-height: var(--type-caption-line-height);
-  font-weight: var(--type-caption-font-weight);
-  letter-spacing: var(--type-caption-letter-spacing);
-}
+  .type-caption {
+    font-family: var(--type-caption-font-family);
+    font-size: var(--type-caption-font-size);
+    line-height: var(--type-caption-line-height);
+    font-weight: var(--type-caption-font-weight);
+    letter-spacing: var(--type-caption-letter-spacing);
+  }
 
-.type-think {
-  font-family: var(--type-think-font-family);
-  font-size: var(--type-think-font-size);
-  line-height: var(--type-think-line-height);
-  font-weight: var(--type-think-font-weight);
-  letter-spacing: var(--type-think-letter-spacing);
-}
+  .type-think {
+    font-family: var(--type-think-font-family);
+    font-size: var(--type-think-font-size);
+    line-height: var(--type-think-line-height);
+    font-weight: var(--type-think-font-weight);
+    letter-spacing: var(--type-think-letter-spacing);
+  }
 
-.type-card-title {
-  font-family: var(--type-card-title-font-family);
-  font-size: var(--type-card-title-font-size);
-  line-height: var(--type-card-title-line-height);
-  font-weight: var(--type-card-title-font-weight);
-  letter-spacing: var(--type-card-title-letter-spacing);
-}
+  .type-card-title {
+    font-family: var(--type-card-title-font-family);
+    font-size: var(--type-card-title-font-size);
+    line-height: var(--type-card-title-line-height);
+    font-weight: var(--type-card-title-font-weight);
+    letter-spacing: var(--type-card-title-letter-spacing);
+  }
 
-.type-card-text {
-  font-family: var(--type-card-text-font-family);
-  font-size: var(--type-card-text-font-size);
-  line-height: var(--type-card-text-line-height);
-  font-weight: var(--type-card-text-font-weight);
-  letter-spacing: var(--type-card-text-letter-spacing);
-}
+  .type-card-text {
+    font-family: var(--type-card-text-font-family);
+    font-size: var(--type-card-text-font-size);
+    line-height: var(--type-card-text-line-height);
+    font-weight: var(--type-card-text-font-weight);
+    letter-spacing: var(--type-card-text-letter-spacing);
+  }
 
-.type-figure {
-  font-family: var(--type-figure-font-family);
-  font-size: var(--type-figure-font-size);
-  line-height: var(--type-figure-line-height);
-  font-weight: var(--type-figure-font-weight);
-  letter-spacing: var(--type-figure-letter-spacing);
-}
+  .type-figure {
+    font-family: var(--type-figure-font-family);
+    font-size: var(--type-figure-font-size);
+    line-height: var(--type-figure-line-height);
+    font-weight: var(--type-figure-font-weight);
+    letter-spacing: var(--type-figure-letter-spacing);
+  }
 
-.type-rule {
-  font-family: var(--type-rule-font-family);
-  font-size: var(--type-rule-font-size);
-  line-height: var(--type-rule-line-height);
-  font-weight: var(--type-rule-font-weight);
-  letter-spacing: var(--type-rule-letter-spacing);
-}
+  .type-rule {
+    font-family: var(--type-rule-font-family);
+    font-size: var(--type-rule-font-size);
+    line-height: var(--type-rule-line-height);
+    font-weight: var(--type-rule-font-weight);
+    letter-spacing: var(--type-rule-letter-spacing);
+  }
 
-.type-input {
-  font-family: var(--type-input-font-family);
-  font-size: var(--type-input-font-size);
-  line-height: var(--type-input-line-height);
-  font-weight: var(--type-input-font-weight);
-  letter-spacing: var(--type-input-letter-spacing);
-}
+  .type-input {
+    font-family: var(--type-input-font-family);
+    font-size: var(--type-input-font-size);
+    line-height: var(--type-input-line-height);
+    font-weight: var(--type-input-font-weight);
+    letter-spacing: var(--type-input-letter-spacing);
+  }
 
-.type-mono-uri {
-  font-family: var(--type-mono-uri-font-family);
-  font-size: var(--type-mono-uri-font-size);
-  line-height: var(--type-mono-uri-line-height);
-  font-weight: var(--type-mono-uri-font-weight);
-  letter-spacing: var(--type-mono-uri-letter-spacing);
-}
+  .type-mono-uri {
+    font-family: var(--type-mono-uri-font-family);
+    font-size: var(--type-mono-uri-font-size);
+    line-height: var(--type-mono-uri-line-height);
+    font-weight: var(--type-mono-uri-font-weight);
+    letter-spacing: var(--type-mono-uri-letter-spacing);
+  }
 
-.type-mono-tool {
-  font-family: var(--type-mono-tool-font-family);
-  font-size: var(--type-mono-tool-font-size);
-  line-height: var(--type-mono-tool-line-height);
-  font-weight: var(--type-mono-tool-font-weight);
-  letter-spacing: var(--type-mono-tool-letter-spacing);
-}
+  .type-mono-tool {
+    font-family: var(--type-mono-tool-font-family);
+    font-size: var(--type-mono-tool-font-size);
+    line-height: var(--type-mono-tool-line-height);
+    font-weight: var(--type-mono-tool-font-weight);
+    letter-spacing: var(--type-mono-tool-letter-spacing);
+  }
 
-.type-mono-telemetry {
-  font-family: var(--type-mono-telemetry-font-family);
-  font-size: var(--type-mono-telemetry-font-size);
-  line-height: var(--type-mono-telemetry-line-height);
-  font-weight: var(--type-mono-telemetry-font-weight);
-  letter-spacing: var(--type-mono-telemetry-letter-spacing);
-}
+  .type-mono-telemetry {
+    font-family: var(--type-mono-telemetry-font-family);
+    font-size: var(--type-mono-telemetry-font-size);
+    line-height: var(--type-mono-telemetry-line-height);
+    font-weight: var(--type-mono-telemetry-font-weight);
+    letter-spacing: var(--type-mono-telemetry-letter-spacing);
+  }
 
-.type-mono-badge {
-  font-family: var(--type-mono-badge-font-family);
-  font-size: var(--type-mono-badge-font-size);
-  line-height: var(--type-mono-badge-line-height);
-  font-weight: var(--type-mono-badge-font-weight);
-  letter-spacing: var(--type-mono-badge-letter-spacing);
-  text-transform: uppercase;
-}
+  .type-mono-badge {
+    font-family: var(--type-mono-badge-font-family);
+    font-size: var(--type-mono-badge-font-size);
+    line-height: var(--type-mono-badge-line-height);
+    font-weight: var(--type-mono-badge-font-weight);
+    letter-spacing: var(--type-mono-badge-letter-spacing);
+    text-transform: uppercase;
+  }
 
-.type-mono-tag {
-  font-family: var(--type-mono-tag-font-family);
-  font-size: var(--type-mono-tag-font-size);
-  line-height: var(--type-mono-tag-line-height);
-  font-weight: var(--type-mono-tag-font-weight);
-  letter-spacing: var(--type-mono-tag-letter-spacing);
-}
+  .type-mono-tag {
+    font-family: var(--type-mono-tag-font-family);
+    font-size: var(--type-mono-tag-font-size);
+    line-height: var(--type-mono-tag-line-height);
+    font-weight: var(--type-mono-tag-font-weight);
+    letter-spacing: var(--type-mono-tag-letter-spacing);
+  }
 
-.type-mono-tag-mcp {
-  font-family: var(--type-mono-tag-mcp-font-family);
-  font-size: var(--type-mono-tag-mcp-font-size);
-  line-height: var(--type-mono-tag-mcp-line-height);
-  font-weight: var(--type-mono-tag-mcp-font-weight);
-  letter-spacing: var(--type-mono-tag-mcp-letter-spacing);
-}
+  .type-mono-tag-mcp {
+    font-family: var(--type-mono-tag-mcp-font-family);
+    font-size: var(--type-mono-tag-mcp-font-size);
+    line-height: var(--type-mono-tag-mcp-line-height);
+    font-weight: var(--type-mono-tag-mcp-font-weight);
+    letter-spacing: var(--type-mono-tag-mcp-letter-spacing);
+  }
 
-.type-mono-code {
-  font-family: var(--type-mono-code-font-family);
-  font-size: var(--type-mono-code-font-size);
-  line-height: var(--type-mono-code-line-height);
-  font-weight: var(--type-mono-code-font-weight);
-  letter-spacing: var(--type-mono-code-letter-spacing);
-}
+  .type-mono-code {
+    font-family: var(--type-mono-code-font-family);
+    font-size: var(--type-mono-code-font-size);
+    line-height: var(--type-mono-code-line-height);
+    font-weight: var(--type-mono-code-font-weight);
+    letter-spacing: var(--type-mono-code-letter-spacing);
+  }
 
-.type-mono-json {
-  font-family: var(--type-mono-json-font-family);
-  font-size: var(--type-mono-json-font-size);
-  line-height: var(--type-mono-json-line-height);
-  font-weight: var(--type-mono-json-font-weight);
-  letter-spacing: var(--type-mono-json-letter-spacing);
-}
+  .type-mono-json {
+    font-family: var(--type-mono-json-font-family);
+    font-size: var(--type-mono-json-font-size);
+    line-height: var(--type-mono-json-line-height);
+    font-weight: var(--type-mono-json-font-weight);
+    letter-spacing: var(--type-mono-json-letter-spacing);
+  }
 
-.type-mono-ticket {
-  font-family: var(--type-mono-ticket-font-family);
-  font-size: var(--type-mono-ticket-font-size);
-  line-height: var(--type-mono-ticket-line-height);
-  font-weight: var(--type-mono-ticket-font-weight);
-  letter-spacing: var(--type-mono-ticket-letter-spacing);
+  .type-mono-ticket {
+    font-family: var(--type-mono-ticket-font-family);
+    font-size: var(--type-mono-ticket-font-size);
+    line-height: var(--type-mono-ticket-line-height);
+    font-weight: var(--type-mono-ticket-font-weight);
+    letter-spacing: var(--type-mono-ticket-letter-spacing);
+  }
 }
