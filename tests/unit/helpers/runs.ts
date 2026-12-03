@@ -102,7 +102,7 @@ export function fitRun(): AgentEvent[] {
         title: "Tech lead",
         period: { from: "2022", to: null },
         scope: "e-commerce, teams of 4–8",
-        proof: [{ id: "project-checkout", title: "Checkout rebuild" }],
+        proof: [{ id: "project-checkout", title: "Checkout rebuild", sample: true }],
       },
     },
     { type: "step-finish", atMs: 560, step: 1, finishReason: "tool-calls", usage: usage(null) },
