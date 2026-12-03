@@ -74,4 +74,6 @@ export const SHEET_RUNS = {
   toolError: "?state=answer&fixture=tool-error-run",
   // A request the route refuses: the loader's run-error and its message, as the board shows it.
   error: "?state=unknown",
+  // An MCP client's run: no gate, no context, one call.
+  mcp: "?state=mcp",
 } as const;

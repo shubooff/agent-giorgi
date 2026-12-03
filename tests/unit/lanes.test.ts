@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lanes, type Segment } from "@/lib/run/lanes";
+import { bySeq, lanes, type Segment } from "@/lib/run/lanes";
 import { reduceAll } from "@/lib/run/reducer";
 import { initialState } from "@/lib/run/state";
 import type { AgentEvent } from "@/lib/schema";
@@ -29,6 +29,12 @@ function atMs(events: readonly AgentEvent[], type: AgentEvent["type"], nth = 0):
 
 function segments(events: readonly AgentEvent[], key: string): readonly Segment[] {
   return timeline(events).rows.find((row) => row.key === key)?.segments ?? [];
+}
+
+// The main run cut after its first call, ended by a run-error: what a live run that failed looks like.
+function erroredRun(): AgentEvent[] {
+  const head = fitRun().slice(0, indexOf(fitRun(), "tool-call") + 1);
+  return [...head, { type: "run-error", seq: head.length, atMs: 2000, message: "stream ended" }];
 }
 
 const RUNS = {
@@ -62,7 +68,14 @@ describe("lanes()", () => {
   it("gate and context segments start and end at the recorded atMs", () => {
     const run = RUNS.fit;
     expect(segments(run, "gate")).toEqual([
-      { kind: "gate", startMs: 0, endMs: atMs(run, "gate-result"), label: "pass", callId: null },
+      {
+        kind: "gate",
+        startMs: 0,
+        endMs: atMs(run, "gate-result"),
+        label: "pass",
+        callId: null,
+        error: false,
+      },
     ]);
     expect(segments(run, "context")).toEqual([
       {
@@ -71,6 +84,7 @@ describe("lanes()", () => {
         endMs: atMs(run, "context-ready"),
         label: "context",
         callId: null,
+        error: false,
       },
     ]);
   });
@@ -104,13 +118,19 @@ describe("lanes()", () => {
     });
   });
 
-  it("a tool error ends its bar at the error's atMs", () => {
+  it("a tool error ends its bar at the error's atMs and marks it", () => {
     const run = RUNS["tool-error"];
     expect(segments(run, "tools-1")[0]).toMatchObject({
       kind: "tool",
       startMs: atMs(run, "tool-call"),
       endMs: atMs(run, "tool-error"),
+      error: true,
     });
+    expect(
+      timeline(RUNS.fit)
+        .rows.flatMap((row) => row.segments)
+        .some((segment) => segment.error),
+    ).toBe(false);
   });
 
   it("an open bar never ends, and a call in flight opens a new lane beside it", () => {
@@ -128,6 +148,7 @@ describe("lanes()", () => {
         endMs: atMs(run, "approval-request"),
         label: "#1 draft_contact",
         callId: "k1",
+        error: false,
       },
     ]);
   });
@@ -152,11 +173,30 @@ describe("lanes()", () => {
     expect(timeline(RUNS.mcp)).toMatchObject({ live: false, nowMs: 46, axisMs: 1000 });
   });
 
-  it("one tick per accepted event, at its atMs; never the answer channel", () => {
+  it("one tick per accepted event, at its atMs; the run state never holds the answer channel", () => {
     const run = RUNS.fit;
     const ticks = timeline(run).ticks;
     const accepted = run.filter((event) => event.type !== "text-delta" && event.type !== "block");
     expect(ticks).toEqual(accepted.map((e) => ({ atMs: e.atMs, type: e.type, seq: e.seq })));
+  });
+
+  it("bySeq ticks the answer channel in seq order and changes no segment (D-044)", () => {
+    const run = RUNS.fit;
+    const accepted = reduceAll(initialState(), run).events;
+    const answer = run.filter((event) => event.type === "text-delta" || event.type === "block");
+    const merged = lanes(bySeq(accepted, answer));
+    expect(merged.ticks).toEqual(run.map((e) => ({ atMs: e.atMs, type: e.type, seq: e.seq })));
+    expect(merged.rows).toEqual(lanes(accepted).rows);
+    expect(merged).toMatchObject({ nowMs: 6080, axisMs: 6080, totalMs: 6080, live: false });
+    expect(bySeq(accepted, [])).toBe(accepted);
+  });
+
+  it("carries run-finish's totalMs, and none before it or after a run-error", () => {
+    expect(timeline(RUNS.fit).totalMs).toBe(6080);
+    expect(timeline(RUNS.mcp).totalMs).toBe(46);
+    expect(timeline(RUNS["fit-live-in-step-3"]).totalMs).toBeNull();
+    expect(timeline(erroredRun()).totalMs).toBeNull();
+    expect(timeline(erroredRun())).toMatchObject({ live: false, nowMs: 2000, axisMs: 2000 });
   });
 
   it("is a function of the events alone: the same events give the same timeline", () => {
@@ -172,6 +212,7 @@ describe("lanes()", () => {
       axisMs: 1000,
       live: false,
       calls: 0,
+      totalMs: null,
     });
   });
 });

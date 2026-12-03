@@ -1,0 +1,121 @@
+/* The run timeline's lanes (U-6; spec 02 section 8, spec 07 section 3.6, the v19 boards). The card,
+   its head, the empty sentence and the axis are in board.css; this file draws the rows, the segments,
+   the ticks, the grid lines and the now line. Every position is a percentage of the axis set inline
+   from lanes(), so nothing here is measured; colour is keyed on `data-seg`, `data-open` and
+   `data-error`. */
+@layer components {
+  /* A row is the label and the track side by side in the lanes' grid. */
+  .run__row {
+    display: contents;
+  }
+  .run__l {
+    font: 400 10px/var(--rh) var(--font-mono);
+    color: var(--color-text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .run__t {
+    position: relative;
+    height: var(--rh);
+    border-radius: var(--radius-badge);
+    background: var(--color-bg-sunken);
+  }
+  .run__t--ev {
+    background: transparent;
+    border-top: var(--border-hairline) dashed var(--color-border-subtle);
+    border-radius: 0;
+  }
+
+  /* Each kind's signal (`--k`) and its dim (`--kd`). */
+  [data-seg="gate"],
+  .tick--eval {
+    --k: var(--color-signal-eval);
+    --kd: var(--color-signal-eval-dim);
+  }
+  [data-seg="context"],
+  .tick--context {
+    --k: var(--color-signal-context);
+    --kd: var(--color-signal-context-dim);
+  }
+  [data-seg="plan"],
+  [data-seg="read"],
+  [data-seg="compose"],
+  .tick--agent {
+    --k: var(--color-signal-agent);
+    --kd: var(--color-signal-agent-dim);
+  }
+  [data-seg="tool"],
+  .tick--tool {
+    --k: var(--color-signal-tool);
+    --kd: var(--color-signal-tool-dim);
+  }
+  [data-seg="hitl"],
+  .seg[data-error],
+  .tick--hitl {
+    --k: var(--color-signal-hitl);
+    --kd: var(--color-signal-hitl-dim);
+  }
+
+  /* A segment: closed in its kind's dim, open in the full signal. The padding never widens a short
+     bar past its measured duration (`--w` is its width). */
+  .seg {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    min-width: 3px;
+    box-sizing: border-box;
+    border-radius: 3px;
+    background: var(--kd);
+    color: var(--color-text-primary);
+    padding: 0 min(6px, calc(var(--w, 12px) / 2));
+    font: 500 10px/calc(var(--rh) - 6px) var(--font-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition:
+      background-color var(--duration-status) var(--ease-standard),
+      color var(--duration-status) var(--ease-standard);
+  }
+  .seg[data-open] {
+    background: var(--k);
+    color: var(--color-bg-canvas);
+  }
+
+  /* One tick per event at its atMs; the latest, while the run is open, in the full signal. */
+  .tick {
+    position: absolute;
+    top: 25%;
+    width: 2px;
+    height: 50%;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--kd);
+  }
+  .tick[data-open] {
+    background: var(--k);
+  }
+
+  /* The grid lines at a quarter, a half and three quarters, and the now line at the last event:
+     both over the tracks only (the label column and its gap are 74px). */
+  .run__grid,
+  .run__now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(74px + (100% - 74px) * var(--f, 0));
+    width: 1px;
+    pointer-events: none;
+  }
+  .run__grid {
+    background: var(--color-border-subtle);
+    opacity: 0.6;
+  }
+  .run__now {
+    background: var(--color-signal-agent);
+    opacity: 0;
+  }
+  .run__lanes[data-open] .run__now {
+    opacity: 0.8;
+  }
+}

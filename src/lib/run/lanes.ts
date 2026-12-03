@@ -2,7 +2,9 @@ import type { AgentEvent, AgentEventType, ToolCallEvent } from "@/lib/schema";
 
 // Spec 02 §8. The run timeline, from the events alone: every start and end is an event's recorded
 // atMs, so the axis is measured run time (D-028) and a paced replay or reduced motion changes no
-// number on it (rule 3).
+// number on it (rule 3). The rows read only the run's own events; the events row ticks every event
+// it is given, so a caller that merges the answer channel in (`bySeq`, D-044) ticks the text and
+// the cards too, as the boards draw them, while every segment stays the same.
 
 export type SegmentKind = "gate" | "context" | "plan" | "read" | "compose" | "tool" | "hitl";
 export type RowKey = "gate" | "context" | "agent" | `tools-${number}`;
@@ -14,6 +16,9 @@ export type Segment = {
   readonly endMs: number | null;
   readonly label: string;
   readonly callId: string | null;
+  // True when a tool-error closed the segment; an open segment of a finished run is marked by its
+  // null end, not here.
+  readonly error: boolean;
 };
 
 export type Row = {
@@ -31,6 +36,8 @@ export type Timeline = {
   readonly axisMs: number;
   readonly live: boolean;
   readonly calls: number;
+  // run-finish's totalMs, as carried; null before it and after a run-error.
+  readonly totalMs: number | null;
 };
 
 // v18's axis constants: layout values, not timings.
@@ -63,6 +70,7 @@ function gateRow(events: readonly AgentEvent[]): Row | null {
         endMs: gate?.atMs ?? null,
         label: gate?.type === "gate-result" ? gate.verdict : "gate",
         callId: null,
+        error: false,
       },
     ],
   };
@@ -82,6 +90,7 @@ function contextRow(events: readonly AgentEvent[]): Row | null {
         endMs: ready?.atMs ?? null,
         label: "context",
         callId: null,
+        error: false,
       },
     ],
   };
@@ -134,6 +143,7 @@ function agentRow(events: readonly AgentEvent[], live: boolean): Row | null {
         endMs: span.firstCallMs ?? span.finishMs,
         label: "plan",
         callId: null,
+        error: false,
       });
       return;
     }
@@ -146,6 +156,7 @@ function agentRow(events: readonly AgentEvent[], live: boolean): Row | null {
         endMs: span.firstCallMs,
         label: "read",
         callId: null,
+        error: false,
       });
     } else {
       segments.push({
@@ -154,6 +165,7 @@ function agentRow(events: readonly AgentEvent[], live: boolean): Row | null {
         endMs: span.finishMs,
         label: "compose",
         callId: null,
+        error: false,
       });
     }
   });
@@ -166,6 +178,7 @@ function agentRow(events: readonly AgentEvent[], live: boolean): Row | null {
       endMs: null,
       label: "read",
       callId: null,
+      error: false,
     });
   }
   return { key: "agent", label: "agent", segments };
@@ -190,6 +203,7 @@ function toolRows(events: readonly AgentEvent[]): readonly Row[] {
       endMs: end?.atMs ?? null,
       label: `#${index + 1} ${call.tool}`,
       callId: call.callId,
+      error: end?.type === "tool-error",
     };
     // Greedy packing: the first lane whose last bar ended at or before this start; an open bar
     // never ends.
@@ -233,5 +247,16 @@ export function lanes(all: readonly AgentEvent[]): Timeline {
     axisMs,
     live,
     calls: events.filter((event) => event.type === "tool-call").length,
+    totalMs,
   };
+}
+
+// The run store's events and the answer accumulator's `text-delta` and `block` events are two lists
+// (rule 2); the timeline takes them as one, in `seq` order, as the Trace tab does (spec 03 §7).
+export function bySeq(
+  run: readonly AgentEvent[],
+  answer: readonly AgentEvent[],
+): readonly AgentEvent[] {
+  if (answer.length === 0) return run;
+  return [...run, ...answer].toSorted((a, b) => a.seq - b.seq);
 }
