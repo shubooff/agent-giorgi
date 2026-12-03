@@ -12,6 +12,21 @@
 // rest with the issue that now finishes them: the top bar's version tag (U-11) also sets the phone
 // board's first row, and the open drawer of the welcome boards dims two columns (U-7).
 //
+// U-5 (#105) built the gate, the loop, the context cards and the tool cards in every status, and
+// compared the running, answer, trace and MCP boards by hand against a local production build. It
+// made the three running boards `active` and flipped what matched. What still fails names the
+// task that finishes it: the running agent card's think line needs the answer accumulator (U-7), and
+// the phone boards sit 8 px high until the version tag sets the top bar's first row (U-11).
+//
+// The review of batch b-7 (D-043 item 5) measured each region's effective opacity, its own times
+// every ancestor's: on the welcome, answer, trace and MCP boards at 1440 and 820 the open drawer
+// sets 0.5 on the column wrappers, so every region of all three columns is drawn at half opacity,
+// and the page draws them at 1 until U-7 (#107) builds the drawer. U-2 and U-5 had compared each
+// region's own subtree, which does not hold the dim, and enforced the middle column's ask, gate,
+// agent and timeline; they are `expected-fail` on #107 again. A board is `active` only while it
+// holds an enforced region (spec 08 section 4), so those eight boards stay `pending`, and the idle
+// and running phone boards, whose regions all wait for U-11, are `pending` too.
+//
 // The boards are captured agent-v19 markup and carry no `data-region`, so `boardSelector` is
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
 // task that builds them (spec 09 section 7.2); none is listed yet.
@@ -194,10 +209,10 @@ export const boards: readonly Board[] = [
     regions: [
       region("top-bar", 111), // U-11
       region("context", 107), // U-2 built it; U-7 dims it behind the open drawer
-      enforced("ask"), // U-2
-      enforced("gate"), // U-2
-      enforced("agent"), // U-2
-      enforced("timeline"), // U-2
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("timeline", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("tools", 107), // U-2 built it; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
@@ -213,20 +228,19 @@ export const boards: readonly Board[] = [
     route: "/?state=running",
     viewport: { width: 1440, height: 900 },
     owner: "U-5",
-    status: "pending",
-    reason: "the page is not built yet: U-5 (#105) builds this state",
+    status: "active",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      enforced("context"), // U-5
+      enforced("ask"), // U-2
+      enforced("gate"), // U-5
+      region("agent", 107), // U-5 built it; the think line's text waits for the answer accumulator (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      enforced("tools"), // U-5
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "answer@1440",
@@ -240,17 +254,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-7 (#107) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      region("context", 107), // U-5 built its states; U-7 dims it behind the open drawer
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "trace@1440",
@@ -264,17 +278,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-8 (#108) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      region("context", 107), // U-5 built its states; U-7 dims it behind the open drawer
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 108), // U-8
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "mcp@1440",
@@ -288,17 +302,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-12 (#112) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      region("context", 107), // U-5 built its states; U-7 dims it behind the open drawer
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "colophon@1440",
@@ -378,10 +392,10 @@ export const boards: readonly Board[] = [
     regions: [
       region("top-bar", 111), // U-11
       region("context", 107), // U-2 built it; U-7 dims it behind the open drawer
-      enforced("ask"), // U-2
-      enforced("gate"), // U-2
-      enforced("agent"), // U-2
-      enforced("timeline"), // U-2
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("timeline", 107), // U-2 built it; the open drawer dims the column (U-7)
       region("tools", 107), // U-2 built it; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
@@ -397,20 +411,19 @@ export const boards: readonly Board[] = [
     route: "/?state=running",
     viewport: { width: 820, height: 1180 },
     owner: "U-5",
-    status: "pending",
-    reason: "the page is not built yet: U-5 (#105) builds this state",
+    status: "active",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      enforced("context"), // U-5
+      enforced("ask"), // U-2
+      enforced("gate"), // U-5
+      region("agent", 107), // U-5 built it; the think line's text waits for the answer accumulator (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      enforced("tools"), // U-5
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "answer@820",
@@ -424,17 +437,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-7 (#107) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      region("context", 107), // U-5 built its states; U-7 dims it behind the open drawer
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "trace@820",
@@ -448,17 +461,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-8 (#108) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      region("context", 107), // U-5 built its states; U-7 dims it behind the open drawer
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 108), // U-8
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "mcp@820",
@@ -472,17 +485,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-12 (#112) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11; the run state matches (U-5)
+      region("context", 107), // U-5 built its states; U-7 dims it behind the open drawer
+      region("ask", 107), // U-2 built it; the open drawer dims the column (U-7)
+      region("gate", 107), // U-5 built it; the open drawer dims the column (U-7)
+      region("agent", 107), // U-5 built it; the open drawer dims the column (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 107), // U-5 built its states; U-7 dims it behind the open drawer
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "colophon@820",
@@ -534,7 +547,9 @@ export const boards: readonly Board[] = [
     route: "/?state=idle",
     viewport: { width: 390, height: 1954 },
     owner: "U-2",
-    status: "active",
+    status: "pending",
+    reason:
+      "every region waits for U-11 (#111): the page sits 8 px high until the version tag sets the top bar's first row",
     regions: [
       region("top-bar", 111), // U-11
       region("context", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
@@ -582,19 +597,20 @@ export const boards: readonly Board[] = [
     viewport: { width: 390, height: 1797 },
     owner: "U-5",
     status: "pending",
-    reason: "the page is not built yet: U-5 (#105) builds this state",
+    reason:
+      "every region waits for U-11 (#111): the page sits 8 px high until the version tag sets the top bar's first row",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11
+      region("context", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("agent", 111), // U-5 built it; 8 px high until U-11, and the think line's text waits for the answer accumulator (U-7)
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "answer@390",
@@ -608,17 +624,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-7 (#107) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11
+      region("context", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "trace@390",
@@ -632,17 +648,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-8 (#108) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11
+      region("context", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 108), // U-8
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "mcp@390",
@@ -656,17 +672,17 @@ export const boards: readonly Board[] = [
     status: "pending",
     reason: "the page is not built yet: U-12 (#112) builds this state",
     regions: [
-      region("top-bar", 105), // U-5
-      region("context", 105), // U-5
-      region("ask", 102), // U-2
-      region("gate", 105), // U-5
-      region("agent", 105), // U-5
+      region("top-bar", 111), // U-11
+      region("context", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("ask", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("gate", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
+      region("agent", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("timeline", 106), // U-6
-      region("tools", 105), // U-5
+      region("tools", 111), // U-5 built its states; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 112), // U-12
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "colophon@390",

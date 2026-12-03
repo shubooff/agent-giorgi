@@ -1,3 +1,9 @@
+// Server only (review of batch b-7, finding 9). A client module that imported this file shipped it
+// whole into `.next/static/`, with every server variable's name and its `process.env` read. Next.js
+// handles `server-only` itself, without the package: a client import is a build error. A client
+// component gets what it needs as a prop from a server component, as the state route's runner gets
+// its presets (spec 00 section 6). `pnpm check:routes` greps the build for the server names.
+import "server-only";
 import * as z from "zod";
 
 const onOff = z.enum(["on", "off"]);
@@ -93,7 +99,8 @@ function onFirstRead<T extends object>(keys: readonly (keyof T)[], parse: () => 
 // and `/e2e/states` exist must not depend on the site origin: a build takes no environment, so
 // asking through `publicEnv` would make `pnpm build` demand a variable the question does not
 // involve. It stays a row of `PublicEnvSchema` as well, so the parsed table still lists every
-// variable this file reads (rule 10).
+// variable this file reads (rule 10). Server components read it; the state route's client runner
+// learns it only from the presets `page.tsx` hands it, which are null without the flag.
 export const e2e: boolean = process.env.NEXT_PUBLIC_E2E === "1";
 
 export const env: ServerEnv = onFirstRead(

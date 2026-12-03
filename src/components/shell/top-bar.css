@@ -69,6 +69,26 @@
     border-radius: 50%;
     background: currentColor;
   }
+  /* The run state's four values (spec 07 section 3.1). The colour moves over `status`; the dot
+     blinks while busy (keyframes in board.css). An error adds the triangle beside its word. */
+  .state {
+    transition: color var(--duration-status) var(--ease-standard);
+  }
+  .state[data-s="busy"] {
+    color: var(--color-signal-agent);
+  }
+  .state[data-s="busy"] i {
+    animation: blink var(--duration-blink) var(--ease-blink) infinite;
+  }
+  .state[data-s="done"] {
+    color: var(--color-signal-eval);
+  }
+  .state[data-s="error"] {
+    color: var(--color-signal-hitl);
+  }
+  .state .ico {
+    margin-left: -2px;
+  }
   /* Visible at every width (rule 4; spec 02 section 13). */
   .badge {
     color: var(--color-text-faint);

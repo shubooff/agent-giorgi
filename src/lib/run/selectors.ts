@@ -93,6 +93,16 @@ export function meter(state: RunState): string {
   return `${plural(state.callOrder.length, "call", "calls")} · ${formatMs(state.totalMs)}`;
 }
 
+// The think line (spec 02 §7.2, D-042 item 2 as amended by D-043): the config's idle sentence before
+// any run; after a `run-error`, that event's message, which is the one place on the board it is
+// true (spec 07 §4.1, `run-error` 1a); otherwise empty until the answer accumulator (U-7) gives it
+// the text the model wrote in the current step. Never a phrase of its own (rule 3).
+export function thinkLine(state: RunState, idle: string): string {
+  if (state.status === "idle") return idle;
+  if (state.status === "error") return state.errorMessage ?? "";
+  return "";
+}
+
 export type GateCard = {
   readonly s: GateStatus;
   readonly verdict: string;
@@ -145,7 +155,7 @@ export function toolCard(
   const has = (status: CallState["status"]): boolean =>
     calls.some((call) => call.status === status);
   if (has("awaiting-approval")) return { s: "awaiting", line: null };
-  if (has("sending")) return { s: "sending", line: null };
+  if (has("sending")) return { s: "sending", line: "sending" };
   // A live call wins over an earlier error, so a retry shows as running (rule 7, D-039).
   if (!hasEnded(state) && has("open")) return { s: "active", line: null };
   // An open call after the run finished never got its result: the card says so.
@@ -153,7 +163,7 @@ export function toolCard(
     (call) => call.status === "error" || (call.status === "open" && hasEnded(state)),
   );
   if (failed !== undefined) return { s: "error", line: failed.message ?? "no result" };
-  if (has("denied")) return { s: "denied", line: null };
+  if (has("denied")) return { s: "denied", line: "denied" };
   if (has("done")) return { s: "done", line: null };
   return { s: state.status === "idle" ? "idle" : "quiet", line: null };
 }
@@ -203,12 +213,18 @@ export function contextCard(
     case "profile": {
       // The provider reports cached input only at a step's end; a null or a zero says nothing.
       const cached = cachedTokens(state);
-      return { s: base, line: cached > 0 ? `cache hit · ${cached} tokens` : caption };
+      return {
+        s: base,
+        line: cached > 0 ? `cache hit · ${cached.toLocaleString("en-US")} tokens` : caption,
+      };
     }
     case "tools":
       return {
         s: assembled && loopPhase(state) === "plan" ? "active" : base,
-        line: context === null ? caption : plural(context.toolCount, "tool", "tools"),
+        line:
+          context === null
+            ? caption
+            : `${plural(context.toolCount, "tool", "tools")} · JSON schemas`,
       };
     case "limits": {
       const last = lastStep(state);

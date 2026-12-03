@@ -35,13 +35,10 @@ import {
   contactDenied,
   contactRun,
   contactSendFailed,
-  evaluatedRun,
-  evalWith,
+  fixture,
+  FIXTURE_NAMES,
   fitRun,
   indexOf,
-  mcpRun,
-  refusedRun,
-  toolErrorRun,
 } from "./helpers/runs";
 
 // Issue #145. Spec 01 §1.2's schemas are the one list of each status; spec 02 §7's selectors return
@@ -52,18 +49,12 @@ import {
 
 const config: RunConfig = agentConfig;
 
-// Every state of every stand-in run, from the first event on, plus the cases no whole run reaches:
+// Every state of every fixture and contact run, from the first event on, plus the cases no whole run reaches:
 // a run-error mid-run, a run-error between a passing gate and context-ready, and a call left open
 // by run-finish.
 function corpus(): RunState[] {
   const runs: AgentEvent[][] = [
-    fitRun(),
-    evaluatedRun(),
-    evaluatedRun(evalWith("grounding", "cited project-x, which no tool returned")),
-    evaluatedRun(evalWith("tool-use", "no tool was called")),
-    refusedRun(),
-    toolErrorRun(),
-    mcpRun(),
+    ...FIXTURE_NAMES.map((name) => [...fixture(name).events]),
     contactRun(),
     contactApproved(),
     contactDenied(),

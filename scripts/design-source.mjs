@@ -12,7 +12,9 @@
 // records beside it survive a re-record. B-6 added the manifest checks: the board set of
 // design/source/canvas/canvas.json against `design/manifest.ts` (ids, file names and sizes), an
 // `expected-fail` region without an issue, and incomplete waivers or waivers that name a region the
-// board does not have. They run in both modes. Whether a waiver still matches an element can only
+// board does not have. The review of batch b-7 added the status rule of spec 08 section 4: a
+// `pending` board enforces no region and an `active` one enforces at least one. They run in both
+// modes. Whether a waiver still matches an element can only
 // be told by the extractor (spec 08 section 5.1), so that part waits for `pnpm test:design`.
 // Until design/ is pinned at all, `--check` says so and passes, because the commit hook runs it on
 // every commit.
@@ -79,6 +81,15 @@ async function manifestProblems() {
       problems.push(`manifest: ${b.id}'s id and its board's width disagree`);
     if (b.status === "pending" && !b.reason)
       problems.push(`manifest: ${b.id} is pending with no reason`);
+    // Spec 08 section 4: `pending` runs nothing and `active` runs its regions, so a pending board
+    // with an enforced region would never check it, and an active board without one checks nothing.
+    const enforcedRegions = b.regions.filter((r) => r.status === "enforced").length;
+    if (b.status === "pending" && enforcedRegions > 0)
+      problems.push(
+        `manifest: ${b.id} is pending but enforces ${enforcedRegions} region(s), which would never run`,
+      );
+    if (b.status === "active" && enforcedRegions === 0)
+      problems.push(`manifest: ${b.id} is active but enforces no region`);
     const names = new Set(b.regions.map((r) => r.region));
     for (const r of b.regions) {
       if (r.status === "expected-fail" && !Number.isInteger(r.issue))

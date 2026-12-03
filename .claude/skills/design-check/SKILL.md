@@ -118,6 +118,19 @@ Read the two `get box` outputs and the two `get styles` outputs against each oth
   computed font, `gap: normal` as `0px`, lengths rounded to 0.5 px, `font-family` as the first
   available family, a `color-mix()` as the colour it computes to.
 - Write each difference as one line, board value first: `button "get_roles" height 64 → 66`.
+- **Opacity and filters are effective, not own** (spec 08 §5.1, D-043). `get styles` on a region
+  reads only the region's own `opacity`, and a board can dim a whole column on a wrapper outside it
+  (the open drawer sets 0.5 on the columns of the welcome, answer, trace and MCP boards). On both
+  sides, multiply the region's opacity by every ancestor's and list every ancestor's `filter`:
+  ```bash
+  pnpm exec agent-browser eval "(() => { let o = 1; const f = [];
+    for (let n = document.querySelector('#guard'); n; n = n.parentElement) {
+      const cs = getComputedStyle(n); o *= parseFloat(cs.opacity);
+      if (cs.filter !== 'none') f.push(cs.filter); }
+    return JSON.stringify({ opacity: o, filters: f }); })()"
+  ```
+  A region whose effective opacity or filters differ is a difference, however well its subtree
+  matches.
 
 For the elements inside the region, take an accessibility snapshot of each side and compare them.
 Elements match by role and accessible name; where a role takes no name, by spec 02 §2's

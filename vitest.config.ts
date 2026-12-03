@@ -5,7 +5,18 @@ export default defineConfig({
   // tsconfig's "@/*" paths are a bundler feature; Vitest needs its own alias for the modules under
   // src/ that use them.
   resolve: {
-    alias: [{ find: /^@\//, replacement: `${path.resolve(import.meta.dirname, "src")}/` }],
+    alias: [
+      { find: /^@\//, replacement: `${path.resolve(import.meta.dirname, "src")}/` },
+      // `src/env.ts` imports `server-only`, which Next.js resolves itself (no package is installed).
+      // The unit tests run on the server's side of that line, so they get Next's own empty module.
+      {
+        find: /^server-only$/,
+        replacement: path.resolve(
+          import.meta.dirname,
+          "node_modules/next/dist/compiled/server-only/empty.js",
+        ),
+      },
+    ],
   },
   test: {
     include: ["tests/unit/**/*.test.ts"],

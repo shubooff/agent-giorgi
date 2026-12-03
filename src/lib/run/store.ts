@@ -3,19 +3,21 @@
 import { createContext, createElement, type ReactNode, useContext, useState } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { createStore, type StoreApi } from "zustand/vanilla";
 import type {
   AgentEvent,
-  BlockEvent,
   ContextCardId,
   ContextCardStatus,
   LoopStepStatus,
-  TextDeltaEvent,
   ToolCardStatus,
   ToolName,
 } from "@/lib/schema";
 import { lanes, type Timeline } from "./lanes";
-import { reduce } from "./reducer";
+import {
+  createRunStore,
+  type RunStore,
+  type RunStoreOptions,
+  type RunStoreState,
+} from "./run-store";
 import {
   type CardView,
   contextCard,
@@ -29,39 +31,18 @@ import {
   type RunLabel,
   runStateLabel,
   stepCounter,
+  thinkLine,
   toolCard,
 } from "./selectors";
-import { initialState, type RunState } from "./state";
+import type { RunState } from "./state";
 
-export type RunStoreState = {
-  readonly run: RunState;
-  // The one mutator (rule 2): it takes an event of the union and nothing else.
-  readonly apply: (event: AgentEvent) => void;
-};
-
-export type RunStore = StoreApi<RunStoreState>;
-
-export type AnswerEvent = TextDeltaEvent | BlockEvent;
-
-export type RunStoreOptions = {
-  // The answer accumulator's way in (spec 02 §9.3): text and cards go there, never to the reducer.
-  readonly onAnswer?: (event: AnswerEvent) => void;
-};
-
-export function createRunStore(options: RunStoreOptions = {}): RunStore {
-  return createStore<RunStoreState>()((set, get) => ({
-    run: initialState(),
-    apply: (event: AgentEvent) => {
-      if (event.type === "text-delta" || event.type === "block") {
-        options.onAnswer?.(event);
-        return;
-      }
-      const current = get().run;
-      const next = reduce(current, event);
-      if (next !== current) set({ run: next });
-    },
-  }));
-}
+export {
+  type AnswerEvent,
+  createRunStore,
+  type RunStore,
+  type RunStoreOptions,
+  type RunStoreState,
+} from "./run-store";
 
 type RunContext = { readonly store: RunStore; readonly config: RunConfig };
 
@@ -134,6 +115,10 @@ export function useLoop(): {
 
 export function useStepCounter(): string {
   return useRun(stepCounter);
+}
+
+export function useThinkLine(idle: string): string {
+  return useRun((run) => thinkLine(run, idle));
 }
 
 export function useMeter(): string {

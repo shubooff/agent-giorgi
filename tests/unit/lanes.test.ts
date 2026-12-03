@@ -7,7 +7,9 @@ import {
   contactApproved,
   contactDenied,
   contactRun,
+  FIXTURE_NAMES,
   fitRun,
+  fixture,
   indexOf,
   mcpRun,
   refusedRun,
@@ -41,9 +43,20 @@ const RUNS = {
   "contact-denied": contactDenied(),
 };
 
+// Every named fixture of spec 03 section 9.1, two live prefixes of the main run, and the contact
+// runs, which stay in code (spec 03 section 8.1).
+const SNAPSHOTS: Readonly<Record<string, readonly AgentEvent[]>> = {
+  ...Object.fromEntries(FIXTURE_NAMES.map((name) => [name, fixture(name).events])),
+  "fit-run-live-after-step-1": RUNS["fit-live-after-step-1"],
+  "fit-run-live-in-step-3": RUNS["fit-live-in-step-3"],
+  contact: RUNS.contact,
+  "contact-approved": RUNS["contact-approved"],
+  "contact-denied": RUNS["contact-denied"],
+};
+
 describe("lanes()", () => {
-  it.each(Object.keys(RUNS))("the lanes of %s match the committed snapshot", (name) => {
-    expect(timeline(RUNS[name as keyof typeof RUNS])).toMatchSnapshot();
+  it.each(Object.keys(SNAPSHOTS))("the lanes of %s match the committed snapshot", (name) => {
+    expect(timeline(SNAPSHOTS[name] ?? [])).toMatchSnapshot();
   });
 
   it("gate and context segments start and end at the recorded atMs", () => {
@@ -79,7 +92,7 @@ describe("lanes()", () => {
   it("three concurrent calls pack into three lanes; a later call reuses the first free one", () => {
     const rows = timeline(RUNS.fit).rows.filter((row) => row.key.startsWith("tools-"));
     expect(rows.map((row) => [row.key, row.label, row.segments.map((s) => s.label)])).toEqual([
-      ["tools-1", "tools", ["#1 get_roles", "#4 get_about"]],
+      ["tools-1", "tools", ["#1 get_roles", "#4 get_projects"]],
       ["tools-2", "", ["#2 get_skills"]],
       ["tools-3", "", ["#3 get_projects"]],
     ]);
@@ -132,11 +145,11 @@ describe("lanes()", () => {
 
   it("the axis: max(1500, now × 1.12) while live, max(1000, totalMs) once done", () => {
     const early = timeline(RUNS.fit.slice(0, 3));
-    expect(early).toMatchObject({ live: true, nowMs: 55, axisMs: 1500 });
+    expect(early).toMatchObject({ live: true, nowMs: 1180, axisMs: 1500 });
     const late = timeline(RUNS["fit-live-in-step-3"]);
-    expect(late).toMatchObject({ live: true, nowMs: 1500, axisMs: 1500 * 1.12 });
-    expect(timeline(RUNS.fit)).toMatchObject({ live: false, nowMs: 2120, axisMs: 2120, calls: 4 });
-    expect(timeline(RUNS.mcp)).toMatchObject({ live: false, axisMs: 1000 });
+    expect(late).toMatchObject({ live: true, nowMs: 4190, axisMs: 4190 * 1.12 });
+    expect(timeline(RUNS.fit)).toMatchObject({ live: false, nowMs: 6080, axisMs: 6080, calls: 4 });
+    expect(timeline(RUNS.mcp)).toMatchObject({ live: false, nowMs: 46, axisMs: 1000 });
   });
 
   it("one tick per accepted event, at its atMs; never the answer channel", () => {
