@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { AgentEvent, BlockEvent, TextDeltaEvent } from "@/lib/schema";
+import type { AgentEvent } from "@/lib/schema";
+import type { AnswerEvent } from "./answer";
 import { reduce } from "./reducer";
 import { initialState, type RunState } from "./state";
 
@@ -15,11 +16,13 @@ export type RunStoreState = {
 
 export type RunStore = StoreApi<RunStoreState>;
 
-export type AnswerEvent = TextDeltaEvent | BlockEvent;
+export type { AnswerEvent } from "./answer";
 
 export type RunStoreOptions = {
-  // The answer accumulator's way in (spec 02 §9.3): text and cards go there, never to the reducer.
-  readonly onAnswer?: (event: AnswerEvent) => void;
+  // The answer accumulator's way in (spec 02 §9.3): text and cards go there, never to the reducer,
+  // with the run state as it stood when they arrived, so the accumulator knows the run and the open
+  // step without seeing the events that set them (D-045).
+  readonly onAnswer?: (event: AnswerEvent, run: RunState) => void;
 };
 
 export function createRunStore(options: RunStoreOptions = {}): RunStore {
@@ -27,7 +30,7 @@ export function createRunStore(options: RunStoreOptions = {}): RunStore {
     run: initialState(),
     apply: (event: AgentEvent) => {
       if (event.type === "text-delta" || event.type === "block") {
-        options.onAnswer?.(event);
+        options.onAnswer?.(event, get().run);
         return;
       }
       const current = get().run;

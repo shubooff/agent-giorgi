@@ -82,6 +82,18 @@ const PRESETS: Readonly<Record<string, Preset>> = {
   colophon: AT_REST,
 };
 
+// The drawer each state opens with (spec 03 section 9.2): `data-drawer` and the selected tab.
+const DRAWER: Readonly<Record<string, readonly [drawer: string, tab: string]>> = {
+  boot: ["closed", "Answer"],
+  idle: ["closed", "Answer"],
+  welcome: ["open", "Answer"],
+  running: ["closed", "Answer"],
+  answer: ["open", "Answer"],
+  trace: ["open", "Trace"],
+  mcp: ["open", "MCP"],
+  colophon: ["open", "Colophon"],
+};
+
 const LOOP = ["plan", "call", "read", "answer"] as const;
 const CONTEXT = ["who", "profile", "question", "rules", "tools", "format", "limits"] as const;
 const TOOLS = ["get_about", "get_skills", "get_projects", "get_roles", "get_lab", "draft_contact"];
@@ -135,8 +147,15 @@ for (const viewport of VIEWPORTS) {
       for (const tool of TOOLS) {
         const expected =
           tool === "get_lab" ? "later" : (preset.toolsExcept?.[tool] ?? preset.tools);
-        await expect(page.locator(`[data-tool="${tool}"]`)).toHaveAttribute("data-s", expected);
+        await expect(page.locator(`.tool[data-tool="${tool}"]`)).toHaveAttribute(
+          "data-s",
+          expected,
+        );
       }
+
+      const [drawer, tab] = DRAWER[state] ?? ["", ""];
+      await expect(page.locator('[data-region="drawer"]')).toHaveAttribute("data-drawer", drawer);
+      await expect(page.getByRole("tab", { selected: true })).toHaveText(new RegExp(`^${tab}`));
     });
   }
 }
@@ -229,14 +248,14 @@ test("a refused gate shows the failing check, its verdict and the error icon", a
   );
   // No context was assembled and no tool was called.
   await expect(page.locator('[data-context="who"]')).toHaveAttribute("data-s", "idle");
-  await expect(page.locator('[data-tool="get_skills"]')).toHaveAttribute("data-s", "quiet");
+  await expect(page.locator('.tool[data-tool="get_skills"]')).toHaveAttribute("data-s", "quiet");
 });
 
 test("a tool error replaces the caption with its message and keeps the caption in the name", async ({
   page,
 }) => {
   await page.goto("/?state=answer&fixture=tool-error-run");
-  const card = page.locator('[data-tool="get_projects"]');
+  const card = page.locator('.tool[data-tool="get_projects"]');
   await expect(card).toHaveAttribute("data-s", "error");
   await expect(card.locator(".tool__note")).toBeVisible();
   await expect(card.locator(".tool__note")).toContainText("did not answer");
@@ -250,7 +269,7 @@ test("under reduced motion a running board animates nothing and reaches the same
   await page.goto("/?state=running");
   await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "running");
   await expect(page.locator('[data-step="call"]')).toHaveAttribute("data-s", "active");
-  await expect(page.locator('[data-tool="get_skills"]')).toHaveAttribute("data-s", "active");
+  await expect(page.locator('.tool[data-tool="get_skills"]')).toHaveAttribute("data-s", "active");
   const running = await page.evaluate(() =>
     document.getAnimations().map((animation) => animation.constructor.name),
   );
@@ -270,10 +289,10 @@ test("without reduced motion the live states loop on the motion tokens", async (
     .poll(() => timing('[data-step="call"]', "::after"))
     .toBe("sweep 1.1s cubic-bezier(0.2, 0, 0, 1) infinite");
   await expect
-    .poll(() => timing('[data-tool="get_skills"] .tool__h i'))
+    .poll(() => timing('.tool[data-tool="get_skills"] .tool__h i'))
     .toBe("blink 0.7s steps(2, jump-none) infinite");
   await expect
-    .poll(() => timing('[data-tool="get_skills"]', "::after"))
+    .poll(() => timing('.tool[data-tool="get_skills"]', "::after"))
     .toBe("scan 0.9s linear infinite");
   await expect
     .poll(() => timing('[data-part="run-state"] i'))

@@ -318,6 +318,17 @@ const agentConfig: AgentConfig = parseOrThrow(
         startLabel: "start",
         start: ["fit", "projects", "skills"],
       },
+      answer: {
+        kicker: "answer",
+        composing: "composing",
+        refused: "refused",
+        error: "error",
+        sources: "sources",
+        next: "next",
+        sample: "sample",
+        proof: "Proof",
+        present: "now",
+      },
       trace: {
         empty:
           "No run yet. Every event of the next run lands here: the same events the page animates.",

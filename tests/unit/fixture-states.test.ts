@@ -51,7 +51,9 @@ describe("the state route", () => {
   it.each(STATE_NAMES.map((name) => [name]))("?state=%s reaches its preset", async (name) => {
     const preset = STATE_PRESETS[name];
     const run = await open(`?state=${name}`);
-    expect(run.ui).toEqual([preset.ui]);
+    // Before the run, and again once it has stopped, so the drawer's own reactions to the run's
+    // transitions never outlast the preset (spec 03 section 9.2, D-045).
+    expect(run.ui).toEqual(preset.fixture === null ? [preset.ui] : [preset.ui, preset.ui]);
     if (preset.fixture === null) {
       expect(run.outcome).toEqual({ kind: "ready", state: name, played: null });
       expect(run.events).toEqual([]);

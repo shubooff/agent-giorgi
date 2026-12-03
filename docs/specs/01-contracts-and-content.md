@@ -162,6 +162,7 @@ UiSchema = z.strictObject({                // every word the page shows that is 
   tools:    { label, title, note },
   drawer:   { label, tabsLabel, tabs: [{ tab: DrawerTab, label }] × 4, status, toggle },
   welcome:  { kicker, title, line, cards: [{ kicker, title, text }] ≤ 3, startLabel, start: QueryId[≤ 3] },
+  answer:   { kicker, composing, refused, error, sources, next, sample, proof, present },
   trace:    { empty },
   mcp:      { kicker, title, line, tag, exposure: { exposed, later, never } },
   colophon: { kicker, title, line, sourceLabel },

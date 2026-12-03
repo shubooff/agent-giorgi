@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { type AgentEvent, DrawerTabSchema } from "@/lib/schema";
+import { reduce } from "@/lib/run/reducer";
+import { initialState, type RunState } from "@/lib/run/state";
+import { drawerHeight, drawerOnCards, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
+import { createUiStore, initialUi } from "@/lib/ui/store";
+import { fitRun, mcpRun, refusedRun } from "./helpers/runs";
+
+// Spec 03 section 5.1: the tablist's keys, the open height, and the UI store that holds the drawer.
+
+const TABS = DrawerTabSchema.options;
+
+describe("the drawer's tabs", () => {
+  it("move with Left and Right, wrapping, and jump with Home and End", () => {
+    expect(tabForKey(TABS, "answer", "ArrowRight")).toBe("trace");
+    expect(tabForKey(TABS, "colophon", "ArrowRight")).toBe("answer");
+    expect(tabForKey(TABS, "answer", "ArrowLeft")).toBe("colophon");
+    expect(tabForKey(TABS, "mcp", "ArrowLeft")).toBe("trace");
+    expect(tabForKey(TABS, "mcp", "Home")).toBe("answer");
+    expect(tabForKey(TABS, "trace", "End")).toBe("colophon");
+  });
+
+  it("select nothing on any other key", () => {
+    for (const key of ["ArrowUp", "ArrowDown", "Enter", " ", "Tab", "a"]) {
+      expect(tabForKey(TABS, "trace", key)).toBeNull();
+    }
+  });
+});
+
+describe("the open height", () => {
+  it("fits the panel between 260 px and the cap", () => {
+    // v18's numbers: the head, the panel with the body's padding, 2 px.
+    expect(drawerHeight(52, 439, 844)).toBe(493);
+    expect(drawerHeight(52, 100, 844)).toBe(260);
+    expect(drawerHeight(52, 900, 844)).toBe(540);
+  });
+
+  it("never caps below 320 px", () => {
+    expect(drawerHeight(52, 900, 300)).toBe(320);
+  });
+});
+
+describe("the UI store", () => {
+  it("starts closed on the Answer tab", () => {
+    const store = createUiStore();
+    expect(store.getState().drawerOpen).toBe(false);
+    expect(store.getState().tab).toBe("answer");
+  });
+
+  it("sets the drawer and its tab in one write", () => {
+    const store = createUiStore();
+    const seen: Array<{ open: boolean; tab: string }> = [];
+    store.subscribe((state) => seen.push({ open: state.drawerOpen, tab: state.tab }));
+    store.getState().set({ drawerOpen: true, tab: "trace" });
+    expect(seen).toEqual([{ open: true, tab: "trace" }]);
+  });
+
+  it("holds no run field", () => {
+    expect(Object.keys(initialUi()).sort()).toEqual(
+      ["askText", "bootSeen", "drawerOpen", "tab", "traceView"].sort(),
+    );
+  });
+});
+
+// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them.
+function moves(events: readonly AgentEvent[], open = true): string[] {
+  const out: string[] = [];
+  let state: RunState = initialState();
+  let cards = 0;
+  let drawerOpen = open;
+  for (const event of events) {
+    if (event.type === "block") {
+      const move = drawerOnCards(cards, cards + 1, drawerOpen);
+      cards += 1;
+      if (move !== null) {
+        drawerOpen = move.drawerOpen;
+        out.push(`block: open ${move.tab}`);
+      }
+      continue;
+    }
+    if (event.type === "text-delta") continue;
+    const next = reduce(state, event);
+    const move = drawerOnRun(next, state);
+    state = next;
+    if (move !== null) {
+      drawerOpen = move.drawerOpen;
+      out.push(`${event.type}: ${move.drawerOpen ? `open ${move.tab}` : "close"}`);
+    }
+  }
+  return out;
+}
+
+describe("the drawer over a run", () => {
+  it("closes on run-start, opens on Answer at the first card, and stays open at the finish", () => {
+    expect(moves(fitRun())).toEqual([
+      "run-start: close",
+      "block: open answer",
+      "run-finish: open answer",
+    ]);
+  });
+
+  it("does not reopen on a later card once the visitor has it open", () => {
+    expect(drawerOnCards(1, 2, false)).toBeNull();
+    expect(drawerOnCards(0, 1, true)).toBeNull();
+  });
+
+  it("opens on the MCP tab at an MCP run's finish", () => {
+    expect(moves(mcpRun()).at(-1)).toBe("run-finish: open mcp");
+  });
+
+  it("opens on Answer at a refused run's finish, where no card lands", () => {
+    expect(moves(refusedRun())).toEqual(["run-start: close", "run-finish: open answer"]);
+  });
+});

@@ -1,0 +1,184 @@
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import config from "../../agent.config";
+
+// U-7 (spec 03 section 6): the Answer tab from a run. The expectations are read from the committed
+// fixtures and the config, never written out here, so a test passes only when the pane shows what
+// the run's events and the config hold (rule 3). `pnpm test:e2e` builds with NEXT_PUBLIC_E2E=1, so
+// the state URLs play the fixtures.
+
+type FixtureEvent = {
+  readonly type: string;
+  readonly text?: string;
+  readonly callId?: string;
+  readonly tool?: string;
+  readonly sourceIds?: readonly string[];
+  readonly block?: { readonly id: string; readonly card: string };
+  readonly checks?: readonly { readonly name: string; readonly pass: boolean }[];
+};
+type Fixture = {
+  readonly queryId: string;
+  readonly prompt: string;
+  readonly events: readonly FixtureEvent[];
+};
+
+function fixture(name: string): Fixture {
+  const text = readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8");
+  return JSON.parse(text) as Fixture;
+}
+
+const pane = '[data-region="drawer"] #panel-answer';
+
+test.describe("the Answer tab", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("before any run it is the welcome pane, with the config's start chips", async ({ page }) => {
+    await page.goto("/?state=welcome");
+    await expect(page.locator('[data-region="drawer"]')).toHaveAttribute("data-drawer", "open");
+    await expect(page.locator(`${pane} .ans-t`)).toHaveText(config.ui.welcome.title);
+    const chips = page.locator(`${pane} [data-chip-id]`);
+    await expect(chips).toHaveCount(config.ui.welcome.start.length);
+    expect(await chips.evaluateAll((all) => all.map((chip) => chip.dataset.chipId))).toEqual(
+      config.ui.welcome.start,
+    );
+  });
+
+  test("mid-run, before the first card, it is the composing skeleton", async ({ page }) => {
+    await page.goto("/?state=running");
+    await expect(page.locator(`${pane} .ans-k`)).toHaveText(config.ui.answer.composing);
+    await expect(page.locator(`${pane} .card--sk`)).toHaveCount(3);
+    for (const card of await page.locator(`${pane} .card--sk`).all()) {
+      await expect(card).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
+  test("after fit-run it shows the run's prompt, line, cards, sources and follow-ups", async ({
+    page,
+  }) => {
+    const fit = fixture("fit-run");
+    await page.goto("/?state=answer");
+    await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "finished");
+    await expect(page.locator(`${pane} .ans-k`)).toHaveText(config.ui.answer.kicker);
+    await expect(page.locator(`${pane} .ans-t`)).toHaveText(fit.prompt);
+    // The line is the text of the last step that wrote text: the last text-delta here.
+    const texts = fit.events.filter((event) => event.type === "text-delta");
+    await expect(page.locator(`${pane} .ans-line`)).toHaveText(texts.at(-1)?.text ?? "");
+
+    // The cards, in the order their block events arrived, each headed by its kind and its tool.
+    const blocks = fit.events.flatMap((event) => (event.block === undefined ? [] : [event.block]));
+    const cards = page.locator(`${pane} article.card`);
+    await expect(cards).toHaveCount(blocks.length);
+    for (const [index, block] of blocks.entries()) {
+      const card = cards.nth(index);
+      await expect(card).toHaveAttribute("data-card", block.card);
+      const callId = block.id.slice(0, block.id.lastIndexOf("-"));
+      const tool = fit.events.find(
+        (event) => event.type === "tool-result" && event.callId === callId,
+      );
+      await expect(card).toHaveAttribute("data-tool", tool?.tool ?? "");
+      await expect(card.locator(".card__k > span").first()).toHaveText(block.card);
+      await expect(card.locator(".card__k code")).toHaveText(tool?.tool ?? "");
+    }
+
+    // The sources: every tool result's source ids, first-returned order, each once.
+    const sources = [
+      ...new Set(
+        fit.events.flatMap((event) =>
+          event.type === "tool-result" ? (event.sourceIds ?? []) : [],
+        ),
+      ),
+    ];
+    await expect(page.locator(`${pane} .sources code`)).toHaveText(sources);
+
+    // The follow-ups are the featured query's, from the config.
+    const query = config.featuredQueries.find((entry) => entry.id === fit.queryId);
+    const followUps = page.locator(`${pane} .follow [data-chip-id]`);
+    expect(await followUps.evaluateAll((all) => all.map((chip) => chip.dataset.chipId))).toEqual(
+      query?.followUps,
+    );
+
+    // The status line carries the eval's verdict.
+    await expect(page.locator('[data-part="drawer-status"] .ok')).toBeVisible();
+
+    const axe = await new AxeBuilder({ page }).include(pane).analyze();
+    expect(axe.violations).toEqual([]);
+  });
+
+  test("a refused run shows only the failing checks and the start chips", async ({ page }) => {
+    const refused = fixture("gate-on-topic-run");
+    await page.goto("/?state=answer&fixture=gate-on-topic-run");
+    await expect(page.locator(`${pane} .ans-k`)).toHaveText(config.ui.answer.refused);
+    await expect(page.locator(`${pane} .ans-t`)).toHaveText(refused.prompt);
+    const failing = refused.events
+      .flatMap((event) => (event.type === "gate-result" ? (event.checks ?? []) : []))
+      .filter((check) => !check.pass)
+      .map((check) => check.name);
+    expect(
+      await page
+        .locator(`${pane} .ans-checks [data-check]`)
+        .evaluateAll((all) => all.map((item) => item.getAttribute("data-check"))),
+    ).toEqual(failing);
+    await expect(page.locator(`${pane} article.card`)).toHaveCount(0);
+    await expect(page.locator(`${pane} .follow [data-chip-id]`)).toHaveCount(
+      config.ui.ask.chips.length,
+    );
+  });
+
+  test("a run-error shows the error and its message", async ({ page }) => {
+    await page.goto("/?state=nope");
+    await page.getByRole("tab", { name: "Answer" }).click();
+    await expect(page.locator(`${pane} .ans-k`)).toHaveText(config.ui.answer.error);
+    await expect(page.locator(`${pane} .ans-line`)).toContainText("state 'nope' is not one of");
+  });
+
+  test("the cards land one stagger apart, on the motion tokens", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/?state=answer");
+    const cards = page.locator(`${pane} article.card`);
+    await expect(cards.first()).toBeVisible();
+    const timings = await cards.evaluateAll((all) =>
+      all.map((card) => {
+        const style = getComputedStyle(card);
+        return `${style.animationName} ${style.animationDelay}`;
+      }),
+    );
+    const stagger = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--duration-stagger").trim(),
+    );
+    expect(stagger).not.toBe("");
+    const step = parseFloat(stagger) / (stagger.endsWith("ms") ? 1000 : 1);
+    expect(timings).toEqual(timings.map((_, index) => `card-land ${+(index * step).toFixed(3)}s`));
+  });
+
+  test("under reduced motion the cards are there at once and nothing animates", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?state=answer");
+    await expect(page.locator(`${pane} article.card`).first()).toBeVisible();
+    const animations = await page.evaluate(
+      () => document.querySelector("#panel-answer")?.getAnimations({ subtree: true }).length,
+    );
+    expect(animations).toBe(0);
+  });
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+
+  // The no-script style shows the panels one after another (no-js.spec.ts); this is the island's
+  // server render under it: closed, on the Answer tab, the welcome pane, the status before any run.
+  test("the drawer's server HTML is the island's first render", async ({ page }) => {
+    await page.goto("/");
+    const drawer = page.locator('[data-region="drawer"]');
+    await expect(drawer).toHaveAttribute("data-drawer", "closed");
+    await expect(drawer.locator('[role="tab"][aria-selected="true"]')).toHaveAttribute(
+      "data-tab",
+      config.ui.drawer.tabs[0]?.tab ?? "",
+    );
+    await expect(page.locator(`${pane} .ans-t`)).toHaveText(config.ui.welcome.title);
+    await expect(page.locator('[data-part="drawer-status"]')).toHaveText(config.ui.drawer.status);
+    await expect(drawer.locator("article.card")).toHaveCount(0);
+  });
+});

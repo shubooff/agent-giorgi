@@ -118,6 +118,18 @@ export const UiSchema = z.strictObject({
     startLabel: copy(16),
     start: z.array(QueryIdSchema).max(3),
   }),
+  // The Answer tab's own words during and after a run (spec 03 section 6).
+  answer: z.strictObject({
+    kicker: copy(24), // over a finished or landing answer
+    composing: copy(24), // over the skeleton while the run composes
+    refused: copy(24),
+    error: copy(24),
+    sources: copy(24),
+    next: copy(24), // before the follow-up and suggestion chips
+    sample: copy(16), // the tag on a card that shows a sample (D-016)
+    proof: copy(16), // before the projects a skill or role card cites
+    present: copy(16), // a role's period that has not ended
+  }),
   trace: z.strictObject({ empty: copy(160) }),
   mcp: z.strictObject({
     ...PaneHeadSchema.shape,

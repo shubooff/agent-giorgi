@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import agentConfig from "../../agent.config";
+import { accumulate, type AnswerState, emptyAnswer } from "@/lib/run/answer";
 import { reduce, reduceAll } from "@/lib/run/reducer";
 import {
+  answerPane,
+  answerSources,
   callNumber,
   contextCard,
   counters,
   drawerStatus,
+  drawerStatusParts,
   formatMs,
   gateCard,
   loopPhase,
@@ -16,6 +20,7 @@ import {
   stepCounter,
   thinkLine,
   toolCard,
+  traceCount,
 } from "@/lib/run/selectors";
 import { initialState, type RunState } from "@/lib/run/state";
 import { AgentEventSchema, type AgentEvent } from "@/lib/schema";
@@ -538,5 +543,128 @@ describe("counters (7.7)", () => {
       4,
       null,
     ]);
+  });
+});
+
+// The run state and the accumulator after the first `count` events, fed as the provider feeds them:
+// text and cards to the accumulator with the run state at arrival, everything else to the reducer.
+function playBoth(
+  events: readonly AgentEvent[],
+  count = events.length,
+): { run: RunState; answer: AnswerState } {
+  let run = initialState();
+  let answer = emptyAnswer();
+  for (const event of events.slice(0, count)) {
+    if (event.type === "text-delta" || event.type === "block")
+      answer = accumulate(answer, event, run);
+    else run = reduce(run, event);
+  }
+  return { run, answer };
+}
+
+describe("the answer channel's selectors (U-7, D-045)", () => {
+  const idle = agentConfig.ui.agent.idle;
+
+  it("puts the current step's text on the think line while the run plays, and nothing after", () => {
+    const fit = ALL_RUNS.fit;
+    const firstText = fit[indexOf(fit, "text-delta")];
+    if (firstText?.type !== "text-delta") throw new Error("fit-run writes text");
+    const afterText = playBoth(fit, indexOf(fit, "text-delta") + 1);
+    expect(thinkLine(afterText.run, idle, afterText.answer)).toBe(firstText.text);
+    // A new step reads empty until it writes.
+    const step2 = playBoth(fit, indexOf(fit, "step-start", 1) + 1);
+    expect(thinkLine(step2.run, idle, step2.answer)).toBe("");
+    const done = playBoth(fit);
+    expect(thinkLine(done.run, idle, done.answer)).toBe("");
+  });
+
+  it("composes until the first card, then answers with the last step's text and the cards", () => {
+    const fit = ALL_RUNS.fit;
+    expect(answerPane(initialState(), emptyAnswer())).toEqual({ kind: "welcome" });
+    const running = playBoth(fit, indexOf(fit, "block"));
+    expect(answerPane(running.run, running.answer)).toEqual({ kind: "composing" });
+    const firstCard = playBoth(fit, indexOf(fit, "block") + 1);
+    const landing = answerPane(firstCard.run, firstCard.answer);
+    expect(landing.kind).toBe("answer");
+    if (landing.kind !== "answer") return;
+    expect(landing.cards).toHaveLength(1);
+    expect(landing.followUpsOf).toBeNull();
+
+    const done = playBoth(fit);
+    const view = answerPane(done.run, done.answer);
+    if (view.kind !== "answer") throw new Error("a finished run answers");
+    const lastText = fit.filter((event) => event.type === "text-delta").at(-1);
+    expect(view.prompt).toBe(done.run.prompt);
+    expect(view.line).toBe(lastText?.type === "text-delta" ? lastText.text : null);
+    const blocks = fit.filter((event) => event.type === "block");
+    expect(view.cards.map((item) => item.card.id)).toEqual(
+      blocks.map((event) => (event.type === "block" ? event.block.id : "")),
+    );
+    // Each card names the tool of the call its id starts with.
+    expect(view.cards.map((item) => item.tool)).toEqual([
+      "get_roles",
+      "get_skills",
+      "get_projects",
+    ]);
+    expect(view.followUpsOf).toBe(done.run.queryId);
+  });
+
+  it("lists the done calls' sources once each, in the order they returned", () => {
+    const fit = ALL_RUNS.fit;
+    const state = reduceAll(initialState(), fit);
+    const expected: string[] = [];
+    for (const event of fit) {
+      if (event.type !== "tool-result") continue;
+      for (const id of event.sourceIds) if (!expected.includes(id)) expected.push(id);
+    }
+    expect(answerSources(state)).toEqual(expected);
+    // An errored call cites nothing.
+    const toolError = reduceAll(initialState(), ALL_RUNS.toolError);
+    for (const call of Object.values(toolError.calls)) {
+      if (call.status === "error") {
+        for (const id of call.sourceIds) expect(answerSources(toolError)).not.toContain(id);
+      }
+    }
+  });
+
+  it("says why a refused or errored run has no answer", () => {
+    const refused = playBoth(ALL_RUNS.refused);
+    const view = answerPane(refused.run, refused.answer);
+    expect(view.kind).toBe("refused");
+    if (view.kind !== "refused") return;
+    expect(view.checks.map((check) => check.name)).toEqual(["on-topic"]);
+    expect(view.checks.every((check) => !check.pass && check.detail.length > 0)).toBe(true);
+
+    const errored = reduce(at(ALL_RUNS.fit, "tool-call"), runError);
+    expect(answerPane(errored, emptyAnswer())).toEqual({
+      kind: "error",
+      prompt: errored.prompt,
+      message: "the stream broke",
+    });
+    expect(answerPane(reduce(initialState(), runError), emptyAnswer())).toEqual({
+      kind: "error",
+      prompt: null,
+      message: "the stream broke",
+    });
+  });
+
+  it("splits the status line so only the verdict word or the failing check is coloured", () => {
+    for (const events of Object.values(ALL_RUNS)) {
+      const state = reduceAll(initialState(), events);
+      const parts = drawerStatusParts(state);
+      expect(parts?.map((part) => part.text).join("") ?? null).toBe(drawerStatus(state));
+    }
+    const verified = drawerStatusParts(reduceAll(initialState(), ALL_RUNS.fit));
+    expect(verified?.[0]).toEqual({ text: "verified", tone: "ok" });
+    const failed = drawerStatusParts(reduceAll(initialState(), ALL_RUNS.failed));
+    expect(failed?.find((part) => part.tone === "bad")?.text).toBe("grounding");
+    expect(drawerStatusParts(initialState())).toBeNull();
+  });
+
+  it("counts every event of the trace, the accumulator's included", () => {
+    const fit = ALL_RUNS.fit;
+    const done = playBoth(fit);
+    expect(traceCount(done.run, done.answer)).toBe(fit.length);
+    expect(traceCount(initialState(), emptyAnswer())).toBe(0);
   });
 });

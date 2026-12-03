@@ -163,5 +163,11 @@ export async function startStateRun(options: StateRunOptions): Promise<StateRunO
     pacer: createInstantPacer(),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
   });
-  return { kind: "ready", state, played: await player.play(loaded.trace) };
+  const played = await player.play(loaded.trace);
+  // The drawer opens and closes on the run's own transitions as it plays (spec 03 section 5.1); the
+  // preset's drawer and tab are the state's, so they are written again once the run has stopped.
+  // Read through a function: the play awaited above may have been aborted since the check before it.
+  const aborted = (): boolean => options.signal?.aborted === true;
+  if (!aborted()) options.setUi(preset.ui);
+  return { kind: "ready", state, played };
 }

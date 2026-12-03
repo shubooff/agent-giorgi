@@ -8,8 +8,8 @@ import { AgentCardView } from "./card-views";
 // Spec 02 sections 4.2, 7.1 and 7.2: the agent card's island — the four steps' `data-s`, the step
 // counter, the meter and the think line, read from the run store. The think line shows the config's
 // idle sentence before any run and a `run-error`'s message after one (D-043); during a run it shows
-// only what the model wrote in the current step, which the answer accumulator (spec 02 section 9.3)
-// will hold. Until it exists the line is empty during a run, never a canned phrase (D-028, rule 3).
+// only what the model wrote in the current step, read from the answer accumulator (spec 02 section
+// 9.3, D-045), and nothing once the run has finished — never a canned phrase (D-028, rule 3).
 export function LoopState(props: {
   readonly ui: AgentConfig["ui"]["agent"];
   readonly model: string;
