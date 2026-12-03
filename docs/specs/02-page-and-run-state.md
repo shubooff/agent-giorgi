@@ -274,7 +274,7 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 |---|---|---|
 | no run, ask box empty | `idle` | `armed` |
 | no run in progress, a command that ran nothing | `listen` | `unknown · try /help` until the box changes (spec 03 §3.3) |
-| no run in progress, the visitor is typing | `listen` | `N chars` from the UI store's ask text (UI state, not telemetry; spec 03 §3), or `command` when it starts with `/` |
+| no run in progress, the visitor is typing | `listen` | `N chars` from the UI store's ask text (UI state, not telemetry; spec 03 §3), or `command` when it starts with `/`, leading spaces aside, as the ask box reads one (`isCommandText`, spec 03 §3.2) |
 | web run, before `gate-result` | `active` | `screening` |
 | a web run that ended with no `gate-result` (a `run-error` first) | `idle` | `armed` |
 | `gate-result` pass | `pass` | `pass · 4 checks` — the count is the length of the event's `checks` |

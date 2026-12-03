@@ -66,7 +66,7 @@ The envelope (recording date, sample flag, fixture name) is not run state: it tr
 ### 3.1 Typing
 
 - One `<input>` with `maxlength` from `config.model.promptMax` (300), a visible label for assistive technology, and the placeholder from the config. The submit button is labelled `Ask`.
-- The text is UI state (`askText` in the UI store, spec 02 §9.2). While no run is in progress, the gate card shows it as `N chars`, or `command` when it starts with `/` (spec 02 §7.3). **The context card "This question" is not updated while typing**: its line comes only from `context-ready`.
+- The text is UI state (`askText` in the UI store, spec 02 §9.2). While no run is in progress, the gate card shows it as `N chars`, or `command` when it starts with `/`, leading spaces aside, by the same `isCommandText` the box uses (spec 02 §7.3). **The context card "This question" is not updated while typing**: its line comes only from `context-ready`.
 - Typing `/` as the first character swaps the suggestion chips for the command chips, filtered by what has been typed (section 3.3). Clearing the leading `/` brings the suggestion chips back.
 
 ### 3.2 Submitting

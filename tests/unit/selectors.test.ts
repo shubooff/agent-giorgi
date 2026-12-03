@@ -23,6 +23,7 @@ import {
   traceCount,
 } from "@/lib/run/selectors";
 import { initialState, type RunState } from "@/lib/run/state";
+import { isCommandText } from "@/lib/ui/ask";
 import { AgentEventSchema, type AgentEvent } from "@/lib/schema";
 import {
   contactApproved,
@@ -245,6 +246,13 @@ describe("gate card (7.3)", () => {
     });
     expect(gateCard(initialState(), "/whoami")).toMatchObject({ s: "listen", verdict: "command" });
     expect(gateCard(initialState(), "")).toMatchObject({ s: "idle", verdict: "armed" });
+    // A command is what the ask box takes for one, leading spaces aside (spec 03 section 3.2; review
+    // of batch b-9, finding 2): the gate and the box use the same predicate.
+    for (const text of ["  /who", "\t/rules", " / "]) {
+      expect(isCommandText(text)).toBe(true);
+      expect(gateCard(initialState(), text)).toMatchObject({ s: "listen", verdict: "command" });
+    }
+    expect(gateCard(initialState(), "  who")).toMatchObject({ s: "listen", verdict: "5 chars" });
     // A run in progress keeps its own gate, the visitor's typing aside.
     expect(gateCard(at(ALL_RUNS.fit, "run-start"), "Is he a fit").s).toBe("active");
     expect(gateCard(at(ALL_RUNS.mcp, "run-start"), "Is he a fit").s).toBe("quiet");

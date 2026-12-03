@@ -19,6 +19,7 @@ import {
   stepText,
   withoutCitations,
 } from "./answer";
+import { isCommandText } from "@/lib/ui/ask";
 import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from "./state";
 
 // Spec 02 §7. Pure functions of run state and, where named, of the config. Every number and label
@@ -129,7 +130,9 @@ export type GateCard = {
 // The ask text is UI state (spec 02 §9.2), passed in by the gate's island: it is the one place it
 // reaches a run card, and only while no run is in progress (spec 02 §7.3's typing row, D-047): before
 // any run, or once the last one has ended. `askUnknown` is the ask box's verdict on a command that
-// matched none or several (spec 03 §3.3), shown on the same terms until the box changes.
+// matched none or several (spec 03 §3.3), shown on the same terms until the box changes. What counts
+// as a command is the ask box's own `isCommandText`, leading spaces aside, so the gate never reads
+// `N chars` for text the box runs as a command (review of batch b-9, finding 2).
 export function gateCard(state: RunState, askText = "", askUnknown = false): GateCard {
   const inProgress = state.status === "running" || state.status === "awaiting-approval";
   if (!inProgress && askUnknown) {
@@ -138,7 +141,7 @@ export function gateCard(state: RunState, askText = "", askUnknown = false): Gat
   if (!inProgress && askText.length > 0) {
     return {
       s: "listen",
-      verdict: askText.startsWith("/") ? "command" : `${askText.length} chars`,
+      verdict: isCommandText(askText) ? "command" : `${askText.length} chars`,
       checks: NO_CHECKS,
     };
   }
