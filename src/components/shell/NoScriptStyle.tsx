@@ -9,6 +9,7 @@ const NO_SCRIPT_CSS = [
   "body:has([data-region=board]) { overflow: auto }",
   "[data-region=board] { height: auto; overflow: visible }",
   "[data-region=drawer] { position: static; grid-column: 1 / -1; height: auto; transform: none; margin-top: 24px }",
+  "[data-region=drawer] .drawer__b { visibility: visible }",
   // In the base layer: Tailwind's `[hidden] { display: none !important }` is there, and an important
   // declaration in a layer beats any unlayered one.
   "@layer base { [data-region=drawer] [role=tabpanel][hidden] { display: flex !important } }",

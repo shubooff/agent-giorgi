@@ -81,6 +81,14 @@
     overflow-y: auto;
     padding: 20px max(24px, 4vw) 28px;
   }
+  /* Desktop and tablet: closed, the panels are hidden as well as translated out of view, so no
+     control in them takes focus and makes the browser scroll the board to it (spec 03 section 5.1).
+     The phone's drawer is always open; without JavaScript the <noscript> style lifts this. */
+  @media (min-width: 768px) {
+    .drawer[data-drawer="closed"] .drawer__b {
+      visibility: hidden;
+    }
+  }
   .drawer__b .pane {
     max-width: 1180px;
     margin: 0 auto;

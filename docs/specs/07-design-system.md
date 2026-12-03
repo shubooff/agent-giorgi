@@ -535,11 +535,11 @@ No row depends on whether the run is replayed or live. The only element that kno
 ARCHITECTURE §12 is the source; this section adds the look.
 
 - **Focus ring:** `outline: 2px solid var(--color-focus-ring)`, `outline-offset: 2px`, on `:focus-visible`, the same on every focusable element, changing no box.
-- **Tab order follows the DOM:** brand, version tag, repository link; the ask input, submit and chips; the tool cards (the `later` card is `aria-disabled` and stays in order so its tooltip can be read); the drawer's selected tab, the toggle, then the panel's controls.
+- **Tab order follows the DOM:** brand, version tag, repository link; the ask input, submit and chips; the tool cards (the `later` card is `aria-disabled` and stays in order so its tooltip can be read); the drawer's selected tab, the toggle, then the panel's controls — on desktop and tablet only while the drawer is open, because the closed drawer's panels are hidden (spec 03 §5.1, D-041).
 - **`/`** outside a text field focuses the ask box **and the slash is typed into it**, so the command chips appear (v18 swallows it).
 - **`Esc`** leaves the ask box; with focus elsewhere it closes the drawer on desktop and tablet (on a phone there is nothing to close) — **except while an approval is pending, when it neither closes nor denies** (R14). **Deny** is the way out.
 - **When an approval is pending**, focus moves to the draft's first empty or invalid field, or to **Approve and send** when the draft arrives valid (spec 03 §8.2).
-- **The drawer never traps focus** at any width, and nothing is made inert (spec 03 §5.1).
+- **The drawer never traps focus** at any width, and nothing outside it is made inert (spec 03 §5.1). Closed, its own panels are hidden, which takes their controls out of the tab order.
 - **The drawer's tabs** are a `tablist` with `aria-controls` and panels: left and right arrows move, `Home` and `End` jump, and only the selected tab is in tab order. The Trace tab's Events / Raw JSON switch is two buttons with `aria-pressed`.
 - **A tool card** is a `button`: `Enter` or `Space` plays its recorded run, and focus shows its contract tooltip.
 - **The boot** is skipped by any key or click and never takes focus.

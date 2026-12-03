@@ -112,7 +112,7 @@ The commands are the config's list, in this order, each with a one-line caption:
 
 **Desktop and tablet** (768 px and wider). The drawer is positioned over the bottom of the board (spec 02 §3).
 
-- Closed, only the tab bar shows (`size.bar-h`). Open, its height fits the selected panel's content, at least 260 px and at most 64% of the board's height, never less than 320 px for the cap (v18's rule). The height is measured with a `ResizeObserver` on the selected panel.
+- Closed, only the tab bar shows (`size.bar-h`), and the panels are `visibility: hidden` as well as translated out of view, so no control in them is in the tab order and nothing makes the browser scroll the board to one (D-041). `DrawerTabs` shows them while the drawer is open; the `<noscript>` style shows them without JavaScript. Open, its height fits the selected panel's content, at least 260 px and at most 64% of the board's height, never less than 320 px for the cap (v18's rule). The height is measured with a `ResizeObserver` on the selected panel.
 - **It opens and closes by `transform`, not by animating its height**: the element takes its open height and is translated down so that only the bar shows when closed; opening animates `transform` over `drawer` with `easing.standard` (v18: 520 ms). A change of content while open resizes it without animation. Nothing animates a layout property (spec 09).
 - While open, the board's regions dim (`opacity`, over `dim`).
 - **It is not a modal and never traps focus**: the board stays usable and `Tab` leaves the drawer normally.

@@ -53,6 +53,10 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-035 | The version tag comes from the latest git tag at build time | — | — |
 | D-036 | Copilot also reviews each task pull request into a batch, once | amends D-024, D-034 | — |
 | D-037 | B-6's four design questions: the v19 boards stand as pinned | — | — |
+| D-038 | The orchestrating session may merge a batch into `main` under five conditions | amends D-024, D-034 | — |
+| D-039 | The loop's Answer and an errored tool's retry follow the live state | amends spec 02 §7.1, §7.4 | — |
+| D-040 | U-2's board stands where it and the idle and welcome boards disagree | — | — |
+| D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere | amends spec 02 §3, spec 03 §3 and §5.1, spec 07 §5 | — |
 
 ---
 
@@ -581,3 +585,16 @@ Known limits: once a retry succeeds, the card shows the earlier `error` again, b
 Why: each choice keeps rule 3 (nothing invented on screen) or the static page (rule 9), and none needs a design change.
 
 Known limits: the waivers stay until `pnpm test:design`, which has no task yet (#151), can check that each still matches an element.
+
+## D-041 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1).**
+
+1. **Closed on desktop and tablet, the drawer's panels are `visibility: hidden`**, not only translated out of view. The welcome pane's start chips were in the tab order under the closed bar, and focusing one made the browser scroll the board, which never scrolls (spec 02 §3.1). `DrawerTabs` (U-7) shows the panels while the drawer is open; the `<noscript>` style shows them without JavaScript; the phone's drawer is always open and its panels are never hidden. "Nothing is made inert" (spec 03 §5.1, spec 07 §5) still holds for everything outside the drawer: hiding the drawer's own closed panels traps nothing.
+
+- Found by the review's finding 1: at 1440 × 900, the eighteenth `Tab` focused the chip "Is he a fit for a tech lead role?" and scrolled the board by 49 px.
+
+Why: a control the visitor cannot see must not take focus (WCAG 2.4.7), and the board must not move under a closed drawer.
+
+Known limits: U-7 has to keep the panels visible until the closing `transform` ends, or they vanish before the drawer slides down.
+
