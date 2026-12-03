@@ -1,18 +1,17 @@
 import type {
   AgentEvent,
+  ApprovalStatus,
+  CallStatus,
   ContactDraft,
   EvalCheck,
   FinishReason,
   GateCheck,
+  RunStatus,
   RunUsage,
   StepUsage,
   ToolName,
   Verdict,
 } from "@/lib/schema";
-
-export type RunStatusValue = "idle" | "running" | "awaiting-approval" | "finished" | "error";
-export type CallStatus = "open" | "done" | "error" | "awaiting-approval" | "sending" | "denied";
-export type ApprovalStatus = "pending" | "sending" | "sent" | "failed" | "denied";
 
 export type StepState = {
   readonly step: number;
@@ -30,6 +29,7 @@ export type CallState = {
   readonly step: number | null;
   readonly seq: number;
   readonly input: unknown;
+  // Stored per call (spec 01 §1.2); the tool card's status is derived from all of a tool's calls.
   readonly status: CallStatus;
   // The tool-call's atMs, and the tool-result's or tool-error's: recorded, never a clock read (rule 3).
   readonly startMs: number;
@@ -48,7 +48,8 @@ export type RunState = {
   readonly source: "web" | "mcp" | null;
   readonly prompt: string | null;
   readonly queryId: string | null;
-  readonly status: RunStatusValue;
+  // Stored (spec 01 §1.2); written as `data-run` on the board.
+  readonly status: RunStatus;
   readonly gate: {
     readonly verdict: "pass" | "refuse";
     readonly checks: readonly GateCheck[];

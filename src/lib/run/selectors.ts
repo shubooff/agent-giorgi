@@ -1,4 +1,15 @@
-import type { AgentConfig, ContextCardId, GateCheck, LoopStep, ToolName } from "@/lib/schema";
+import type {
+  AgentConfig,
+  ContextCardId,
+  ContextCardStatus,
+  GateCheck,
+  GateStatus,
+  LoopStep,
+  LoopStepStatus,
+  RunLabelStatus,
+  ToolCardStatus,
+  ToolName,
+} from "@/lib/schema";
 import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from "./state";
 
 // Spec 02 §7. Pure functions of run state and, where named, of the config. Every number and label
@@ -8,20 +19,8 @@ import { type CallState, callsInOrder, hasEnded, lastStep, type RunState } from 
 // lines. The page hands the client exactly this slice.
 export type RunConfig = Pick<AgentConfig, "model" | "tools" | "contextCards">;
 
-export type LoopStepState = "idle" | "active" | "done";
-export type GateCardState = "idle" | "listen" | "active" | "pass" | "refuse" | "quiet";
-export type ContextCardState = "idle" | "active" | "done" | "quiet";
-export type ToolCardState =
-  | "idle"
-  | "quiet"
-  | "active"
-  | "done"
-  | "error"
-  | "awaiting"
-  | "sending"
-  | "denied"
-  | "later";
-export type RunLabelState = "idle" | "busy" | "done" | "error";
+// Every status a selector returns is a type of spec 01 §1.2's schemas, and nothing here spells
+// another list (rule 12); tests/unit/status-values.test.ts checks the two cannot drift apart.
 
 export const LOOP_STEPS: readonly LoopStep[] = ["plan", "call", "read", "answer"];
 
@@ -69,10 +68,10 @@ function reached(state: RunState): Record<LoopStep, boolean> {
   };
 }
 
-export function loopSteps(state: RunState): Record<LoopStep, LoopStepState> {
+export function loopSteps(state: RunState): Record<LoopStep, LoopStepStatus> {
   const phase = loopPhase(state);
   const seen = reached(state);
-  const status = (step: LoopStep): LoopStepState =>
+  const status = (step: LoopStep): LoopStepStatus =>
     step === phase ? "active" : seen[step] ? "done" : "idle";
   return {
     plan: status("plan"),
@@ -95,13 +94,22 @@ export function meter(state: RunState): string {
 }
 
 export type GateCard = {
-  readonly s: GateCardState;
+  readonly s: GateStatus;
   readonly verdict: string;
   readonly checks: readonly GateCheck[];
 };
 
-export function gateCard(state: RunState): GateCard {
+// The ask text is UI state (spec 02 §9.2), passed in by the gate's island: it is the one place it
+// reaches a run card, and only while no run has started (spec 02 §7.3's typing row).
+export function gateCard(state: RunState, askText = ""): GateCard {
   if (state.source === "mcp") return { s: "quiet", verdict: "not used · mcp", checks: NO_CHECKS };
+  if (state.status === "idle" && askText.length > 0) {
+    return {
+      s: "listen",
+      verdict: askText.startsWith("/") ? "command" : `${askText.length} chars`,
+      checks: NO_CHECKS,
+    };
+  }
   const gate = state.gate;
   if (gate === null) {
     return state.status === "running"
@@ -129,7 +137,7 @@ export function toolCard(
   state: RunState,
   tool: ToolName,
   config: RunConfig,
-): CardView<ToolCardState> {
+): CardView<ToolCardStatus> {
   if (config.tools.find((entry) => entry.name === tool)?.status === "later") {
     return { s: "later", line: null };
   }
@@ -149,11 +157,11 @@ export function toolCard(
   return { s: state.status === "idle" ? "idle" : "quiet", line: null };
 }
 
-export function toolCardStatus(state: RunState, tool: ToolName, config: RunConfig): ToolCardState {
+export function toolCardStatus(state: RunState, tool: ToolName, config: RunConfig): ToolCardStatus {
   return toolCard(state, tool, config).s;
 }
 
-function contextBase(state: RunState): ContextCardState {
+function contextBase(state: RunState): ContextCardStatus {
   if (state.source === "mcp") return "quiet";
   if (state.gate === null || state.gate.verdict === "refuse") return "idle";
   return state.context === null ? "active" : "done";
@@ -172,7 +180,7 @@ export function contextCard(
   state: RunState,
   key: ContextCardId,
   config: RunConfig,
-): CardView<ContextCardState> {
+): CardView<ContextCardStatus> {
   const caption = config.contextCards.find((card) => card.id === key)?.caption ?? null;
   const base = contextBase(state);
   const finished = state.totalMs !== null;
@@ -219,7 +227,7 @@ export function contextCard(
   }
 }
 
-export type RunLabel = { readonly s: RunLabelState; readonly text: string };
+export type RunLabel = { readonly s: RunLabelStatus; readonly text: string };
 
 export function runStateLabel(state: RunState): RunLabel {
   switch (state.status) {

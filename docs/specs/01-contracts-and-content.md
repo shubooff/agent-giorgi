@@ -1,6 +1,6 @@
 # 01 — Contracts and content
 
-This spec fixes every shape that crosses a boundary: the primitives and derived statuses, `agent.config.ts`, the five content kinds, the `AgentEvent` union v2, the trace file, the answer cards, the request bodies and the six tools' inputs and outputs. It also specifies the content registry that reads them, the sample content, the release gate that refuses to ship samples, and the owner's real content. Every other spec uses these names and declares no shape of its own.
+This spec fixes every shape that crosses a boundary: the primitives and the statuses, `agent.config.ts`, the five content kinds, the `AgentEvent` union v2, the trace file, the answer cards, the request bodies and the six tools' inputs and outputs. It also specifies the content registry that reads them, the sample content, the release gate that refuses to ship samples, and the owner's real content. Every other spec uses these names and declares no shape of its own.
 
 Serves: **B-3** contracts v2, **B-4** content registry and sample content, **B-5** tools and the answer-card registry (with spec 04), the trace half of **S-6** (with spec 04), **W-6** owner's real content.
 Relies on: **D-001** with **D-028** (one event union, gate, context and step events, derived run state), **D-003** with **D-029** (answer cards from tool results; six tools, five content kinds), **D-004** with **D-019** (the evaluator's four checks), **D-005** (recorded traces), **D-007** (single-turn runs and their limits), **D-016** (flagged samples), **D-018** with **D-029** (`draft_contact` drafts, `/api/contact` sends), **D-030** (the input gate), **D-031** (slash commands while live mode is off).
@@ -31,24 +31,38 @@ ContextCardIdSchema = z.enum(['who', 'profile', 'question', 'rules', 'tools', 'f
 
 `FinishReasonSchema` holds the six values AI SDK 7 documents (read from Context7, `/vercel/ai` at `ai@7.0.0`, on 2026-12-01). The adapter maps any other value the SDK might send to `other` rather than failing the event (spec 04 §3.2).
 
-### 1.2 Derived statuses
+### 1.2 Statuses
 
-Defined here once. **None is stored and none is carried by an event**: spec 02's selectors derive each from run state, and no other value is legal (D-028). A status outside its list is a type error, not a styling gap.
+Defined here once (issue #145). Each list is the one set of values for its status: spec 02 §2 writes the same values as `data-run` and `data-s`, spec 02 §5 and §7 produce them, and spec 07 §3 draws them. A status outside its list is a type error, not a styling gap, and the selectors' return types are these schemas' `z.infer` (rule 12).
+
+**Stored.** The reducer sets these in run state from events (spec 02 §5, §6); no selector and no component does.
 
 ```
-RunStatusSchema         = z.enum(['idle', 'working', 'done', 'awaiting-approval', 'error'])   // top bar
-GateStatusSchema        = z.enum(['idle', 'checking', 'pass', 'refuse'])
-ContextCardStatusSchema = z.enum(['idle', 'active', 'done'])
+RunStatusSchema      = z.enum(['idle', 'running', 'awaiting-approval', 'finished', 'error'])        // RunState.status; data-run on the board
+CallStatusSchema     = z.enum(['open', 'done', 'error', 'awaiting-approval', 'sending', 'denied'])  // CallState.status, one per call
+ApprovalStatusSchema = z.enum(['pending', 'sending', 'sent', 'failed', 'denied'])                   // RunState.approval.state
+```
+
+**Derived.** Spec 02 §7's selectors compute these from run state, and from the config or the ask text where named. **None is stored and none is carried by an event**, except the verdict (D-028). Each is a `data-s` value.
+
+```
+RunLabelStatusSchema    = z.enum(['idle', 'busy', 'done', 'error'])                                  // the top bar's run state, spec 02 §7.6
+GateStatusSchema        = z.enum(['idle', 'listen', 'active', 'pass', 'refuse', 'quiet'])           // spec 02 §7.3
+ContextCardStatusSchema = z.enum(['idle', 'active', 'done', 'quiet'])                               // spec 02 §7.5
 LoopStepSchema          = z.enum(['plan', 'call', 'read', 'answer'])
-LoopStepStatusSchema    = z.enum(['idle', 'active', 'done'])
-ToolCardStatusSchema    = z.enum(['idle', 'busy', 'done', 'error', 'awaiting-approval', 'denied', 'later'])
+LoopStepStatusSchema    = z.enum(['idle', 'active', 'done'])                                        // spec 02 §7.1
+ToolCardStatusSchema    = z.enum(['idle', 'quiet', 'active', 'done', 'error', 'awaiting', 'sending', 'denied', 'later'])   // spec 02 §7.4
 VerdictSchema           = z.enum(['verified', 'failed', 'ungrounded'])
 ```
 
+- **A call's status is not its tool card's.** A tool may be called more than once, so the card is derived from all of its calls (spec 02 §7.4), and the two lists differ on purpose: a call is `open` while its card is `active`; a call `awaiting-approval` shows `awaiting`; `idle`, `quiet` and `later` belong to the card alone, which has no call yet or is marked by the config. Likewise the top bar's label is derived from the run's status: `running` and `awaiting-approval` both read `busy`, with their own words, and `finished` reads `done` or `error` by the verdict (spec 02 §7.6).
 - `later` comes from the config, not from an event: a tool whose `status` is `later` (section 1.3) shows it at all times, and the reducer never moves it.
-- Only `draft_contact` reaches `awaiting-approval` and `denied` (D-018). `busy` is a call open between its `tool-call` and its result.
+- Only `draft_contact` reaches `awaiting`, `sending` and `denied` (D-018). `active` is a call open between its `tool-call` and its result.
+- `listen` is the gate's one value that comes from UI state: the visitor typing into the ask box before any run (spec 02 §7.3). It is not telemetry and takes no signal colour (spec 07 §3.4).
+- `quiet` is what a run has not used: a card no call has reached yet, and the gate and context cards of an MCP run.
 - The loop steps are derived exactly as ARCHITECTURE §4 says: Plan from step 1's `step-start` to its first `tool-call`; Call from a `tool-call` to its result; Read from a `step-finish` whose reason is `tool-calls` to the next `step-start`; Answer from the last step's start to `run-finish`. An MCP replay has no `step-start`, so only Call is ever active.
 - `VerdictSchema` is the evaluator's verdict and also the `eval-result` event's field (section 1.5); it is the one value here that an event carries.
+- `tests/unit/status-values.test.ts` replays the stand-in runs through the reducer and the selectors and fails if any list holds a value nothing produces, if anything produces a value outside its list, or if a pinned v19 board shows or styles a status its list does not hold.
 
 ### 1.3 Config — `agent.config.ts`
 

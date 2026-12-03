@@ -7,7 +7,9 @@ import {
   AgentRefusalSchema,
   AgentRequestSchema,
   AnswerCardSchema,
+  ApprovalStatusSchema,
   CallIdSchema,
+  CallStatusSchema,
   CommandSchema,
   ContactDraftSchema,
   ContactRequestSchema,
@@ -27,6 +29,7 @@ import {
   ProjectSchema,
   QueryIdSchema,
   RoleSchema,
+  RunLabelStatusSchema,
   RunStatusSchema,
   SkillSchema,
   StepSchema,
@@ -154,26 +157,32 @@ describe("primitives (spec 01 §1.1)", () => {
   });
 });
 
-describe("derived statuses (spec 01 §1.2)", () => {
+describe("statuses (spec 01 §1.2)", () => {
   it("each list holds its values and no other", () => {
     ok(RunStatusSchema, "awaiting-approval");
-    bad(RunStatusSchema, "later");
-    ok(GateStatusSchema, "refuse");
-    bad(GateStatusSchema, "fail");
-    ok(ContextCardStatusSchema, "active");
+    bad(RunStatusSchema, "working");
+    ok(CallStatusSchema, "open");
+    bad(CallStatusSchema, "awaiting");
+    ok(ApprovalStatusSchema, "sent");
+    bad(ApprovalStatusSchema, "open");
+    ok(RunLabelStatusSchema, "busy");
+    bad(RunLabelStatusSchema, "running");
+    ok(GateStatusSchema, "listen");
+    bad(GateStatusSchema, "checking");
+    ok(ContextCardStatusSchema, "quiet");
     bad(ContextCardStatusSchema, "busy");
     ok(LoopStepSchema, "read");
     bad(LoopStepSchema, "think");
     ok(LoopStepStatusSchema, "done");
     bad(LoopStepStatusSchema, "error");
-    ok(ToolCardStatusSchema, "later");
-    bad(ToolCardStatusSchema, "active");
+    ok(ToolCardStatusSchema, "awaiting");
+    bad(ToolCardStatusSchema, "awaiting-approval");
     ok(VerdictSchema, "ungrounded");
     bad(VerdictSchema, "idle");
   });
 
   it("a status outside its list does not compile", () => {
-    // @ts-expect-error a context card is never busy; only a tool card is
+    // @ts-expect-error a context card is never busy; only the top bar's run state is
     const card: ContextCardStatus = "busy";
     // @ts-expect-error 'later' is a tool card's status, not the run's
     const run: RunStatus = "later";

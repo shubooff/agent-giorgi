@@ -189,6 +189,18 @@ describe("gate card (7.3)", () => {
     ]);
   });
 
+  it("listens to the ask text only while no run has started", () => {
+    expect(gateCard(initialState(), "Is he a fit")).toMatchObject({
+      s: "listen",
+      verdict: "11 chars",
+    });
+    expect(gateCard(initialState(), "/whoami")).toMatchObject({ s: "listen", verdict: "command" });
+    expect(gateCard(initialState(), "")).toMatchObject({ s: "idle", verdict: "armed" });
+    expect(gateCard(at(ALL_RUNS.fit, "run-start"), "Is he a fit").s).toBe("active");
+    expect(gateCard(reduceAll(initialState(), ALL_RUNS.fit), "Is he a fit").s).toBe("pass");
+    expect(gateCard(at(ALL_RUNS.mcp, "run-start"), "Is he a fit").s).toBe("quiet");
+  });
+
   it("an MCP run does not use the gate", () => {
     expect(gateCard(at(ALL_RUNS.mcp, "run-start"))).toMatchObject({
       s: "quiet",
