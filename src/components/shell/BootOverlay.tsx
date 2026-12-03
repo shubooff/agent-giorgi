@@ -159,14 +159,19 @@ function createSequence(deps: Deps): {
       return clear;
     },
     // The mark or `/replay`. Ignored while a sequence shows, and while a run is in progress (spec
-    // 02 section 12). The drawer closes, as the board assembles from nothing.
+    // 02 section 12). A played replay closes the drawer, as the board assembles from nothing; the
+    // still list under reduced motion leaves the board, the drawer included, as it was (review of
+    // batch b-9, finding 3).
     replay: () => {
       if (view.phase !== "off") return;
       const status = deps.getRun().status;
       if (status === "running" || status === "awaiting-approval") return;
+      if (reducedMotion()) {
+        still();
+        return;
+      }
       deps.setUi({ drawerOpen: false });
-      if (reducedMotion()) still();
-      else play();
+      play();
     },
     skip: (event) => {
       if (event.timeStamp < startedAt) return;

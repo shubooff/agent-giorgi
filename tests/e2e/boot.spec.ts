@@ -198,6 +198,29 @@ test.describe("under reduced motion", () => {
     await page.keyboard.press("Escape");
     await expect(overlay(page)).toBeHidden();
   });
+
+  // Spec 02 section 12 and D-048 item 9 (review of batch b-9, finding 3): the still list leaves the
+  // board alone, so a drawer the visitor had open is still open once it is dismissed.
+  test("a replay leaves an open drawer open, by the mark and by /replay", async ({ page }) => {
+    await page.goto("/?state=answer");
+    const drawer = page.locator('[data-region="drawer"]');
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    await page.locator('[data-region="top-bar"] .brand').click();
+    await expect(overlay(page)).toHaveAttribute("data-phase", "still");
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+    // Shift skips it and does nothing else (Escape would also close the drawer, spec 03 §3.4).
+    await page.keyboard.press("Shift");
+    await expect(overlay(page)).toBeHidden();
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+
+    const input = page.locator('[data-region="ask"] input');
+    await input.fill("/replay");
+    await input.press("Enter");
+    await expect(overlay(page)).toHaveAttribute("data-phase", "still");
+    await page.keyboard.press("Shift");
+    await expect(overlay(page)).toBeHidden();
+    await expect(drawer).toHaveAttribute("data-drawer", "open");
+  });
 });
 
 test("a fixture state other than boot never plays it; the boot state holds the frame", async ({
