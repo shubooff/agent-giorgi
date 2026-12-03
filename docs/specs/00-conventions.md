@@ -2,7 +2,7 @@
 
 This spec fixes the tools, the scripts, the folders, the never-broken rules and what enforces each rule, and how code is named and commented. It serves **B-2**, which ports the scaffold, the tooling, the scripts and the hooks from `archive/batch-m1` to `main` (D-033), and every other task, because every other task is written against it. Section 4 is its centre: each rule, and the check that fails when the rule is broken.
 
-Relies on: **D-001** and **D-028** (one event union, a pure reducer, derived state), **D-009** (no `proxy.ts`), **D-010** as amended by **D-027** (choreography in CSS or the Web Animations API), **D-016** (samples fail the release gate), **D-019** and **D-030** (checks that can fail), **D-023** (CI is the gate), **D-027** (no graph, server-rendered page), **D-029** (six tools), **D-032** (named fixture states), **D-033** (port from archive tags), **D-035** as amended by **D-048** (the generated version module).
+Relies on: **D-001** and **D-028** (one event union, a pure reducer, derived state), **D-009** (no `proxy.ts`), **D-010** as amended by **D-027** (choreography in CSS or the Web Animations API), **D-016** (samples fail the release gate), **D-019** and **D-030** (checks that can fail), **D-023** (CI is the gate), **D-027** (no graph, server-rendered page), **D-029** (six tools), **D-032** (named fixture states), **D-033** (port from archive tags), **D-035** as amended by **D-048** and **D-050** (the generated version module).
 
 Read this before writing any code.
 

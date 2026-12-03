@@ -1,14 +1,14 @@
-// node scripts/write-version.mjs — D-035 as amended by D-048 and D-050. Writes src/lib/version.ts, the
-// generated module that holds the release tag the top bar, the boot's `release` line and the
-// Colophon show. The file is git-ignored, so `build`, `dev`, `typecheck` and `test` run this
-// first and a fresh clone needs no other step (spec 00 section 2).
+// node scripts/write-version.mjs — D-035 as amended by D-048 and D-050. Writes
+// src/lib/version.ts, the generated module that holds the release tag the top bar, the boot's
+// `release` line and the Colophon show. The file is git-ignored, so `build`, `dev`, `typecheck` and
+// `test` run this first and a fresh clone needs no other step (spec 00 section 2).
 //
 // The tag is the latest **release** tag reachable from HEAD: `git describe --tags --abbrev=0
 // --match 'v[0-9]*'`, checked against `isReleaseTag` (the pattern and the page's length cap), and
-// asked again past each nearer `v…` tag that fails it. A
-// plain `git describe --tags` would name the repository's `archive/*` tags (D-033) or the owner's
-// later `milestone/<letter>` tags as the release, and neither is one. With no release tag, or no git at all, the module holds `null`
-// and the page reads `untagged`.
+// asked again past each nearer `v…` tag that fails it. A plain `git describe --tags` would name
+// the repository's `archive/*` tags (D-033) or the owner's later `milestone/<letter>` tags as the
+// release, and neither is one. With no release tag, or no git at all, the module holds `null` and
+// the page reads `untagged`.
 //
 // Vercel's build clones shallowly (D-035), and a shallow clone holds neither the tags nor the
 // history `git describe` walks. So when the repository is shallow and no release tag is found, the
@@ -72,7 +72,8 @@ export function describeRelease(cwd) {
   /** @type {string[]} */
   const rejected = [];
   while (rejected.length <= MAX_REJECTED) {
-    // A tag name cannot hold `*`, `?`, `[` or a backslash (git check-ref-format), so it is its own glob.
+    // A tag name cannot hold `*`, `?`, `[` or a backslash (git check-ref-format): it is its own
+    // glob.
     const exclude = rejected.flatMap((tag) => ["--exclude", tag]);
     const tag = git(cwd, ["describe", "--tags", "--abbrev=0", "--match", RELEASE_GLOB, ...exclude]);
     if (tag === null) return null;
