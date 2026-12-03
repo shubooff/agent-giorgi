@@ -223,7 +223,10 @@ const ANSWER_CARD_TEXT_Y: Waiver = {
  * U-11's waivers (D-048). The boards' tag reads `v1`, a link to the releases; the page reads the
  * release tag the build found, and there is none until the owner tags the first release (W-8, #129):
  * it reads `untagged` and is not a link, because there is no release to open. The longer word
- * moves the who line at 1440. These end when a `v…` tag is reachable from the built commit.
+ * widens the tag and moves what follows it in the bar, measured on every board (review of batch b-9,
+ * finding 9): at 1440 the who line and the `.sp` spacer, at 820 the `.sp` spacer only (the who line
+ * is not shown there), at 390 nothing but the tag. These end when a `v…` tag is reachable from the
+ * built commit.
  */
 const U11_WAIVER = {
   approvedBy: "Claude under D-048 (delegated by the owner, D-037)",
@@ -250,10 +253,27 @@ const UNTAGGED: readonly Waiver[] = [
   },
   {
     region: "top-bar",
-    element: '[data-part="version"], and the who line after it at 1440',
-    property: "width and x",
+    element: '[data-part="version"]',
+    property: "width",
     reason:
-      "the word untagged is wider than v1, so the tag is wider and the who line starts 41 px later",
+      "the word untagged is wider than v1: the tag is 29.6 → 70.4 px wide at 1440 and 820, and 36 → 68.4 px at 390",
+    issue: 129,
+    ...U11_WAIVER,
+  },
+  {
+    region: "top-bar",
+    element: ".who, at 1440",
+    property: "x",
+    reason: "it follows the wider tag, so it starts 40.8 px later (297.6 → 338.4)",
+    issue: 129,
+    ...U11_WAIVER,
+  },
+  {
+    region: "top-bar",
+    element: ".sp, at 1440 and 820",
+    property: "x and width",
+    reason:
+      "the spacer after the who line (1440) or the tag (820) starts 40.8 px later and is 40.8 px narrower, so what follows it stays put: x 539.2 → 580 at 1440 and 297.6 → 338.4 at 820; its width differs by board (674.8 → 634 at idle@1440, 153.6 → 112.8 at answer@820)",
     issue: 129,
     ...U11_WAIVER,
   },
