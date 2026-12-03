@@ -48,7 +48,7 @@ export function TimelineView(props: {
                   {row.segments.map((segment) => (
                     <div
                       className="seg"
-                      key={`${segment.kind}-${segment.left}`}
+                      key={segment.key}
                       role="img"
                       data-seg={segment.kind}
                       data-open={segment.open ? "" : undefined}

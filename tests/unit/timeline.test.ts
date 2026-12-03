@@ -4,7 +4,9 @@ import { reduceAll } from "@/lib/run/reducer";
 import { initialState } from "@/lib/run/state";
 import { type DrawnSegment, drawTimeline } from "@/lib/run/timeline";
 import type { AgentEvent, ToolCallEvent } from "@/lib/schema";
-import { fitRun, indexOf, mcpRun, toolErrorRun } from "./helpers/runs";
+import agentConfig from "../../agent.config";
+import { TimelineView } from "@/components/board/TimelineView";
+import { fitRun, indexOf, mcpRun, sequence, toolErrorRun } from "./helpers/runs";
 
 // Spec 02 §8 and spec 07 §3.6: the timeline as drawn. Every left, width and name is checked against
 // the recorded atMs and durationMs of the fixture it came from, and the words against the v19 boards
@@ -180,5 +182,80 @@ describe("drawTimeline()", () => {
     expect(signals.get("tool-call")).toBe("tool");
     expect(signals.get("tool-error")).toBe("hitl");
     expect(signals.get("step-start")).toBe("agent");
+  });
+});
+
+// Review of batch b-8, finding 6: two bars in one row can start at the same atMs (a call whose result
+// returns in the same millisecond, then another call at that millisecond), so a segment's key cannot
+// be its kind and its left. The view is rendered as a function and its rows' children read.
+describe("TimelineView's keys", () => {
+  type Node = { readonly key?: string | null; readonly props?: Readonly<Record<string, unknown>> };
+
+  function rowsOf(node: unknown, found: (readonly Node[])[] = []): (readonly Node[])[] {
+    if (Array.isArray(node)) {
+      for (const child of node) rowsOf(child, found);
+      return found;
+    }
+    if (typeof node !== "object" || node === null || !("props" in node)) return found;
+    const { props } = node as Node;
+    if (props?.className === "run__t") {
+      const children = props.children;
+      found.push(Array.isArray(children) ? (children as readonly Node[]) : []);
+    }
+    return rowsOf(props?.children, found);
+  }
+
+  it("are distinct in a row where two bars start at the same millisecond", () => {
+    const opening = fitRun().slice(0, indexOf(fitRun(), "step-start") + 1);
+    const at = opening.at(-1)?.atMs ?? 0;
+    const events = [
+      ...opening,
+      ...sequence(
+        [
+          {
+            type: "tool-call",
+            atMs: at + 100,
+            callId: "c1",
+            step: 1,
+            tool: "get_roles",
+            input: {},
+          },
+          {
+            type: "tool-result",
+            atMs: at + 100,
+            callId: "c1",
+            tool: "get_roles",
+            summary: "1 role",
+            durationMs: 0,
+            itemCount: 1,
+            sourceIds: ["role-tech-lead"],
+          },
+          {
+            type: "tool-call",
+            atMs: at + 100,
+            callId: "c2",
+            step: 1,
+            tool: "get_skills",
+            input: {},
+          },
+        ],
+        opening.length,
+      ),
+    ];
+    const view = drawTimeline(lanes(accepted(events)), IDLE);
+    const row = view.rows.find((entry) => entry.segments.length === 2);
+    expect(row?.segments.map((entry) => entry.left)).toEqual([
+      row?.segments[0]?.left,
+      row?.segments[0]?.left,
+    ]);
+
+    const rendered = TimelineView({ ui: agentConfig.ui.timeline, view });
+    const rows = rowsOf(rendered).filter((children) => children.length > 0);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const children of rows) {
+      const keys = children.map((child) => child.key);
+      expect(keys.every((key) => typeof key === "string" && key.length > 0)).toBe(true);
+      expect(new Set(keys).size).toBe(keys.length);
+    }
   });
 });

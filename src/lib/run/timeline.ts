@@ -26,6 +26,10 @@ const TICK_SIGNAL: Readonly<Partial<Record<AgentEventType, TickSignal>>> = {
 };
 
 export type DrawnSegment = {
+  // Unique in its row: the call id of a tool's bar, else the kind and the bar's place in the row. Two
+  // bars may start at the same millisecond, so the left edge is not a key (review of batch b-8,
+  // finding 6).
+  readonly key: string;
   readonly kind: SegmentKind;
   // Percent of the axis.
   readonly left: number;
@@ -75,7 +79,7 @@ function calls(count: number): string {
   return `${count} ${count === 1 ? "call" : "calls"}`;
 }
 
-function drawSegment(segment: Segment, timeline: Timeline): DrawnSegment {
+function drawSegment(segment: Segment, index: number, timeline: Timeline): DrawnSegment {
   const endMs = segment.endMs ?? timeline.nowMs;
   const open = segment.endMs === null && timeline.live;
   const unanswered = segment.endMs === null && !timeline.live;
@@ -86,6 +90,7 @@ function drawSegment(segment: Segment, timeline: Timeline): DrawnSegment {
       ? "no result"
       : `${formatMs(endMs - segment.startMs)}${segment.error ? " · error" : ""}`;
   return {
+    key: segment.callId === null ? `${segment.kind}:${index}` : `call:${segment.callId}`,
     kind: segment.kind,
     left: percent(segment.startMs, timeline.axisMs),
     width: percent(endMs - segment.startMs, timeline.axisMs),
@@ -120,7 +125,7 @@ export function drawTimeline(timeline: Timeline, idle: string): TimelineDrawing 
     rows: timeline.rows.map((row) => ({
       key: row.key,
       label: row.label,
-      segments: row.segments.map((segment) => drawSegment(segment, timeline)),
+      segments: row.segments.map((segment, index) => drawSegment(segment, index, timeline)),
     })),
     eventsLabel: EVENTS_LABEL,
     ticks: timeline.ticks.map((tick, index) => ({
