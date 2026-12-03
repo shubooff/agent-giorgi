@@ -207,6 +207,15 @@ export const FONT_VARIABLE = Object.freeze({
   mono: "--font-geist-mono",
 });
 
+/** The key a token has in the generated TypeScript: its name without its family's prefix. */
+function keyOf(family, name) {
+  const prefix = PREFIX[family].find((candidate) => name.startsWith(candidate)) ?? "";
+  return name.slice(prefix.length);
+}
+
+// The families src/lib/motion/tokens.ts carries, by the key of the `tokens` object they fill.
+const TS_FAMILIES = Object.freeze({ duration: "duration", easing: "ease", value: "motion" });
+
 // ---- Parsing values --------------------------------------------------------------------------
 
 const LITERAL_COLOUR = [
@@ -301,6 +310,19 @@ export function generate(json) {
       } else if (!PREFIX[family].some((prefix) => name.startsWith(prefix))) {
         refuse(`${family}: ${name} does not start with ${PREFIX[family].join(" or ")}`);
       }
+    }
+  }
+
+  // Two names that lose different prefixes to the same key (`opacity-x` and `value-x`) would be one
+  // key in the generated TypeScript.
+  for (const family of Object.values(TS_FAMILIES)) {
+    const seen = new Map();
+    for (const name of families[family].keys()) {
+      const key = keyOf(family, name);
+      if (seen.has(key)) {
+        refuse(`${family}: ${seen.get(key)} and ${name} both become the key "${key}"`);
+      }
+      seen.set(key, name);
     }
   }
 
@@ -448,23 +470,27 @@ function entries(pairs) {
 }
 
 function tsText(families) {
-  const durations = [...families.duration].map(([name, value]) => [
-    name.slice("duration-".length),
+  const durations = [...families[TS_FAMILIES.duration]].map(([name, value]) => [
+    keyOf(TS_FAMILIES.duration, name),
     String(millisecondsOf(value)),
   ]);
   const delays = [["none", "0"], ...durations.map(([name, value]) => [`after-${name}`, value])];
-  const easings = [...families.ease].map(([name, value]) => [
-    name.slice("ease-".length),
+  const easings = [...families[TS_FAMILIES.easing]].map(([name, value]) => [
+    keyOf(TS_FAMILIES.easing, name),
     JSON.stringify(value),
   ]);
-  const values = [...families.motion].map(([name, value]) => [name, String(numberOf(value))]);
+  const values = [...families[TS_FAMILIES.value]].map(([name, value]) => [
+    keyOf(TS_FAMILIES.value, name),
+    String(numberOf(value)),
+  ]);
 
   return `/* ${HEADER} */
 //
 // Durations and delays are milliseconds, easings are CSS easing functions, and the values are
 // numbers (opacities, and pixels for the ticket values). Each key is the token's name without its
-// family prefix: \`duration-ticket-call\` is \`tokens.duration["ticket-call"]\`. The interaction checks
-// read their expected values from here and from nowhere else.
+// family prefix: \`duration-ticket-call\` is \`tokens.duration["ticket-call"]\`, and
+// \`opacity-quiet\` is \`tokens.value.quiet\`. The interaction checks read their expected values from
+// here and from nowhere else.
 
 export const tokens = Object.freeze({
   duration: Object.freeze({

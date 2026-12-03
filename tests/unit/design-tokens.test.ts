@@ -87,8 +87,10 @@ describe("design:tokens generation", () => {
     expect(tokens.duration["ticket-call"]).toBe(950);
     expect(tokens.duration.blink).toBe(700);
     expect(tokens.easing.standard).toBe("cubic-bezier(0.2, 0, 0, 1)");
-    expect(tokens.value["opacity-quiet"]).toBe(0.38);
-    expect(tokens.value["value-ticket-lane"]).toBe(44);
+    expect(tokens.value.quiet).toBe(0.38);
+    expect(tokens.value["behind-drawer"]).toBe(0.5);
+    expect(tokens.value["ticket-dot-r"]).toBe(4.5);
+    expect(tokens.value["ticket-lane"]).toBe(44);
     expect(Object.isFrozen(tokens)).toBe(true);
     expect(Object.isFrozen(tokens.duration)).toBe(true);
   });
@@ -174,6 +176,14 @@ describe("design:tokens refusals (spec 07 section 2.8)", () => {
     const source = pinned();
     setValue(source["motion"] as Family, "opacity-quiet", "quiet");
     expect(refusalsOf(source)).toContain("opacity-quiet is not a number");
+  });
+
+  it("refuses two motion values that lose their prefixes to the same key", () => {
+    const source = pinned();
+    add(source["motion"] as Family, "value-quiet", "0.5");
+    expect(refusalsOf(source)).toContain(
+      'motion: opacity-quiet and value-quiet both become the key "quiet"',
+    );
   });
 
   it("refuses an easing that does not parse", () => {

@@ -3,8 +3,9 @@
 //
 // Durations and delays are milliseconds, easings are CSS easing functions, and the values are
 // numbers (opacities, and pixels for the ticket values). Each key is the token's name without its
-// family prefix: `duration-ticket-call` is `tokens.duration["ticket-call"]`. The interaction checks
-// read their expected values from here and from nowhere else.
+// family prefix: `duration-ticket-call` is `tokens.duration["ticket-call"]`, and
+// `opacity-quiet` is `tokens.value.quiet`. The interaction checks read their expected values from
+// here and from nowhere else.
 
 export const tokens = Object.freeze({
   duration: Object.freeze({
@@ -85,12 +86,12 @@ export const tokens = Object.freeze({
     "blink": "steps(2, jump-none)",
   }),
   value: Object.freeze({
-    "opacity-quiet": 0.38,
-    "opacity-behind-drawer": 0.5,
-    "opacity-trail": 0.35,
-    "opacity-heartbeat": 0.35,
-    "value-ticket-dot-r": 4.5,
-    "value-ticket-lane": 44,
+    "quiet": 0.38,
+    "behind-drawer": 0.5,
+    "trail": 0.35,
+    "heartbeat": 0.35,
+    "ticket-dot-r": 4.5,
+    "ticket-lane": 44,
   }),
 } as const);
 

@@ -193,7 +193,7 @@ The pacer's cost for each event (spec 02 §10.2) is a sum of the duration tokens
 - a signal colour without its `-dim` partner, or a `-dim` that is not a literal colour;
 - a duration that is not an integer number of milliseconds, a value that is not a number, a colour that does not parse, an easing that is not a CSS easing function;
 - a `color-signal-error` token: errors and refusals use `signal-hitl` (D-037);
-- a token listed twice, or one whose name lacks its family's prefix (`color-`, `space-`, `radius-`, `border-` or `stroke-`, `shadow-`, `size-`, `duration-`, `ease-`, `opacity-` or `value-`), since the generated keys are the names without it;
+- a token listed twice, or one whose name lacks its family's prefix (`color-`, `space-`, `radius-`, `border-` or `stroke-`, `shadow-`, `size-`, `duration-`, `ease-`, `opacity-` or `value-`), since the generated keys are the names without it (`opacity-quiet` is `tokens.value.quiet`), and two names that would become one key (`opacity-x` and `value-x`);
 - a type style missing, a style naming an undefined family, or a family with no self-hosted `next/font` variable;
 - a delay token written by hand instead of derived.
 
