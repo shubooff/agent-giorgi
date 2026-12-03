@@ -56,15 +56,16 @@ export function loopPhase(state: RunState): LoopStep | null {
 
 // Which phases this run has reached, read from what the events left in state: Plan once step 1
 // started, Call once any tool was called, Read once a step finished on tool calls, Answer once a
-// later step started (it starts with no call) or a step finished for any other reason.
+// step finished for any other reason. A later step that has not called a tool yet is Answer while
+// it is open (loopPhase), but it has answered nothing until it finishes without calling one, so a
+// step that goes on to call a tool leaves Answer idle (D-039).
 function reached(state: RunState): Record<LoopStep, boolean> {
+  const finished = (step: RunState["steps"][number]): boolean => step.finishMs !== null;
   return {
     plan: state.steps.length > 0,
     call: state.callOrder.length > 0,
-    read: state.steps.some((step) => step.finishMs !== null && step.finishReason === "tool-calls"),
-    answer: state.steps.some(
-      (step) => step.step >= 2 || (step.finishMs !== null && step.finishReason !== "tool-calls"),
-    ),
+    read: state.steps.some((step) => finished(step) && step.finishReason === "tool-calls"),
+    answer: state.steps.some((step) => finished(step) && step.finishReason !== "tool-calls"),
   };
 }
 

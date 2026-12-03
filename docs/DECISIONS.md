@@ -548,3 +548,16 @@ How: `gh pr merge <n> --merge` (a merge commit, never squash or rebase). Then th
 Why: the owner was the only step between a reviewed, green batch and `main`, so every batch waited on a person who would merge it anyway.
 
 Known limits: the session that merges also orchestrated the batch, so the review by a session that wrote none of it is the only independent check before `main`. The ruleset (zero approvals, `static` and `test` required) does not enforce conditions 2 to 5; this entry does.
+
+## D-039 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Two of spec 02 §7's loop and card rules follow the live state rather than what a run reached earlier. Amends spec 02 §7.1 as U-3 wrote it (within D-028).**
+
+1. **Answer is reached only by a step that finished for a reason other than `tool-calls`.** U-3 counted Answer as reached as soon as a step after the first started, so on the main run the loop showed Answer `done` while step 2 was still calling tools and nothing had been answered. A later step with no call is still Answer `active` while it is open (spec 02 §7.1, rule 7); if it then calls a tool, Answer is `idle` again.
+
+- The pinned v19 `running` boards (1440, 820 and 390) show step 1 only: Plan `done`, Call `active`, Read and Answer with no status. No board shows a second step, so none contradicts either reading. v18's `step()` (`docs/design/concepts/agent-v18.html`) leaves Answer idle through every calling round, and spec 07 §4.2 and D-028 say Answer runs "from the last step to `run-finish`": a step that calls a tool is not the last step.
+- Found by the independent review of batch b-5 (pull request #146, finding 3). The owner's standing rule (D-037) is to decide by default and keep design and spec in sync; this entry keeps them in sync without re-pinning anything.
+
+Why: rule 3. A loop step marked `done` says the agent did it, and on that state no answer existed.
+
+Known limits: Read stays `done` while a later step calls tools, because a step did finish on tool calls. v18's positional loop clears it; nothing pinned shows that moment, so the spec's "reached earlier" reading stands for Read.

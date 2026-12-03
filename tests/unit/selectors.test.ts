@@ -133,6 +133,31 @@ describe("loop phase (7.1)", () => {
     }
   });
 
+  it("a later step that calls a tool leaves Answer idle: nothing was answered yet", () => {
+    const run = ALL_RUNS.fit;
+    expect(loopSteps(at(run, "step-start", 1))).toEqual({
+      plan: "done",
+      call: "done",
+      read: "done",
+      answer: "active",
+    });
+    for (const state of [at(run, "tool-call", 3), at(run, "tool-result", 3)]) {
+      expect(loopSteps(state)).toEqual({
+        plan: "done",
+        call: "active",
+        read: "done",
+        answer: "idle",
+      });
+    }
+    expect(loopSteps(at(run, "step-finish", 1)).answer).toBe("idle");
+    expect(loopSteps(at(run, "step-finish", 2))).toEqual({
+      plan: "done",
+      call: "done",
+      read: "done",
+      answer: "active",
+    });
+  });
+
   it("the current phase is active and an earlier one done", () => {
     expect(loopSteps(at(ALL_RUNS.fit, "step-finish"))).toEqual({
       plan: "done",
