@@ -37,15 +37,23 @@ export async function GET(
     return json({ error: "not a fixture name" }, 400);
   }
 
-  let raw: unknown;
+  let text: string;
   try {
-    raw = JSON.parse(await readFile(file, "utf8"));
+    text = await readFile(file, "utf8");
   } catch {
     return json({ error: `no such fixture '${name}'` }, 404);
   }
 
-  // Parsed here as well as in the loader, so a malformed fixture fails with the route's own error
-  // rather than as a `run-error` that reads like the application's.
+  // A file that exists but is not a trace — broken JSON or the wrong shape — is a 422 (spec 03
+  // section 9.4), never a 404: the fixture is there and wrong. Parsed here as well as in the loader,
+  // so a malformed fixture fails with the route's own error rather than as a `run-error` that reads
+  // like the application's.
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return json({ error: `fixture '${name}' is not valid JSON` }, 422);
+  }
   const trace = TraceSchema.safeParse(raw);
   if (!trace.success) return json({ error: `fixture '${name}' is not a valid trace` }, 422);
   return json(trace.data, 200);
