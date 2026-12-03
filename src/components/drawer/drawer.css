@@ -156,8 +156,8 @@
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 12px;
   }
-  /* Each card lands over `card-land`, one `stagger` after the previous (`--i`, spec 07 section 4.1);
-     at once under reduced motion. */
+  /* An answer card lands once, when its block arrives: AnswerPane runs `card-land` with the Web
+     Animations API (src/lib/ui/land.ts, D-046), so showing the pane again replays nothing. */
   .card {
     display: flex;
     flex-direction: column;
@@ -166,8 +166,6 @@
     border-radius: var(--radius-card);
     background: var(--color-bg-elevated);
     border: var(--border-hairline) solid var(--color-border-subtle);
-    animation: card-land var(--duration-card-land) var(--ease-standard) both;
-    animation-delay: calc(var(--i, 0) * var(--duration-stagger));
   }
   /* The composing skeleton (spec 07 section 3.10): bars pulsing over `pulse`, still under reduced
      motion. */
@@ -438,13 +436,5 @@
     .col-rows {
       grid-template-columns: 96px minmax(0, 1fr);
     }
-  }
-}
-
-/* v19's `land`: from below and transparent to rest. */
-@keyframes card-land {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
   }
 }

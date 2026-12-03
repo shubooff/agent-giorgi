@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { registry } from "@/lib/content/registry";
 
 // Spec 03 section 6, spec 07 section 3.10: the Answer tab before any run — a greeting, three fact
@@ -12,8 +12,8 @@ export function WelcomePane(): ReactNode {
       <h2 className="ans-t type-display">{welcome.title}</h2>
       <p className="ans-line type-body-answer">{welcome.line}</p>
       <div className="cards">
-        {welcome.cards.map((card, index) => (
-          <div className="card" key={card.title} style={{ "--i": index } as CSSProperties}>
+        {welcome.cards.map((card) => (
+          <div className="card" key={card.title}>
             <div className="card__k type-mono-badge">
               <span>{card.kicker}</span>
             </div>

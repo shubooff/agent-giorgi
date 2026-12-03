@@ -1,4 +1,4 @@
-import { type CSSProperties, Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 import type { AnswerCard, Ui } from "@/lib/schema";
 import type { AnswerPaneView, PaneCard } from "@/lib/run/selectors";
 
@@ -151,22 +151,16 @@ function CardBody(props: { card: AnswerCard; words: AnswerWords }): ReactNode {
   }
 }
 
-// One card, landing one stagger after the previous (`--i`, spec 07 section 2.7).
-export function AnswerCardView(props: {
-  item: PaneCard;
-  index: number;
-  words: AnswerWords;
-}): ReactNode {
-  const { item, index, words } = props;
+// One card. It lands when AnswerPane mounts it (src/lib/ui/land.ts); the view itself is still.
+export function AnswerCardView(props: { item: PaneCard; words: AnswerWords }): ReactNode {
+  const { item, words } = props;
   if (item.card.card === "draft") return null;
-  const style = { "--i": index } as CSSProperties;
   return (
     <article
-      className="card card--land"
+      className="card"
       data-card={item.card.card}
       data-tool={item.tool ?? undefined}
       data-seq={item.seq}
-      style={style}
     >
       <Head kind={item.card.card} tool={item.tool} sample={item.card.sample} words={words} />
       <CardBody card={item.card} words={words} />
@@ -181,6 +175,8 @@ export function AnswerPaneBody(props: {
   words: AnswerWords;
   suggestions: readonly ChipView[];
   followUps: (queryId: string) => readonly ChipView[];
+  // The answer's card list, for the island that lands each card as it mounts.
+  cardsRef?: Ref<HTMLDivElement>;
 }): ReactNode {
   const { view, words } = props;
   switch (view.kind) {
@@ -231,9 +227,9 @@ export function AnswerPaneBody(props: {
           <h2 className="ans-t type-display">{view.prompt}</h2>
           {view.line.length === 0 ? null : <p className="ans-line type-body-answer">{view.line}</p>}
           {view.cards.length === 0 ? null : (
-            <div className="cards">
-              {view.cards.map((item, index) => (
-                <AnswerCardView item={item} index={index} words={words} key={item.card.id} />
+            <div className="cards" ref={props.cardsRef}>
+              {view.cards.map((item) => (
+                <AnswerCardView item={item} words={words} key={item.card.id} />
               ))}
             </div>
           )}

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import config from "../../agent.config";
+import { tokens } from "../../src/lib/motion/tokens";
 
 // U-7 (spec 03 section 6): the Answer tab from a run. The expectations are read from the committed
 // fixtures and the config, never written out here, so a test passes only when the pane shows what
@@ -143,21 +144,57 @@ test.describe("the Answer tab", () => {
 
   test("the cards land one stagger apart, on the motion tokens", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    // Each card lands once, by the Web Animations API, as AnswerPane mounts it (D-046). The timings
+    // are read as declared, from each animate() call, so a finished landing is not missed.
+    await page.addInitScript(() => {
+      const landings: string[] = [];
+      Reflect.set(window, "__landings", landings);
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        if (typeof options === "object" && options.id === "card-land") {
+          landings.push(
+            `${options.id} ${String(options.duration)} ${String(options.delay)} ${options.easing ?? ""}`,
+          );
+        }
+        return animate.call(this, keyframes, options);
+      };
+    });
     await page.goto("/?state=answer");
     const cards = page.locator(`${pane} article.card`);
     await expect(cards.first()).toBeVisible();
-    const timings = await cards.evaluateAll((all) =>
-      all.map((card) => {
-        const style = getComputedStyle(card);
-        return `${style.animationName} ${style.animationDelay}`;
-      }),
+    const count = await cards.count();
+    const timings = await page.evaluate((): unknown => Reflect.get(window, "__landings"));
+    // Spec 09 section 4: the expected values are the token module's, times the index.
+    const { duration, easing } = tokens;
+    expect(timings).toEqual(
+      Array.from(
+        { length: count },
+        (_, index) =>
+          `card-land ${duration["card-land"]} ${index * duration.stagger} ${easing.standard}`,
+      ),
     );
-    const stagger = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--duration-stagger").trim(),
-    );
-    expect(stagger).not.toBe("");
-    const step = parseFloat(stagger) / (stagger.endsWith("ms") ? 1000 : 1);
-    expect(timings).toEqual(timings.map((_, index) => `card-land ${+(index * step).toFixed(3)}s`));
+  });
+
+  // Review of batch b-8, finding 2: a card lands once, when its block arrives. Showing the pane
+  // again (Trace, then Answer) runs no `card-land`, whether CSS or the Web Animations API runs it.
+  test("returning to the Answer tab lands no card again", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/?state=answer");
+    await expect(page.locator(`${pane} article.card`).first()).toBeVisible();
+    const landing = (): Promise<number> =>
+      page.evaluate(
+        () =>
+          document.getAnimations().filter((animation) => {
+            const name = animation instanceof CSSAnimation ? animation.animationName : animation.id;
+            return name === "card-land" && animation.playState === "running";
+          }).length,
+      );
+    await expect.poll(landing).toBe(0);
+    await page.getByRole("tab", { name: "Trace" }).click();
+    await expect(page.locator("#panel-trace")).toBeVisible();
+    await page.getByRole("tab", { name: "Answer" }).click();
+    await expect(page.locator(`${pane} article.card`).first()).toBeVisible();
+    expect(await landing()).toBe(0);
   });
 
   test("under reduced motion the cards are there at once and nothing animates", async ({
