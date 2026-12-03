@@ -147,7 +147,7 @@ A waiver is typed and complete or it is not a waiver:
   approvedBy: 'owner', approvedOn: '2026-12-02', issue: 142 }
 ```
 
-`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them or naming a region the board does not list; `pnpm test:design` fails on a waiver that matches no element of its board — a waiver that has quietly stopped applying is noise. (The second check arrives with the extractor; until then no waiver exists.) A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix.
+`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them or naming a region the board does not list; `pnpm test:design` fails on a waiver that matches no element of its board — a waiver that has quietly stopped applying is noise. (The second check arrives with the extractor, which has no task yet (#151); until then a waiver that stopped matching is caught only by the by-hand comparison of the design-check skill. Two waivers exist, both D-040's, on the `idle` and `welcome` boards.) A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix. One exception is settled by D-041: the column heads and the timeline's title are headings on the page and plain text on the boards, and each matches the board's text of the same name.
 
 ---
 
@@ -226,7 +226,7 @@ For each interaction a board names (spec 09 §7.2), started as section 4.1 says,
 | 5.3 over every interaction | inside the same 5 minutes | about a dozen interactions, each run twice (moving and reduced), about 4 s each |
 | 5.2 over every board | no budget on a session's time | runs unattended in CI |
 
-**None of these numbers is measured**: the application does not exist yet. They are the allocation. The first task that runs the harness against a real page (U-2 or U-5) records the real figures in its session log and corrects this table.
+**None of these numbers is measured by the harness yet.** They are the allocation. U-2 built the first regions but not the harness: it compared the idle boards by hand with a scratch extractor (Playwright, the same properties as 5.1, against a local production build), which took about 2.5 s of wall time per board for all eight regions on the owner's Apple Silicon Mac. The first task that runs the harness itself records its figures in its session log and corrects this table.
 
 ---
 

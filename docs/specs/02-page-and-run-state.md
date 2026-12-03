@@ -16,14 +16,15 @@ Every duration and easing is named here by its token and never by a bare number 
 <body>
   <header class="top" data-region="top-bar">                      server; two islands
   <main class="board" data-region="board" data-run="idle">
+    <h1 class="sr-only">                                           config.identity.name
     <svg class="wires" aria-hidden="true">                         client: Wires (section 11)
-    <section data-region="context" aria-label="…">                 7 context cards
+    <section data-region="context" aria-label="What the agent always knows">  7 context cards
     <div class="mid">
       <section data-region="ask" aria-label="Ask">                  spec 03 §3
-      <div data-region="gate" role="group" aria-label="Input gate">
+      <div data-region="gate" role="group" aria-label="Input gate">  config.gate.label
       <section data-region="agent" aria-label="The agent">
       <section data-region="timeline" aria-label="Run timeline">
-    <section data-region="tools" aria-label="Tools">               6 tool cards
+    <section data-region="tools" aria-label="Tools: the portfolio">  6 tool cards
     <section data-region="drawer" data-drawer="closed">            frame here, tabs in spec 03 §5
     <div class="tickets" aria-hidden="true">                       client: Wires' tickets
     <div data-part="live-region" aria-live="polite">               spec 03 §7.2
@@ -40,13 +41,15 @@ Every duration and easing is named here by its token and never by a bare number 
 | **Gate card** | `<div role="group">` | the label, the check names in `config.gate.checks` order (four: `length`, `injection`, `on-topic`, `personal-data`, each with the label the config gives it), the verdict slot reading `armed` | `GateState` |
 | **Agent card** | `<section>` | the core mark, the agent's name and model line from the config, the step counter slot (`data-part="round"`, `idle`), the loop as four `<div data-step>` (`plan`, `call`, `read`, `answer`) with their config captions, the think line (`data-part="think"`, the config's idle sentence) and the meter (`data-part="meter"`, empty) | `LoopState` |
 | **Run timeline** | `<section>` with a `<figure>` | the header (`Run timeline`, `data-part="run-meta"` reading `no run yet`), the empty-state sentence from the config, the axis reading `0 ms` | `RunTimeline` |
-| **Tool cards** | `<section>`, six `<button data-tool="…">` | one per `config.tools` entry in config order: the code name, the `MCP` tag where `config.tools[n].mcp` is `exposed`, the status dot, title and description; `get_lab` carries `data-s="later"`, `aria-disabled="true"` and the word `later` (D-029); `draft_contact` carries the human-in-the-loop accent | `ToolCardState` |
+| **Tool cards** | `<section>`, six `<button data-tool="…">` | one per `config.tools` entry in config order: the code name, the `MCP` tag where `config.tools[n].mcp` is `exposed`, the status dot, title and caption (`config.tools[n].caption`); `get_lab` carries `data-s="later"`, `aria-disabled="true"` and its caption `after launch`, which is how the v19 board writes D-029's "later" (U-2); `draft_contact` carries the human-in-the-loop accent | `ToolCardState` |
 | **Drawer** | `<section data-drawer>` | the tab bar and four panels (spec 03 §5); the status line (`data-part="drawer-status"`) with the config's idle sentence; the Answer panel holds the welcome pane | `DrawerTabs`, `AnswerPane`, `TracePane` |
 | **Boot overlay** | `<div>` | nothing visible: `hidden` in the HTML (section 12) | `BootOverlay` |
 | **Wires layer** | `<svg>` and a ticket layer | empty in the HTML (section 11) | `Wires` |
 
 - **The tool card's contract** (input, output, MCP exposure, from `config.tools[n].contract`) appears on hover **and** on focus, beside the card, after `motion.duration.fast`. It is never the only place the contract is stated: the MCP tab lists the same rows (spec 03 §5.4). It is off on phones.
-- **Nothing in a region is a literal in a component.** Titles, captions, check labels, chip texts, the URIs and the tool names come from the config or the registry (rule 15).
+- **Nothing in a region is a literal in a component.** Titles, captions, check labels, chip texts, the URIs and the tool names come from the config or the registry (rule 15). The words that are the page's own rather than content — region names, headings, the loop's captions, the drawer's tabs, the welcome pane — are `config.ui` (spec 01 §1.3).
+- **Headings** (D-041). The page's one `<h1>` is `config.identity.name`, visually hidden because no board draws one. The context and tool columns' heads (`config.ui.context.title`, `config.ui.tools.title`) and the timeline's title are `<h2>` elements styled exactly as the boards' text; the drawer's panels have their own headings (spec 03 §5).
+- **The regions' accessible names are the board's**: `What the agent always knows`, `Ask`, the gate's label, `The agent`, `Run timeline`, `Tools: the portfolio` and `Answer, trace, MCP and colophon`, all from `config.ui`, so spec 08's board selectors and the page name the same thing.
 - **The REPLAY badge is visible at every width** (rule 4). Before any run it reads `REPLAY`; spec 03 §2 gives its words during a run.
 
 ## 2. Attributes tests may read
@@ -82,20 +85,21 @@ There is no `data-source` or `data-mode` on the root: only the badge knows wheth
 - The board's height is the viewport less the top bar (`100dvh`), and **the board never scrolls**. The context cards and the tool cards spread over the full height; inside `.mid` the ask box, gate, agent card and timeline stack, and the timeline takes the remaining height.
 - The drawer is positioned at the bottom of the board, over it, inset from both sides; closed, it is the tab bar alone (`size.bar-h`, 52 px in v18). The board reserves that bar's height in its bottom padding, so nothing is ever laid under the closed drawer.
 - All wires are drawn (section 11) and the idle heartbeat runs.
-- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' descriptions are hidden, so the board still does not scroll. The descriptions are still in the accessible name of each card (section 1).
+- **Short screens** (`max-height: 820px` and at least 768 px wide): smaller gaps and padding, and the tool cards' captions are hidden, so at desktop widths the board still does not scroll. A tablet's stack is taller than that and scrolls the page instead (section 3.2). The captions are still in the accessible name of each card (section 1).
 
 ### 3.2 Tablet, 768 to 1023 px
 
 - Areas `"mid tools" / "ctx tools"`: the tools column on the right (224 px in v18), the context cards as a two-column grid under the centre column, the last card spanning both.
-- The timeline has a fixed height (250 px in v18). The owner's name in the top bar and the tool descriptions are hidden.
+- The timeline has a fixed height (250 px in v18). The owner's name in the top bar and the tool captions are hidden (still in each card's accessible name).
 - Wires: the gate, tool and answer wires only; the context cards' wires are not drawn and there is no heartbeat.
-- The drawer is positioned as on desktop.
+- **The board fills the viewport under the top bar and grows past it when its content is taller.** The stack of ask box, gate, agent, timeline and context grid ends near 930 px (v19 at 820 px wide), so any tablet viewport shorter than about 1000 px would cut the context cards off. There the page scrolls, never the board (D-041), and the board's bottom padding still reserves the drawer's bar, so the last card scrolls clear of it.
+- The drawer is drawn as on desktop, but fixed to the bottom of the viewport, so its bar stays in view while the page scrolls; where the board fits the viewport, its box is the desktop one.
 
 ### 3.3 Phone, below 768 px
 
 - One column in this order: ask box, gate, agent, timeline (250 px in v18), tool cards (two-column grid), context cards (two-column grid), drawer. The page scrolls; it never scrolls sideways (`overflow-x: clip` on the board).
 - No wires, no tickets, no heartbeat, no tool contracts (the `Wires` island renders nothing).
-- The loop is a two-by-two grid. Hidden: the owner's name, the meter, the `MCP` tags and the tool descriptions. **The REPLAY badge stays** (rule 4; v18 hides it, section 13).
+- The loop is a two-by-two grid. Hidden: the owner's name, the meter, the `MCP` tags and the tool captions. **The REPLAY badge stays** (rule 4; v18 hides it, section 13).
 - The drawer is in the page flow at the end of the column, full width and edge to edge, always expanded, with no toggle (v18; spec 03 §5.1). Safe-area insets pad the board and the drawer.
 - Controls are at least 44 px tall where v18 makes them so (the chips, the tabs, the top bar's links).
 
@@ -120,21 +124,24 @@ Two phone behaviours, and nothing else, read the viewport in JavaScript, each in
 
 Each island subscribes to one slice through one selector hook (section 9) and writes `data-s` or text on its own region. It reaches its element from its own ref, never with a document query. The look of each status is CSS.
 
-| Island | Subscribes to | Writes |
-|---|---|---|
-| `RunAttributes` | `useRunStatus()` | `data-run` on the board |
-| `RunStateLabel` | `useRunStateLabel()` | the top bar's run state: `data-s` and its text |
-| `ReplayBadge` | `useRunMode()` and the trace envelope (spec 03 §2) | the badge text; the only reader of the mode (rule 4) |
-| `ContextCardState` | `useContextCard(key)` | one card's `data-s` and line |
-| `GateState` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
-| `LoopState` | `useLoop()`, `useStepCounter()`, `useMeter()`, the answer accumulator's current step text | the four steps' `data-s`, the counter, the think line, the meter |
-| `ToolCardState` | `useToolCard(tool)` | one card's `data-s` |
-| `RunTimeline` | `useLanes()` | the rows, segments, ticks, axis and meta |
-| `AnswerPane`, `TracePane` | spec 03 §6 and §7 | their panels |
-| `AskBox`, `DrawerTabs` | the UI store; spec 03 | the ask box, the drawer's state |
-| `BootOverlay` | the UI store's `bootSeen` | section 12 |
-| `Wires` | `useTicketEvents()` and the rendered boxes | section 11 |
-| `RunPlayer` | — (renders nothing) | runs sources through the pacer into `apply` (spec 03 §1) |
+| Island | File | Subscribes to | Writes |
+|---|---|---|---|
+| `RunAttributes` | `src/components/board/RunAttributes.tsx` | `useRunStatus()` | `data-run` on the board |
+| `RunStateLabel` | `src/components/shell/RunStateLabel.tsx` | `useRunStateLabel()` | the top bar's run state: `data-s` and its text |
+| `ReplayBadge` | `src/components/shell/ReplayBadge.tsx` | `useRunMode()` and the trace envelope (spec 03 §2) | the badge text; the only reader of the mode (rule 4) |
+| `ContextCardState` | `src/components/board/ContextCardState.tsx` | `useContextCard(key)` | one card's `data-s` and line |
+| `GateState` | `src/components/board/GateState.tsx` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
+| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, the answer accumulator's current step text | the four steps' `data-s`, the counter, the think line, the meter |
+| `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` |
+| `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes()` | the rows, segments, ticks, axis and meta |
+| `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
+| `AskBox`, `DrawerTabs` | `src/components/ask/AskBox.tsx`, `src/components/drawer/DrawerTabs.tsx` | the UI store; spec 03 | the ask box, the drawer's state |
+| `BootOverlay` | `src/components/shell/BootOverlay.tsx` | the UI store's `bootSeen` | section 12 |
+| `Wires` | `src/components/board/Wires.tsx` | `useTicketEvents()` and the rendered boxes | section 11 |
+| `RunPlayer` | `src/components/replay/RunPlayer.tsx` | — (renders nothing) | runs sources through the pacer into `apply` (spec 03 §1) |
+| `FixtureRunner` | `src/components/replay/FixtureRunner.tsx` | — (renders nothing) | the test-only state route (spec 03 §9) |
+
+**`'use client'` appears in these files and nowhere else** (rule 9), plus the three store modules the islands share: `src/lib/run/store.ts`, `src/lib/ui/store.ts` and `src/lib/run/answer.ts`. `scripts/check-rules.mjs` holds the same list as `CLIENT_FILES`; a new island changes this table and that list in one pull request. Every other component is a Server Component.
 
 ### 4.3 Without JavaScript
 
@@ -546,13 +553,19 @@ v18 is the design reference for layout, type, colour and motion. Its behaviour w
 23. **The gate lists three checks.** The app lists the four the gate runs, `length` included (D-030, rule 24); at narrow container widths they hide as section 3.4 says.
 24. **The phone drawer is kept as v18 has it**: in the page flow at the end of the column, full width, always expanded, with no toggle and no focus trap; its tabs still work (spec 03 §5.1).
 
+Three more, found by U-2 against the v19 idle boards and settled by D-040; the first two are typed waivers in `design/manifest.ts`, and the first ends when `get_lab` is built (#152):
+
+25. **The Tool list card says `6 tools`.** The model is given five while `get_lab` is `later`, and the card shows the config's count (rule 3): `5 tools · JSON schemas`.
+26. **The ask input inherits a 22 px line height.** The input uses the pinned `type-input` style, 17/24; its 60 px height fixes the box, so nothing moves.
+27. **The phone board's placeholder is shorter** (`Ask, or type / for commands`). A static page has one placeholder at every width, the config's; swapping it on a phone would be `AskBox`'s (spec 03 §3), and nothing asks for that yet.
+
 ## 14. How this is verified
 
 | Claim | How |
 |---|---|
-| Every region is complete in the HTML with JavaScript off | `tests/e2e/page.spec.ts` with `javaScriptEnabled: false` at 1440, 820 and 390: every region of section 1 by its `data-region`, each card with its config text and idle `data-s`, the four drawer panels visible, the ask box's `/resume` link, no boot overlay. U-2's "done when" |
+| Every region is complete in the HTML with JavaScript off | `tests/e2e/no-js.spec.ts` (spec 00 rule 9's name) with `javaScriptEnabled: false` at 1440, 820 and 390: every region of section 1 by its `data-region`, each card with its config text and idle `data-s`, the four drawer panels visible, the ask box's `/resume` link, no boot overlay. U-2's "done when" |
 | The attributes are the ones section 2 lists | `tests/e2e/attributes.spec.ts`: each attribute exists with a value from its list, at idle and in the `running` and `answer` states |
-| The layout follows the breakpoints in CSS alone | the same suite at 1440, 1024, 1023, 820, 768, 767 and 390: the grid areas, the board not scrolling at desktop widths (short screens at 1440 × 800 included), nothing laid under the closed drawer, no sideways scroll at any width from 360 to 1920 |
+| The layout follows the breakpoints in CSS alone | `tests/e2e/page.spec.ts` at 1440, 1024, 1023, 820, 768, 767 and 390: the grid areas, the board not scrolling at desktop widths (short screens at 1440 × 800 included), a short tablet (820 × 700 and 900 × 700) scrolling the page until its last context card is clear of the drawer's bar while the board itself never scrolls, nothing laid under the closed drawer, no sideways scroll at any width from 360 to 1920 |
 | The gate's container queries | the same suite resizes the gate's container across 520 and 380 px and asserts which parts are visible, and that the checks stay in the accessibility tree |
 | Every row of the reducer's table | `tests/unit/reducer.test.ts`, one case per row, named by event and guard; a totality sweep applying every event type in every status; `reduce(s, textDelta) === s` and the same for `block`; a repeated `tool-result` returns the state by reference; two calls to one tool with the first result arriving after the second call both land and nothing is dropped. U-3's "done when" |
 | The contact sequence after `run-finish` | the same suite: approve then `tool-result` → `finished`, approval `sent`; approve then `tool-error` → `finished`, approval `failed`; deny → `finished`, call `denied`, never `awaiting-approval`; any other event after `run-finish` is ignored and `dropped` stays the same |

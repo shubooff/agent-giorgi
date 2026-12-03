@@ -76,7 +76,7 @@ The style names are the design system's eight. v18's page sets most sizes direct
 | `mono-badge` | 600 10/12, 0.06em, upper case | 600 10/12, **0.08em**, upper case (`.mono-badge`): badges, tabs, loop step names, column heads |
 | `mono-code` | 400 12/18 | 400 11/18: raw JSON; 400 12/18: the MCP snippet and colophon rows |
 
-Sizes v18 uses that map to no style: 400 12/16 and 13/19 sans (tool descriptions, card text), 600 15/20 (card titles), 600 18/22 (card figures), 500 10/12 mono (tags, source ids, timeline segments), 600 9/12 mono (the `MCP` tag), 17 px (the ask input; 16 px below 1024 px, which also stops iOS zooming the field). B-6 maps each to a style or adds one; U-1 uses what is pinned.
+Sizes v18 uses that map to no style: 400 12/16 and 13/19 sans (tool captions, card text), 600 15/20 (card titles), 600 18/22 (card figures), 500 10/12 mono (tags, source ids, timeline segments), 600 9/12 mono (the `MCP` tag), 17 px (the ask input; 16 px below 1024 px, which also stops iOS zooming the field). B-6 maps each to a style or adds one; U-1 uses what is pinned.
 
 ### 2.3 Space
 
@@ -304,7 +304,7 @@ Padding 20/22/18 (16/18/14 at tablet, 14/14/12 on a phone), gap 14.
 | Model badge | `mono-badge`, `text-faint`, from the config; hidden on a phone |
 | Step counter (`data-part="round"`) | `mono-badge`, `text-muted`, right-aligned (spec 02 §7.2) |
 | Loop | four steps — Plan, Call, Read, Answer — in a row of four (two by two on a phone), gap 8. Each: `radius-chip`, `bg-sunken`, `border-subtle`, padding 12 (9/10 at tablet, 8/10 on a phone), a name in `mono-badge` and a caption from the config (v18: "which tools?", "in parallel", "enough yet?", "cards + one line") in sans 400 12/16, `text-muted` |
-| Text line (`data-part="think"`) | sans 400 13/18, `text-muted`, one line with ellipsis (wrapping on a phone), a caret `▍` in `signal-agent` that blinks while the agent is active. It shows only text the model wrote in the current step (D-028); otherwise it is empty, never a canned phrase |
+| Text line (`data-part="think"`) | sans 400 13/18, `text-muted`, one line with ellipsis (wrapping on a phone), a caret `▍` in `signal-agent` that blinks while the agent is active. Before any run it shows the config's idle sentence (`config.ui.agent.idle`, spec 02 §1), as the v19 boards do; during a run it shows only text the model wrote in the current step (D-028), otherwise it is empty, never a canned phrase |
 | Meter (`data-part="meter"`) | `mono-badge`, `text-faint`: `N calls · <totalMs>` from `run-finish`; hidden on a phone. v18's "sample timings" is not carried |
 
 The agent card has no `data-s` of its own (spec 02 §2); its core and caret follow the board's `data-run`:
@@ -338,18 +338,18 @@ A card (padding 12/14/10, minimum 132 px high; 250 px fixed below 1024 px) with 
 
 ### 3.7 Tool cards
 
-Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab`, `draft_contact`, under a column head ("Tools · also over MCP"). Each: padding 10/12, the tool name in mono 500 12/16, an `MCP` tag (600 9/12 mono, `radius-badge`, `border-subtle`, `text-faint`) on the read tools MCP exposes, a 6 px status dot, a title in sans 500 14/18, a description in sans 400 12/16 `text-muted`, and a skeleton of two 7 px bars that replaces the description while busy. Accent `signal-tool`; `draft_contact`'s accent is `signal-hitl`. Below 1024 px the descriptions and skeletons are hidden; on a phone the cards form a two-column grid, 64 px minimum height, without the `MCP` tag. At heights under 820 px the descriptions are hidden too.
+Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles`, `get_lab`, `draft_contact`, under a column head ("Tools · also over MCP"). Each: padding 10/12, the tool name in mono 500 12/16, an `MCP` tag (600 9/12 mono, `radius-badge`, `border-subtle`, `text-faint`) on the read tools MCP exposes, a 6 px status dot, a title in sans 500 14/18, a caption (`config.tools[n].caption`) in sans 400 12/16 `text-muted`, and a skeleton of two 7 px bars that replaces the caption while busy. Accent `signal-tool`; `draft_contact`'s accent is `signal-hitl`. Below 1024 px, and at heights under 820 px from 768 px wide, the captions are hidden from view but stay in each card's accessible name (spec 02 §3.1), and the skeletons are hidden; on a phone the cards form a two-column grid, 64 px minimum height, without the `MCP` tag.
 
 | Tool `data-s` | Look |
 |---|---|
 | `idle` | dot `text-faint`; hover `border-active` |
 | `quiet` | `opacity-quiet` (a run is playing and has not called this tool) |
 | `active` | border accent at 60 %, dot accent and blinking, skeleton shown and pulsing, a 1 px accent line scanning down the card |
-| `done` | border accent at 30 %, dot accent, steady; the description returns |
-| `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the description with the error icon |
+| `done` | border accent at 30 %, dot accent, steady; the caption returns |
+| `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the caption with the error icon |
 | `awaiting` | `draft_contact` only: border and dot `signal-hitl`, the card pulsing (section 3.13) |
 | `sending` | `draft_contact` only, after **Approve and send**: border `signal-hitl` at 60 %, dot blinking, "sending" |
-| `denied` | `draft_contact` only: `border-active`, name and title `text-faint`, "denied" in place of the description |
+| `denied` | `draft_contact` only: `border-active`, name and title `text-faint`, "denied" in place of the caption |
 | `later` | `get_lab` (D-029): dashed `border-subtle`, name and title `text-faint`, "after launch"; `aria-disabled`, plays nothing, never changes state |
 
 A card's contract — input, output and MCP exposure, from the registry — shows in a tooltip on hover **and on focus** (v18: mouse only): 250 px wide, padding 10/12, `radius-card`, `bg-elevated`, `border-active`, `shadow-popover` if pinned, a 34 px label column in 600 9/15 mono `text-faint` and values in 400 11/15 mono `text-primary`. It sits beside its card and never covers it; it is not shown on a phone. Activating a card plays that tool's recorded run (spec 03).
@@ -462,7 +462,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | `tool-result` | 1a | none | the card → `done`; loops stop | `border-color`, `background-color` | `status` | `standard` | set at once |
 | | 1b | none | a result ticket, tool → agent | `offset-distance` 100 → 0 % | `ticket-result` | `packet` | no ticket |
 | | 1c | none | the segment closes at `durationMs` and takes its `-dim` colour | `background-color` | `status` | `standard` | set at once |
-| `tool-error` | 1a | none | the card → `error`; loops stop; the message and icon replace the description | `border-color`, `background-color`; `opacity` 0 → 1 of the message | `status`; `fast` | `standard` | set at once |
+| `tool-error` | 1a | none | the card → `error`; loops stop; the message and icon replace the caption | `border-color`, `background-color`; `opacity` 0 → 1 of the message | `status`; `fast` | `standard` | set at once |
 | | 1b | none | the segment closes at `durationMs` in `signal-hitl-dim` | `background-color` | `status` | `standard` | set at once |
 | | — | — | no ticket returns | — | — | — | — |
 | `step-finish` | — | — | no motion of its own; it may change the loop phase (section 4.2) | — | — | — | — |
@@ -535,11 +535,11 @@ No row depends on whether the run is replayed or live. The only element that kno
 ARCHITECTURE §12 is the source; this section adds the look.
 
 - **Focus ring:** `outline: 2px solid var(--color-focus-ring)`, `outline-offset: 2px`, on `:focus-visible`, the same on every focusable element, changing no box.
-- **Tab order follows the DOM:** brand, version tag, repository link; the ask input, submit and chips; the tool cards (the `later` card is `aria-disabled` and stays in order so its tooltip can be read); the drawer's selected tab, the toggle, then the panel's controls.
+- **Tab order follows the DOM:** brand, version tag, repository link; the ask input, submit and chips; the tool cards (the `later` card is `aria-disabled` and stays in order so its tooltip can be read); the drawer's selected tab, the toggle, then the panel's controls — on desktop and tablet only while the drawer is open, because the closed drawer's panels are hidden (spec 03 §5.1, D-041).
 - **`/`** outside a text field focuses the ask box **and the slash is typed into it**, so the command chips appear (v18 swallows it).
 - **`Esc`** leaves the ask box; with focus elsewhere it closes the drawer on desktop and tablet (on a phone there is nothing to close) — **except while an approval is pending, when it neither closes nor denies** (R14). **Deny** is the way out.
 - **When an approval is pending**, focus moves to the draft's first empty or invalid field, or to **Approve and send** when the draft arrives valid (spec 03 §8.2).
-- **The drawer never traps focus** at any width, and nothing is made inert (spec 03 §5.1).
+- **The drawer never traps focus** at any width, and nothing outside it is made inert (spec 03 §5.1). Closed, its own panels are hidden, which takes their controls out of the tab order.
 - **The drawer's tabs** are a `tablist` with `aria-controls` and panels: left and right arrows move, `Home` and `End` jump, and only the selected tab is in tab order. The Trace tab's Events / Raw JSON switch is two buttons with `aria-pressed`.
 - **A tool card** is a `button`: `Enter` or `Space` plays its recorded run, and focus shows its contract tooltip.
 - **The boot** is skipped by any key or click and never takes focus.

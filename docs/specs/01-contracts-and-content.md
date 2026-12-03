@@ -95,6 +95,11 @@ AgentConfigSchema = z.strictObject({
   tools:           z.array(ToolConfigSchema).length(6),
   contextCards:    z.array(ContextCardSchema).length(7),
   gate: z.strictObject({
+    label:            z.string().min(1).max(24),   // the gate card's label, 'Input gate'
+    checks:           z.array(z.strictObject({     // the four checks in the card's order (spec 02 §1)
+                        name:  GateCheckNameSchema,  // 'length' | 'injection' | 'on-topic' | 'personal-data'
+                        label: z.string().min(1).max(24),
+                      })).length(4),
     injectionPhrases: z.array(z.string().min(4).max(80)).min(1),
     topicKeywords:    z.array(z.string().min(2).max(40)).min(1),
   }),
@@ -105,13 +110,15 @@ AgentConfigSchema = z.strictObject({
     mcp:           z.boolean(),              // the MCP route serves tools
     idleHeartbeat: z.boolean(),              // the idle pulse on the agent card (spec 02)
   }),
+  ui:              UiSchema,                 // the page's own words (U-2), below
 })
 
 ToolConfigSchema = z.strictObject({
   name:        ToolNameSchema,
   title:       z.string().min(1).max(32),    // the card's title
-  description: z.string().min(1).max(240),   // the card's line, the model's tool description and MCP's
-  status:      z.enum(['built', 'later']),   // 'later': no implementation yet; the card shows "later" (D-029)
+  description: z.string().min(1).max(240),   // the model's tool description and MCP's
+  caption:     z.string().min(1).max(32),    // the card's short line, 'story · how he works' (the board's words)
+  status:      z.enum(['built', 'later']),   // 'later': no implementation yet; the card is disabled (D-029)
   mcp:         z.enum(['exposed', 'later', 'never']),
 })
 
@@ -146,6 +153,20 @@ CommandSchema = z.strictObject({
 })
 ```
 
+UiSchema = z.strictObject({                // every word the page shows that is not content (rule 15, spec 02 §1)
+  top:      { replayTitle, sourceLabel, badge, badgeTitle },
+  context:  { label, title, note },          // the region's accessible name and the column heading
+  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink },
+  agent:    { label, name, idle, loop: [{ step: LoopStep, name, caption }] × 4 },
+  timeline: { title, idle, empty },
+  tools:    { label, title, note },
+  drawer:   { label, tabsLabel, tabs: [{ tab: DrawerTab, label }] × 4, status, toggle },
+  welcome:  { kicker, title, line, cards: [{ kicker, title, text }] ≤ 3, startLabel, start: QueryId[≤ 3] },
+  trace:    { empty },
+  mcp:      { kicker, title, line, tag, exposure: { exposed, later, never } },
+  colophon: { kicker, title, line, sourceLabel },
+})                                          // every leaf a trimmed string with a length cap; src/lib/schema/config.ts is exact
+
 There is no graph, no layout and no node list (D-027). The order of `tools`, `contextCards` and `featuredQueries` is the order on screen.
 
 The config ships, at B-4: the six tools with `get_lab` as `status: 'later', mcp: 'later'` and `draft_contact` as `mcp: 'never'`; the seven context cards in the v18 order (who, profile, question, rules, tools, format, limits), with `question` showing `prompt-chars`, `tools` showing `tool-count` and `limits` showing `step`; the five commands of D-031 (`whoami` → replay of the about query, `stack` → the Colophon tab, `rules` → the Colophon tab at its rules anchor, `replay` → boot, `help` → help); the gate lists proposed in spec 04 §7.3; and the featured queries of section 3.
@@ -161,6 +182,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 5. `commands` names are unique, and a `replay` command's `queryId` names a featured query.
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them. This one is a `.max()` on each field rather than a `.superRefine`; it fails the same way.
 7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
+8. `gate.checks`, `ui.agent.loop` and `ui.drawer.tabs` each name every check, loop step and tab exactly once, and every id in `ui.ask.chips` and `ui.welcome.start` names a featured query (U-2).
 
 An MCP query's `input` is re-parsed by that tool's input schema when the registry is built (section 2), so a query that the tool would refuse fails the build rather than the recording.
 
