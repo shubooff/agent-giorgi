@@ -9,8 +9,9 @@ import {
   contactRun,
   contactSendFailed,
   type Draft,
-  evaluatedRun,
+  FIXTURE_NAMES,
   fitRun,
+  fixture,
   indexOf,
   mcpRun,
   PASSED_EVAL,
@@ -136,7 +137,7 @@ describe("run-start", () => {
   it("a new runId: a fresh state, running, with the run's fields", () => {
     const next = reduce(initialState(), fit[0] as AgentEvent);
     expect(next).toMatchObject({
-      runId: "run-fit",
+      runId: "fit-1",
       mode: "replay",
       source: "web",
       prompt: "Is he a fit for a tech lead role?",
@@ -177,7 +178,9 @@ describe("run-start", () => {
 describe("gate-result", () => {
   it("during a web run with no gate yet: gate set", () => {
     const state = upTo(fit, "gate-result");
-    expect(state.gate).toEqual({ verdict: "pass", checks: PASSED_GATE, atMs: 40 });
+    const gate = fit[indexOf(fit, "gate-result")];
+    if (gate?.type !== "gate-result") throw new Error("fit-run has a gate-result");
+    expect(state.gate).toEqual({ verdict: "pass", checks: gate.checks, atMs: 840 });
   });
 
   it("a refusal changes nothing else", () => {
@@ -198,7 +201,11 @@ describe("gate-result", () => {
 
 describe("context-ready", () => {
   it("during the run after a pass, once: context set", () => {
-    expect(upTo(fit, "context-ready").context).toEqual({ promptChars: 33, toolCount: 5, atMs: 55 });
+    expect(upTo(fit, "context-ready").context).toEqual({
+      promptChars: 33,
+      toolCount: 5,
+      atMs: 1180,
+    });
   });
 
   it("otherwise (before the gate, after a refusal, a second one, idle): dropped", () => {
@@ -214,7 +221,7 @@ describe("context-ready", () => {
 describe("step-start", () => {
   it("step 1 after context, then the next number after a finished step: appended", () => {
     expect(inStep1.steps).toEqual([
-      { step: 1, startMs: 60, finishMs: null, finishReason: null, usage: null },
+      { step: 1, startMs: 1200, finishMs: null, finishReason: null, usage: null },
     ]);
     const finished = upTo(fit, "step-finish");
     const second = reduce(finished, fit[indexOf(fit, "step-start", 1)] as AgentEvent);
@@ -244,14 +251,14 @@ describe("tool-call", () => {
       tool: "get_projects",
       step: 1,
       status: "open",
-      startMs: 430,
+      startMs: 2420,
       endMs: null,
     });
   });
 
   it("an MCP run's call has no step", () => {
     const state = upTo(mcpRun(), "tool-call");
-    expect(state.calls.m1).toMatchObject({ step: null, status: "open" });
+    expect(state.calls.c1).toMatchObject({ step: null, status: "open" });
   });
 
   it("otherwise (duplicate callId, no open step, another step's number, idle, an MCP call with a step): dropped", () => {
@@ -280,8 +287,8 @@ describe("tool-result", () => {
     const state = reduce(called, fit[indexOf(fit, "tool-result")] as AgentEvent);
     expect(state.calls.c1).toMatchObject({
       status: "done",
-      endMs: 480,
-      durationMs: 60,
+      endMs: 2780,
+      durationMs: 380,
       summary: "1 role",
       itemCount: 1,
       sourceIds: ["role-tech-lead", "project-checkout"],
@@ -301,7 +308,7 @@ describe("tool-result", () => {
     const done = upTo(fit, "tool-result");
     expectIgnored(done, reduce(done, fit[indexOf(fit, "tool-result")] as AgentEvent));
     const errored = upTo(toolErrorRun(), "tool-error");
-    expectIgnored(errored, reduce(errored, event(sample.result("e1", "get_projects"))));
+    expectIgnored(errored, reduce(errored, event(sample.result("c1", "get_projects"))));
     const denied = reduceAll(initialState(), contactDenied());
     expectIgnored(denied, reduce(denied, event(sample.result("k1", "draft_contact"))));
   });
@@ -334,11 +341,11 @@ describe("tool-error", () => {
     const run = toolErrorRun();
     const state = upTo(run, "tool-error");
     expect(state.status).toBe("running");
-    expect(state.calls.e1).toMatchObject({
+    expect(state.calls.c1).toMatchObject({
       status: "error",
-      endMs: 350,
-      durationMs: 50,
-      message: "the projects index did not load",
+      endMs: 2210,
+      durationMs: 310,
+      message: "get_projects did not answer: the projects index could not be read",
     });
     const done = reduceAll(initialState(), run);
     expect(done.status).toBe("finished");
@@ -354,7 +361,7 @@ describe("tool-error", () => {
 
   it("a call already error or denied: ignored", () => {
     const errored = upTo(toolErrorRun(), "tool-error");
-    expectIgnored(errored, reduce(errored, event(sample.error("e1", "get_projects"))));
+    expectIgnored(errored, reduce(errored, event(sample.error("c1", "get_projects"))));
     const denied = reduceAll(initialState(), contactDenied());
     expectIgnored(denied, reduce(denied, event(sample.error("k1", "draft_contact"))));
   });
@@ -371,10 +378,10 @@ describe("step-finish", () => {
   it("the open step with its number: finish, reason and usage set", () => {
     expect(upTo(fit, "step-finish").steps[0]).toEqual({
       step: 1,
-      startMs: 60,
-      finishMs: 560,
+      startMs: 1200,
+      finishMs: 2950,
       finishReason: "tool-calls",
-      usage: { inputTokens: 900, outputTokens: 40, cachedInputTokens: null },
+      usage: { inputTokens: 2310, outputTokens: 96, cachedInputTokens: 1840 },
     });
   });
 
@@ -466,7 +473,12 @@ describe("text-delta and block", () => {
 
 describe("eval-result", () => {
   it("during a web run, once: eval set", () => {
-    expect(upTo(fit, "eval-result").eval).toEqual({ checks: PASSED_EVAL, verdict: "verified" });
+    const evaluation = fit[indexOf(fit, "eval-result")];
+    if (evaluation?.type !== "eval-result") throw new Error("fit-run has an eval-result");
+    expect(upTo(fit, "eval-result").eval).toEqual({
+      checks: evaluation.checks,
+      verdict: "verified",
+    });
   });
 
   it("otherwise (a second one, an MCP run, idle): dropped", () => {
@@ -487,7 +499,7 @@ describe("run-finish", () => {
 
   it("otherwise during the run: finished; a call still open stays open", () => {
     const state = reduceAll(initialState(), fit);
-    expect(state).toMatchObject({ status: "finished", totalMs: 2120, finishedAtMs: 2120 });
+    expect(state).toMatchObject({ status: "finished", totalMs: 6080, finishedAtMs: 6080 });
     const open = reduce(upTo(fit, "tool-call"), event(sample.runFinish()));
     expect(open.status).toBe("finished");
     expect(open.calls.c1?.status).toBe("open");
@@ -604,10 +616,17 @@ describe("totality", () => {
 
 describe("whole runs", () => {
   it("every run here is a valid trace of the contract", () => {
-    for (const run of [fitRun(), evaluatedRun(), refusedRun(), toolErrorRun(), contactRun()]) {
-      expect(TraceSchema.safeParse(asTrace(run)).success).toBe(true);
+    // The fixtures are parsed with TraceSchema when they are read; the scripted contact run is
+    // in code (spec 03 section 8.1).
+    expect(TraceSchema.safeParse(asTrace(contactRun())).success).toBe(true);
+  });
+
+  it("every fixture plays to the end with nothing dropped", () => {
+    for (const name of FIXTURE_NAMES) {
+      const state = reduceAll(initialState(), fixture(name).events);
+      expect(state.status, name).toBe("finished");
+      expect(state.dropped, name).toBe(0);
     }
-    expect(TraceSchema.safeParse(asTrace(mcpRun(), null)).success).toBe(true);
   });
 
   it("the main run: finished, nothing dropped, the answer channel absent from events", () => {
@@ -631,7 +650,7 @@ describe("whole runs", () => {
   it("an MCP run: one call, no gate, no context, no steps", () => {
     const state = reduceAll(initialState(), mcpRun());
     expect(state).toMatchObject({ status: "finished", source: "mcp", gate: null, steps: [] });
-    expect(state.calls.m1?.status).toBe("done");
+    expect(state.calls.c1?.status).toBe("done");
     expect(state.dropped).toBe(0);
   });
 

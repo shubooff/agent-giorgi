@@ -1,0 +1,182 @@
+{
+  "queryId": "fit",
+  "recordedAt": "2026-12-03",
+  "model": "claude-haiku-5-5",
+  "prompt": "Is he a fit for a tech lead role?",
+  "sample": true,
+  "events": [
+    {
+      "seq": 0,
+      "atMs": 0,
+      "type": "run-start",
+      "runId": "eval-grounding-1",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "Is he a fit for a tech lead role?",
+      "queryId": "fit"
+    },
+    {
+      "seq": 1,
+      "atMs": 800,
+      "type": "gate-result",
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "33 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: he, fit, tech, lead, role"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "atMs": 1120,
+      "type": "context-ready",
+      "promptChars": 33,
+      "toolCount": 5
+    },
+    {
+      "seq": 3,
+      "atMs": 1140,
+      "type": "step-start",
+      "step": 1
+    },
+    {
+      "seq": 4,
+      "atMs": 1700,
+      "type": "tool-call",
+      "callId": "c1",
+      "step": 1,
+      "tool": "get_roles",
+      "input": {
+        "role": "tech lead"
+      }
+    },
+    {
+      "seq": 5,
+      "atMs": 2050,
+      "type": "tool-result",
+      "callId": "c1",
+      "tool": "get_roles",
+      "summary": "1 role",
+      "durationMs": 350,
+      "itemCount": 1,
+      "sourceIds": ["role-tech-lead", "project-checkout"]
+    },
+    {
+      "seq": 6,
+      "atMs": 2070,
+      "type": "step-finish",
+      "step": 1,
+      "finishReason": "tool-calls",
+      "usage": {
+        "inputTokens": 2290,
+        "outputTokens": 74,
+        "cachedInputTokens": 1840
+      }
+    },
+    {
+      "seq": 7,
+      "atMs": 2080,
+      "type": "step-start",
+      "step": 2
+    },
+    {
+      "seq": 8,
+      "atMs": 3600,
+      "type": "text-delta",
+      "text": "He has led an e-commerce team [role-tech-lead] and moved a platform to the cloud [project-migration]."
+    },
+    {
+      "seq": 9,
+      "atMs": 3900,
+      "type": "block",
+      "block": {
+        "card": "role",
+        "id": "c1-0",
+        "sourceIds": ["role-tech-lead", "project-checkout"],
+        "sample": true,
+        "title": "Tech lead",
+        "period": {
+          "from": "2021",
+          "to": "2024"
+        },
+        "scope": "e-commerce, teams of 4–8",
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "seq": 10,
+      "atMs": 4200,
+      "type": "step-finish",
+      "step": 2,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 2700,
+        "outputTokens": 131,
+        "cachedInputTokens": 2290
+      }
+    },
+    {
+      "seq": 11,
+      "atMs": 4230,
+      "type": "eval-result",
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 output and 1 card re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": false,
+          "detail": "cited role-tech-lead, project-migration; not returned: project-migration"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 0 of 4 limits reached"
+        }
+      ],
+      "verdict": "failed"
+    },
+    {
+      "seq": 12,
+      "atMs": 4250,
+      "type": "run-finish",
+      "usage": {
+        "inputTokens": 4990,
+        "outputTokens": 205,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 4250
+    }
+  ]
+}

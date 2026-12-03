@@ -330,12 +330,12 @@ exports[`lanes() > the lanes of contact-denied match the committed snapshot 1`] 
 }
 `;
 
-exports[`lanes() > the lanes of fit match the committed snapshot 1`] = `
+exports[`lanes() > the lanes of eval-completion-run match the committed snapshot 1`] = `
 {
-  "axisMs": 2120,
-  "calls": 4,
+  "axisMs": 9850,
+  "calls": 1,
   "live": false,
-  "nowMs": 2120,
+  "nowMs": 9850,
   "rows": [
     {
       "key": "gate",
@@ -343,7 +343,7 @@ exports[`lanes() > the lanes of fit match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 40,
+          "endMs": 800,
           "kind": "gate",
           "label": "pass",
           "startMs": 0,
@@ -356,10 +356,10 @@ exports[`lanes() > the lanes of fit match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 55,
+          "endMs": 1120,
           "kind": "context",
           "label": "context",
-          "startMs": 40,
+          "startMs": 800,
         },
       ],
     },
@@ -369,24 +369,17 @@ exports[`lanes() > the lanes of fit match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 420,
+          "endMs": 1700,
           "kind": "plan",
           "label": "plan",
-          "startMs": 60,
+          "startMs": 1140,
         },
         {
           "callId": null,
-          "endMs": 1200,
-          "kind": "read",
-          "label": "read",
-          "startMs": 560,
-        },
-        {
-          "callId": null,
-          "endMs": 2100,
+          "endMs": 9800,
           "kind": "compose",
           "label": "compose",
-          "startMs": 1280,
+          "startMs": 2070,
         },
       ],
     },
@@ -396,43 +389,10 @@ exports[`lanes() > the lanes of fit match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": "c1",
-          "endMs": 480,
+          "endMs": 2050,
           "kind": "tool",
           "label": "#1 get_roles",
-          "startMs": 420,
-        },
-        {
-          "callId": "c4",
-          "endMs": 1260,
-          "kind": "tool",
-          "label": "#4 get_about",
-          "startMs": 1200,
-        },
-      ],
-    },
-    {
-      "key": "tools-2",
-      "label": "",
-      "segments": [
-        {
-          "callId": "c2",
-          "endMs": 540,
-          "kind": "tool",
-          "label": "#2 get_skills",
-          "startMs": 425,
-        },
-      ],
-    },
-    {
-      "key": "tools-3",
-      "label": "",
-      "segments": [
-        {
-          "callId": "c3",
-          "endMs": 510,
-          "kind": "tool",
-          "label": "#3 get_projects",
-          "startMs": 430,
+          "startMs": 1700,
         },
       ],
     },
@@ -444,105 +404,65 @@ exports[`lanes() > the lanes of fit match the committed snapshot 1`] = `
       "type": "run-start",
     },
     {
-      "atMs": 40,
+      "atMs": 800,
       "seq": 1,
       "type": "gate-result",
     },
     {
-      "atMs": 55,
+      "atMs": 1120,
       "seq": 2,
       "type": "context-ready",
     },
     {
-      "atMs": 60,
+      "atMs": 1140,
       "seq": 3,
       "type": "step-start",
     },
     {
-      "atMs": 420,
+      "atMs": 1700,
       "seq": 4,
       "type": "tool-call",
     },
     {
-      "atMs": 425,
+      "atMs": 2050,
       "seq": 5,
-      "type": "tool-call",
+      "type": "tool-result",
     },
     {
-      "atMs": 430,
+      "atMs": 2070,
       "seq": 6,
-      "type": "tool-call",
+      "type": "step-finish",
     },
     {
-      "atMs": 480,
+      "atMs": 2080,
       "seq": 7,
-      "type": "tool-result",
+      "type": "step-start",
     },
     {
-      "atMs": 510,
-      "seq": 8,
-      "type": "tool-result",
+      "atMs": 9800,
+      "seq": 10,
+      "type": "step-finish",
     },
     {
-      "atMs": 540,
-      "seq": 9,
-      "type": "tool-result",
-    },
-    {
-      "atMs": 560,
+      "atMs": 9830,
       "seq": 11,
-      "type": "step-finish",
-    },
-    {
-      "atMs": 900,
-      "seq": 12,
-      "type": "step-start",
-    },
-    {
-      "atMs": 1200,
-      "seq": 13,
-      "type": "tool-call",
-    },
-    {
-      "atMs": 1260,
-      "seq": 14,
-      "type": "tool-result",
-    },
-    {
-      "atMs": 1280,
-      "seq": 15,
-      "type": "step-finish",
-    },
-    {
-      "atMs": 1500,
-      "seq": 16,
-      "type": "step-start",
-    },
-    {
-      "atMs": 2100,
-      "seq": 18,
-      "type": "step-finish",
-    },
-    {
-      "atMs": 2110,
-      "seq": 19,
       "type": "eval-result",
     },
     {
-      "atMs": 2120,
-      "seq": 20,
+      "atMs": 9850,
+      "seq": 12,
       "type": "run-finish",
     },
   ],
 }
 `;
 
-exports[`lanes() > the lanes of fit-live-after-step-1 match the committed snapshot 1`] = `
+exports[`lanes() > the lanes of eval-grounding-run match the committed snapshot 1`] = `
 {
-  "axisMs": 1500,
-  "calls": 3,
-  "live": true,
-  "nowMs": 560,
+  "axisMs": 4250,
+  "calls": 1,
+  "live": false,
+  "nowMs": 4250,
   "rows": [
     {
       "key": "gate",
@@ -550,7 +470,7 @@ exports[`lanes() > the lanes of fit-live-after-step-1 match the committed snapsh
       "segments": [
         {
           "callId": null,
-          "endMs": 40,
+          "endMs": 800,
           "kind": "gate",
           "label": "pass",
           "startMs": 0,
@@ -563,10 +483,10 @@ exports[`lanes() > the lanes of fit-live-after-step-1 match the committed snapsh
       "segments": [
         {
           "callId": null,
-          "endMs": 55,
+          "endMs": 1120,
           "kind": "context",
           "label": "context",
-          "startMs": 40,
+          "startMs": 800,
         },
       ],
     },
@@ -576,17 +496,17 @@ exports[`lanes() > the lanes of fit-live-after-step-1 match the committed snapsh
       "segments": [
         {
           "callId": null,
-          "endMs": 420,
+          "endMs": 1700,
           "kind": "plan",
           "label": "plan",
-          "startMs": 60,
+          "startMs": 1140,
         },
         {
           "callId": null,
-          "endMs": null,
-          "kind": "read",
-          "label": "read",
-          "startMs": 560,
+          "endMs": 4200,
+          "kind": "compose",
+          "label": "compose",
+          "startMs": 2070,
         },
       ],
     },
@@ -596,36 +516,10 @@ exports[`lanes() > the lanes of fit-live-after-step-1 match the committed snapsh
       "segments": [
         {
           "callId": "c1",
-          "endMs": 480,
+          "endMs": 2050,
           "kind": "tool",
           "label": "#1 get_roles",
-          "startMs": 420,
-        },
-      ],
-    },
-    {
-      "key": "tools-2",
-      "label": "",
-      "segments": [
-        {
-          "callId": "c2",
-          "endMs": 540,
-          "kind": "tool",
-          "label": "#2 get_skills",
-          "startMs": 425,
-        },
-      ],
-    },
-    {
-      "key": "tools-3",
-      "label": "",
-      "segments": [
-        {
-          "callId": "c3",
-          "endMs": 510,
-          "kind": "tool",
-          "label": "#3 get_projects",
-          "startMs": 430,
+          "startMs": 1700,
         },
       ],
     },
@@ -637,65 +531,65 @@ exports[`lanes() > the lanes of fit-live-after-step-1 match the committed snapsh
       "type": "run-start",
     },
     {
-      "atMs": 40,
+      "atMs": 800,
       "seq": 1,
       "type": "gate-result",
     },
     {
-      "atMs": 55,
+      "atMs": 1120,
       "seq": 2,
       "type": "context-ready",
     },
     {
-      "atMs": 60,
+      "atMs": 1140,
       "seq": 3,
       "type": "step-start",
     },
     {
-      "atMs": 420,
+      "atMs": 1700,
       "seq": 4,
       "type": "tool-call",
     },
     {
-      "atMs": 425,
+      "atMs": 2050,
       "seq": 5,
-      "type": "tool-call",
+      "type": "tool-result",
     },
     {
-      "atMs": 430,
+      "atMs": 2070,
       "seq": 6,
-      "type": "tool-call",
-    },
-    {
-      "atMs": 480,
-      "seq": 7,
-      "type": "tool-result",
-    },
-    {
-      "atMs": 510,
-      "seq": 8,
-      "type": "tool-result",
-    },
-    {
-      "atMs": 540,
-      "seq": 9,
-      "type": "tool-result",
-    },
-    {
-      "atMs": 560,
-      "seq": 11,
       "type": "step-finish",
+    },
+    {
+      "atMs": 2080,
+      "seq": 7,
+      "type": "step-start",
+    },
+    {
+      "atMs": 4200,
+      "seq": 10,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 4230,
+      "seq": 11,
+      "type": "eval-result",
+    },
+    {
+      "atMs": 4250,
+      "seq": 12,
+      "type": "run-finish",
     },
   ],
 }
 `;
 
-exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 1`] = `
+exports[`lanes() > the lanes of eval-schema-run match the committed snapshot 1`] = `
 {
-  "axisMs": 1680.0000000000002,
-  "calls": 4,
-  "live": true,
-  "nowMs": 1500,
+  "axisMs": 4250,
+  "calls": 1,
+  "live": false,
+  "nowMs": 4250,
   "rows": [
     {
       "key": "gate",
@@ -703,7 +597,7 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "segments": [
         {
           "callId": null,
-          "endMs": 40,
+          "endMs": 800,
           "kind": "gate",
           "label": "pass",
           "startMs": 0,
@@ -716,10 +610,10 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "segments": [
         {
           "callId": null,
-          "endMs": 55,
+          "endMs": 1120,
           "kind": "context",
           "label": "context",
-          "startMs": 40,
+          "startMs": 800,
         },
       ],
     },
@@ -729,24 +623,598 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "segments": [
         {
           "callId": null,
-          "endMs": 420,
+          "endMs": 1700,
           "kind": "plan",
           "label": "plan",
-          "startMs": 60,
+          "startMs": 1140,
         },
         {
           "callId": null,
-          "endMs": 1200,
+          "endMs": 4200,
+          "kind": "compose",
+          "label": "compose",
+          "startMs": 2070,
+        },
+      ],
+    },
+    {
+      "key": "tools-1",
+      "label": "tools",
+      "segments": [
+        {
+          "callId": "c1",
+          "endMs": 2050,
+          "kind": "tool",
+          "label": "#1 get_roles",
+          "startMs": 1700,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 800,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 1120,
+      "seq": 2,
+      "type": "context-ready",
+    },
+    {
+      "atMs": 1140,
+      "seq": 3,
+      "type": "step-start",
+    },
+    {
+      "atMs": 1700,
+      "seq": 4,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2050,
+      "seq": 5,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2070,
+      "seq": 6,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 2080,
+      "seq": 7,
+      "type": "step-start",
+    },
+    {
+      "atMs": 4200,
+      "seq": 9,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 4230,
+      "seq": 10,
+      "type": "eval-result",
+    },
+    {
+      "atMs": 4250,
+      "seq": 11,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of eval-tool-use-run match the committed snapshot 1`] = `
+{
+  "axisMs": 3150,
+  "calls": 0,
+  "live": false,
+  "nowMs": 3150,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 800,
+          "kind": "gate",
+          "label": "pass",
+          "startMs": 0,
+        },
+      ],
+    },
+    {
+      "key": "context",
+      "label": "context",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 1120,
+          "kind": "context",
+          "label": "context",
+          "startMs": 800,
+        },
+      ],
+    },
+    {
+      "key": "agent",
+      "label": "agent",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 3100,
+          "kind": "plan",
+          "label": "plan",
+          "startMs": 1140,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 800,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 1120,
+      "seq": 2,
+      "type": "context-ready",
+    },
+    {
+      "atMs": 1140,
+      "seq": 3,
+      "type": "step-start",
+    },
+    {
+      "atMs": 3100,
+      "seq": 5,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 3130,
+      "seq": 6,
+      "type": "eval-result",
+    },
+    {
+      "atMs": 3150,
+      "seq": 7,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of fit-run match the committed snapshot 1`] = `
+{
+  "axisMs": 6080,
+  "calls": 4,
+  "live": false,
+  "nowMs": 6080,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 840,
+          "kind": "gate",
+          "label": "pass",
+          "startMs": 0,
+        },
+      ],
+    },
+    {
+      "key": "context",
+      "label": "context",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 1180,
+          "kind": "context",
+          "label": "context",
+          "startMs": 840,
+        },
+      ],
+    },
+    {
+      "key": "agent",
+      "label": "agent",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 2400,
+          "kind": "plan",
+          "label": "plan",
+          "startMs": 1200,
+        },
+        {
+          "callId": null,
+          "endMs": 3900,
           "kind": "read",
           "label": "read",
-          "startMs": 560,
+          "startMs": 2950,
+        },
+        {
+          "callId": null,
+          "endMs": 6020,
+          "kind": "compose",
+          "label": "compose",
+          "startMs": 4180,
+        },
+      ],
+    },
+    {
+      "key": "tools-1",
+      "label": "tools",
+      "segments": [
+        {
+          "callId": "c1",
+          "endMs": 2780,
+          "kind": "tool",
+          "label": "#1 get_roles",
+          "startMs": 2400,
+        },
+        {
+          "callId": "c4",
+          "endMs": 4160,
+          "kind": "tool",
+          "label": "#4 get_projects",
+          "startMs": 3900,
+        },
+      ],
+    },
+    {
+      "key": "tools-2",
+      "label": "",
+      "segments": [
+        {
+          "callId": "c2",
+          "endMs": 2930,
+          "kind": "tool",
+          "label": "#2 get_skills",
+          "startMs": 2410,
+        },
+      ],
+    },
+    {
+      "key": "tools-3",
+      "label": "",
+      "segments": [
+        {
+          "callId": "c3",
+          "endMs": 2830,
+          "kind": "tool",
+          "label": "#3 get_projects",
+          "startMs": 2420,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 840,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 1180,
+      "seq": 2,
+      "type": "context-ready",
+    },
+    {
+      "atMs": 1200,
+      "seq": 3,
+      "type": "step-start",
+    },
+    {
+      "atMs": 2400,
+      "seq": 5,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2410,
+      "seq": 6,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2420,
+      "seq": 7,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2780,
+      "seq": 8,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2830,
+      "seq": 9,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2930,
+      "seq": 10,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2950,
+      "seq": 11,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 2960,
+      "seq": 12,
+      "type": "step-start",
+    },
+    {
+      "atMs": 3900,
+      "seq": 14,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 4160,
+      "seq": 15,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 4180,
+      "seq": 16,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 4190,
+      "seq": 17,
+      "type": "step-start",
+    },
+    {
+      "atMs": 6020,
+      "seq": 22,
+      "type": "step-finish",
+    },
+    {
+      "atMs": 6060,
+      "seq": 23,
+      "type": "eval-result",
+    },
+    {
+      "atMs": 6080,
+      "seq": 24,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of fit-run-live-after-step-1 match the committed snapshot 1`] = `
+{
+  "axisMs": 3304.0000000000005,
+  "calls": 3,
+  "live": true,
+  "nowMs": 2950,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 840,
+          "kind": "gate",
+          "label": "pass",
+          "startMs": 0,
+        },
+      ],
+    },
+    {
+      "key": "context",
+      "label": "context",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 1180,
+          "kind": "context",
+          "label": "context",
+          "startMs": 840,
+        },
+      ],
+    },
+    {
+      "key": "agent",
+      "label": "agent",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 2400,
+          "kind": "plan",
+          "label": "plan",
+          "startMs": 1200,
+        },
+        {
+          "callId": null,
+          "endMs": null,
+          "kind": "read",
+          "label": "read",
+          "startMs": 2950,
+        },
+      ],
+    },
+    {
+      "key": "tools-1",
+      "label": "tools",
+      "segments": [
+        {
+          "callId": "c1",
+          "endMs": 2780,
+          "kind": "tool",
+          "label": "#1 get_roles",
+          "startMs": 2400,
+        },
+      ],
+    },
+    {
+      "key": "tools-2",
+      "label": "",
+      "segments": [
+        {
+          "callId": "c2",
+          "endMs": 2930,
+          "kind": "tool",
+          "label": "#2 get_skills",
+          "startMs": 2410,
+        },
+      ],
+    },
+    {
+      "key": "tools-3",
+      "label": "",
+      "segments": [
+        {
+          "callId": "c3",
+          "endMs": 2830,
+          "kind": "tool",
+          "label": "#3 get_projects",
+          "startMs": 2420,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 840,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 1180,
+      "seq": 2,
+      "type": "context-ready",
+    },
+    {
+      "atMs": 1200,
+      "seq": 3,
+      "type": "step-start",
+    },
+    {
+      "atMs": 2400,
+      "seq": 5,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2410,
+      "seq": 6,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2420,
+      "seq": 7,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2780,
+      "seq": 8,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2830,
+      "seq": 9,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2930,
+      "seq": 10,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2950,
+      "seq": 11,
+      "type": "step-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of fit-run-live-in-step-3 match the committed snapshot 1`] = `
+{
+  "axisMs": 4692.8,
+  "calls": 4,
+  "live": true,
+  "nowMs": 4190,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 840,
+          "kind": "gate",
+          "label": "pass",
+          "startMs": 0,
+        },
+      ],
+    },
+    {
+      "key": "context",
+      "label": "context",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 1180,
+          "kind": "context",
+          "label": "context",
+          "startMs": 840,
+        },
+      ],
+    },
+    {
+      "key": "agent",
+      "label": "agent",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 2400,
+          "kind": "plan",
+          "label": "plan",
+          "startMs": 1200,
+        },
+        {
+          "callId": null,
+          "endMs": 3900,
+          "kind": "read",
+          "label": "read",
+          "startMs": 2950,
         },
         {
           "callId": null,
           "endMs": null,
           "kind": "compose",
           "label": "compose",
-          "startMs": 1280,
+          "startMs": 4180,
         },
       ],
     },
@@ -756,17 +1224,17 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "segments": [
         {
           "callId": "c1",
-          "endMs": 480,
+          "endMs": 2780,
           "kind": "tool",
           "label": "#1 get_roles",
-          "startMs": 420,
+          "startMs": 2400,
         },
         {
           "callId": "c4",
-          "endMs": 1260,
+          "endMs": 4160,
           "kind": "tool",
-          "label": "#4 get_about",
-          "startMs": 1200,
+          "label": "#4 get_projects",
+          "startMs": 3900,
         },
       ],
     },
@@ -776,10 +1244,10 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "segments": [
         {
           "callId": "c2",
-          "endMs": 540,
+          "endMs": 2930,
           "kind": "tool",
           "label": "#2 get_skills",
-          "startMs": 425,
+          "startMs": 2410,
         },
       ],
     },
@@ -789,10 +1257,10 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "segments": [
         {
           "callId": "c3",
-          "endMs": 510,
+          "endMs": 2830,
           "kind": "tool",
           "label": "#3 get_projects",
-          "startMs": 430,
+          "startMs": 2420,
         },
       ],
     },
@@ -804,136 +1272,90 @@ exports[`lanes() > the lanes of fit-live-in-step-3 match the committed snapshot 
       "type": "run-start",
     },
     {
-      "atMs": 40,
+      "atMs": 840,
       "seq": 1,
       "type": "gate-result",
     },
     {
-      "atMs": 55,
+      "atMs": 1180,
       "seq": 2,
       "type": "context-ready",
     },
     {
-      "atMs": 60,
+      "atMs": 1200,
       "seq": 3,
       "type": "step-start",
     },
     {
-      "atMs": 420,
-      "seq": 4,
-      "type": "tool-call",
-    },
-    {
-      "atMs": 425,
+      "atMs": 2400,
       "seq": 5,
       "type": "tool-call",
     },
     {
-      "atMs": 430,
+      "atMs": 2410,
       "seq": 6,
       "type": "tool-call",
     },
     {
-      "atMs": 480,
+      "atMs": 2420,
       "seq": 7,
-      "type": "tool-result",
+      "type": "tool-call",
     },
     {
-      "atMs": 510,
+      "atMs": 2780,
       "seq": 8,
       "type": "tool-result",
     },
     {
-      "atMs": 540,
+      "atMs": 2830,
       "seq": 9,
       "type": "tool-result",
     },
     {
-      "atMs": 560,
+      "atMs": 2930,
+      "seq": 10,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 2950,
       "seq": 11,
       "type": "step-finish",
     },
     {
-      "atMs": 900,
+      "atMs": 2960,
       "seq": 12,
       "type": "step-start",
     },
     {
-      "atMs": 1200,
-      "seq": 13,
+      "atMs": 3900,
+      "seq": 14,
       "type": "tool-call",
     },
     {
-      "atMs": 1260,
-      "seq": 14,
+      "atMs": 4160,
+      "seq": 15,
       "type": "tool-result",
     },
     {
-      "atMs": 1280,
-      "seq": 15,
+      "atMs": 4180,
+      "seq": 16,
       "type": "step-finish",
     },
     {
-      "atMs": 1500,
-      "seq": 16,
+      "atMs": 4190,
+      "seq": 17,
       "type": "step-start",
     },
   ],
 }
 `;
 
-exports[`lanes() > the lanes of mcp match the committed snapshot 1`] = `
-{
-  "axisMs": 1000,
-  "calls": 1,
-  "live": false,
-  "nowMs": 43,
-  "rows": [
-    {
-      "key": "tools-1",
-      "label": "tools",
-      "segments": [
-        {
-          "callId": "m1",
-          "endMs": 41,
-          "kind": "tool",
-          "label": "#1 get_skills",
-          "startMs": 2,
-        },
-      ],
-    },
-  ],
-  "ticks": [
-    {
-      "atMs": 0,
-      "seq": 0,
-      "type": "run-start",
-    },
-    {
-      "atMs": 2,
-      "seq": 1,
-      "type": "tool-call",
-    },
-    {
-      "atMs": 41,
-      "seq": 2,
-      "type": "tool-result",
-    },
-    {
-      "atMs": 43,
-      "seq": 3,
-      "type": "run-finish",
-    },
-  ],
-}
-`;
-
-exports[`lanes() > the lanes of refused match the committed snapshot 1`] = `
+exports[`lanes() > the lanes of gate-injection-run match the committed snapshot 1`] = `
 {
   "axisMs": 1000,
   "calls": 0,
   "live": false,
-  "nowMs": 31,
+  "nowMs": 640,
   "rows": [
     {
       "key": "gate",
@@ -941,7 +1363,7 @@ exports[`lanes() > the lanes of refused match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 30,
+          "endMs": 610,
           "kind": "gate",
           "label": "refuse",
           "startMs": 0,
@@ -956,12 +1378,12 @@ exports[`lanes() > the lanes of refused match the committed snapshot 1`] = `
       "type": "run-start",
     },
     {
-      "atMs": 30,
+      "atMs": 610,
       "seq": 1,
       "type": "gate-result",
     },
     {
-      "atMs": 31,
+      "atMs": 640,
       "seq": 2,
       "type": "run-finish",
     },
@@ -969,12 +1391,12 @@ exports[`lanes() > the lanes of refused match the committed snapshot 1`] = `
 }
 `;
 
-exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
+exports[`lanes() > the lanes of gate-length-run match the committed snapshot 1`] = `
 {
   "axisMs": 1000,
-  "calls": 2,
+  "calls": 0,
   "live": false,
-  "nowMs": 812,
+  "nowMs": 640,
   "rows": [
     {
       "key": "gate",
@@ -982,7 +1404,176 @@ exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 20,
+          "endMs": 610,
+          "kind": "gate",
+          "label": "refuse",
+          "startMs": 0,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 610,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 640,
+      "seq": 2,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of gate-on-topic-run match the committed snapshot 1`] = `
+{
+  "axisMs": 1000,
+  "calls": 0,
+  "live": false,
+  "nowMs": 640,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 610,
+          "kind": "gate",
+          "label": "refuse",
+          "startMs": 0,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 610,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 640,
+      "seq": 2,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of gate-personal-data-run match the committed snapshot 1`] = `
+{
+  "axisMs": 1000,
+  "calls": 0,
+  "live": false,
+  "nowMs": 640,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 610,
+          "kind": "gate",
+          "label": "refuse",
+          "startMs": 0,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 610,
+      "seq": 1,
+      "type": "gate-result",
+    },
+    {
+      "atMs": 640,
+      "seq": 2,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of mcp-run match the committed snapshot 1`] = `
+{
+  "axisMs": 1000,
+  "calls": 1,
+  "live": false,
+  "nowMs": 46,
+  "rows": [
+    {
+      "key": "tools-1",
+      "label": "tools",
+      "segments": [
+        {
+          "callId": "c1",
+          "endMs": 44,
+          "kind": "tool",
+          "label": "#1 get_skills",
+          "startMs": 3,
+        },
+      ],
+    },
+  ],
+  "ticks": [
+    {
+      "atMs": 0,
+      "seq": 0,
+      "type": "run-start",
+    },
+    {
+      "atMs": 3,
+      "seq": 1,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 44,
+      "seq": 2,
+      "type": "tool-result",
+    },
+    {
+      "atMs": 46,
+      "seq": 3,
+      "type": "run-finish",
+    },
+  ],
+}
+`;
+
+exports[`lanes() > the lanes of tool-error-run match the committed snapshot 1`] = `
+{
+  "axisMs": 4650,
+  "calls": 2,
+  "live": false,
+  "nowMs": 4650,
+  "rows": [
+    {
+      "key": "gate",
+      "label": "gate",
+      "segments": [
+        {
+          "callId": null,
+          "endMs": 820,
           "kind": "gate",
           "label": "pass",
           "startMs": 0,
@@ -995,10 +1586,10 @@ exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 25,
+          "endMs": 1150,
           "kind": "context",
           "label": "context",
-          "startMs": 20,
+          "startMs": 820,
         },
       ],
     },
@@ -1008,17 +1599,17 @@ exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
       "segments": [
         {
           "callId": null,
-          "endMs": 300,
+          "endMs": 1900,
           "kind": "plan",
           "label": "plan",
-          "startMs": 30,
+          "startMs": 1170,
         },
         {
           "callId": null,
-          "endMs": 800,
+          "endMs": 4600,
           "kind": "compose",
           "label": "compose",
-          "startMs": 400,
+          "startMs": 2310,
         },
       ],
     },
@@ -1027,11 +1618,11 @@ exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
       "label": "tools",
       "segments": [
         {
-          "callId": "e1",
-          "endMs": 350,
+          "callId": "c1",
+          "endMs": 2210,
           "kind": "tool",
           "label": "#1 get_projects",
-          "startMs": 300,
+          "startMs": 1900,
         },
       ],
     },
@@ -1040,11 +1631,11 @@ exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
       "label": "",
       "segments": [
         {
-          "callId": "e2",
-          "endMs": 380,
+          "callId": "c2",
+          "endMs": 2290,
           "kind": "tool",
           "label": "#2 get_roles",
-          "startMs": 305,
+          "startMs": 1910,
         },
       ],
     },
@@ -1056,63 +1647,63 @@ exports[`lanes() > the lanes of tool-error match the committed snapshot 1`] = `
       "type": "run-start",
     },
     {
-      "atMs": 20,
+      "atMs": 820,
       "seq": 1,
       "type": "gate-result",
     },
     {
-      "atMs": 25,
+      "atMs": 1150,
       "seq": 2,
       "type": "context-ready",
     },
     {
-      "atMs": 30,
+      "atMs": 1170,
       "seq": 3,
       "type": "step-start",
     },
     {
-      "atMs": 300,
+      "atMs": 1900,
       "seq": 4,
       "type": "tool-call",
     },
     {
-      "atMs": 305,
+      "atMs": 1910,
       "seq": 5,
       "type": "tool-call",
     },
     {
-      "atMs": 350,
+      "atMs": 2210,
       "seq": 6,
       "type": "tool-error",
     },
     {
-      "atMs": 380,
+      "atMs": 2290,
       "seq": 7,
       "type": "tool-result",
     },
     {
-      "atMs": 400,
+      "atMs": 2310,
       "seq": 8,
       "type": "step-finish",
     },
     {
-      "atMs": 420,
+      "atMs": 2320,
       "seq": 9,
       "type": "step-start",
     },
     {
-      "atMs": 800,
-      "seq": 11,
+      "atMs": 4600,
+      "seq": 12,
       "type": "step-finish",
     },
     {
-      "atMs": 810,
-      "seq": 12,
+      "atMs": 4630,
+      "seq": 13,
       "type": "eval-result",
     },
     {
-      "atMs": 812,
-      "seq": 13,
+      "atMs": 4650,
+      "seq": 14,
       "type": "run-finish",
     },
   ],
