@@ -11,9 +11,12 @@
 //
 // Vercel's build clones shallowly (D-035), and a shallow clone holds neither the tags nor the
 // history `git describe` walks. So when the repository is shallow and no release tag is found, the
-// build fetches the history and the tags once and asks again; if that fails, the answer is
-// `null`. `--offline` never fetches: `dev`, `typecheck` and `test` pass it, so only `build` may
-// reach the network.
+// build first asks `origin` whether it has one at all (`git ls-remote`, which transfers only the
+// matching refs); only then does it fetch the history and the tags once and ask again. Until the
+// first release, a build therefore never unshallows for nothing (review of batch b-9, finding 4).
+// If the remote cannot be asked or the fetch fails, the answer is `null`: the build never fails on
+// the network. `--offline` never touches it: `dev`, `typecheck` and `test` pass it, so only `build`
+// may reach the network.
 //
 // The file is rewritten only when its text changes, so `next dev` does not rebuild for nothing.
 import { spawnSync } from "node:child_process";
@@ -32,7 +35,12 @@ export const RELEASE_TAG = /^v\d+(?:\.\d+){0,2}(?:[-+][0-9A-Za-z.-]+)?$/;
 // The glob `git describe` filters with; RELEASE_TAG then checks the whole name.
 export const RELEASE_GLOB = "v[0-9]*";
 
-// How long the one fetch of a shallow build may take before the answer is `untagged`.
+// The remote a shallow build asks and fetches from.
+const REMOTE = "origin";
+
+// How long asking the remote, and the one fetch of a shallow build, may take before the answer is
+// `untagged`.
+const ASK_TIMEOUT_MS = 20_000;
 const FETCH_TIMEOUT_MS = 60_000;
 
 /**
@@ -59,7 +67,23 @@ export function describeRelease(cwd) {
 }
 
 /**
- * The release tag, fetching the history and tags of a shallow clone once unless `offline`.
+ * Whether the remote has a release tag, from its refs alone; false when it cannot be asked.
+ * @param {string} cwd
+ * @returns {boolean}
+ */
+export function remoteHasRelease(cwd) {
+  const refs = git(cwd, ["ls-remote", "--tags", REMOTE, RELEASE_GLOB], ASK_TIMEOUT_MS);
+  if (refs === null) return false;
+  return refs
+    .split("\n")
+    .map((line) => line.split("\t")[1] ?? "")
+    .map((ref) => ref.replace(/^refs\/tags\//, "").replace(/\^\{\}$/, ""))
+    .some((tag) => RELEASE_TAG.test(tag));
+}
+
+/**
+ * The release tag, fetching the history and tags of a shallow clone once unless `offline`, and
+ * only when the remote has a release tag to find.
  * @param {string} cwd
  * @param {{ offline: boolean }} options
  * @returns {{ tag: string | null, fetched: boolean }}
@@ -67,10 +91,10 @@ export function describeRelease(cwd) {
 export function releaseTag(cwd, options) {
   const tag = describeRelease(cwd);
   if (tag !== null || options.offline) return { tag, fetched: false };
-  if (git(cwd, ["rev-parse", "--is-shallow-repository"]) !== "true") {
+  if (git(cwd, ["rev-parse", "--is-shallow-repository"]) !== "true" || !remoteHasRelease(cwd)) {
     return { tag: null, fetched: false };
   }
-  const fetched = git(cwd, ["fetch", "--quiet", "--unshallow", "--tags"], FETCH_TIMEOUT_MS);
+  const fetched = git(cwd, ["fetch", "--quiet", "--unshallow", "--tags", REMOTE], FETCH_TIMEOUT_MS);
   return { tag: fetched === null ? null : describeRelease(cwd), fetched: fetched !== null };
 }
 

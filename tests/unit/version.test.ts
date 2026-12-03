@@ -48,6 +48,14 @@ function repo(): string {
   return dir;
 }
 
+function shallow(dir: string): boolean {
+  const result = spawnSync("git", ["rev-parse", "--is-shallow-repository"], {
+    cwd: dir,
+    encoding: "utf8",
+  });
+  return result.stdout.trim() === "true";
+}
+
 function commit(dir: string, name: string): void {
   writeFileSync(path.join(dir, name), name);
   git(dir, "add", name);
@@ -116,6 +124,35 @@ describe("the release tag", () => {
     expect(describeRelease(clone)).toBeNull();
     expect(releaseTag(clone, { offline: true })).toEqual({ tag: null, fetched: false });
     expect(releaseTag(clone, { offline: false })).toEqual({ tag: "v1.0.0", fetched: true });
+  });
+
+  // Review of batch b-9, finding 4: a shallow clone whose remote has no release tag yet asks the
+  // remote first and fetches nothing, so it stays shallow.
+  it("does not fetch a shallow clone whose remote has no release tag", () => {
+    const origin = repo();
+    commit(origin, "a");
+    git(origin, "tag", "archive/batch-m1");
+    git(origin, "tag", "v1-is-not/a-release");
+    commit(origin, "b");
+    const parent = mkdtempSync(path.join(tmpdir(), "write-version-shallow-"));
+    dirs.push(parent);
+    git(parent, "clone", "--quiet", "--depth", "1", `file://${origin}`, "clone");
+    const clone = path.join(parent, "clone");
+    expect(releaseTag(clone, { offline: false })).toEqual({ tag: null, fetched: false });
+    expect(shallow(clone)).toBe(true);
+  });
+
+  it("does not fail when the remote cannot be reached", () => {
+    const origin = repo();
+    commit(origin, "a");
+    git(origin, "tag", "v1.0.0");
+    commit(origin, "b");
+    const parent = mkdtempSync(path.join(tmpdir(), "write-version-shallow-"));
+    dirs.push(parent);
+    git(parent, "clone", "--quiet", "--depth", "1", `file://${origin}`, "clone");
+    const clone = path.join(parent, "clone");
+    rmSync(origin, { recursive: true, force: true });
+    expect(releaseTag(clone, { offline: false })).toEqual({ tag: null, fetched: false });
   });
 
   it("accepts v1, v1.2.0 and a pre-release, and nothing else", () => {
