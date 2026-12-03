@@ -7,6 +7,11 @@
 // the issue named is the one expected to make the last check pass. Whichever pull request makes a
 // region pass flips it to `enforced` (spec 08 section 4.2).
 //
+// U-2 (#102) built the idle state and made the three idle boards `active`. It flipped the regions it
+// checked by hand against a local production build (the design suite is not built yet) and left the
+// rest with the issue that now finishes them: the top bar's version tag (U-11) also sets the phone
+// board's first row, and the open drawer of the welcome boards dims two columns (U-7).
+//
 // The boards are captured agent-v19 markup and carry no `data-region`, so `boardSelector` is
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
 // task that builds them (spec 09 section 7.2); none is listed yet.
@@ -88,6 +93,42 @@ export const BOARD_SELECTOR: Readonly<Record<RegionName, string>> = {
   boot: "#boot",
 };
 
+function enforced(name: RegionName): Region {
+  return {
+    region: name,
+    boardSelector: BOARD_SELECTOR[name],
+    pageSelector: `[data-region="${name}"]`,
+    status: "enforced",
+  };
+}
+
+/**
+ * The two disagreements U-2 (#102) found between the idle boards and the specs, decided by D-040
+ * under the owner's standing rule: each suppresses one property of one element. The first ends
+ * when `get_lab` is built (#152); the second is meant to last.
+ */
+const U2_WAIVERS: readonly Waiver[] = [
+  {
+    region: "context",
+    element: 'card-line of data-context="tools"',
+    property: "text",
+    reason:
+      "the board says 6 tools; the model has 5 (get_lab is later), and rule 3 shows the config's count",
+    approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
+    approvedOn: "2026-12-03",
+    issue: 152,
+  },
+  {
+    region: "ask",
+    element: 'textbox "Ask Giorgi\'s agent"',
+    property: "lineHeight",
+    reason:
+      "the board's input inherits 22px; the pinned type-input style is 17/24 and the input's 60px height fixes its box",
+    approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
+    approvedOn: "2026-12-03",
+  },
+];
+
 function region(name: RegionName, issue: number): Region {
   return {
     region: name,
@@ -125,20 +166,19 @@ export const boards: readonly Board[] = [
     route: "/?state=idle",
     viewport: { width: 1440, height: 900 },
     owner: "U-2",
-    status: "pending",
-    reason: "the page is not built yet: U-2 (#102) builds this state",
+    status: "active",
     regions: [
       region("top-bar", 111), // U-11
-      region("context", 102), // U-2
-      region("ask", 102), // U-2
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
+      enforced("context"), // U-2
+      enforced("ask"), // U-2
+      enforced("gate"), // U-2
+      enforced("agent"), // U-2
+      enforced("timeline"), // U-2
+      enforced("tools"), // U-2
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "welcome@1440",
@@ -153,16 +193,16 @@ export const boards: readonly Board[] = [
     reason: "the page is not built yet: U-7 (#107) builds this state",
     regions: [
       region("top-bar", 111), // U-11
-      region("context", 102), // U-2
-      region("ask", 102), // U-2
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
+      region("context", 107), // U-2 built it; U-7 dims it behind the open drawer
+      enforced("ask"), // U-2
+      enforced("gate"), // U-2
+      enforced("agent"), // U-2
+      enforced("timeline"), // U-2
+      region("tools", 107), // U-2 built it; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "running@1440",
@@ -310,20 +350,19 @@ export const boards: readonly Board[] = [
     route: "/?state=idle",
     viewport: { width: 820, height: 1180 },
     owner: "U-2",
-    status: "pending",
-    reason: "the page is not built yet: U-2 (#102) builds this state",
+    status: "active",
     regions: [
       region("top-bar", 111), // U-11
-      region("context", 102), // U-2
-      region("ask", 102), // U-2
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
+      enforced("context"), // U-2
+      enforced("ask"), // U-2
+      enforced("gate"), // U-2
+      enforced("agent"), // U-2
+      enforced("timeline"), // U-2
+      enforced("tools"), // U-2
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "welcome@820",
@@ -338,16 +377,16 @@ export const boards: readonly Board[] = [
     reason: "the page is not built yet: U-7 (#107) builds this state",
     regions: [
       region("top-bar", 111), // U-11
-      region("context", 102), // U-2
-      region("ask", 102), // U-2
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
+      region("context", 107), // U-2 built it; U-7 dims it behind the open drawer
+      enforced("ask"), // U-2
+      enforced("gate"), // U-2
+      enforced("agent"), // U-2
+      enforced("timeline"), // U-2
+      region("tools", 107), // U-2 built it; U-7 dims it behind the open drawer
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "running@820",
@@ -495,20 +534,19 @@ export const boards: readonly Board[] = [
     route: "/?state=idle",
     viewport: { width: 390, height: 1954 },
     owner: "U-2",
-    status: "pending",
-    reason: "the page is not built yet: U-2 (#102) builds this state",
+    status: "active",
     regions: [
       region("top-bar", 111), // U-11
-      region("context", 102), // U-2
-      region("ask", 102), // U-2
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
+      region("context", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("ask", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("gate", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("agent", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("timeline", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("tools", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "welcome@390",
@@ -523,16 +561,16 @@ export const boards: readonly Board[] = [
     reason: "the page is not built yet: U-7 (#107) builds this state",
     regions: [
       region("top-bar", 111), // U-11
-      region("context", 102), // U-2
-      region("ask", 102), // U-2
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
+      region("context", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("ask", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("gate", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("agent", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("timeline", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
+      region("tools", 111), // U-2 built it; 8 px high until U-11's version tag sets the top bar's first row
       region("drawer", 107), // U-7
     ],
     interactions: [],
-    waived: [],
+    waived: U2_WAIVERS,
   },
   {
     id: "running@390",

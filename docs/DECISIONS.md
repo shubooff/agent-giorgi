@@ -53,6 +53,10 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-035 | The version tag comes from the latest git tag at build time | — | — |
 | D-036 | Copilot also reviews each task pull request into a batch, once | amends D-024, D-034 | — |
 | D-037 | B-6's four design questions: the v19 boards stand as pinned | — | — |
+| D-038 | The orchestrating session may merge a batch into `main` under five conditions | amends D-024, D-034 | — |
+| D-039 | The loop's Answer and an errored tool's retry follow the live state | amends spec 02 §7.1, §7.4 | — |
+| D-040 | U-2's board stands where it and the idle and welcome boards disagree | — | — |
+| D-041 | The closed drawer's panels are hidden; a short tablet scrolls the page; the server's ask form submits nowhere; the board's heads are headings | amends spec 02 §1 and §3, spec 03 §3 and §5.1, spec 07 §5, spec 08 §4.3 | — |
 
 ---
 
@@ -565,3 +569,57 @@ Known limits: the session that merges also orchestrated the batch, so the review
 Why: rule 3. A loop step marked `done` says the agent did it, and on that state no answer existed. A card that says `error` while its tool is running hides the live call.
 
 Known limits: once a retry succeeds, the card shows the earlier `error` again, because §7.4 still ranks an error above `done`; that order is unchanged here. Read stays `done` while a later step calls tools, because a step did finish on tool calls. v18's positional loop clears it; nothing pinned shows that moment, so the spec's "reached earlier" reading stands for Read.
+
+## D-040 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Where U-2's board and the idle and welcome boards disagree, the app's version stands and the boards are not re-pinned. The two waivers U-2 added to `design/manifest.ts` are approved under this entry; spec 02 §13 items 25 to 27 and spec 07 §3.5 record the rest.**
+
+1. **The Tool list context card reads `5 tools · JSON schemas`, not the boards' `6 tools`.** The model is given five tools while `get_lab` is `later` (D-029), and the card shows the config's count (rule 3). Waived on `card-line of data-context="tools"`, property `text`. When `get_lab` is built the count becomes 6 and the waiver is removed.
+2. **The ask input uses the pinned `type-input` style, 17/24,** not the 22 px line height the board's input inherits. The input's 60 px height fixes its box, so nothing moves. Waived on the ask textbox, property `lineHeight`.
+3. **One placeholder at every width,** the config's long one. The phone board's shorter text would need the ask box's client code (spec 03 §3) to swap it; nothing asks for that.
+4. **The `get_lab` tool card's caption reads `after launch`,** the boards' words, while the config status stays `later` (D-029).
+5. **The idle think line shows the config's sentence, `Waiting for a question.`,** as the boards do. Spec 07 §3.5's "never a canned phrase" applies to a running step, whose think line comes from the answer accumulator; at idle no step exists, so the config's sentence is not invented telemetry.
+
+- The owner's standing rule (D-037; the orchestration brief of 2026-12-03): "When a board and a spec disagree, decide yourself by default", keep design and spec in sync, and record the choice as a decision.
+
+Why: each choice keeps rule 3 (nothing invented on screen) or the static page (rule 9), and none needs a design change.
+
+Known limits: the waivers stay until `pnpm test:design`, which has no task yet (#151), can check that each still matches an element.
+
+## D-041 · 2026-12-03 · Accepted · Claude (delegated by the owner)
+
+**Three fixes from the independent review of batch b-6 (pull request #149) that change what a spec said. Amends spec 03 §5.1 and spec 07 §5 (item 1), spec 02 §3.1 and §3.2 (item 2), spec 03 §3 (item 3), spec 02 §1 and spec 08 §4.3 (item 4).**
+
+1. **Closed on desktop and tablet, the drawer's panels are `visibility: hidden`**, not only translated out of view. The welcome pane's start chips were in the tab order under the closed bar, and focusing one made the browser scroll the board, which never scrolls (spec 02 §3.1). `DrawerTabs` (U-7) shows the panels while the drawer is open; the `<noscript>` style shows them without JavaScript; the phone's drawer is always open and its panels are never hidden. "Nothing is made inert" (spec 03 §5.1, spec 07 §5) still holds for everything outside the drawer: hiding the drawer's own closed panels traps nothing.
+
+- Found by the review's finding 1: at 1440 × 900, the eighteenth `Tab` focused the chip "Is he a fit for a tech lead role?" and scrolled the board by 49 px.
+
+Why: a control the visitor cannot see must not take focus (WCAG 2.4.7), and the board must not move under a closed drawer.
+
+Known limits: U-7 has to keep the panels visible until the closing `transform` ends, or they vanish before the drawer slides down.
+
+2. **A tablet (768 to 1023 px) shorter than the board's content scrolls the page.** The board is at least the viewport less the top bar and grows to its content; `body` no longer hides overflow below 1024 px; the drawer is fixed to the viewport's bottom, so its bar stays in view, and the board's bottom padding still reserves the bar, so the last context card scrolls clear of it. Spec 02 §3.1's "the board does not scroll" now holds at desktop widths only, as it already did in fact; at a tablet width it never held below about 980 px of height.
+
+- Found by the review's finding 2: at 820 wide the stack ends near y = 929 whatever the height, and at 900 × 700 the card "Limits" sat at y = 883 under a drawer at 648, with neither `window` nor the board able to scroll. Measured after the change on a local production build: at 820 × 700 and 900 × 700 the page scrolls 297 px and the last card ends at 630, 18 px above the drawer's bar at 648; at 820 × 1180 and 768 × 1024 nothing scrolls and the drawer's box is the one it had before.
+- Compacting further could not make it fit: ask, gate, agent, the 132 px minimum timeline and the context grid alone are taller than a 700 px tablet's board.
+
+Why: spec 02 §3 promises every card at every width, and a card the visitor cannot reach is not on the page. The 820 × 1180 boards are unchanged, because the board still fits there.
+
+Known limits: on a short tablet the context cards pass under the fixed bar while the page scrolls, as content passes under any fixed footer.
+
+3. **The server-rendered ask form submits nowhere.** It was `action="/resume" method="get"`, so `Enter` left the page for `/resume?`, a 404 until W-3, and the input had no `name`, so the question was lost either way. The form is now `method="dialog"` with no `action`: the HTML standard ends a dialog-method submission without a request when the form has no `<dialog>` ancestor. The no-JavaScript link to `/resume` that spec 02 §4.3 asks for stays; `AskBox` handles submission once it exists (spec 03 §3.2).
+
+- Found by the review's finding 3. Dropping `action` alone would have reloaded `/?`, still losing the text; cancelling the submit needs a client island, and `AskBox` is not built yet.
+
+Why: D-031. With live questions off a typed question runs nothing, and the page must not leave the visitor on a 404 or throw away what they typed.
+
+Known limits: proven in Chromium only (`tests/e2e/ask.spec.ts`, JavaScript on and off); Safari and Firefox implement the same step of the standard but were not run.
+
+4. **The page has one `<h1>` and the board's column heads are headings.** The `<h1>` is `config.identity.name`, visually hidden because no board draws one. The context and tool columns' heads and the timeline's title are `<h2>` elements styled exactly as before. The v19 boards draw all three as plain text (`<span>`, `<b>`), so spec 08 §4.3's "a role mismatch is a design fix" gets one exception: each of these headings matches the board's text of the same name, and the boards are not re-pinned.
+
+- Found by the review's finding 10: heading navigation found nothing on the board, only the welcome pane's headings inside the closed drawer.
+
+Why: screen reader users navigate by headings, and the boards' styles stay exactly as drawn, so nothing visible changes.
+
+Known limits: the design suite (#151) has to implement the exception when it is built.
+

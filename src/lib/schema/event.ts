@@ -5,6 +5,7 @@ import { ContactDraftSchema } from "./request";
 import {
   CallIdSchema,
   FinishReasonSchema,
+  GateCheckNameSchema,
   IdSchema,
   QueryIdSchema,
   SampleSchema,
@@ -45,8 +46,6 @@ export const ToolCallInputSchema = z.unknown().refine(
     message: `the input must serialise to JSON of at most ${TOOL_CALL_INPUT_MAX_CHARS} characters`,
   },
 );
-
-export const GateCheckNameSchema = z.enum(["length", "injection", "on-topic", "personal-data"]);
 
 export const GateCheckSchema = z.strictObject({
   name: GateCheckNameSchema,

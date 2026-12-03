@@ -10,6 +10,13 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+/* The board's regions (spec 02), one file per area, each in the components layer after the type
+   styles of tokens.css, so a region's own rule wins over a type class and a utility wins over both. */
+@import "../components/shell/top-bar.css";
+@import "../components/board/board.css";
+@import "../components/ask/ask.css";
+@import "../components/drawer/drawer.css";
+
 /* Tailwind's named defaults for colour, shadow, blur and motion are removed, so their utilities
    compile to nothing: its palette (`bg-red-500`), its shadows and blurs (`shadow-md`, `blur-sm`),
    its named easings (`ease-in-out`) and its keyframe animations (`animate-spin`). Its other
@@ -18,10 +25,9 @@
    This does not make every utility a token. Tailwind resolves a bare number without a theme
    lookup, so `duration-300` and `delay-150` still compile to 300ms and 150ms, and arbitrary values
    (`duration-[250ms]`, `ease-[cubic-bezier(…)]`, `bg-[#f00]`) compile as written. Rule 7's script
-   check reports a colour literal such as `bg-[#f00]` in a class name; rule 8's check, which
-   arrives with U-2 (spec 00 section 4.3), is what must report `duration-<n>`, `delay-<n>` and
-   `ease-[…]`. Until then review catches them. The token forms are `duration-(--duration-fast)`
-   and `ease-(--ease-standard)`. */
+   check reports a colour literal such as `bg-[#f00]` in a class name, and rule 8's reports
+   `duration-<n>`, `delay-<n>`, `duration-[…]`, `delay-[…]` and `ease-[…]` (U-2). The token forms
+   are `duration-(--duration-fast)` and `ease-(--ease-standard)`. */
 @theme {
   --color-*: initial;
   --shadow-*: initial;

@@ -1,0 +1,8 @@
+/* Deliberately wrong (rule 8): durations and easings written as literals instead of the motion
+   tokens. Never imported by the application. */
+.card {
+  transition: border-color 200ms ease-in-out;
+}
+.dot {
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}

@@ -1,0 +1,5 @@
+/* Deliberately wrong (rule 8): Tailwind's duration and easing literals reached through @apply in a
+   stylesheet rather than in a class name. Never imported by the application. */
+.tool {
+  @apply duration-300 ease-[cubic-bezier(0.2,0,0,1)];
+}

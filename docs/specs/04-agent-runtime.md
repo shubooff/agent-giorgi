@@ -154,7 +154,7 @@ export function liveTools(ledger: RunLedger) {
 
 - Built per request, because the ledger is (rule 18).
 - Only `registry.modelTools` are included: a tool whose config `status` is `later` — `get_lab` at launch — is left out of the object, so the model cannot call a tool that does not exist (D-029).
-- Each `description` is the config's tool description, the same text the card and MCP show.
+- Each `description` is the config's tool description, the same text MCP serves; the card shows the config's shorter `caption` (spec 01 §1.3).
 - `draft_contact`'s description says it does not send: it prepares a draft for a person to review. Its `execute` returns `{ draft }` and never calls `dispatchContact()`, never reaches the network, and has no recipient, name or address to set.
 - There is no GitHub tool and no `GITHUB_TOKEN` (D-029).
 
