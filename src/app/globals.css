@@ -1,11 +1,116 @@
-/* The global stylesheet, as small as the scaffold needs. U-1 adds the generated token layer
-   (`tokens.css`), the design system's component CSS, Tailwind's theme mapped onto the tokens, the
-   reset and the focus ring (spec 07, spec 08 section 3). Until then nothing here holds a colour,
-   a duration or an easing, so rules 7 and 8 have nothing to carve out. */
-@import "tailwindcss";
+/* The global stylesheet: the token layer, Tailwind's theme mapped onto it, the reset, the focus
+   ring and the reduced-motion rule (spec 07 sections 1, 2 and 4.3; spec 08 section 3).
 
-/* Reduced motion (spec 07 section 4): `animation: none` and `transition: none`, never a zeroed
-   duration, which still creates an Animation object that a test would read as running. */
+   `tokens.css` is generated from the pinned design system: never edit it; change the design
+   system, re-pin it and run `corepack pnpm design:tokens`. The v19 design system publishes no
+   component CSS, so there is no `components.css` to import (spec 08 section 3).
+
+   Nothing here holds a colour, a duration or an easing: every one is a token's custom property
+   (rules 7 and 8). */
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* Tailwind's defaults that would put a raw colour, shadow, blur, duration or easing into a class
+   name — its palette (`bg-red-500`), its shadows and blurs, its easings and its keyframe
+   animations — are removed, so a utility can only reach a token (rules 7 and 8). Its other
+   namespaces (font sizes, weights, breakpoints, containers) hold no colour or motion and stay. */
+@theme {
+  --color-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+  --blur-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+}
+
+/* Tailwind's namespaces mapped onto the tokens with `inline`, so a utility emits the token's own
+   variable rather than a copy of its value: a utility and a hand-written rule resolve to the same
+   custom property and cannot drift (spec 08 section 3). `--color-muted` is the utility
+   `text-muted` over the token `--color-text-muted`.
+
+   Every entry renames, and that is the invariant. An entry that mapped a namespace onto the token
+   of the same name (`--radius-node: var(--radius-node)`) would be a self-reference that resolves
+   only because `tokens.css` is imported outside any layer and so beats `@layer theme`. So the
+   tokens whose names are already a Tailwind namespace — `--radius-*`, `--shadow-*`, `--ease-*`,
+   `--font-sans` and `--font-mono` — have no entry: `font-sans` and `font-mono` already read
+   `var(--font-sans)` and `var(--font-mono)`, and the rest are reached with Tailwind's variable
+   shorthand (`rounded-(--radius-node)`, `shadow-(--shadow-inset-top)`, `ease-(--ease-standard)`,
+   `duration-(--duration-fast)`) or from CSS. */
+@theme inline {
+  --color-canvas: var(--color-bg-canvas);
+  --color-surface: var(--color-bg-surface);
+  --color-elevated: var(--color-bg-elevated);
+  --color-sunken: var(--color-bg-sunken);
+  --color-hairline: var(--color-border-subtle);
+  --color-hairline-active: var(--color-border-active);
+  --color-primary: var(--color-text-primary);
+  --color-muted: var(--color-text-muted);
+  --color-faint: var(--color-text-faint);
+  --color-ring: var(--color-focus-ring);
+  --color-agent: var(--color-signal-agent);
+  --color-agent-dim: var(--color-signal-agent-dim);
+  --color-context: var(--color-signal-context);
+  --color-context-dim: var(--color-signal-context-dim);
+  --color-tool: var(--color-signal-tool);
+  --color-tool-dim: var(--color-signal-tool-dim);
+  --color-eval: var(--color-signal-eval);
+  --color-eval-dim: var(--color-signal-eval-dim);
+  --color-hitl: var(--color-signal-hitl);
+  --color-hitl-dim: var(--color-signal-hitl-dim);
+
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-7: var(--space-7);
+
+  /* A bare `transition-colors` or `transition-opacity` takes the hover token, so a utility
+     without a duration still times from a token (spec 07 section 4.3, "Hover, press, focus"). */
+  --default-transition-duration: var(--duration-fast);
+  --default-transition-timing-function: var(--ease-standard);
+}
+
+/* The reset. Tailwind's preflight already normalises margins, borders and media elements; what is
+   left is what this interface needs on top of it. */
+*,
+*::before,
+*::after {
+  min-width: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  background-color: var(--color-bg-canvas);
+}
+
+body {
+  background-color: var(--color-bg-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-body-font-size);
+  line-height: var(--type-body-line-height);
+  font-weight: var(--type-body-font-weight);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* The focus ring: 2px in `--color-focus-ring` at a 2px offset, on every focusable thing (the
+   design system's `color-focus-ring`). Its colour changes over `fast` (spec 07 section 4.3). */
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Reduced motion (spec 07 section 4; spec 08 section 5.3): `animation: none` and
+   `transition: none`, never a zeroed duration. A zeroed duration still creates an Animation
+   object, and a looping one zeroed to 0s still reports infinite iterations, so the check's second
+   run would pass on a heartbeat that is still running; with `none` no object is created. This rule
+   cannot stop the Web Animations API, so the ticket and heartbeat code checks the media query
+   itself (spec 07 section 7.2). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

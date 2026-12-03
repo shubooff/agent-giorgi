@@ -191,9 +191,13 @@ The pacer's cost for each event (spec 02 §10.2) is a sum of the duration tokens
 - `tokens.json` does not validate against the generator's Zod schema;
 - a token this section names is missing (the generator holds the list);
 - a signal colour without its `-dim` partner, or a `-dim` that is not a literal colour;
-- a duration that is not an integer number of milliseconds, a value that is not a number, a colour that does not parse;
+- a duration that is not an integer number of milliseconds, a value that is not a number, a colour that does not parse, an easing that is not a CSS easing function;
+- a `color-signal-error` token: errors and refusals use `signal-hitl` (D-037);
+- a token listed twice, or one whose name lacks its family's prefix (`color-`, `space-`, `radius-`, `border-` or `stroke-`, `shadow-`, `size-`, `duration-`, `ease-`, `opacity-` or `value-`), since the generated keys are the names without it;
 - a type style missing, a style naming an undefined family, or a family with no self-hosted `next/font` variable;
 - a delay token written by hand instead of derived.
+
+The required list is section 2's tokens and the twenty-three type styles of sections 2.2 and 2.9. `color-grid-dot` is not on it: the pinned design keeps no dot grid (section 7.1). `mono-badge` is the one style the generator also makes upper case, because the design system says so in prose rather than in a field.
 
 There are no springs: the drawer is a CSS transition, and the camera and the stage spring of the graph build are gone with D-027.
 
