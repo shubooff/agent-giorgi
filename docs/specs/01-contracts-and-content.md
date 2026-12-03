@@ -299,7 +299,7 @@ EventBase = { seq: z.number().int().nonnegative(), atMs: z.number().int().nonneg
 | `block` | `block: AnswerCardSchema` |
 | `eval-result` | `checks: z.array(EvalCheckSchema).length(4)`, `verdict: VerdictSchema` |
 | `run-finish` | `usage: RunUsageSchema`, `totalMs: z.number().int().nonnegative()` |
-| `run-error` | `message: z.string().min(1).max(300)` |
+| `run-error` | `message: z.string().min(1).max(300)`, `runId: z.string().min(1).max(64).optional()` — set only on a failure that is a run of its own, the loader's when a query's trace cannot be loaded (D-049, spec 03 §2); a run's source never sets it, and `TraceSchema` refuses it |
 
 ```
 GateCheckSchema = z.strictObject({
@@ -369,7 +369,7 @@ TraceSchema = z.strictObject({
 })
 ```
 
-`.superRefine`, everything section 1.5's order says, plus: `model` is null exactly when `run-start.source` is `'mcp'`; a web run that passed its gate ends `eval-result`, `run-finish`, and that `run-finish`'s `usage.steps` is the number of `step-finish` events (spec 04 §3.2); a refused gate's and an MCP run's `run-finish` has `steps: 0` and null token counts and finish reason; a call has at most one `tool-result`, `tool-error` or `approval-request`, so a `draft_contact` call with an `approval-request` has no recorded result (the result is the human's, D-018); a `block` follows its result, read from the card id's `<callId>-` prefix (for a `draft` card, its `callId` has an `approval-request`); `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`; no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
+`.superRefine`, everything section 1.5's order says, plus: `model` is null exactly when `run-start.source` is `'mcp'`; a web run that passed its gate ends `eval-result`, `run-finish`, and that `run-finish`'s `usage.steps` is the number of `step-finish` events (spec 04 §3.2); a refused gate's and an MCP run's `run-finish` has `steps: 0` and null token counts and finish reason; a call has at most one `tool-result`, `tool-error` or `approval-request`, so a `draft_contact` call with an `approval-request` has no recorded result (the result is the human's, D-018); a `block` follows its result, read from the card id's `<callId>-` prefix (for a `draft` card, its `callId` has an `approval-request`); `events[0]` is a `run-start` whose `mode` is `'replay'`, whose `prompt` equals the envelope's and whose `queryId` equals the envelope's; `seq` is 0, 1, 2, … with no gap; `atMs` never decreases; the last event is `run-finish` or `run-error`, and that `run-error` carries no `runId` (D-049); no `approval-response` appears, because the events a human adds after `run-finish` are never recorded (D-018).
 
 **The badge.** `REPLAY · recorded <recordedAt>` is built from the envelope (rule 3). A trace with `sample: true` was written by hand and says `REPLAY · sample run` instead, because a date on a hand-written run would claim it happened. `pnpm trace:record` (spec 04 §9) never writes `sample`; hand-written traces live in `tests/fixtures/` and never ship (D-005), so `traces/` holds `sample: true` only while S-6 has not yet recorded a query.
 

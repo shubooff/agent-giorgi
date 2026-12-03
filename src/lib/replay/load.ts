@@ -16,14 +16,17 @@ function clip(message: string): string {
   return message.length <= MESSAGE_MAX ? message : `${message.slice(0, MESSAGE_MAX - 1)}…`;
 }
 
-// A failure is an event, not an exception: a missing or truncated file reaches the board as the
-// `run-error` the reducer accepts while idle (spec 02 section 6). The message is clipped to what
-// the event can carry, because a Zod report on a long trace easily exceeds it.
-export function runErrorEvent(message: string): RunErrorEvent {
+// A failure is an event, not an exception: a missing or truncated file reaches the board as a
+// `run-error` (spec 02 section 6). Given a `runId` (the player's `ownRunId`), it is a run of its
+// own, which the reducer takes even after a run has ended (D-049); without one, the reducer takes
+// it only while idle or during a run, which is all the state route needs. The message is clipped
+// to what the event can carry, because a Zod report on a long trace easily exceeds it.
+export function runErrorEvent(message: string, runId?: string): RunErrorEvent {
   return RunErrorEventSchema.parse({
     type: "run-error",
     seq: 0,
     atMs: 0,
+    ...(runId === undefined ? {} : { runId }),
     message: clip(message.trim() === "" ? "the run could not start" : message),
   });
 }

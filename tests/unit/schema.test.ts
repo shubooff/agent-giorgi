@@ -786,6 +786,22 @@ describe("TraceSchema (spec 01 §1.6)", () => {
     );
   });
 
+  it("ends with a run-error, which carries no runId in a file (D-049)", () => {
+    const ended = (runId?: string): Trace =>
+      withEvents((events) => [
+        ...events.slice(0, 4),
+        {
+          type: "run-error",
+          seq: 0,
+          atMs: 700,
+          ...(runId === undefined ? {} : { runId }),
+          message: "the model stream ended before the run finished",
+        },
+      ]);
+    ok(TraceSchema, ended());
+    bad(TraceSchema, ended("fit-1"), "a recorded run-error carries no runId");
+  });
+
   it("rejects an approval-response in a file (D-018)", () => {
     bad(
       TraceSchema,

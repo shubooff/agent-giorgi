@@ -41,7 +41,8 @@ export function drawerHeight(head: number, content: number, over: number): numbe
 // What a run's transition does to the drawer (spec 03 section 5.1), from the fields of run state it
 // reads and nothing else, so this file stays free of the run store: a run-start closes it, so the
 // board shows the run; the run's finish opens it on the Answer tab, or the MCP tab for an MCP run.
-// Null leaves it as it is.
+// A query that cannot be loaded is a run of its own that ends in error at once (D-049): there is no
+// run to watch, so it leaves the drawer as it was. Null leaves it as it is.
 export type RunMoment = {
   readonly runId: string | null;
   readonly status: RunStatus;
@@ -51,7 +52,9 @@ export type RunMoment = {
 export type DrawerMove = { readonly drawerOpen: boolean; readonly tab?: DrawerTab };
 
 export function drawerOnRun(next: RunMoment, previous: RunMoment): DrawerMove | null {
-  if (next.runId !== null && next.runId !== previous.runId) return { drawerOpen: false };
+  if (next.runId !== null && next.runId !== previous.runId) {
+    return next.status === "running" ? { drawerOpen: false } : null;
+  }
   if (next.status === "finished" && previous.status !== "finished") {
     return { drawerOpen: true, tab: next.source === "mcp" ? "mcp" : "answer" };
   }
