@@ -67,7 +67,9 @@ export function runInProgress(status: RunStatus): boolean {
 // The keys of spec 03 section 3.4 that focus the ask box from elsewhere: `/`, typed with no
 // Control, Meta or Alt held. Shift is allowed, because on many layouts (German among them) `/` is
 // Shift+7 (D-047). Never from a text field, which takes its own slash, and never once another
-// handler, such as the boot overlay's skip, has claimed the key.
+// handler has claimed the key (`defaultPrevented`). The boot overlay's skip claims none (D-048 item
+// 5): the first key both ends the boot and does its own work, so a `/` that skips the boot also
+// focuses the box.
 export type SlashKey = {
   readonly key: string;
   readonly ctrlKey: boolean;
