@@ -57,8 +57,8 @@ This section is the single definition. Specs 03, 07, 08 and 09 and both project 
 |---|---|---|
 | `data-region` | each design region | `top-bar`, `board`, `context`, `ask`, `gate`, `agent`, `timeline`, `tools`, `drawer`, `boot` (spec 08 matches board regions by it) |
 | `data-part` | a named element inside a region that has no accessible name of its own | `run-state`, `replay-badge`, `version`, `round`, `think`, `meter`, `run-meta`, `gate-verdict`, `drawer-status`, `live-region`, `card-line` (a context card's line), `ticket` |
-| `data-run` | `main.board` | `idle`, `running`, `awaiting-approval`, `finished`, `error` — the run status of section 5, written by one island |
-| `data-s` | the run state, the gate, each loop step, each context card, each tool card | per element, section 7: run state `idle`, `busy`, `done`, `error`; gate `idle`, `listen`, `active`, `pass`, `refuse`, `quiet`; loop step `idle`, `active`, `done`; context card `idle`, `active`, `done`, `quiet`; tool card `idle`, `quiet`, `active`, `done`, `error`, `awaiting`, `sending`, `denied`, `later` |
+| `data-run` | `main.board` | `idle`, `running`, `awaiting-approval`, `finished`, `error` — the run status of section 5 (spec 01 §1.2's `RunStatusSchema`), written by one island |
+| `data-s` | the run state, the gate, each loop step, each context card, each tool card | per element, section 7, and exactly spec 01 §1.2's derived lists: run state `idle`, `busy`, `done`, `error` (`RunLabelStatusSchema`); gate `idle`, `listen`, `active`, `pass`, `refuse`, `quiet` (`GateStatusSchema`); loop step `idle`, `active`, `done` (`LoopStepStatusSchema`); context card `idle`, `active`, `done`, `quiet` (`ContextCardStatusSchema`); tool card `idle`, `quiet`, `active`, `done`, `error`, `awaiting`, `sending`, `denied`, `later` (`ToolCardStatusSchema`). The agent card has none; it follows `data-run` (spec 07 §3.5) |
 | `data-context` | each context card | `who`, `profile`, `question`, `rules`, `tools`, `format`, `limits` |
 | `data-tool` | each tool card | the tool's name, for example `get_skills` |
 | `data-step` | each loop step | `plan`, `call`, `read`, `answer` |
@@ -183,6 +183,7 @@ CallState = {
 }
 ```
 
+- **The three status fields are spec 01 §1.2's stored statuses**: `status` is `RunStatusSchema`, a call's `status` is `CallStatusSchema` and `approval.state` is `ApprovalStatusSchema`. They are the reducer's, not the page's: what a card shows is derived from them in section 7, and a call's `awaiting-approval` is its card's `awaiting`.
 - **Calls are keyed by `callId`.** A tool may be called twice in one run and several calls may run in one step, so a card's status is derived from all of its calls (section 7.4), never stored.
 - **`events` holds only what the reducer accepted.** `text-delta` and `block` are the answer channel and never enter run state (rule 2); the answer accumulator keeps them with their `seq` (section 9.3), and the Trace tab interleaves the two lists by `seq` (spec 03 §7).
 - **`initialState()`** has every field `null`, empty or zero and `status: 'idle'`. It takes no argument: unlike the graph state, run state needs no index of the config.
@@ -257,7 +258,7 @@ An event type the reducer does not know cannot reach it: every event is parsed b
 
 ### 7.3 Gate card
 
-From `gate`, the run's `source` and the UI store:
+`gateCard(state, askText)`, from `gate`, the run's `source` and the UI store's ask text, which the gate's island passes in (`askText` defaults to empty; the run store never reads the UI store, rule 2):
 
 | State | `data-s` | Verdict slot |
 |---|---|---|
@@ -396,7 +397,7 @@ apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns th
 | `useRunStatus()` | `RunState['status']` | `RunAttributes`, spec 03's ask box and chips |
 | `useRunMode()` | `'replay' \| 'live' \| null` | **`ReplayBadge` only** (rule 4) |
 | `useRunStateLabel()` | `{ s, text }` (section 7.6) | the top bar |
-| `useGate()` | the gate card's row of section 7.3, without the typing case | `GateState` |
+| `useGate(askText)` | the gate card's row of section 7.3; `GateState` passes the UI store's ask text | `GateState` |
 | `useLoop()`, `useStepCounter()`, `useMeter()` | sections 7.1 and 7.2 | `LoopState` |
 | `useContextCard(key)` | `{ s, line }` | one context card |
 | `useToolCard(tool)` | `{ s, line }` | one tool card |

@@ -4,26 +4,32 @@ import { createContext, createElement, type ReactNode, useContext, useState } fr
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import type { AgentEvent, BlockEvent, ContextCardId, TextDeltaEvent, ToolName } from "@/lib/schema";
+import type {
+  AgentEvent,
+  BlockEvent,
+  ContextCardId,
+  ContextCardStatus,
+  LoopStepStatus,
+  TextDeltaEvent,
+  ToolCardStatus,
+  ToolName,
+} from "@/lib/schema";
 import { lanes, type Timeline } from "./lanes";
 import { reduce } from "./reducer";
 import {
   type CardView,
   contextCard,
-  type ContextCardState,
   drawerStatus,
   type GateCard,
   gateCard,
   loopPhase,
   loopSteps,
-  type LoopStepState,
   meter,
   type RunConfig,
   type RunLabel,
   runStateLabel,
   stepCounter,
   toolCard,
-  type ToolCardState,
 } from "./selectors";
 import { initialState, type RunState } from "./state";
 
@@ -110,16 +116,18 @@ export function useRunStateLabel(): RunLabel {
   return useRunShallow(runStateLabel);
 }
 
-export function useGate(): GateCard {
-  return useRunShallow(gateCard);
+// The gate's island passes the UI store's ask text (spec 02 §7.3); the run store never reads the UI
+// store (rule 2).
+export function useGate(askText = ""): GateCard {
+  return useRunShallow((run) => gateCard(run, askText));
 }
 
 export function useLoop(): {
   phase: ReturnType<typeof loopPhase>;
-  plan: LoopStepState;
-  call: LoopStepState;
-  read: LoopStepState;
-  answer: LoopStepState;
+  plan: LoopStepStatus;
+  call: LoopStepStatus;
+  read: LoopStepStatus;
+  answer: LoopStepStatus;
 } {
   return useRunShallow((run) => ({ phase: loopPhase(run), ...loopSteps(run) }));
 }
@@ -132,12 +140,12 @@ export function useMeter(): string {
   return useRun(meter);
 }
 
-export function useContextCard(key: ContextCardId): CardView<ContextCardState> {
+export function useContextCard(key: ContextCardId): CardView<ContextCardStatus> {
   const { config } = useRunContext();
   return useRunShallow((run) => contextCard(run, key, config));
 }
 
-export function useToolCard(tool: ToolName): CardView<ToolCardState> {
+export function useToolCard(tool: ToolName): CardView<ToolCardStatus> {
   const { config } = useRunContext();
   return useRunShallow((run) => toolCard(run, tool, config));
 }

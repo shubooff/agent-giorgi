@@ -46,19 +46,44 @@ export const ContextCardIdSchema = z.enum([
   "limits",
 ]);
 
-// Spec 01 section 1.2. Derived by spec 02's selectors from run state; never stored and never
-// carried by an event, except the verdict, which `eval-result` carries (D-028).
-export const RunStatusSchema = z.enum(["idle", "working", "done", "awaiting-approval", "error"]);
-export const GateStatusSchema = z.enum(["idle", "checking", "pass", "refuse"]);
-export const ContextCardStatusSchema = z.enum(["idle", "active", "done"]);
+// Spec 01 section 1.2. One list per status, and nothing else in the repository spells one (rule
+// 12): spec 02 section 2 writes these values as `data-run` and `data-s`, and spec 07 draws them.
+//
+// Stored: the reducer sets them from events (spec 02 sections 5 and 6); no selector or component
+// does. A call's status is not its tool card's: the card is derived from all of its calls.
+export const RunStatusSchema = z.enum([
+  "idle",
+  "running",
+  "awaiting-approval",
+  "finished",
+  "error",
+]);
+export const CallStatusSchema = z.enum([
+  "open",
+  "done",
+  "error",
+  "awaiting-approval",
+  "sending",
+  "denied",
+]);
+export const ApprovalStatusSchema = z.enum(["pending", "sending", "sent", "failed", "denied"]);
+
+// Derived: spec 02 section 7's selectors compute each from run state, and from the config or the
+// ask text where named; never stored and never carried by an event, except the verdict, which
+// `eval-result` carries (D-028). Each is a `data-s` value.
+export const RunLabelStatusSchema = z.enum(["idle", "busy", "done", "error"]);
+export const GateStatusSchema = z.enum(["idle", "listen", "active", "pass", "refuse", "quiet"]);
+export const ContextCardStatusSchema = z.enum(["idle", "active", "done", "quiet"]);
 export const LoopStepSchema = z.enum(["plan", "call", "read", "answer"]);
 export const LoopStepStatusSchema = z.enum(["idle", "active", "done"]);
 export const ToolCardStatusSchema = z.enum([
   "idle",
-  "busy",
+  "quiet",
+  "active",
   "done",
   "error",
-  "awaiting-approval",
+  "awaiting",
+  "sending",
   "denied",
   "later",
 ]);
@@ -76,6 +101,9 @@ export type DraftIntent = z.infer<typeof DraftIntentSchema>;
 export type Sample = z.infer<typeof SampleSchema>;
 export type ContextCardId = z.infer<typeof ContextCardIdSchema>;
 export type RunStatus = z.infer<typeof RunStatusSchema>;
+export type CallStatus = z.infer<typeof CallStatusSchema>;
+export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
+export type RunLabelStatus = z.infer<typeof RunLabelStatusSchema>;
 export type GateStatus = z.infer<typeof GateStatusSchema>;
 export type ContextCardStatus = z.infer<typeof ContextCardStatusSchema>;
 export type LoopStep = z.infer<typeof LoopStepSchema>;
