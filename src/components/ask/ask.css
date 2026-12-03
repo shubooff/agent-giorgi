@@ -20,6 +20,11 @@
     outline: none;
     transition: border-color var(--duration-fast) var(--ease-standard);
   }
+  /* Placeholders take the faint text token (spec 07 section 2.1), not Tailwind's mix of the
+     current colour. */
+  .ask input::placeholder {
+    color: var(--color-text-faint);
+  }
   .ask input:focus {
     border-color: var(--color-border-active);
   }
