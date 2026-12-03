@@ -178,6 +178,25 @@ describe("the release tag", () => {
     expect(() => renderVersion(long)).toThrow(/not a release tag/);
   });
 
+  // Review of batch b-9, finding 6: a malformed nearer `v…` tag does not hide an older release.
+  it("is the newest valid release tag reachable from HEAD, past malformed nearer ones", () => {
+    const dir = repo();
+    commit(dir, "a");
+    git(dir, "tag", "v1.0.0");
+    commit(dir, "b");
+    git(dir, "tag", "v2.0.0.0");
+    commit(dir, "c");
+    git(dir, "tag", "v2_wip");
+    commit(dir, "d");
+    git(dir, "tag", `v3.0.0-${"a".repeat(RELEASE_TAG_MAX)}`);
+    commit(dir, "e");
+    expect(describeRelease(dir)).toBe("v1.0.0");
+    // The review's own example, `v2-wip`, is a well-formed pre-release, so it is the release.
+    expect(isReleaseTag("v2-wip")).toBe(true);
+    git(dir, "tag", "v2-wip");
+    expect(describeRelease(dir)).toBe("v2-wip");
+  });
+
   it("accepts v1, v1.2.0 and a pre-release, and nothing else", () => {
     for (const tag of ["v1", "v1.2", "v1.2.0", "v2.0.0-rc.1"]) {
       expect(RELEASE_TAG.test(tag)).toBe(true);

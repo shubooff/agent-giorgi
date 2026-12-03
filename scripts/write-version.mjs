@@ -4,7 +4,8 @@
 // first and a fresh clone needs no other step (spec 00 section 2).
 //
 // The tag is the latest **release** tag reachable from HEAD: `git describe --tags --abbrev=0
-// --match 'v[0-9]*'`, checked against `isReleaseTag` (the pattern and the page's length cap). A
+// --match 'v[0-9]*'`, checked against `isReleaseTag` (the pattern and the page's length cap), and
+// asked again past each nearer `v…` tag that fails it. A
 // plain `git describe --tags` would name the repository's `archive/*` tags (D-033) or the owner's
 // later `milestone/<letter>` tags as the release, and neither is one. With no release tag, or no git at all, the module holds `null`
 // and the page reads `untagged`.
@@ -56,14 +57,29 @@ function git(cwd, args, timeout = 10_000) {
   return result.stdout.trim();
 }
 
+// How many malformed `v…` tags `describeRelease` steps past before it gives up: far more than a
+// repository holds, and a bound on the loop.
+const MAX_REJECTED = 100;
+
 /**
- * The latest release tag reachable from HEAD in `cwd`, or null.
+ * The latest release tag reachable from HEAD in `cwd`, or null. `git describe` names the nearest
+ * `v…` tag; when that one is not a release tag, it is excluded and git asks again, so a malformed
+ * nearer tag never hides an older release (review of batch b-9, finding 6).
  * @param {string} cwd
  * @returns {string | null}
  */
 export function describeRelease(cwd) {
-  const tag = git(cwd, ["describe", "--tags", "--abbrev=0", "--match", RELEASE_GLOB]);
-  return tag !== null && isReleaseTag(tag) ? tag : null;
+  /** @type {string[]} */
+  const rejected = [];
+  while (rejected.length <= MAX_REJECTED) {
+    // A tag name cannot hold `*`, `?`, `[` or a backslash (git check-ref-format), so it is its own glob.
+    const exclude = rejected.flatMap((tag) => ["--exclude", tag]);
+    const tag = git(cwd, ["describe", "--tags", "--abbrev=0", "--match", RELEASE_GLOB, ...exclude]);
+    if (tag === null) return null;
+    if (isReleaseTag(tag)) return tag;
+    rejected.push(tag);
+  }
+  return null;
 }
 
 /**
