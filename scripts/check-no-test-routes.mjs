@@ -19,6 +19,10 @@
 //    for the same route, which is what makes this assertion able to fail.
 // 4. No marker from a test-only page, no `tests/fixtures/` path and no fixture name reaches
 //    `.next/static/`, which is what the browser ever loads.
+// 4a. No server variable's name reaches `.next/static/`. `src/env.ts` is server only (D-043); a
+//    client module that imported it shipped the whole file, schema and `process.env` reads
+//    included (review of batch b-7, finding 9). The names come from the file's own reads, minus
+//    the `NEXT_PUBLIC_*` ones, which are public by definition.
 // 5. The built server answers 404 for each route, and `/?state=answer` serves the same page as
 //    `/`: the state route is inert without the flag. The behaviour, not the artefact.
 //
@@ -91,6 +95,16 @@ function testOnlyRoutes(probe) {
     );
   }
   return routes.map((route) => route.replaceAll(/\[[^\]]+\]/g, probe ?? "")).sort();
+}
+
+/** The server variables `src/env.ts` reads: every `process.env.NAME` that is not `NEXT_PUBLIC_*`. */
+function serverVariableNames() {
+  const text = readFileSync(path.join(repoRoot, "src", "env.ts"), "utf8");
+  const names = new Set();
+  for (const [, name] of text.matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)) {
+    if (!name.startsWith("NEXT_PUBLIC_")) names.add(name);
+  }
+  return [...names].sort();
 }
 
 /** The fixture traces' names, `fit-run` for `tests/fixtures/fit-run.json`. */
@@ -226,6 +240,13 @@ check(
   `no test-only page marker, fixture path or fixture name (${fixtures.length}) in .next/static/ (${leaked.join("; ")})`,
 );
 
+const serverNames = serverVariableNames();
+const exposed = grepFiles(path.join(nextDir, "static"), serverNames);
+check(
+  serverNames.length > 0 && exposed.length === 0,
+  `no server variable name (${serverNames.length} read by src/env.ts) in .next/static/ (${exposed.join("; ")})`,
+);
+
 await serves(routes);
 
 if (failures.length > 0) {
@@ -234,5 +255,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, and no page marker or fixture reaches .next/static/.",
+  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, and no page marker, fixture or server variable name reaches .next/static/.",
 );

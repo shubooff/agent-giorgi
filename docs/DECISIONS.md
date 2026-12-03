@@ -646,7 +646,7 @@ Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the dr
 
 ## D-043 · 2026-12-03 · Accepted · Claude (delegated by the owner)
 
-**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1).**
+**Fixes from the independent review of batch b-7 (pull request #153) that change what a spec said. Amends spec 03 §2 and §10 (item 1), spec 00 §6 and rule 19's row, spec 03 §9.4 and spec 06 §1 (item 2).**
 
 1. **Each play stamps its own `runId` on the `run-start` it emits.** The player emitted the trace's own `run-start`, and the reducer ignores a `run-start` whose `runId` is the current one (spec 02 §6), so playing the same trace twice left the board on the first run, and restarting mid-run carried the old run on with the new events dropped. Spec 03 §2 already said a restart starts "with its own `runId`"; nothing produced one. The player now appends a play number (`fit-1#3`), counted once per page load across every player and cut to the schema's 64 characters. No other field of any event changes, so every `atMs`, count and duration on screen is still the recorded one (rule 3).
 
@@ -656,3 +656,12 @@ Known limits: the approval's hand icon (spec 07 §3.13) is not drawn yet; the dr
 Why: spec 03 §2 and the chips (U-9) rely on a second click restarting the run.
 
 Known limits: the count is per page load, so two page loads both start at `#1`; each has its own store, so nothing can collide.
+
+2. **`src/env.ts` is server only, and the state route's client code never reads the flag.** `fixture-states.ts`, a client module, imported `e2e` from `env.ts`, which shipped the whole file into `.next/static/`: the server schema and the names `ANTHROPIC_API_KEY`, `RESEND_API_KEY` and `KV_REST_API_TOKEN` with their `process.env` reads, though no value. `env.ts` now imports `server-only`, which Next.js resolves itself (no package is installed; Vitest maps it to Next's own empty module), so a client import fails the build. The runner already received the presets from the server, null without the flag; the module now treats them as the flag, and `stateRequest`, `stateRouteActive` and `activeState` take `enabled` from their caller. Rules 10 and 19 are unchanged: `process.env` and `NEXT_PUBLIC_E2E` are still read in `env.ts` alone. `pnpm check:routes` now also asserts that no server variable name `env.ts` reads reaches `.next/static/`.
+
+- Found by the review's finding 9. Measured on an unflagged `next build`: before, `.next/static/chunks/1fxfdrnoubdc-.js` (164,330 bytes) held all three names; after, no file in `.next/static/` holds any of the nine. With the old import put back, `next build` fails with "'server-only' cannot be imported from a Client Component module".
+- Spec 00 §6 said `publicEnv` keeps a server value out of a client component; it did not keep the names out.
+
+Why: spec 00 §6 keeps server values out of the client, and a list of the deployment's secret names is not the browser's business.
+
+Known limits: a future island that must know whether the route is on (the boot overlay, the heartbeat) gets `enabled` from the presets as well, or a prop of its own from the server.

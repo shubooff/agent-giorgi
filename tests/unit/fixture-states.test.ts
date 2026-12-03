@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { startStateRun, stateRequest, STATE_NAMES } from "@/lib/replay/fixture-states";
 import type { TraceSource } from "@/lib/replay/load";
 import { reduce } from "@/lib/run/reducer";
 import { initialState, type RunState } from "@/lib/run/state";
@@ -8,22 +9,10 @@ import type { TraceMeta } from "@/components/shell/trace-meta";
 import { FIXTURE_NAMES, fixture, indexOf, unstamped } from "./helpers/runs";
 
 // Spec 03 section 9.2: each state reaches its preset, and every bad request ends on the idle page
-// with the loader's run-error, never on another state. The flag is mocked here: Vitest runs without
-// NEXT_PUBLIC_E2E, which is the normal build's case and is tested below too.
+// with the loader's run-error, never on another state. The module never reads the flag (D-043): the
+// presets the server hands over are the flag as the client sees it, null in a normal build, which is
+// tested below too.
 
-const flags = vi.hoisted(() => ({ e2e: true }));
-
-vi.mock("@/env", async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    get e2e(): boolean {
-      return flags.e2e;
-    },
-  };
-});
-
-const { startStateRun, stateRequest, STATE_NAMES } = await import("@/lib/replay/fixture-states");
 type StateUi = Parameters<Parameters<typeof startStateRun>[0]["setUi"]>[0];
 
 // The fixture route, served from the files the way the route serves them.
@@ -57,10 +46,6 @@ async function open(search: string): Promise<Run> {
 }
 
 const IDLE_UI = { drawerOpen: false, tab: "answer", traceView: "events" };
-
-afterEach(() => {
-  flags.e2e = true;
-});
 
 describe("the state route", () => {
   it.each(STATE_NAMES.map((name) => [name]))("?state=%s reaches its preset", async (name) => {
@@ -135,15 +120,8 @@ describe("a bad request renders idle with the loader's run-error, never another 
 });
 
 describe("when the route is off", () => {
-  it("without the flag there is no state route: nothing is read, set or played", async () => {
-    flags.e2e = false;
-    expect(stateRequest("?state=answer")).toBeNull();
-    const run = await open("?state=answer");
-    expect(run.outcome).toEqual({ kind: "none" });
-    expect([run.events, run.ui, run.meta]).toEqual([[], [], []]);
-  });
-
-  it("with the flag but no presets from the server, nothing happens either", async () => {
+  it("without the flag the server hands over no presets, and nothing is read, set or played", async () => {
+    expect(stateRequest("?state=answer", false)).toBeNull();
     const outcome = await startStateRun({
       search: "?state=answer",
       presets: null,
@@ -158,9 +136,9 @@ describe("when the route is off", () => {
   });
 
   it("a page opened without ?state is not under the route", () => {
-    expect(stateRequest("")).toBeNull();
-    expect(stateRequest("?pause=3")).toBeNull();
-    expect(stateRequest("?state=trace&pause=last&fixture=fit-run")).toEqual({
+    expect(stateRequest("", true)).toBeNull();
+    expect(stateRequest("?pause=3", true)).toBeNull();
+    expect(stateRequest("?state=trace&pause=last&fixture=fit-run", true)).toEqual({
       state: "trace",
       pause: "last",
       fixture: "fit-run",

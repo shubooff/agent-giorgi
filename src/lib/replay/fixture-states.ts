@@ -1,4 +1,3 @@
-import { e2e } from "@/env";
 import type { AgentEvent } from "@/lib/schema";
 import type { UiFields } from "@/lib/ui/store";
 import type { TraceMeta } from "@/components/shell/trace-meta";
@@ -15,8 +14,12 @@ import { createPlayer, type PlayOutcome } from "./player";
 // test-only route `/e2e/fixtures/<name>`, which reads the file on the server and answers 404
 // without the flag (spec 03 section 9.4). And this module names no fixture: the preset table, the
 // one place the names are written, is `state-presets.ts`, which only the server reads and which
-// `page.tsx` hands to the runner as a prop in a flagged build alone. Every body here also checks
-// `e2e` first, so with the flag off the code is in the bundle and inert.
+// `page.tsx` hands to the runner as a prop in a flagged build alone.
+//
+// This module never reads the flag. It is in the client bundle, and `src/env.ts` is server only
+// (D-043): importing it here shipped every server variable's name. The presets are the flag as the
+// client sees it — null without it — so every body checks them (or the `enabled` its caller derives
+// from them) first, and with the flag off the code is in the bundle and inert.
 
 export const STATE_NAMES = [
   "boot",
@@ -61,11 +64,13 @@ function isStateName(value: string): value is StateName {
   return (STATE_NAMES as readonly string[]).includes(value);
 }
 
-// The request in a query string, or null when there is none or the build has no flag. Pure, so an
-// island that must behave differently under the route (the boot overlay, the heartbeat, the phone's
-// follow-scroll, the tickets) asks it directly and does not depend on the order effects run in.
-export function stateRequest(search: string): StateRequest | null {
-  if (!e2e) return null;
+// The request in a query string, or null when there is none or the build has no flag. `enabled`
+// is whether the server handed over the presets (`presets !== null`): a client module has no other
+// way to know the flag. Pure, so an island that must behave differently under the route (the boot
+// overlay, the heartbeat, the phone's follow-scroll, the tickets) asks it directly and does not
+// depend on the order effects run in.
+export function stateRequest(search: string, enabled: boolean): StateRequest | null {
+  if (!enabled) return null;
   const params = new URLSearchParams(search);
   const state = params.get("state");
   if (state === null) return null;
@@ -74,15 +79,15 @@ export function stateRequest(search: string): StateRequest | null {
 
 // True while the page was opened through the state route: pacing, boot, heartbeat and follow-scroll
 // are then the route's (section 9.2). False outside a browser and in a build without the flag.
-export function stateRouteActive(): boolean {
-  return typeof window !== "undefined" && stateRequest(window.location.search) !== null;
+export function stateRouteActive(enabled: boolean): boolean {
+  return typeof window !== "undefined" && stateRequest(window.location.search, enabled) !== null;
 }
 
 // The state the page is showing under the route: the requested one when it is a known name, `idle`
 // for anything else, null when the route is not in use.
-export function activeState(): StateName | null {
+export function activeState(enabled: boolean): StateName | null {
   if (typeof window === "undefined") return null;
-  const request = stateRequest(window.location.search);
+  const request = stateRequest(window.location.search, enabled);
   if (request === null) return null;
   return isStateName(request.state) ? request.state : "idle";
 }
@@ -115,8 +120,8 @@ export type StateRunOptions = {
 // Bring the page to the requested state. Every failure ends the same way: the idle page, with the
 // loader's `run-error` in the drawer's status line. It never falls back to another state.
 export async function startStateRun(options: StateRunOptions): Promise<StateRunOutcome> {
-  if (!e2e || options.presets === null) return { kind: "none" };
-  const request = stateRequest(options.search);
+  if (options.presets === null) return { kind: "none" };
+  const request = stateRequest(options.search, true);
   if (request === null) return { kind: "none" };
 
   const fail = (message: string): StateRunOutcome => {

@@ -9,7 +9,7 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 
 ## 1. Environment variables
 
-`src/env.ts` is the only reader of `process.env` (rule 10). It parses the environment with Zod and exports `env` (server) and `publicEnv` (the `NEXT_PUBLIC_*` values), both frozen.
+`src/env.ts` is the only reader of `process.env` (rule 10). It parses the environment with Zod and exports `env` (server) and `publicEnv` (the `NEXT_PUBLIC_*` values), both frozen. The module is server only (D-043): a client component receives what it needs as a prop from a server component.
 
 **Parsed on first read, not at import.** Importing the module costs nothing and cannot throw, because `pnpm build` takes no environment, here or in CI, and a prerendered page must not fail the build on a variable it does not use. The first read of a key parses its table and throws one error naming the variable, so a misconfigured deployment fails on its first request rather than serving something half-configured. Ported from `archive/batch-m1`.
 
