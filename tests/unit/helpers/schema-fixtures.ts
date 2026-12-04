@@ -190,6 +190,7 @@ export const config: AgentConfig = {
       ],
     },
     timeline: { title: "Run timeline", idle: "no run yet", empty: "Nothing yet." },
+    tickets: { question: "question", answer: "answer", call: "CALL", result: "RESULT" },
     tools: { label: "Tools", title: "Tools", note: "also over MCP" },
     drawer: {
       label: "Drawer",

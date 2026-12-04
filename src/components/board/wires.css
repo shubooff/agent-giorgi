@@ -1,0 +1,125 @@
+/* The wires and the tickets (spec 02 section 11, spec 07 section 3.8), ported from the pinned v19
+   boards. The Wires island writes the paths and the tickets; this file only styles them. Every
+   colour, duration and easing is a token (rules 7 and 8); lengths are v19's layout values. The
+   layers themselves (`.wires`, `.tickets`) are placed in board.css. */
+@layer components {
+  /* The signal a lit wire, a ticket or a ghost takes, from the island's `data-k`. */
+  .wires [data-k="eval"],
+  .tickets [data-k="eval"] {
+    --k: var(--color-signal-eval);
+  }
+  .wires [data-k="context"],
+  .tickets [data-k="context"] {
+    --k: var(--color-signal-context);
+  }
+  .wires [data-k="tool"],
+  .tickets [data-k="tool"] {
+    --k: var(--color-signal-tool);
+  }
+  .wires [data-k="hitl"],
+  .tickets [data-k="hitl"] {
+    --k: var(--color-signal-hitl);
+  }
+  .wires [data-k="agent"],
+  .tickets [data-k="agent"] {
+    --k: var(--color-signal-agent);
+  }
+
+  /* A wire at rest. `pathLength="1"` on every path keeps lengths out of the animations. */
+  .wire {
+    fill: none;
+    stroke: var(--color-border-subtle);
+    stroke-width: var(--stroke-wire);
+  }
+  /* A lit wire: a second path over the wire, filled by its `stroke-dashoffset` (1 → 0, or -1 → 0
+     for a returning ticket) and left at `opacity-trail` once its ticket arrives. */
+  .wire--lit {
+    stroke: var(--k);
+    stroke-width: var(--stroke-wire-lit);
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+  }
+  /* The heartbeat's segment of light, 18 % of its wire (v18). */
+  .wire--ghost {
+    stroke: var(--k);
+    stroke-width: var(--stroke-wire-lit);
+    stroke-linecap: round;
+    stroke-dasharray: 0.18 1;
+    opacity: var(--opacity-heartbeat);
+  }
+
+  /* While the boot covers the board and while it assembles, there is nothing to wire: the wires
+     draw in once it has (spec 02 section 11.1). */
+  html[data-boot] .wires,
+  html[data-boot] .tickets {
+    visibility: hidden;
+  }
+
+  /* A ticket: a 0 × 0 point on its wire's `offset-path`, which the island writes, moved by one
+     animation of `offset-distance`. Hidden outside its flight, so it is not seen during its delay. */
+  .ticket {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    offset-rotate: 0deg;
+    opacity: 0;
+  }
+  .ticket__dot {
+    position: absolute;
+    left: calc(var(--value-ticket-dot-r) * -1px);
+    top: calc(var(--value-ticket-dot-r) * -1px);
+    width: calc(var(--value-ticket-dot-r) * 2px);
+    height: calc(var(--value-ticket-dot-r) * 2px);
+    border-radius: 50%;
+    background: var(--k);
+  }
+  /* The context dots and the heartbeat are v18's 3 px radius (spec 07 section 2.7). */
+  .ticket[data-small] .ticket__dot {
+    left: -3px;
+    top: -3px;
+    width: 6px;
+    height: 6px;
+  }
+  /* The label sits above the dot, one `value-ticket-lane` higher per ticket already in flight. */
+  .ticket__label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, calc(-100% - 10px - var(--lane, 0) * var(--value-ticket-lane)));
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px 9px 5px;
+    border: var(--border-hairline) solid var(--k);
+    border-radius: var(--radius-chip);
+    background: var(--color-bg-elevated);
+    box-shadow: var(--shadow-ticket);
+    white-space: nowrap;
+  }
+  .ticket__label[data-back] {
+    background: color-mix(in srgb, var(--k) 14%, var(--color-bg-elevated));
+  }
+  .ticket__1 {
+    font-family: var(--type-mono-ticket-font-family);
+    font-size: var(--type-mono-ticket-font-size);
+    line-height: var(--type-mono-ticket-line-height);
+    font-weight: var(--type-mono-ticket-font-weight);
+    letter-spacing: var(--type-mono-ticket-letter-spacing);
+    color: var(--color-text-primary);
+  }
+  .ticket__1 em {
+    font-style: normal;
+    color: var(--k);
+    margin-right: 6px;
+  }
+  /* The call's input, the result's summary or the question, cut at 44 characters (spec 07). */
+  .ticket__2 {
+    font: 400 10px/13px var(--font-mono);
+    color: var(--color-text-muted);
+    max-width: 44ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

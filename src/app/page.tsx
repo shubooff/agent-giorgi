@@ -29,7 +29,7 @@ export default function Page(): ReactNode {
               flag (rule 19, `query-source.ts`). */}
           <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null}>
             <TopBar />
-            <Board />
+            <Board stateRoute={e2e} />
             {/* Spec 02 section 12: rendered hidden and empty; the head script and the island show it. */}
             <BootOverlay
               uri={identity.uri}
