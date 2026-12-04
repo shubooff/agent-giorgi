@@ -176,7 +176,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 | `opacity-quiet` | 0.38 | a card the run has not used (`data-s="quiet"`) |
 | `opacity-behind-drawer` | 0.5 | the board's columns behind the open drawer |
 | `opacity-trail` | 0.35 | a lit wire after its ticket arrives |
-| `opacity-heartbeat` | 0.35 wire, 0.6 dot | a heartbeat ghost |
+| `opacity-heartbeat` | 0.35, the pinned token's value (v18: 0.35 wire, 0.6 dot) | a heartbeat ghost: its wire segment and its dot both take 0.35 (rule 8; section 3.8, D-055). The token's own description in the design source (`design/source/design-system/tokens.json`) still says its dot is at 0.6; no token holds 0.6, so the description is wrong, not the app, and the design source is not edited here (review of batch b-11, finding 7) |
 | `value-ticket-dot-r` | 4.5 (3 for context tickets) | a ticket's dot radius |
 | `value-ticket-lane` | 44 px | the vertical offset between two tickets in flight at once |
 
