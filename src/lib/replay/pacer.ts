@@ -65,7 +65,9 @@ export const COSTS = {
   "tool-error": { motion: ["status"] },
   "step-finish": { motion: ["status"] },
   "approval-request": { motion: ["status"] },
-  "approval-response": { motion: ["status"] },
+  // Approved, the call's ticket flies after the status change (spec 02 section 11.2, D-055), so the
+  // outcome waits for it to land (D-057). A denial starts no ticket and nothing follows it.
+  "approval-response": { motion: ["status"], ticket: { wire: "tool", duration: "ticket-call" } },
   "text-delta": { motion: [] },
   block: {
     motion: ["card-land"],

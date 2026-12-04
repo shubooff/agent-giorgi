@@ -1,0 +1,134 @@
+{
+  "queryId": "contact",
+  "recordedAt": "2026-12-04",
+  "model": "claude-haiku-5-5",
+  "prompt": "How do I contact him?",
+  "sample": true,
+  "events": [
+    {
+      "seq": 0,
+      "atMs": 0,
+      "type": "run-start",
+      "runId": "contact-1",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "How do I contact him?",
+      "queryId": "contact"
+    },
+    {
+      "seq": 1,
+      "atMs": 1,
+      "type": "gate-result",
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "21 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: contact, him"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "atMs": 1,
+      "type": "context-ready",
+      "promptChars": 21,
+      "toolCount": 5
+    },
+    {
+      "seq": 3,
+      "atMs": 2,
+      "type": "step-start",
+      "step": 1
+    },
+    {
+      "seq": 4,
+      "atMs": 2,
+      "type": "tool-call",
+      "callId": "c1",
+      "step": 1,
+      "tool": "draft_contact",
+      "input": {}
+    },
+    {
+      "seq": 5,
+      "atMs": 3,
+      "type": "approval-request",
+      "callId": "c1",
+      "tool": "draft_contact",
+      "draft": {
+        "intent": "question",
+        "name": "",
+        "email": "",
+        "message": ""
+      }
+    },
+    {
+      "seq": 6,
+      "atMs": 3,
+      "type": "step-finish",
+      "step": 1,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": null,
+        "outputTokens": null,
+        "cachedInputTokens": null
+      }
+    },
+    {
+      "seq": 7,
+      "atMs": 4,
+      "type": "eval-result",
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "the draft re-parsed; no cards"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "nothing cited, nothing to ground"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 call, awaiting approval"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 1 / 4 steps · no model ran"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "seq": 8,
+      "atMs": 4,
+      "type": "run-finish",
+      "usage": {
+        "inputTokens": null,
+        "outputTokens": null,
+        "steps": 1,
+        "finishReason": "stop"
+      },
+      "totalMs": 4
+    }
+  ]
+}

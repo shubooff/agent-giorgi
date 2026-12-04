@@ -1,0 +1,330 @@
+import { describe, expect, it, vi } from "vitest";
+import agentConfig from "../../agent.config";
+import {
+  type ApprovalDeps,
+  approve,
+  approvalResponseEvent,
+  type ContactForm,
+  contactRequest,
+  deny,
+  firstInvalid,
+  formOf,
+  invalidFields,
+  outcomeEvent,
+  pendingApproval,
+} from "@/lib/contact/approval";
+import {
+  CONTACT_PATH,
+  type ContactOutcome,
+  postContact,
+  sendTo,
+  TEST_CONTACT_TARGET,
+} from "@/lib/contact/endpoint";
+import { reduceAll } from "@/lib/run/reducer";
+import { createRunStore } from "@/lib/run/run-store";
+import { answerPane, draftView, runStateLabel } from "@/lib/run/selectors";
+import { emptyAnswer } from "@/lib/run/answer";
+import { initialState } from "@/lib/run/state";
+import { AgentEventSchema, type ContactRequest } from "@/lib/schema";
+import { contactRun, fitRun, fixture } from "./helpers/runs";
+
+// Spec 03 sections 8.3 and 8.4 (U-13): the approval module, the one place the browser answers an
+// approval, and `postContact`, the one seam that sends. The assertions are about the events the
+// module applies, because those are the whole of its effect: the card, the tool card, the top bar
+// and the live region all follow from them through the reducer.
+
+const words = { mock: agentConfig.ui.contact.mock, noReason: agentConfig.ui.contact.noReason };
+
+const VALID: ContactForm = {
+  name: "Ada Reviewer",
+  email: "ada@example.com",
+  message: "We are hiring a principal architect.",
+};
+const EMPTY: ContactForm = { name: "", email: "", message: "" };
+
+// A run store that has played the contact fixture to its end, a clock the test moves, and a send
+// that answers what the test says, when the test says.
+function harness(outcome: ContactOutcome, options: { sendMs?: number; holdMs?: number } = {}) {
+  const store = createRunStore();
+  for (const event of fixture("contact-run").events) store.getState().apply(event);
+  let clock = 10_000;
+  const sendMs = options.sendMs ?? 200;
+  const posted: ContactRequest[] = [];
+  const waited: number[] = [];
+  const deps: ApprovalDeps = {
+    apply: (event) => store.getState().apply(event),
+    getRun: () => store.getState().run,
+    now: () => clock,
+    // The card showed the approval 2.5 s before the visitor decided.
+    shownAt: 7_500,
+    post: async (request) => {
+      posted.push(request);
+      clock += sendMs;
+      return outcome;
+    },
+    holdMs: options.holdMs ?? 1250,
+    wait: async (ms) => {
+      waited.push(ms);
+      clock += ms;
+    },
+  };
+  return { store, deps, posted, waited, advance: (ms: number) => (clock += ms) };
+}
+
+describe("the draft's form", () => {
+  it("starts from the draft, and is valid only when ContactRequestSchema accepts it", () => {
+    const draft = fixture("contact-run").events.find((event) => event.type === "approval-request");
+    expect(draft?.type === "approval-request" && formOf(draft.draft)).toEqual(EMPTY);
+    expect(contactRequest(VALID, "question")).toEqual({ ...VALID, intent: "question" });
+    expect(contactRequest({ ...VALID, email: "ada" }, "question")).toBeNull();
+    expect(contactRequest({ ...VALID, message: "too short" }, null)).toBeNull();
+    expect(contactRequest({ ...VALID, name: "   " }, null)).toBeNull();
+  });
+
+  it("names the invalid fields, and focus goes to the first of them in the form's order", () => {
+    expect([...invalidFields(EMPTY)].toSorted()).toEqual(["email", "message", "name"]);
+    expect(firstInvalid(EMPTY)).toBe("name");
+    expect(firstInvalid({ ...VALID, email: "" })).toBe("email");
+    expect(firstInvalid({ ...VALID, message: "short" })).toBe("message");
+    // A valid draft, as on the live path, sends focus to Approve and send.
+    expect(firstInvalid(VALID)).toBeNull();
+  });
+});
+
+describe("the pending approval", () => {
+  it("exists only once the run has ended awaiting it", () => {
+    expect(pendingApproval(initialState())).toBeNull();
+    expect(pendingApproval(reduceAll(initialState(), fitRun()))).toBeNull();
+    const run = contactRun();
+    expect(pendingApproval(reduceAll(initialState(), run.slice(0, -1)))).toBeNull();
+    const ended = reduceAll(initialState(), run);
+    const finish = run.at(-1);
+    expect(pendingApproval(ended)).toEqual({
+      runId: "run-contact",
+      callId: "k1",
+      intent: "question",
+      seq: finish?.seq,
+      baseMs: finish?.atMs,
+    });
+  });
+
+  it("builds events that continue the run's seq and atMs and parse as the union's", () => {
+    const pending = pendingApproval(reduceAll(initialState(), contactRun()));
+    if (pending === null) throw new Error("the contact run awaits approval");
+    const response = approvalResponseEvent(pending, true, 2500.4);
+    expect(AgentEventSchema.parse(response)).toEqual({
+      type: "approval-response",
+      seq: pending.seq + 1,
+      atMs: pending.baseMs + 2500,
+      callId: "k1",
+      approved: true,
+    });
+    const sent = outcomeEvent(pending, { sent: true, message: "x".repeat(200) }, 2700, 199.6);
+    expect(AgentEventSchema.parse(sent)).toMatchObject({
+      type: "tool-result",
+      seq: pending.seq + 2,
+      atMs: pending.baseMs + 2700,
+      durationMs: 200,
+      itemCount: 0,
+      sourceIds: [],
+    });
+    expect(sent.type === "tool-result" && sent.summary).toHaveLength(160);
+    const failed = outcomeEvent(pending, { sent: false, message: "down" }, 2700, 200);
+    expect(AgentEventSchema.parse(failed)).toMatchObject({ type: "tool-error", message: "down" });
+  });
+});
+
+describe("the Answer tab over the contact run", () => {
+  it("composes until run-finish, then shows the prompt and the pending draft card", () => {
+    const run = contactRun();
+    expect(answerPane(reduceAll(initialState(), run.slice(0, -1)), emptyAnswer())).toEqual({
+      kind: "composing",
+    });
+    const view = answerPane(reduceAll(initialState(), run), emptyAnswer());
+    expect(view).toMatchObject({
+      kind: "answer",
+      prompt: "How do I contact him?",
+      cards: [],
+      draft: { runId: "run-contact", callId: "k1", state: "pending", message: null },
+      followUpsOf: null,
+    });
+    expect(answerPane(reduceAll(initialState(), fitRun()), emptyAnswer())).toMatchObject({
+      draft: null,
+    });
+  });
+});
+
+describe("approve", () => {
+  it("applies approval-response, posts the form, holds for the ticket, then applies the result", async () => {
+    const { store, deps, posted, waited } = harness({ sent: true, message: "Sent. He replies." });
+    expect(await approve(deps, VALID)).toBe("sent");
+    expect(posted).toEqual([{ ...VALID, intent: "question" }]);
+    // The send took 200 ms of the 1250 ms the call ticket flies; the outcome waits out the rest.
+    expect(waited).toEqual([1050]);
+    const { run } = store.getState();
+    const [response, result] = run.events.slice(-2);
+    // atMs: run-finish's 4 ms, plus 2.5 s from the card showing the approval to the decision.
+    expect(response).toMatchObject({ type: "approval-response", seq: 9, atMs: 2504 });
+    // Measured when the answer came, not when it was released: 2.7 s, and a 200 ms send.
+    expect(result).toMatchObject({
+      type: "tool-result",
+      seq: 10,
+      atMs: 2704,
+      durationMs: 200,
+      summary: "Sent. He replies.",
+    });
+    expect(run.status).toBe("finished");
+    expect(run.dropped).toBe(0);
+    expect(draftView(run)).toMatchObject({ state: "sent", message: "Sent. He replies." });
+  });
+
+  it("does not hold when the send outlasts the ticket", async () => {
+    const { deps, waited } = harness({ sent: true, message: "Sent." }, { sendMs: 2000 });
+    await approve(deps, VALID);
+    expect(waited).toEqual([]);
+  });
+
+  it("applies a tool-error for a failed send; the card says not sent with the message", async () => {
+    const { store, deps } = harness({ sent: false, message: words.mock });
+    expect(await approve(deps, VALID)).toBe("failed");
+    const { run } = store.getState();
+    expect(run.events.at(-1)).toMatchObject({ type: "tool-error", message: words.mock });
+    expect(run.status).toBe("finished");
+    expect(runStateLabel(run).text).toBe("not sent");
+    expect(draftView(run)).toMatchObject({ state: "failed", message: words.mock });
+  });
+
+  it("does nothing for an invalid form, and nothing for a second press while sending", async () => {
+    const { store, deps, posted } = harness({ sent: true, message: "Sent." });
+    const before = store.getState().run;
+    expect(await approve(deps, { ...VALID, email: "ada" })).toBe("ignored");
+    expect(store.getState().run).toBe(before);
+    const first = approve(deps, VALID);
+    expect(await approve(deps, VALID)).toBe("ignored");
+    await first;
+    expect(posted).toHaveLength(1);
+    expect(store.getState().run.dropped).toBe(0);
+  });
+
+  it("leaves a run that replaced the approved one alone", async () => {
+    const { store, deps } = harness({ sent: true, message: "Sent." });
+    const sending = approve(
+      { ...deps, wait: async () => fitRun().forEach((event) => store.getState().apply(event)) },
+      VALID,
+    );
+    await sending;
+    const { run } = store.getState();
+    expect(run.runId).toBe("fit-1");
+    expect(run.dropped).toBe(0);
+    expect(run.events.some((event) => event.type === "tool-result" && event.callId === "k1")).toBe(
+      false,
+    );
+  });
+});
+
+describe("deny", () => {
+  it("applies approval-response false and nothing else; the run is done, not sent", () => {
+    const { store, deps, posted } = harness({ sent: true, message: "Sent." });
+    expect(deny(deps)).toBe("denied");
+    const { run } = store.getState();
+    expect(run.events.at(-1)).toMatchObject({
+      type: "approval-response",
+      approved: false,
+      seq: 9,
+      atMs: 2504,
+    });
+    expect(posted).toEqual([]);
+    expect(run.status).toBe("finished");
+    expect(runStateLabel(run)).toMatchObject({ s: "done", text: "not sent" });
+    expect(draftView(run)).toMatchObject({ state: "denied", message: null });
+    expect(deny(deps)).toBe("ignored");
+  });
+});
+
+describe("postContact", () => {
+  const request: ContactRequest = { ...VALID, intent: "question" };
+
+  function answering(status: number, body: unknown): typeof fetch {
+    return vi.fn(
+      async () =>
+        new Response(body === undefined ? "not json" : JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+  }
+
+  it("without an endpoint is the mock: no request, and it says nothing was sent", async () => {
+    const send = vi.fn<typeof fetch>();
+    expect(await postContact(request, { endpoint: null, words, fetch: send })).toEqual({
+      sent: false,
+      message: words.mock,
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("posts the form as JSON to the path, and a 2xx that says sent is sent", async () => {
+    const send = answering(200, { state: "sent", message: "Sent. He will reply." });
+    expect(await postContact(request, { endpoint: CONTACT_PATH, words, fetch: send })).toEqual({
+      sent: true,
+      message: "Sent. He will reply.",
+    });
+    expect(send).toHaveBeenCalledWith(CONTACT_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request),
+    });
+  });
+
+  it("is not sent for a 2xx that says mocked or refused, or a non-2xx, in the server's words", async () => {
+    for (const [status, state] of [
+      [200, "mocked"],
+      [200, "refused"],
+      [502, "refused"],
+    ] as const) {
+      const send = answering(status, { state, message: "Nothing was sent." });
+      expect(await postContact(request, { endpoint: CONTACT_PATH, words, fetch: send })).toEqual({
+        sent: false,
+        message: "Nothing was sent.",
+      });
+    }
+  });
+
+  it("the card's send path posts to an endpoint it is given, whatever the page's URL (review of b-12, finding 2)", async () => {
+    for (const search of ["", "?state=answer", "?contact=endpoint"]) {
+      const send = answering(200, { state: "sent", message: "Sent." });
+      const post = sendTo(CONTACT_PATH, { words, search: () => search, fetch: send });
+      expect(await post(request), search).toEqual({ sent: true, message: "Sent." });
+      expect(send, search).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
+    }
+  });
+
+  it("the flagged build's test target posts only under ?contact=endpoint, and null is the mock", async () => {
+    for (const [target, search, posts] of [
+      [TEST_CONTACT_TARGET, "", false],
+      [TEST_CONTACT_TARGET, "?state=answer", false],
+      [TEST_CONTACT_TARGET, "?contact=endpoint", true],
+      [null, "?contact=endpoint", false],
+    ] as const) {
+      const send = answering(200, { state: "sent", message: "Sent." });
+      const outcome = await sendTo(target, { words, search: () => search, fetch: send })(request);
+      expect(vi.mocked(send).mock.calls.length, search).toBe(posts ? 1 : 0);
+      if (posts) expect(send).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
+      else expect(outcome).toEqual({ sent: false, message: words.mock });
+    }
+  });
+
+  it("names the status when the answer cannot be read, and the error when the network fails", async () => {
+    const unreadable = answering(500, undefined);
+    expect(
+      await postContact(request, { endpoint: CONTACT_PATH, words, fetch: unreadable }),
+    ).toEqual({ sent: false, message: `${words.noReason} (HTTP 500).` });
+    const offline = vi.fn<typeof fetch>(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await postContact(request, { endpoint: CONTACT_PATH, words, fetch: offline })).toEqual({
+      sent: false,
+      message: "Failed to fetch",
+    });
+  });
+});

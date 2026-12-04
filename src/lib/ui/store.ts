@@ -51,6 +51,10 @@ export type Announcement = {
   readonly text: string;
 };
 
+// The draft card's form, carried into the next contact run by `Start again` (spec 03 section 8.3):
+// the visitor's own text, never anything a run produced.
+export type ContactCarry = Readonly<Record<"name" | "email" | "message", string>>;
+
 export type UiFields = {
   readonly drawerOpen: boolean;
   readonly tab: DrawerTab;
@@ -65,6 +69,8 @@ export type UiFields = {
   readonly drawerRequest: DrawerRequest | null;
   readonly answerArrival: AnswerArrival | null;
   readonly announcement: Announcement | null;
+  // Set by `Start again`, taken by the next draft card that shows a pending approval.
+  readonly contactCarry: ContactCarry | null;
 };
 
 export type UiStoreState = UiFields & {
@@ -92,6 +98,7 @@ export function initialUi(): UiFields {
     drawerRequest: null,
     answerArrival: null,
     announcement: null,
+    contactCarry: null,
   };
 }
 

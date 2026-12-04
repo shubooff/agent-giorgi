@@ -77,6 +77,8 @@ export const SHEET_RUNS = {
   error: "?state=unknown",
   // An MCP client's run: no gate, no context, one call.
   mcp: "?state=mcp",
+  // The contact run, ended awaiting approval: the draft card and the awaiting statuses (U-13).
+  contact: "?state=answer&fixture=contact-run",
 } as const;
 
 // The fixture each featured query plays until S-6 records `traces/` (spec 03 section 1; the roadmap's
@@ -87,4 +89,7 @@ export const SHEET_RUNS = {
 export const QUERY_FIXTURES: QueryFixtures = {
   fit: "fit-run",
   "mcp-skills": "mcp-run",
+  // The contact run (spec 03 section 8.1) until the scripted sequence runs the real gate and
+  // evaluator (D-057).
+  contact: "contact-run",
 };

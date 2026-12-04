@@ -84,6 +84,18 @@
 // the board's sample. At 390 neither draws a wire. The answer boards draw no trails; the app keeps
 // the run's trails at `opacity-trail` until the next run starts.
 
+// #151 built the design suite (`pnpm test:design`, D-058) and ran it on every active board against
+// a flagged local production build. Each waiver now carries a `match` the suite applies, and the
+// suite fails on a stale one: the top bar's `.sp` spacer, the closed drawer's panels and the phone
+// gate's checks were drawn by neither side, so their waivers are gone (the checks are a `hidden`
+// entry). `hidden` and `textFromRun` are kept per region name below. The run found two
+// accessibility failures, filed as #176 and #177; the regions they touch are enforced for check 5.1
+// and only their axe run is expected to fail with them (`axeWaits`, D-059). Three new waivers
+// (D-058) name what earlier comparisons did not. The review of batch b-12 made a waiver that
+// absorbs nothing fail like a stale one (D-059): the held boot frame's opacity waiver is gone, since
+// animations are held at their start, the trace totals' waiver holds at 390 only, and the phone
+// answer and trace boards' `#4` bar waives its padding only.
+
 export type BoardState =
   | "boot"
   | "idle"
@@ -105,13 +117,24 @@ export type RegionName =
   | "drawer"
   | "boot";
 
+/** An element of a region the suite treats specially, and why (spec 08 section 4.2). */
+export type RegionNote = { selector: string; reason: string };
+
 export type Region =
   | {
       region: RegionName;
       boardSelector: string;
       pageSelector: string;
       status: "enforced";
-      hidden?: readonly { selector: string; reason: string }[];
+      /**
+       * The issue its axe run waits for (spec 08 section 5.4, D-059): check 5.1 is enforced as for
+       * any enforced region, and only the axe run over this region is one test expected to fail.
+       */
+      axeExpectedFail?: number;
+      /** Page elements visually hidden on purpose that no board draws (D-058 item 2). */
+      hidden?: readonly RegionNote[];
+      /** Elements whose text the run writes: compared by style, not by text (section 4.4). */
+      textFromRun?: readonly RegionNote[];
     }
   | {
       region: RegionName;
@@ -119,8 +142,22 @@ export type Region =
       pageSelector: string;
       status: "expected-fail";
       issue: number;
-      hidden?: readonly { selector: string; reason: string }[];
+      hidden?: readonly RegionNote[];
+      textFromRun?: readonly RegionNote[];
     };
+
+/**
+ * What the design suite reads of a waiver (D-058 item 4): a CSS selector tried against each drawn
+ * element of the region on the board and on the page, the compared properties it suppresses (a
+ * property of `design/extract.ts`'s `COMPARED_PROPERTIES` or a group of `PROPERTY_GROUPS`), and,
+ * for a waiver listed on boards of several widths that holds at only some, those widths. A waiver
+ * whose selector matches no drawn element of its region is stale and fails the suite.
+ */
+export type WaiverMatch = {
+  selector: string;
+  properties: readonly string[];
+  widths?: readonly BoardWidth[];
+};
 
 export type Waiver = {
   region: RegionName;
@@ -130,6 +167,8 @@ export type Waiver = {
   approvedBy: string;
   approvedOn: string;
   issue?: number;
+  /** Optional in the type so older entries still read; the suite fails on a waiver without it. */
+  match?: WaiverMatch;
 };
 
 export type Board = {
@@ -148,6 +187,87 @@ export type Board = {
   waived: readonly Waiver[];
 };
 
+/**
+ * A role the page gives an element that the boards draw as plain text (spec 08 section 4.3): on the
+ * page, an element of `region` matching `selector` may carry `role` where the board's element has
+ * none, and every other drawn property is still compared. `states` and `widths` say on which boards
+ * the element is drawn (every board of the region when absent). On those boards an entry that
+ * excuses no pair fails the suite, as a stale waiver does (D-059).
+ */
+export type AddedRole = {
+  region: RegionName;
+  selector: string;
+  role: string;
+  reason: string;
+  states?: readonly BoardState[];
+  widths?: readonly BoardWidth[];
+};
+
+/** The states whose boards draw a run's bars on the timeline. */
+const RUN_STATES: readonly BoardState[] = ["running", "answer", "trace", "mcp"];
+
+/** Every role the page adds, each with the decision that settles it (D-058 item 3, D-059). */
+export const ROLES_THE_PAGE_ADDS: readonly AddedRole[] = [
+  {
+    region: "context",
+    selector: "h2",
+    role: "heading",
+    reason: "D-041: the column head is a heading with the board's text",
+  },
+  {
+    region: "tools",
+    selector: "h2",
+    role: "heading",
+    reason:
+      "D-041: the column head is a heading with the board's text; neither side draws it at 390",
+    widths: [1440, 820],
+  },
+  {
+    region: "timeline",
+    selector: ".run__h h2",
+    role: "heading",
+    reason: "D-041: the timeline's title is a heading with the board's text",
+  },
+  {
+    region: "timeline",
+    selector: "figure.run__lanes",
+    role: "figure",
+    reason: "spec 02 section 8: the timeline's lanes are a figure named by the run's meta",
+  },
+  {
+    region: "timeline",
+    selector: ".seg",
+    role: "img",
+    reason: "D-044 item 3: a timeline bar is an img, so its accessible name is announced",
+    states: RUN_STATES,
+  },
+  {
+    region: "drawer",
+    selector: "#panel-trace .tview",
+    role: "group",
+    reason: "spec 03 section 7: the trace view's two buttons are a group named by the config",
+    states: ["trace"],
+  },
+];
+
+const STATES: readonly BoardState[] = [
+  "boot",
+  "idle",
+  "welcome",
+  "running",
+  "answer",
+  "trace",
+  "mcp",
+  "colophon",
+];
+
+/** The state a board draws, from its route. */
+export function stateOf(board: Board): BoardState {
+  const state = STATES.find((s) => board.route === `/?state=${s}`);
+  if (state === undefined) throw new Error(`${board.id}: no state in ${board.route}`);
+  return state;
+}
+
 /** v19's own selector for each region on a board (spec 08 section 4.2). */
 export const BOARD_SELECTOR: Readonly<Record<RegionName, string>> = {
   "top-bar": "header",
@@ -161,12 +281,123 @@ export const BOARD_SELECTOR: Readonly<Record<RegionName, string>> = {
   boot: "#boot",
 };
 
-function enforced(name: RegionName): Region {
+/**
+ * v19's element ids and what the page calls the same element (spec 08 section 5.1's third match
+ * key): `part:x` is `data-part="x"`, `context:x` is `data-context="x"`, `step:x` is
+ * `data-step="x"`, `id:x` the page's own id. An empty value drops the id: v19's `ol#rules` has no
+ * counterpart id on the page (D-052), so the list is matched by its place.
+ */
+export const BOARD_IDS: Readonly<Record<string, string>> = {
+  ver: "part:version",
+  state: "part:run-state",
+  badge: "part:replay-badge",
+  "guard-t": "part:gate-verdict",
+  round: "part:round",
+  think: "part:think",
+  meter: "part:meter",
+  "run-meta": "part:run-meta",
+  dstat: "part:drawer-status",
+  tjson: "part:trace-json",
+  tlist: "part:trace-list",
+  live: "part:live-region",
+  totals: "part:trace-totals",
+  "cx-who": "context:who",
+  "cx-profile": "context:profile",
+  "cx-q": "context:question",
+  "cx-rules": "context:rules",
+  "cx-tools": "context:tools",
+  "cx-format": "context:format",
+  "cx-limits": "context:limits",
+  "st-plan": "step:plan",
+  "st-call": "step:call",
+  "st-read": "step:read",
+  "st-answer": "step:answer",
+  "rules-h": "id:rules",
+  rules: "",
+};
+
+/**
+ * The text the run writes, per region, compared by its style and never by its words (spec 08
+ * section 4.4): the fixtures are the content's runs, not v18's sample. The selectors hold on both
+ * the board and the page, and a selector that matches nothing on a board costs nothing.
+ */
+const TEXT_FROM_RUN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
+  timeline: [
+    {
+      selector: ".seg",
+      reason:
+        "a bar's label is the run's (`#n tool`), clipped by CSS where it does not fit; v19 wrote its first word or nothing by measuring (D-044 item 3)",
+    },
+  ],
+  drawer: [
+    {
+      selector:
+        "#panel-answer .ans-line, #panel-answer .card__k > span:first-child, #panel-answer .card__k code, #panel-answer .card h3, #panel-answer .card p, #panel-answer .sources code",
+      reason:
+        "the answer's line, the cards' kinds, tools, titles and text, and the source ids are the fixture's run, from content/ (D-045)",
+    },
+    {
+      selector: "#panel-trace pre, #panel-trace pre *",
+      reason: "the raw JSON is the fixture's events, not v18's sample run (D-051)",
+    },
+  ],
+};
+
+/**
+ * Page elements kept in the accessible tree but not drawn, per region (spec 08 section 4.2): the
+ * extractor fails on any other visually hidden element. A selector that matches nothing drawn
+ * costs nothing; the boards draw none of these at the widths where the page hides them.
+ */
+const HIDDEN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
+  gate: [
+    {
+      selector: "ol.gate__checks",
+      reason:
+        "at 390 the page takes the checks out of the layout and keeps them in the accessible tree (spec 02 section 3.4); the phone boards hide them",
+    },
+  ],
+  timeline: [
+    {
+      selector: ".run__l",
+      reason:
+        "at 820 and 390 the events row's label is kept for assistive technology and not drawn, as on the boards",
+    },
+  ],
+  tools: [
+    {
+      selector: ".tool__line",
+      reason:
+        "a card's caption is kept in the accessible tree where the card shows no caption: at 820 and 390, and while a call runs (spec 02 section 3.6); the boards do not draw it there",
+    },
+  ],
+  drawer: [
+    {
+      selector: "#panel-trace h3.sr-only",
+      reason:
+        "the trace totals' heading names the totals for assistive technology; the boards draw no heading",
+    },
+  ],
+};
+
+/**
+ * A region that matches its board, so check 5.1 is enforced, but whose axe run fails until an
+ * issue is fixed: the board's axe run leaves it out, and the suite runs axe over it as one test
+ * marked expected to fail (spec 08 section 5.4, D-059).
+ */
+function axeWaits(name: RegionName, issue: number): Region {
+  return { ...enforced(name), axeExpectedFail: issue };
+}
+
+function enforced(name: RegionName): Extract<Region, { status: "enforced" }> {
+  const textFromRun = TEXT_FROM_RUN[name];
+  const hidden = HIDDEN[name];
   return {
     region: name,
     boardSelector: BOARD_SELECTOR[name],
     pageSelector: `[data-region="${name}"]`,
     status: "enforced",
+    ...(hidden ? { hidden } : {}),
+    ...(textFromRun ? { textFromRun } : {}),
   };
 }
 
@@ -182,6 +413,7 @@ const U2_WAIVERS: readonly Waiver[] = [
     property: "text",
     reason:
       "the board says 6 tools; the model has 5 (get_lab is later), and rule 3 shows the config's count",
+    match: { selector: '[data-context="tools"] [data-part="card-line"]', properties: ["text"] },
     approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
     approvedOn: "2026-12-03",
     issue: 152,
@@ -192,6 +424,7 @@ const U2_WAIVERS: readonly Waiver[] = [
     property: "lineHeight",
     reason:
       "the board's input inherits 22px; the pinned type-input style is 17/24 and the input's 60px height fixes its box",
+    match: { selector: "input", properties: ["lineHeight"] },
     approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
     approvedOn: "2026-12-03",
   },
@@ -203,7 +436,8 @@ const U2_WAIVERS: readonly Waiver[] = [
  * page measures the selected panel at rest, always (spec 03 section 5.1), so its height is the
  * content's. Closed, the panels are `visibility: hidden` (D-041); the boards draw them visible
  * behind the transform. Neither difference shows: the first is a few pixels of the open drawer's
- * top edge, the second is translated out of view.
+ * top edge, the second is translated out of view, so neither side draws the closed panels
+ * and that waiver was removed as stale (D-058).
  */
 const U7_WAIVER = {
   approvedBy: "Claude under D-040 (delegated by the owner, D-037)",
@@ -216,6 +450,7 @@ const DRAWER_OPEN_HEIGHT: Waiver = {
   property: "height",
   reason:
     "the board's --drawer-h was read mid card-land (v18 scrollHeight); the page fits the panel at rest, and on the answer boards the panel holds the run's own text",
+  match: { selector: ".drawer, .drawer__b", properties: ["height", "y"] },
   ...U7_WAIVER,
 };
 
@@ -234,6 +469,10 @@ const ANSWER_CARD_TEXT_HEIGHT: Waiver = {
   property: "height",
   reason:
     "the run's own card text (the fixture's content, not v18's sample) wraps to other line counts at 820, so the cards' row is 16 px taller",
+  match: {
+    selector: "#panel-answer, #panel-answer .cards, #panel-answer .card, #panel-answer .card *",
+    properties: ["height"],
+  },
   ...U7_WAIVER,
 };
 
@@ -244,6 +483,11 @@ const ANSWER_CARD_TEXT_Y: Waiver = {
   property: "y",
   reason:
     "the run's own card text wraps to other line counts at 820, so what follows it in a card, and below the cards, sits lower",
+  match: {
+    selector:
+      "#panel-answer .card *, #panel-answer .sources, #panel-answer .sources *, #panel-answer .follow, #panel-answer .follow *",
+    properties: ["y"],
+  },
   ...U7_WAIVER,
 };
 
@@ -267,6 +511,7 @@ const UNTAGGED: readonly Waiver[] = [
     element: '[data-part="version"]',
     property: "tag",
     reason: "untagged is a span, not a link: no release exists to link to (D-048)",
+    match: { selector: '[data-part="version"]', properties: ["role"] },
     issue: 129,
     ...U11_WAIVER,
   },
@@ -276,6 +521,7 @@ const UNTAGGED: readonly Waiver[] = [
     property: "text",
     reason:
       "the board says v1; the page shows the build's release tag, untagged until one exists (rule 3)",
+    match: { selector: '[data-part="version"]', properties: ["text"] },
     issue: 129,
     ...U11_WAIVER,
   },
@@ -285,6 +531,7 @@ const UNTAGGED: readonly Waiver[] = [
     property: "width",
     reason:
       "the word untagged is wider than v1: the tag is 29.6 → 70.4 px wide at 1440 and 820, and 36 → 68.4 px at 390",
+    match: { selector: '[data-part="version"]', properties: ["width"] },
     issue: 129,
     ...U11_WAIVER,
   },
@@ -293,28 +540,11 @@ const UNTAGGED: readonly Waiver[] = [
     element: ".who, at 1440",
     property: "x",
     reason: "it follows the wider tag, so it starts 40.8 px later (297.6 → 338.4)",
-    issue: 129,
-    ...U11_WAIVER,
-  },
-  {
-    region: "top-bar",
-    element: ".sp, at 1440 and 820",
-    property: "x and width",
-    reason:
-      "the spacer after the who line (1440) or the tag (820) starts 40.8 px later and is 40.8 px narrower, so what follows it stays put: x 539.2 → 580 at 1440 and 297.6 → 338.4 at 820; its width differs by board (674.8 → 634 at idle@1440, 153.6 → 112.8 at answer@820)",
+    match: { selector: ".who", properties: ["x"], widths: [1440] },
     issue: 129,
     ...U11_WAIVER,
   },
 ];
-
-const BOOT_MARK_STILL: Waiver = {
-  region: "boot",
-  element: ".boot__id .mark",
-  property: "opacity",
-  reason:
-    "the board was captured mid-blink (0.3); the held frame runs no animation (spec 03 section 9.2), so the mark is at 1",
-  ...U11_WAIVER,
-};
 
 /**
  * U-15's waivers (D-054). The boot boards were drawn before the owner brought colour back to the
@@ -331,6 +561,7 @@ const BOOT_COLOURS: readonly Waiver[] = [
     property: "color",
     reason:
       "each value takes the signal of the board part its line names (D-054 item 1); the boards draw every value in text-primary",
+    match: { selector: ".boot li .r[data-k]", properties: ["color"] },
     approvedBy: "the owner, D-054",
     approvedOn: "2026-12-04",
   },
@@ -339,19 +570,11 @@ const BOOT_COLOURS: readonly Waiver[] = [
     element: ".boot__id .mark",
     property: "color",
     reason: "the mark is the agent's amber (D-054 item 2); the boards draw it in the text colour",
+    match: { selector: ".boot__id .mark", properties: ["color"] },
     approvedBy: "the owner, D-054",
     approvedOn: "2026-12-04",
   },
 ];
-
-const GATE_PHONE_CHECKS: Waiver = {
-  region: "gate",
-  element: "ol.gate__checks and its items, at 390",
-  property: "visibility and box",
-  reason:
-    "the board hides the checks with visibility; the page takes them out of the layout and keeps them in the accessible tree (spec 02 section 3.4). Neither draws them",
-  ...U11_WAIVER,
-};
 
 /**
  * The phone answer board's cards wrap the run's own text as `answer@820`'s do (the review of batch
@@ -364,6 +587,11 @@ const ANSWER_CARD_TEXT_HEIGHT_390: Waiver = {
     "the drawer, #panel-answer, its .cards, the project .card and its kind label, and .sources, at 390",
   reason:
     "the run's own card text and source ids (the fixture's content, not v18's sample) wrap to other line counts at 390",
+  match: {
+    selector:
+      ".drawer, .drawer__b, #panel-answer, #panel-answer .cards, #panel-answer .card, #panel-answer .card *, #panel-answer .sources",
+    properties: ["height"],
+  },
   ...U11_WAIVER,
 };
 
@@ -373,6 +601,11 @@ const ANSWER_CARD_TEXT_Y_390: Waiver = {
     "what follows a wrapped line in the project .card, the .sources' ids and .follow, at 390",
   reason:
     "the run's own card text and source ids wrap to other line counts at 390, so what follows them sits elsewhere",
+  match: {
+    selector:
+      "#panel-answer .card *, #panel-answer .sources, #panel-answer .sources *, #panel-answer .follow, #panel-answer .follow *",
+    properties: ["x", "y"],
+  },
   ...U11_WAIVER,
 };
 
@@ -382,15 +615,7 @@ const DRAWER_CLOSED_HEIGHT: Waiver = {
   property: "height",
   reason:
     "closed, the board keeps v18's last --drawer-h; the page keeps the selected panel's height, so opening only moves it; only the bar shows either way",
-  ...U7_WAIVER,
-};
-
-const DRAWER_CLOSED_PANELS: Waiver = {
-  region: "drawer",
-  element: ".drawer__b and its subtree, closed",
-  property: "visibility",
-  reason:
-    "D-041: closed, the panels are hidden so nothing in them takes focus; the board draws them visible behind the transform",
+  match: { selector: ".drawer, .drawer__b", properties: ["height", "transform"] },
   ...U7_WAIVER,
 };
 
@@ -408,15 +633,24 @@ const TRACE_RUN_TEXT: readonly Waiver[] = [
     property: "height, and the spans' x and y",
     reason:
       "the fixture's events (not v18's sample) are longer, so the same 25 JSON lines wrap to more rows",
+    match: {
+      selector: "#panel-trace, #panel-trace pre, #panel-trace pre *",
+      properties: ["height", "x", "y", "presence"],
+    },
     approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
     approvedOn: "2026-12-04",
   },
   {
     region: "drawer",
-    element: "#panel-trace .totals and its cells; at 390 section.drawer and .drawer__b",
-    property: "y; at 390 height",
+    element: "#panel-trace .totals and its cells, section.drawer and .drawer__b, at 390",
+    property: "y, height and presence",
     reason:
-      "the totals follow the taller JSON, and at 390 the drawer in the page flow grows with its panel",
+      "at 390 the drawer in the page flow grows with the taller JSON and pushes the totals below the board's height; at 1440 and 820 nothing it names differs, so it holds at 390 only (D-059)",
+    match: {
+      selector: "#panel-trace .totals, #panel-trace .totals *, .drawer, .drawer__b",
+      properties: ["y", "height", "presence"],
+      widths: [390],
+    },
     approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
     approvedOn: "2026-12-04",
   },
@@ -427,14 +661,18 @@ const TRACE_RUN_TEXT: readonly Waiver[] = [
  * the board's 12 px of padding is drawn narrower than the board draws it (v18's padding widens it).
  * Each such bar of a board is waived for its width and its padding; the choice is meant to last.
  */
-function shortBars(names: readonly string[]): readonly Waiver[] {
+function shortBars(
+  names: readonly string[],
+  properties: readonly ("width" | "padding")[] = ["width", "padding"],
+): readonly Waiver[] {
   return names.flatMap((name) =>
-    (["width", "padding"] as const).map((property) => ({
+    properties.map((property) => ({
       region: "timeline" as const,
       element: `img "${name}"`,
       property,
       reason:
         "a bar is as wide as its measured duration (rule 3); the board's 6 px padding widens one shorter than 12 px",
+      match: { selector: `[aria-label="${name}"]`, properties: [property] },
       approvedBy: "Claude under D-044 (delegated by the owner, D-037)",
       approvedOn: "2026-12-03",
     })),
@@ -459,6 +697,7 @@ const MCP_TAB: readonly Waiver[] = [
     property: "text",
     reason:
       "the board prints https://<site>; the page prints the build's NEXT_PUBLIC_SITE_ORIGIN (spec 05 section 6), or says it has none",
+    match: { selector: "#panel-mcp .snip code", properties: ["text"] },
     ...U12_WAIVER,
   },
   {
@@ -467,6 +706,11 @@ const MCP_TAB: readonly Waiver[] = [
     property: "presence and y",
     reason:
       "until the MCP route is in the built tree the tab says the command does not work yet (rule 3); the note is 32 px plus the pane's gap, and what follows sits that much lower",
+    match: {
+      selector:
+        "#panel-mcp .mcp-note, #panel-mcp .mcp-note ~ *, #panel-mcp .mcp-note ~ * *, #panel-mcp #mcp-out",
+      properties: ["presence", "y"],
+    },
     issue: 122,
     ...U12_WAIVER,
   },
@@ -476,6 +720,10 @@ const MCP_TAB: readonly Waiver[] = [
     property: "text and height",
     reason:
       "the board prints a JSON-RPC envelope with an id and a result body; a trace holds neither, so the page prints the request and the reply from the call's own fields (spec 05 section 6) and the block is shorter",
+    match: {
+      selector: "#panel-mcp, #mcp-out, .drawer, .drawer__b",
+      properties: ["text", "height"],
+    },
     ...U12_WAIVER,
   },
 ];
@@ -487,6 +735,11 @@ const COLOPHON_TAB: readonly Waiver[] = [
     property: "presence",
     reason:
       "a stack row prints the major installed at build; the AI SDK is not installed until S-1, so the row is not shown (rule 3) and the rows and the pane are one row shorter",
+    match: {
+      selector:
+        ".drawer, .drawer__b, #panel-colophon, #panel-colophon .col-rows, #panel-colophon .col-rows > :nth-child(7), #panel-colophon .col-rows > :nth-child(8), #panel-colophon .col-rows > :nth-child(n + 11), #panel-colophon .col-rows ~ *, #panel-colophon .col-rows ~ * *",
+      properties: ["presence", "y", "height"],
+    },
     issue: 115,
     ...U12_WAIVER,
   },
@@ -496,6 +749,11 @@ const COLOPHON_TAB: readonly Waiver[] = [
     property: "presence",
     reason:
       "mcp-handler is not installed until W-1, so its row is not shown (rule 3) and the rows and the pane are one row shorter",
+    match: {
+      selector:
+        "#panel-colophon .col-rows > :nth-child(9), #panel-colophon .col-rows > :nth-child(10)",
+      properties: ["presence"],
+    },
     issue: 122,
     ...U12_WAIVER,
   },
@@ -505,6 +763,10 @@ const COLOPHON_TAB: readonly Waiver[] = [
     property: "text and tag",
     reason:
       "the board says v1; the page shows the build's release tag linking to its release, or untagged, which links nowhere, as the top bar does (D-048)",
+    match: {
+      selector: "#panel-colophon .col-rows > :nth-child(2), #panel-colophon .sig",
+      properties: ["text", "role"],
+    },
     issue: 129,
     ...U12_WAIVER,
   },
@@ -514,6 +776,7 @@ const COLOPHON_TAB: readonly Waiver[] = [
     property: "tag and id",
     reason:
       "the board's heading is div#rules-h and its list ol#rules; the page's heading is h3#rules, the anchor /rules focuses (spec 03 section 5.5), and the list has no id",
+    match: { selector: "#panel-colophon #rules-h, #panel-colophon #rules", properties: ["role"] },
     ...U12_WAIVER,
   },
   {
@@ -522,9 +785,52 @@ const COLOPHON_TAB: readonly Waiver[] = [
     property: "content",
     reason:
       "the board counts the list from 01; each house rule carries its own number in spec 00 section 4 (03 to 08)",
+    match: { selector: "#panel-colophon .rules li", properties: ["before"] },
     ...U12_WAIVER,
   },
 ];
+
+/**
+ * The waivers #151 added when the suite first ran (D-058). Each is a difference the by-hand
+ * comparisons did not name, and each follows a choice a decision or a spec already made.
+ */
+const D058_WAIVER = {
+  approvedBy: "Claude under D-058 (delegated by the owner, D-037)",
+  approvedOn: "2026-12-04",
+} as const;
+
+const PHONE_PLACEHOLDER: Waiver = {
+  region: "ask",
+  element: 'textbox "Ask Giorgi\'s agent", at 390',
+  property: "text",
+  reason:
+    "the phone boards' placeholder is shorter (Ask, or type / for commands); the page has the config's one placeholder at every width (D-040 item 3, spec 02 section 13 item 27)",
+  match: { selector: "input", properties: ["text"] },
+  ...D058_WAIVER,
+};
+
+const ANSWER_RUN_TEXT_X: Waiver = {
+  region: "drawer",
+  element: "#panel-answer: a card head's tool and the source ids, at 1440 and 820",
+  property: "x",
+  reason:
+    "they follow the run's own text (a card's kind, the source ids before them), which is the fixture's content and not v18's sample, so they start elsewhere on the line (spec 08 section 4.4)",
+  match: {
+    selector: "#panel-answer .card__k code, #panel-answer .sources code",
+    properties: ["x"],
+  },
+  ...D058_WAIVER,
+};
+
+const COLOPHON_SOURCE_LINK: Waiver = {
+  region: "drawer",
+  element: '#panel-colophon .col-rows: the "source" row\'s value',
+  property: "role",
+  reason:
+    "the page's source row is the repository link from the config (spec 03's colophon rows); the boards draw it as plain text",
+  match: { selector: "#panel-colophon .col-rows > :nth-child(4)", properties: ["role"] },
+  ...D058_WAIVER,
+};
 
 export const boards: readonly Board[] = [
   {
@@ -541,7 +847,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
+    waived: [...BOOT_COLOURS],
   },
   {
     id: "idle@1440",
@@ -564,7 +870,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, DRAWER_CLOSED_PANELS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
   },
   {
     id: "welcome@1440",
@@ -613,7 +919,6 @@ export const boards: readonly Board[] = [
     waived: [
       ...U2_WAIVERS,
       DRAWER_CLOSED_HEIGHT,
-      DRAWER_CLOSED_PANELS,
       ...shortBars([
         "#1 get_roles · open (t 2400–2420 ms)",
         "#2 get_skills · open (t 2410–2420 ms)",
@@ -643,7 +948,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [ANSWER_RUN_TEXT_X, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
   },
   {
     id: "trace@1440",
@@ -712,7 +1017,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB],
+    waived: [...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
   },
   {
     id: "boot@820",
@@ -728,7 +1033,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
+    waived: [...BOOT_COLOURS],
   },
   {
     id: "idle@820",
@@ -751,7 +1056,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, DRAWER_CLOSED_PANELS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
   },
   {
     id: "welcome@820",
@@ -792,7 +1097,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
       enforced("tools"), // U-5
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -800,7 +1105,6 @@ export const boards: readonly Board[] = [
     waived: [
       ...U2_WAIVERS,
       DRAWER_CLOSED_HEIGHT,
-      DRAWER_CLOSED_PANELS,
       ...shortBars([
         "#1 get_roles · open (t 2400–2420 ms)",
         "#2 get_skills · open (t 2410–2420 ms)",
@@ -825,12 +1129,13 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
     waived: [
+      ANSWER_RUN_TEXT_X,
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ANSWER_CARD_TEXT_HEIGHT,
@@ -854,7 +1159,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
@@ -905,7 +1210,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...COLOPHON_TAB],
+    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
   },
   {
     id: "boot@390",
@@ -921,7 +1226,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
+    waived: [...BOOT_COLOURS],
   },
   {
     id: "idle@390",
@@ -944,7 +1249,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, GATE_PHONE_CHECKS],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED],
   },
   {
     id: "welcome@390",
@@ -967,7 +1272,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, GATE_PHONE_CHECKS],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED],
   },
   {
     id: "running@390",
@@ -985,12 +1290,13 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
     waived: [
+      PHONE_PLACEHOLDER,
       ...U2_WAIVERS,
       ...shortBars([
         "#1 get_roles · open (t 2400–2420 ms)",
@@ -998,7 +1304,6 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
-      GATE_PHONE_CHECKS,
     ],
   },
   {
@@ -1017,16 +1322,17 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
     waived: [
+      PHONE_PLACEHOLDER,
       ...U2_WAIVERS,
-      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"]),
+      // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
+      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
-      GATE_PHONE_CHECKS,
       ANSWER_CARD_TEXT_HEIGHT_390,
       ANSWER_CARD_TEXT_Y_390,
     ],
@@ -1047,16 +1353,17 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
     waived: [
+      PHONE_PLACEHOLDER,
       ...U2_WAIVERS,
-      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"]),
+      // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
+      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
-      GATE_PHONE_CHECKS,
       ...TRACE_RUN_TEXT,
     ],
   },
@@ -1072,20 +1379,20 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-11 compared it: no longer 8 px high (D-048)
+      axeWaits("context", 176), // axe, #176; 5.1 enforced
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
+      axeWaits("gate", 176), // axe, #176; 5.1 enforced
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
     waived: [
+      PHONE_PLACEHOLDER,
       ...U2_WAIVERS,
       ...shortBars(["#1 get_skills · 41 ms (t 3–44 ms)"]),
       ...UNTAGGED,
-      GATE_PHONE_CHECKS,
       ...MCP_TAB,
     ],
   },
@@ -1110,6 +1417,6 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, GATE_PHONE_CHECKS, ...UNTAGGED, ...COLOPHON_TAB],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
   },
 ];

@@ -188,6 +188,27 @@ export const UiSchema = z.strictObject({
   // The page's one live region (spec 03 section 7.2): the sentence for an approval request. Every
   // other announcement is a label the page already shows.
   live: z.strictObject({ approval: copy(120) }),
+  // The contact run's draft card (spec 03 section 8.2, U-13): the Answer tab's kicker over it, the
+  // card's own kicker and title, each field's label and the error it shows while invalid, the
+  // buttons, and the lines it adds below them. `mock` is what the mock endpoint answers until S-5
+  // (spec 03 section 8.4); `noReason` is the failure line when a server answered without a message
+  // the page can read, followed by the HTTP status it did answer.
+  contact: z.strictObject({
+    kicker: copy(24),
+    draft: copy(24),
+    sent: copy(24),
+    title: copy(60),
+    fields: z.strictObject({ name: copy(24), email: copy(24), message: copy(24) }),
+    errors: z.strictObject({ name: copy(80), email: copy(80), message: copy(80) }),
+    approve: copy(24),
+    deny: copy(24),
+    again: copy(24),
+    sending: copy(60),
+    notSent: copy(24),
+    denied: copy(120),
+    mock: copy(120),
+    noReason: copy(120),
+  }),
   mcp: z.strictObject({
     ...PaneHeadSchema.shape,
     tag: copy(8), // the tag on a tool card MCP exposes

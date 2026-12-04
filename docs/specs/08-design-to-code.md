@@ -1,6 +1,6 @@
 # 08 — Design to code
 
-> Roadmap tasks: B-6 (pin the v18 design system and the 24 boards, fill the manifest), U-1 (the generated tokens), and every task that builds a region (U-2, U-5 to U-13), each of which flips its regions to `enforced`.
+> Roadmap tasks: B-6 (pin the v18 design system and the 24 boards, fill the manifest), U-1 (the generated tokens), every task that builds a region (U-2, U-5 to U-13), each of which flips its regions to `enforced`, and #151 (the design suite, `pnpm test:design`, and the extractor, D-058).
 > Decisions: **D-027** (the agent-v18 layout), **D-032** (named fixture states; the boards are the eight states at three widths), **D-022** as amended by D-025 and D-034 (the author runs the touched boards; the batch review re-runs them), **D-010** as amended by D-027 (inspectable choreography, no exception), **D-016** (`SAMPLE` tag), **D-023** (CI is the gate).
 > Lessons carried from the graph build's rulings: comparing board and page by role, name and `data-part`, never text boxes (R20); reading animations with a collector installed before the action (R21); test-only routes are checked on a local build, never a deployment (R6).
 > Assumes spec 00 (the scripts and the rules), spec 02 (the regions, the attributes tests may read), spec 03 (the state route and its presets), spec 07 (the tokens, the components and the choreography), spec 09 (the levels and their budgets), spec 10 (the pull request rules).
@@ -119,7 +119,11 @@ A region is one named area of v18 with two selectors and a status.
 | `pageSelector` | `[data-region="<name>"]` on the page. A CSS class is never a selector on either side |
 | `status` | `enforced` (its checks must pass) or `expected-fail` with `issue` |
 | `issue` | required when `status` is `expected-fail` |
-| `hidden` | page elements inside the region that are visually hidden and that no board draws, each with its reason (the live region, for example) |
+| `axeExpectedFail` | on an `enforced` region only: the issue its axe run waits for (section 5.4). Check 5.1 stays enforced; only that region's axe test is expected to fail (D-059) |
+| `hidden` | page elements inside the region that are visually hidden and that no board draws, each a selector with its reason (the live region, for example) |
+| `textFromRun` | elements whose text the run writes, each a selector with its reason: compared by style, not by characters (section 5.1) |
+
+`design/manifest.ts` keeps `hidden` and `textFromRun` per region name (`HIDDEN`, `TEXT_FROM_RUN`) and gives them to every board's region of that name; a selector that matches nothing on a board costs nothing. `BOARD_IDS` maps v19's ids to the page's attributes for matching (section 5.1). D-058.
 
 | Region | On the board | What it is (spec 07) |
 |---|---|---|
@@ -147,7 +151,13 @@ A waiver is typed and complete or it is not a waiver:
   approvedBy: 'owner', approvedOn: '2026-12-02', issue: 142 }
 ```
 
-`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `design:source --check` fails on a waiver missing any of them or naming a region the board does not list; `pnpm test:design` fails on a waiver that matches no element of its board — a waiver that has quietly stopped applying is noise. (The second check arrives with the extractor, which has no task yet (#151); until then a waiver that stopped matching is caught only by the by-hand comparison of the design-check skill. Two waivers exist, both D-040's, on the `idle` and `welcome` boards.) A waiver suppresses one property of one element. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix. One exception is settled by D-041: the column heads and the timeline's title are headings on the page and plain text on the boards, and each matches the board's text of the same name.
+`reason`, `approvedBy` and `approvedOn` are required; `issue` is required when the waiver is meant to end. `element` and `property` say it in words; **`match` says it to the suite** (D-058): a CSS selector tried against each drawn element of the region on the board and on the page, the compared properties it suppresses (`design/extract.ts`'s `COMPARED_PROPERTIES`, or a group of `PROPERTY_GROUPS` such as `padding` or `box`), and, for a waiver listed on boards of several widths that holds at only some, `widths`:
+
+```ts
+match: { selector: '[data-part="version"]', properties: ['text'] }
+```
+
+`design:source --check` fails on a waiver missing any of the required fields or naming a region the board does not list. `pnpm test:design` fails on a waiver without `match`, and on a **stale** one, whose selector matches no drawn element of its region on that board — a waiver that has quietly stopped applying is noise; and on an **unused** one, which matches elements on that board but absorbs no difference there (D-059). A waiver that holds only at some widths says so with `widths`, so that it is checked only where it applies. A waiver suppresses the properties it names on the elements it matches. It never suppresses a whole region (that is `expected-fail` with an issue), and it cannot absorb a role mismatch, which is a board that does not follow the anatomy and is a design fix, except where a decision or a spec settles the page's role: the version tag is not a link while no release exists (D-048), and the colophon's source row is the repository link (spec 03 §5.5, D-058). The roles the page adds where a board draws plain text are not mismatches at all: the column heads and the timeline's title are headings with the board's text (D-041), the timeline's lanes a figure and its bars images (D-044), and the trace view's buttons a group (spec 03 §7). `ROLES_THE_PAGE_ADDS` in the manifest lists them, each scoped like a waiver (D-059): a region, a page-side `selector`, the `role`, its reason, and, where the element is drawn on only some boards, `states` and `widths`. Only an element the entry's selector matches may carry its role; the same role anywhere else is a mismatch. On each board where an entry holds, the suite fails it when it matches no drawn page element (stale) or excuses no pair (unused).
 
 ---
 
@@ -159,25 +169,27 @@ One extractor, `design/extract.ts`, run on the board and on the page. For every 
 
 **Opacity and filters are effective, not own (D-043).** An element's `opacity` is compared as its own times every ancestor's up to the document, and its `filter` as the list of every non-`none` filter on it and its ancestors, on both sides. A board can dim a whole column on a wrapper outside the region (the open drawer sets 0.5 on the columns of the welcome, answer, trace and MCP boards at 1440 and 820), and a comparison of the region's own subtree would pass while the two differ on screen. The same holds for a by-hand check (the design-check skill).
 
-**What it collects, and what it skips.** It walks landmarks, headings, groups, links, buttons, form controls, tabs and tab panels, tables and their cells, list items and text paragraphs. It skips an element that is `display: none`, `visibility: hidden`, `aria-hidden="true"`, `inert`, of zero area, or clipped to under 2 px in either dimension. A page element visually hidden for another reason that no board draws must be listed in the region's `hidden` with its reason, or the check fails and names it.
+**What it collects, and what it skips.** It collects every element the region draws: one whose visible box, after the viewport and every clip on the way to the document (an ancestor's `overflow`, the `clip` of the element or an absolutely positioned ancestor, and the bounding box of either's `clip-path` basic shape; D-059), is at least 2 px each way, whose `visibility` is `visible` and whose effective opacity is above 0. It skips the subtree of an element that is `display: none` or `inert`, and scripts, styles and line breaks; an element that is not drawn is not compared but its children are still walked. **`aria-hidden` decoration inside a region is collected** with no role (the gate's posts, a skeleton, the event ticks, the axis): the boards draw it without the attribute, and it is drawn (D-058). The wires and tickets are outside every region. A page element in the accessible tree but not drawn (clipped under 2 px or at opacity 0) that no board draws must be listed in the region's `hidden` with its reason, or the check fails and names it.
 
-**Matching (R20).** By region first, then by role and accessible name, and by `data-part` where a role takes no name, using spec 02 §2's names (`run-state`, `replay-badge`, `version`, `card-line`, `gate-verdict`, `round`, `think`, `meter`, `run-meta`, `drawer-status`), and by `data-context`, `data-tool`, `data-step` and `data-check` for the cards, steps and checks. The boards are v18's markup, which has none of these, so on the board side they are matched by v18's id where it has one (`#state`, `#ver`, `#cx-profile`, `#guard-t`, `#round`, `#think`, `#meter`, `#run-meta`, `#dstat`, `#t-skills`, `#st-plan`) and by position inside a matched parent where it has not; the manifest's region entry maps each page attribute to its board selector. An element with neither a name, a `data-part` nor a mapping is reported as unmatched; it is never paired by position across the whole region.
+**Matching (R20).** By region first, then by role and accessible name, and by `data-part` where a role takes no name, using spec 02 §2's names (`run-state`, `replay-badge`, `version`, `card-line`, `gate-verdict`, `round`, `think`, `meter`, `run-meta`, `drawer-status`), and by `data-context`, `data-tool`, `data-step` and `data-check` for the cards, steps and checks. The boards are v18's markup, which has none of these, so on the board side they are matched by v18's id where it has one (`#state`, `#ver`, `#cx-profile`, `#guard-t`, `#round`, `#think`, `#meter`, `#run-meta`, `#dstat`, `#t-skills`, `#st-plan`) and by position inside a matched parent where it has not; the manifest's `BOARD_IDS` maps each v19 id to the page attribute it stands for. A key pairs only where it is unique on both sides of the region. Inside a matched parent the children pair in this order (D-058): text that is not the run's and occurs once among the siblings on each side, whatever its tag; then by the longest common subsequence of tag and first class (a pinned `type-*` class is not read, since the boards lack them), then of tag where the classes allow it; then what is left in order where both sides hold as many. Two siblings whose classes are both set and differ never pair. An element with neither a name, a `data-part` nor a mapping that none of these pairs is reported as unmatched; it is never paired by position across the whole region.
 
 Then:
 
 - every board element must be found in the page;
 - every page element inside a compared region must be found in the board, or be listed in `hidden` or in a waiver with its reason;
-- the result reports **unmatched counts per side** (`board-side 4 unmatched, page-side 0`), so a board drawn with different markup reads as a board problem and not as a style difference.
+- the result reports **unmatched counts per side** (`board-side 4 unmatched, page-side 0`), so a board drawn with different markup reads as a board problem and not as a style difference. The suite prints them for every compared region, passing or not, in the run's output (D-059).
 
 **Boxes (R20).** Containers and controls at ±1 px in size and position. **Text is not compared by box**: its width and height follow font shaping and platform rounding, so for text the check compares the computed font properties and the colour, and the box only in an axis the layout fixes (a full-width line's `x` and `width`, never its `height`).
 
-**Fonts.** Every font a compared region uses is self-hosted through `next/font`, and the extractor asserts with `document.fonts.check` that the family it compares actually loaded, on both sides. A region whose font did not load fails rather than comparing fallback metrics.
+**Fonts.** Every font a compared region uses is self-hosted through `next/font`, and the extractor asserts, for each text element on both sides, that the face it is drawn in loaded: a declared face of its first family covers the weight and style in use and is loaded, and `document.fonts.check` with that style, weight and family is true (Chrome's check alone is true for a family with no face at all; D-059). A region whose font did not load fails rather than comparing fallback metrics.
 
 **Normalisation.** `letter-spacing: normal` and `line-height: normal` are resolved against the computed font; `gap: normal` becomes `0px`; lengths are rounded to 0.5 px; `font-family` is compared as the first available family, not the stack; a colour written with `color-mix()` is compared as the colour it computes to.
 
-**Colour.** Compared in OKLab at a distance of at most 0.004, about one 8-bit step. **Alpha is compared exactly.** The colour of a border side whose width is 0 is not compared.
+**Colour.** Compared in OKLab at a distance of at most 0.004, about one 8-bit step. **Alpha is compared exactly**, as parsed, with no rounding (D-059). The colour of a border side whose width is 0 is not compared.
 
-**Run-dependent text.** A value that comes from an event or the content (a duration, a count, a summary, an item's title) is compared by its style, not its characters, because the boards were captured from v18's sample run and the fixtures are spec 03's. The manifest marks those elements `textFromRun: true`; everything else, labels included, is compared character for character.
+**Run-dependent text.** A value that comes from an event or the content (a duration, a count, a summary, an item's title) is compared by its style, not its characters, because the boards were captured from v18's sample run and the fixtures are spec 03's. The manifest marks those elements with the region's `textFromRun` selectors; everything else, labels included, is compared character for character. Such text sets no width either, unless it clips with an ellipsis, as a timeline bar does, where the layout sets the box (D-058).
+
+**Both sides are read still.** Before extracting, the suite waits for the fonts and holds every running animation: an infinite one (a blink, a pulse, a scan) at its start, a finite one at its end. A board captured mid-blink and a page mid-pulse are then read at the same instant (D-058). The fonts' names differ between the boards and `next/font`'s Geist package (`Geist` and `GeistSans`, `Geist Mono` and `GeistMono`), and are compared as the same family.
 
 This check depends on no platform's pixel rendering, so it runs locally and in CI, and it is the check a session works from.
 
@@ -204,7 +216,7 @@ For each interaction a board names (spec 09 §7.2), started as section 4.1 says,
 
 ### 5.4 Accessibility
 
-**One axe run per board state**, scoped with an `include` list to that state's compared regions. No serious or critical issue. A region whose axe failure waits for an issue is `expected-fail` with that issue. Contrast is where `color-text-faint`'s claim (spec 07 §1 rule 9) is actually tested.
+**One axe run per board state**, scoped with an `include` list to that state's compared regions. No serious or critical issue. A built region whose axe failure waits for an issue stays `enforced` and carries `axeExpectedFail` with that issue: its check 5.1 runs and must pass like any enforced region's, the board's axe run leaves it out, and one test of its own, marked expected to fail, runs axe over that region alone. Only axe can be the expected failure, so a layout or style difference in such a region still fails the run (D-059, amending D-058 item 9, whose one expected-to-fail test absorbed any failure). `expected-fail` stays for a region not built yet (section 4.2). Contrast is where `color-text-faint`'s claim (spec 07 §1 rule 9) is actually tested. The first run found two such failures, filed as #176 (colour contrast of the dimmed cards at 390) and #177 (the timeline's lanes scroll at 820 and 390 and cannot take focus); their regions carry `axeExpectedFail` (D-059).
 
 ### 5.5 Where each check runs
 
@@ -228,7 +240,16 @@ For each interaction a board names (spec 09 §7.2), started as section 4.1 says,
 | 5.3 over every interaction | inside the same 5 minutes | about a dozen interactions, each run twice (moving and reduced), about 4 s each |
 | 5.2 over every board | no budget on a session's time | runs unattended in CI |
 
-**None of these numbers is measured by the harness yet.** They are the allocation. U-2 built the first regions but not the harness: it compared the idle boards by hand with a scratch extractor (Playwright, the same properties as 5.1, against a local production build), which took about 2.5 s of wall time per board for all eight regions on the owner's Apple Silicon Mac. The first task that runs the harness itself records its figures in its session log and corrects this table.
+**Measured by #151** on the owner's Apple Silicon Mac, against a flagged local production build already serving and the canvas served by the suite, one worker, Chromium (D-058):
+
+| Run | Tests | Wall time of `pnpm test:design` |
+|---|---|---|
+| one board, `--board answer@1440` (8 regions, axe, waivers) | 10 | 3.8 s |
+| one region of every board, `--region drawer` (21 boards) | 63 | 48.9 s |
+| all 24 boards (5.1, 5.4 and the waivers) | 219 | 72.5 s |
+| all 24 boards, after the review of batch b-12 (D-059: twelve axe tests of their own) | 231 | 72.9 s |
+
+A board costs about 1.2 s to open and extract both sides and about 1.3 s for its axe run; `--region` saves little, because both pages are opened and settled whatever is compared. The whole of 5.1 and 5.4 is well inside the 5 minutes. 5.3 has no interaction to run yet and 5.2 is not built, so their rows are still the allocation. U-2's by-hand figure was about 2.5 s per board.
 
 ---
 
@@ -281,8 +302,10 @@ The scripts are spec 00 §2's; this spec adds none.
 | `pnpm design:tokens` | generate `src/app/tokens.css` and `src/lib/motion/tokens.ts` |
 | `pnpm design:tokens --check` | fail when either generated file drifts |
 | `pnpm design:tokens --root <dir>` | the same, under another tree (the generator's tests use it); an unknown argument, or `--root` without a directory, exits 2 |
-| `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.3 and 5.4. `--board` takes `<state>@<width>` (`answer@1440`). With no narrowing, every active board |
-| `pnpm test:design --pixels` | check 5.2; refuses to run outside CI on Linux |
+| `pnpm test:design [--board <id>] [--region <name>]` | checks 5.1, 5.4 and the waivers (4.3) against a flagged local production build, in `tests/design/` (its own Playwright configuration). `--board` takes `<state>@<width>` (`answer@1440`), or several separated by commas. With no narrowing, every active board. 5.3 is not built: no board names an interaction yet |
+| `pnpm test:design --port <n> --boards-port <n>` | the app's port (default 3210; a server already answering there is used, so it must be a flagged build: the suite asks `/e2e/states` first and stops otherwise) and the canvas's (default 4173, served by `tests/design/serve-boards.mjs`) |
+| `pnpm test:design --build` | builds first with `NEXT_PUBLIC_E2E=1`, as `test:e2e` does |
+| `pnpm test:design --pixels` | check 5.2; not built (#151), so it refuses and exits 2 |
 
 A session comparing one region by hand uses the `design-check` skill, not these commands.
 
@@ -295,10 +318,11 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 | The pinned source matches the artifacts it came from | `pnpm design:source --check` against the recorded sha256 | commit |
 | The manifest lists exactly the canvas's 24 boards, with their ids and sizes | the same check, reading `canvas.json` | commit |
 | Every `expected-fail` region names an issue, every waiver is complete and names a listed region | the same check | commit |
-| Every waiver still matches an element of its board | `pnpm test:design`, when it runs the board | pull request |
+| Every waiver still matches an element of its board, and the suite can read it (`match`) | `pnpm test:design`, when it runs the board; `tests/unit/design-extract.test.ts` for every waiver's `match` | pull request |
 | The code's tokens equal the design source, delays included | `pnpm design:tokens --check` | commit |
 | Each `enforced` region of a touched board matches its board | check 5.1, separate tests, run by the author and re-run at the batch review when a region flips | PR, batch |
 | Each `expected-fail` region is still failing | one test marked expected to fail; the run fails when it starts passing | PR |
+| Each axe failure an enforced region waits for (`axeExpectedFail`) is still failing, and nothing else of that region fails | its check 5.1 as a separate test that must pass, and one axe test over the region marked expected to fail; `tests/unit/design-extract.test.ts` for the plan (`planBoard`) | PR |
 | Every compared region's fonts loaded | `document.fonts.check` in the extractor | PR |
 | Motion matches the tokens, delays and staggers included, and animates no forbidden property | check 5.3 | PR |
 | Reduced motion ends in the same state with nothing animating | check 5.3's second run | PR |
@@ -307,4 +331,4 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 | The built pages match the boards within the pixel tolerance | check 5.2, in CI on Linux | milestone |
 | States are never reached on a deployment | checks run on a local build with `NEXT_PUBLIC_E2E=1`; `pnpm check:routes` proves an unflagged build has no state route (rule 19) | PR |
 | Every board renders offline from `design/` | B-6 opens each pinned board with the network off and says so in its pull request | once, at B-6 |
-| One region compares in under 2 minutes; all of 5.1 in under 5 | timed the first time each runs against a real page, recorded in the session log, and section 5.6 corrected | once, at U-2 or U-5 |
+| One region compares in under 2 minutes; all of 5.1 in under 5 | timed the first time each runs against a real page, recorded in the session log, and section 5.6 corrected | once, at #151 (done) |

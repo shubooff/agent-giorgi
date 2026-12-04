@@ -2,10 +2,13 @@
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { tokens } from "@/lib/motion/tokens";
+import type { ContactTarget } from "@/lib/contact/endpoint";
 import { useStageTyping, useTyped } from "@/lib/replay/stage-store";
 import { useAnswerPane } from "@/lib/run/store";
 import { CARD_LAND, CARD_LAND_TIMING, landTimes } from "@/lib/ui/land";
 import { AnswerPaneBody, type AnswerWords, type ChipView } from "./answer-views";
+import { DraftCard } from "./DraftCard";
+import type { ContactWords } from "./draft-views";
 
 // Spec 03 section 6: the Answer tab's island. Before any run it shows the server's welcome pane,
 // passed through as `welcome`; from a run's start it shows that run's answer, built from the run
@@ -18,6 +21,10 @@ export function AnswerPane(props: {
   readonly suggestions: readonly ChipView[];
   // Each featured query's follow-up chips, by query id.
   readonly followUps: Readonly<Record<string, readonly ChipView[]>>;
+  // The draft card's words, and where it sends (`ContactTarget`): the browser tests' switch in a
+  // flagged build, else the mock until S-5 passes the path.
+  readonly contact: ContactWords;
+  readonly contactTarget: ContactTarget;
 }): ReactNode {
   const view = useAnswerPane();
   const typing = useStageTyping();
@@ -62,6 +69,12 @@ export function AnswerPane(props: {
       followUps={(queryId) => props.followUps[queryId] ?? []}
       cardsRef={cardsRef}
       lineShown={lineShown}
+      draft={{
+        kicker: props.contact.kicker,
+        render: (draft) => (
+          <DraftCard view={draft} words={props.contact} target={props.contactTarget} />
+        ),
+      }}
     />
   );
 }

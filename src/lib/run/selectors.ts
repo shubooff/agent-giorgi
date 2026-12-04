@@ -1,6 +1,8 @@
 import type {
   AgentConfig,
   AnswerCard,
+  ApprovalStatus,
+  ContactDraft,
   ContextCardId,
   ContextCardStatus,
   GateCheck,
@@ -430,6 +432,30 @@ export type PaneCard = {
   readonly tool: CallState["tool"] | null;
 };
 
+// The contact run's draft card (spec 03 section 8.2): the run's own approval, the state its events
+// left it in, and, once the send is settled, the message the browser's event carried: the server's
+// summary for a send, the error for a failure (rule 3).
+export type DraftView = {
+  readonly runId: string;
+  readonly callId: string;
+  readonly draft: ContactDraft;
+  readonly state: ApprovalStatus;
+  readonly message: string | null;
+};
+
+export function draftView(state: RunState): DraftView | null {
+  const { approval, runId } = state;
+  if (approval === null || runId === null) return null;
+  const call = state.calls[approval.callId];
+  const message =
+    approval.state === "sent"
+      ? (call?.summary ?? null)
+      : approval.state === "failed"
+        ? (call?.message ?? null)
+        : null;
+  return { runId, callId: approval.callId, draft: approval.draft, state: approval.state, message };
+}
+
 export type AnswerPaneView =
   | { readonly kind: "welcome" }
   | { readonly kind: "composing" }
@@ -444,6 +470,8 @@ export type AnswerPaneView =
       readonly prompt: string;
       readonly line: string;
       readonly cards: readonly PaneCard[];
+      // The draft card, on a run that asked for approval.
+      readonly draft: DraftView | null;
       readonly sources: readonly string[];
       // The featured query whose follow-ups show, once the run has finished.
       readonly followUpsOf: string | null;
@@ -472,6 +500,7 @@ export function answerPane(state: RunState, answer: AnswerState): AnswerPaneView
     prompt,
     line: withoutCitations(answerLine(answer, state.runId), citedIds(state, answer)),
     cards: own.cards.map(({ seq, card }) => ({ seq, card, tool: cardTool(state, card) })),
+    draft: draftView(state),
     sources: answerSources(state),
     followUpsOf: state.status === "finished" ? state.queryId : null,
   };
