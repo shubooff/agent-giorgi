@@ -10,8 +10,8 @@ import { useAnnounce } from "@/lib/ui/store";
 // without focus) nothing is claimed and nothing throws. The command beside it is selectable text
 // either way. The label is the visible confirmation, and a resolved copy is also announced through
 // the UI store's `announce()`: a new name on the focused control is not a status message a screen
-// reader has to read (WCAG 4.1.3). This adds no live region: the page has one, in the Trace tab's
-// run log (U-8).
+// reader has to read (WCAG 4.1.3). This adds no live region: the page has one, `LiveRegion` on the
+// board (src/components/board/LiveRegion.tsx, spec 03 section 7.2).
 const SHOWN_MS = tokens.duration.fast + tokens.duration.hold;
 
 export function CopyButton(props: {
