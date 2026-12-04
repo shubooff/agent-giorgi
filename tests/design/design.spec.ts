@@ -98,7 +98,10 @@ for (const board of selected) {
           const reports = await reportsOf(browser, board, baseURL ?? "");
           const report = reports.find((r) => r.region === region);
           if (!report) throw new Error(`${board.id} · ${region.region}: not compared`);
+          // Printed as well as annotated: the list reporter shows a test's output, not its
+          // annotations, and spec 08 section 5.1 reports the counts whether or not they fail.
           test.info().annotations.push({ type: "unmatched", description: report.unmatched });
+          console.log(report.unmatched);
           const failures = [...report.failures];
           if (planned.withAxe)
             failures.push(...(await axe(browser, board, baseURL ?? "", [region])));
@@ -114,8 +117,10 @@ for (const board of selected) {
         test(planned.title, async ({ browser, baseURL }) => {
           const reports = await reportsOf(browser, board, baseURL ?? "");
           const { failures, notes } = checkWaivers(board, reports);
-          for (const note of notes)
+          for (const note of notes) {
             test.info().annotations.push({ type: "note", description: note });
+            console.log(`note: ${note}`);
+          }
           expect(failures, failures.join("\n")).toEqual([]);
         });
       }

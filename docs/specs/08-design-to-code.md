@@ -177,7 +177,7 @@ Then:
 
 - every board element must be found in the page;
 - every page element inside a compared region must be found in the board, or be listed in `hidden` or in a waiver with its reason;
-- the result reports **unmatched counts per side** (`board-side 4 unmatched, page-side 0`), so a board drawn with different markup reads as a board problem and not as a style difference.
+- the result reports **unmatched counts per side** (`board-side 4 unmatched, page-side 0`), so a board drawn with different markup reads as a board problem and not as a style difference. The suite prints them for every compared region, passing or not, in the run's output (D-059).
 
 **Boxes (R20).** Containers and controls at ±1 px in size and position. **Text is not compared by box**: its width and height follow font shaping and platform rounding, so for text the check compares the computed font properties and the colour, and the box only in an axis the layout fixes (a full-width line's `x` and `width`, never its `height`).
 
