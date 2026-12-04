@@ -21,8 +21,10 @@ Always the project's pinned `agent-browser` (`corepack pnpm exec agent-browser`,
 
 Fixed, and the reason the pass has two targets:
 
-- **The local production build with `NEXT_PUBLIC_E2E=1`** — everything that needs `/?state=` or `/e2e/states`: boards, interactions, the run-state accessibility pass, the clips. The route exists nowhere else; `pnpm check:routes` proves it (rule 19). Until S-6 records `traces/`, it is also the only build where a chip plays a run (D-047: `QUERY_FIXTURES` reaches the page only in a flagged build), so the exploratory checks of runs (step 4) need it too.
-- **The deployed site** — performance, real response headers, the MCP endpoint, and what a visitor gets. Nothing else. That is the batch's preview deployment when it can be reached; preview deployments sit behind Vercel Authentication, and changing that is the owner's — never change Vercel settings or bypass it. U-14 used the public production alias `https://agent-giorgi.vercel.app` (built from `main`) instead, after confirming it served `main`'s head; name the substitution in the report.
+- **The local production build with `NEXT_PUBLIC_E2E=1`** — everything that needs `/?state=` or `/e2e/states`: boards, interactions, the run-state accessibility pass, the clips. The route exists nowhere else; `pnpm check:routes` proves it (rule 19). Until S-6 records `traces/`, it is also the only build where a chip plays a run (D-047: `QUERY_FIXTURES` reaches the page only in a flagged build); see step 4 for what that means for the exploratory session.
+- **The batch's preview deployment** — performance, real response headers, the MCP endpoint and exploratory testing (spec 09 §8). Nothing else. Preview deployments sit behind Vercel Authentication: read `corepack pnpm exec agent-browser skills get vercel` (the pinned agent-browser's guide to protected Vercel deployments: a short-lived token on this browser's own requests, nothing changed for anyone else). Never change Vercel settings, and never bypass the protection. **If the preview is protected and no access is arranged, stop and ask the owner.**
+
+**A substitute target is a per-pass decision**, never this file's default. Only the owner or the orchestrating session makes it, for one pass, and the report records who decided, what stood in, and why it was safe. It is safe only when the substitute serves the milestone's application code (for the production alias, built from `main`: `git diff --stat origin/main <batch head>` touches no application path) and no deployed step can spend or send anything. **Never the production alias from milestone S on**: there the deployed steps hit the live endpoint (`POST /api/agent`: real model budget, production rate limits) and `/api/contact` (real mail to the owner). U-14's substitute was the orchestrator's decision for that pass: the public production alias `https://agent-giorgi.vercel.app`, because the batch differed from `main` by docs only and milestone U has no live endpoint and no contact send.
 
 ## Two rules for the whole pass
 
@@ -35,13 +37,13 @@ All three preconditions must hold. If any does not, stop and say which.
 
 1. **The owner has given the go-ahead for this pass.** Their own words in this session or on the issue — not an inference from closed issues. Without it, do not start: this pass costs over an hour.
 2. **The milestone's issues are closed.** `gh issue list --repo shubooff/agent-giorgi --milestone "<milestone>" --state open` is empty, or holds only `Owner`-kind issues the owner said to ignore.
-3. **A deployed target on the milestone's head commit.** The preview URL from the batch pull request's Vercel check (`gh pr view <n> --json statusCheckRollup,headRefOid`), or, when the preview is behind Vercel Authentication, the production alias. Confirm it serves the commit before measuring: the Vercel status of the commit (`gh api repos/shubooff/agent-giorgi/commits/<sha>/status`) is `success`, and the page shows something only that commit has (U-14: a CSS custom property added in the last batch, and `untagged` in the top bar). If it does not yet, wait for the deployment rather than test an older build.
+3. **A preview deployment URL on the milestone's head commit.** The preview URL from the batch pull request's Vercel check (`gh pr view <n> --json statusCheckRollup,headRefOid`). If it is protected and no access is arranged, stop and ask the owner; a substitute is a per-pass decision, never assumed (see "Where each step runs"). Confirm it serves the commit before measuring: the Vercel status of the commit (`gh api repos/shubooff/agent-giorgi/commits/<sha>/status`) is `success`, and the page shows something only that commit has (U-14: a CSS custom property added in the last batch, and `untagged` in the top bar). If it does not yet, wait for the deployment rather than test an older build.
 
 Then set up both targets. The build is inside this box:
 
 ```bash
 MS=U                                    # the milestone letter: U, S, W or Y
-PREVIEW=https://…                       # the preview deployment, or the production alias
+PREVIEW=https://…                       # the batch's preview deployment (or this pass's recorded substitute)
 OUT=qa/$MS                              # git-ignored
 mkdir -p "$OUT"/{screenshots,videos,reports}
 
@@ -54,7 +56,7 @@ curl -s -o /dev/null -w '%{http_code}\n' "$LOCAL/e2e/states"   # 200, or it is n
 
 In a worktree, install with `corepack pnpm install --ignore-scripts` (`AGENTS.md`). The build took under a minute in U-14. Stop only the server you started.
 
-Preview deployments are protected by Vercel Authentication; see "Where each step runs" above instead of logging in.
+If the preview is protected by Vercel Authentication, read `corepack pnpm exec agent-browser skills get vercel` first. If it gives no way in that this session may use, stop and ask the owner (see "Where each step runs").
 
 Start the `docs/log/` entry now, not at the end, and append as you go. A pass that runs out of time still has a report.
 
@@ -170,7 +172,7 @@ While on the deployed site, check what the local build cannot show: the cache he
 corepack pnpm exec agent-browser skills get dogfood
 ```
 
-Follow it, output directory `$OUT/dogfood`, in its own `--session`. Scope it to the milestone so it does not wander: the board, the drawer, the ask box and contact for U; the live endpoint and contact for S; the whole site, MCP and `/llms.txt` included, for W. On the deployed site in U every chip and tool card ends in `error · trace '<id>' could not be loaded: no recorded run yet` — that is D-047 until S-6, not a finding — so the run behaviour below is explored on the local flagged build.
+Follow it against the **preview** (spec 09 §8), output directory `$OUT/dogfood`, in its own `--session`. Scope it to the milestone so it does not wander: the board, the drawer, the ask box and contact for U; the live endpoint and contact for S; the whole site, MCP and `/llms.txt` included, for W. Until S-6, every chip and tool card on a deployment ends in `error · trace '<id>' could not be loaded: no recorded run yet` — D-047, not a finding — so the run behaviour below cannot be explored there. Exploring it on the local flagged build instead is a per-pass decision like a substitute target: the report says who made it and why (U-14 made it, for this reason). The rest of the session stays on the preview.
 
 Hard stop at 10 minutes.
 
@@ -224,7 +226,7 @@ Nothing under `qa/` is committed. The log entry carries the summary, the numbers
 ```markdown
 ### 2026-00-00 — Deep QA pass, milestone <letter>
 
-Commit <sha> · local test build `NEXT_PUBLIC_E2E=1` · preview <url> · owner's go-ahead <date>
+Commit <sha> · local test build `NEXT_PUBLIC_E2E=1` · preview <url> (or the substitute, who decided it and why it was safe) · owner's go-ahead <date>
 
 **What was done**
 
