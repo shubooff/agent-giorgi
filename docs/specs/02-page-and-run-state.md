@@ -27,7 +27,7 @@ Every duration and easing is named here by its token and never by a bare number 
     <section data-region="tools" aria-label="Tools: the portfolio">  6 tool cards
     <section data-region="drawer" data-drawer="closed">            frame here, tabs in spec 03 §5
     <div class="tickets" aria-hidden="true">                       client: Wires' tickets
-    <div data-part="live-region" aria-live="polite">               spec 03 §7.2
+    <div data-part="live-region" aria-live="polite">               client: LiveRegion, spec 03 §7.2
   </main>
   <div data-region="boot" aria-hidden="true" hidden>               client: BootOverlay (section 12)
 </body>
@@ -135,10 +135,13 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` and line |
 | `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes(answer)` | the rows, segments, ticks, axis and meta, drawn by `drawTimeline()` (`src/lib/run/timeline.ts`) through `TimelineView`, which `/e2e/states` renders too |
 | `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
+| `CopyButton` | `src/components/drawer/CopyButton.tsx` | — (its own copied state); the UI store's `announce` | the MCP tab's Copy button: writes the install command to the clipboard and says `Copied` for `fast` plus a hold, and announces it through the live region, only after the write resolved (spec 03 §5.4, D-052) |
+| `McpReplay` | `src/components/drawer/McpReplay.tsx` | `useMcpCall()` | the MCP tab's "Replay an MCP call", which plays the featured MCP query through `usePlayQuery()`, and the recorded call under it (spec 03 §5.4, spec 05 §6, D-052) |
 | `AskBox`, `DrawerTabs` | `src/components/ask/AskBox.tsx`, `src/components/drawer/DrawerTabs.tsx` | the UI store; spec 03 | the ask box, the drawer's state |
 | `BootOverlay` | `src/components/shell/BootOverlay.tsx` | the UI store's `bootRequest`; the run store's status, read when a replay is asked for | section 12; writes `bootSeen`, `data-boot` on `<html>`, and opens the drawer on the welcome pane after an assembly |
 | `BootReplay` | `src/components/shell/BootReplay.tsx` | — | the top bar's brand button: calls `requestBoot()` (section 12) |
 | `Wires` | `src/components/board/Wires.tsx` | `useTicketEvents()` and the rendered boxes | section 11 |
+| `LiveRegion` | `src/components/board/LiveRegion.tsx` | `useAnnouncements(words)` and the UI store's `announcement` | the page's one `aria-live` region: one paragraph per announcement (spec 03 §7.2, D-051) |
 | `RunPlayer` | `src/components/replay/RunPlayer.tsx` | — (renders nothing of its own; wraps the page) | holds the page's one player, runs traces through the pacer into `apply` and writes the badge's envelope (spec 03 §1); the controls that start a run call `usePlayTrace()` |
 | `FixtureRunner` | `src/components/replay/FixtureRunner.tsx` | — (renders nothing) | the test-only state route (spec 03 §9) |
 
@@ -419,7 +422,10 @@ apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns th
 | `useLanes(answer = [])` | `Timeline` | `RunTimeline` |
 | `useDrawerStatus()` | section 7.6 | the drawer's status line |
 | `useApproval()` | `RunState['approval']` | the contact card (spec 03 §8) |
+| `useMcpCall()` | `mcpCall(state)`: the current run's first `CallState` when its `source` is `'mcp'`, else null | `McpReplay` (spec 05 §6, D-052) |
 | `useEvents()`, `useDropped()` | the log and the count | `TracePane` |
+| `useTraceEvents()` | the run's accepted events and the answer accumulator's `text-delta` and `block` of the same run, by `seq` (`bySeq`) | `TracePane` |
+| `useAnnouncements(words)` | `runAnnouncements()` over the accepted events (spec 03 §7.2) | `LiveRegion` |
 | `useTicketEvents()` | the last accepted event and its index | `Wires` |
 | `useApply()` | `apply` | the run player and the contact flow |
 
@@ -427,7 +433,7 @@ A hook that builds an object compares it with `useShallow`, so every object a ho
 
 ### 9.2 The UI store
 
-`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `askUnknown` (a command that ran nothing, spec 03 §3.3), `bootSeen`, `traceView` (`events` or `json`), and two requests the ask box's commands make: `bootRequest`, a number `requestBoot()` increments (the top bar's mark calls it too), which the boot overlay replays on (section 12) and which is the one seam between the boot and the slash commands (D-048), and `drawerRequest` (`{ n, tab, anchor }`), which `requestDrawer(tab, anchor)` sets and the drawer's island opens as the visitor's own open (spec 03 §3.3, D-047). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
+`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `askUnknown` (a command that ran nothing, spec 03 §3.3), `bootSeen`, `traceView` (`events` or `json`), and two requests the ask box's commands make: `bootRequest`, a number `requestBoot()` increments (the top bar's mark calls it too), which the boot overlay replays on (section 12) and which is the one seam between the boot and the slash commands (D-048), and `drawerRequest` (`{ n, tab, anchor }`), which `requestDrawer(tab, anchor)` sets and the drawer's island opens as the visitor's own open (spec 03 §3.3, D-047). A third, `announcement` (`{ n, text }` or `null`), is what `announce(text)` sets: a sentence for the live region that no run produced (the ask box's live-off hint, and `Copied` after the MCP tab's Copy), which the region adds once per `n` and clears when a run starts (spec 03 §7.2, D-051). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
 
 ### 9.3 The answer accumulator
 

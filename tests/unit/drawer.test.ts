@@ -59,6 +59,7 @@ describe("the UI store", () => {
   it("holds no run field", () => {
     expect(Object.keys(initialUi()).sort()).toEqual(
       [
+        "announcement",
         "askText",
         "askUnknown",
         "bootRequest",

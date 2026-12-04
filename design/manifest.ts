@@ -50,11 +50,29 @@
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
 // task that builds them (spec 09 section 7.2); none is listed yet.
 //
+// U-8 (#108) built the Trace tab and the page's live region, and compared the drawer on the three
+// trace boards by hand against a flagged local production build, with effective opacity: the frame,
+// the tab bar, the view toggle, the raw JSON's lines and spans, the totals and, with the board's list
+// unhidden, the event rows. Each matches in box and style but for the font family's name; the
+// fixture's events are longer than the board's sample, so the JSON is taller and what follows it
+// lower (`TRACE_RUN_TEXT`), and at 820 the open drawer's height is U-7's waiver. The drawer is
+// enforced on all three, so every region of the trace boards is (D-051).
+//
 // U-9 (#109) made the ask region a client island and compared it by hand on the idle, welcome,
 // answer and colophon boards against a flagged local production build, with effective opacity: it
 // renders what the server rendered. On `colophon@1440` and `colophon@820` the region matches but for
 // the input's waived line height and is enforced, which makes those boards `active`; on
 // `colophon@390` it matches and sits 8 px high like every phone board (U-11).
+//
+// U-12 (#112) built the MCP and Colophon tabs and compared the drawer on the MCP and Colophon
+// boards, and every other region of the Colophon boards, by hand at every width against a flagged
+// local production build, with effective opacity (D-052). Everything matches but what its waivers
+// name: the snippet's origin, the note that the server is not deployed yet, the recorded call
+// printed without a JSON-RPC envelope, the stack rows of packages not installed yet, the version
+// row's `untagged`, the house rules' heading and their numbers from spec 00.
+//
+// With U-8 and U-12 both in the batch no region is `expected-fail` any more, so the `region()`
+// helper that wrote one is gone; the type keeps the status for a region a later change breaks.
 
 export type BoardState =
   | "boot"
@@ -339,6 +357,34 @@ const DRAWER_CLOSED_PANELS: Waiver = {
 };
 
 /**
+ * U-8 (D-051): the trace boards' raw JSON is v18's sample run; the page's is the fixture's events,
+ * the same keys in the same order but longer values (more `sourceIds`, the gate's own check details,
+ * the fit run's own text), so the same 25 lines wrap to more rows. Spec 08 section 4.4 compares
+ * run-dependent text by its style; these are the boxes that text sets, waived for as long as the
+ * fixtures are not v18's run.
+ */
+const TRACE_RUN_TEXT: readonly Waiver[] = [
+  {
+    region: "drawer",
+    element: "#panel-trace and its pre.json and the spans in it",
+    property: "height, and the spans' x and y",
+    reason:
+      "the fixture's events (not v18's sample) are longer, so the same 25 JSON lines wrap to more rows",
+    approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
+    approvedOn: "2026-12-04",
+  },
+  {
+    region: "drawer",
+    element: "#panel-trace .totals and its cells; at 390 section.drawer and .drawer__b",
+    property: "y; at 390 height",
+    reason:
+      "the totals follow the taller JSON, and at 390 the drawer in the page flow grows with its panel",
+    approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
+    approvedOn: "2026-12-04",
+  },
+];
+
+/**
  * D-044 item 2: a timeline bar is exactly as wide as its measured duration, so a bar shorter than
  * the board's 12 px of padding is drawn narrower than the board draws it (v18's padding widens it).
  * Each such bar of a board is waived for its width and its padding; the choice is meant to last.
@@ -357,15 +403,90 @@ function shortBars(names: readonly string[]): readonly Waiver[] {
   );
 }
 
-function region(name: RegionName, issue: number): Region {
-  return {
-    region: name,
-    boardSelector: BOARD_SELECTOR[name],
-    pageSelector: `[data-region="${name}"]`,
-    status: "expected-fail",
-    issue,
-  };
-}
+/**
+ * U-12's waivers (D-052), from comparing the MCP and Colophon tabs by hand against a flagged local
+ * production build at every width, with effective opacity. Each says what the page draws
+ * differently on purpose; the first two of the MCP tab and the Colophon's two stack rows end with
+ * the task named, the rest are meant to last.
+ */
+const U12_WAIVER = {
+  approvedBy: "Claude under D-052 (delegated by the owner, D-037)",
+  approvedOn: "2026-12-04",
+} as const;
+
+const MCP_TAB: readonly Waiver[] = [
+  {
+    region: "drawer",
+    element: "#panel-mcp .snip code",
+    property: "text",
+    reason:
+      "the board prints https://<site>; the page prints the build's NEXT_PUBLIC_SITE_ORIGIN (spec 05 section 6), or says it has none",
+    ...U12_WAIVER,
+  },
+  {
+    region: "drawer",
+    element: "#panel-mcp p.mcp-note, and what follows it in the panel",
+    property: "presence and y",
+    reason:
+      "until the MCP route is in the built tree the tab says the command does not work yet (rule 3); the note is 32 px plus the pane's gap, and what follows sits that much lower",
+    issue: 122,
+    ...U12_WAIVER,
+  },
+  {
+    region: "drawer",
+    element: "#panel-mcp pre#mcp-out, the pane and, at 390, the drawer",
+    property: "text and height",
+    reason:
+      "the board prints a JSON-RPC envelope with an id and a result body; a trace holds neither, so the page prints the request and the reply from the call's own fields (spec 05 section 6) and the block is shorter",
+    ...U12_WAIVER,
+  },
+];
+
+const COLOPHON_TAB: readonly Waiver[] = [
+  {
+    region: "drawer",
+    element: '#panel-colophon .col-rows: the "agent" row',
+    property: "presence",
+    reason:
+      "a stack row prints the major installed at build; the AI SDK is not installed until S-1, so the row is not shown (rule 3) and the rows and the pane are one row shorter",
+    issue: 115,
+    ...U12_WAIVER,
+  },
+  {
+    region: "drawer",
+    element: '#panel-colophon .col-rows: the "mcp" row',
+    property: "presence",
+    reason:
+      "mcp-handler is not installed until W-1, so its row is not shown (rule 3) and the rows and the pane are one row shorter",
+    issue: 122,
+    ...U12_WAIVER,
+  },
+  {
+    region: "drawer",
+    element: '#panel-colophon .col-rows: the "version" row, and the .sig line',
+    property: "text and tag",
+    reason:
+      "the board says v1; the page shows the build's release tag linking to its release, or untagged, which links nowhere, as the top bar does (D-048)",
+    issue: 129,
+    ...U12_WAIVER,
+  },
+  {
+    region: "drawer",
+    element: "#panel-colophon the house rules' heading",
+    property: "tag and id",
+    reason:
+      "the board's heading is div#rules-h and its list ol#rules; the page's heading is h3#rules, the anchor /rules focuses (spec 03 section 5.5), and the list has no id",
+    ...U12_WAIVER,
+  },
+  {
+    region: "drawer",
+    element: "#panel-colophon .rules li::before",
+    property: "content",
+    reason:
+      "the board counts the list from 01; each house rule carries its own number in spec 00 section 4 (03 to 08)",
+    ...U12_WAIVER,
+  },
+];
 
 export const boards: readonly Board[] = [
   {
@@ -496,7 +617,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 1440, height: 900 },
     owner: "U-8",
     status: "active",
-    reason: "the drawer's Trace tab waits for U-8 (#108)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-7 compared it (D-045)
@@ -505,10 +625,10 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
-      region("drawer", 108), // U-8
+      enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
   },
   {
     id: "mcp@1440",
@@ -520,7 +640,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 1440, height: 900 },
     owner: "U-12",
     status: "active",
-    reason: "the drawer's MCP tab waits for U-12 (#112)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-7 compared it (D-045)
@@ -529,10 +648,10 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
-      region("drawer", 112), // U-12
+      enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
   },
   {
     id: "colophon@1440",
@@ -544,19 +663,18 @@ export const boards: readonly Board[] = [
     viewport: { width: 1440, height: 900 },
     owner: "U-12",
     status: "active",
-    reason: "the drawer's Colophon tab waits for U-12 (#112)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      region("context", 102), // U-2
+      enforced("context"), // U-12 compared it (D-052)
       enforced("ask"), // U-9 compared it (D-047)
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
-      region("drawer", 112), // U-12
+      enforced("gate"), // U-12 compared it (D-052)
+      enforced("agent"), // U-12 compared it (D-052)
+      enforced("timeline"), // U-12 compared it (D-052)
+      enforced("tools"), // U-12 compared it (D-052)
+      enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...UNTAGGED, ...U2_WAIVERS.filter((waiver) => waiver.region === "ask")],
+    waived: [...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB],
   },
   {
     id: "boot@820",
@@ -692,7 +810,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 820, height: 1180 },
     owner: "U-8",
     status: "active",
-    reason: "the drawer's Trace tab waits for U-8 (#108)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-7 compared it (D-045)
@@ -701,10 +818,10 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
-      region("drawer", 108), // U-8
+      enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...TRACE_RUN_TEXT, ...UNTAGGED],
   },
   {
     id: "mcp@820",
@@ -716,7 +833,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 820, height: 1180 },
     owner: "U-12",
     status: "active",
-    reason: "the drawer's MCP tab waits for U-12 (#112)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-7 compared it (D-045)
@@ -725,10 +841,10 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
-      region("drawer", 112), // U-12
+      enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
   },
   {
     id: "colophon@820",
@@ -740,19 +856,18 @@ export const boards: readonly Board[] = [
     viewport: { width: 820, height: 1180 },
     owner: "U-12",
     status: "active",
-    reason: "the drawer's Colophon tab waits for U-12 (#112)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      region("context", 102), // U-2
+      enforced("context"), // U-12 compared it (D-052)
       enforced("ask"), // U-9 compared it (D-047)
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
-      region("drawer", 112), // U-12
+      enforced("gate"), // U-12 compared it (D-052)
+      enforced("agent"), // U-12 compared it (D-052)
+      enforced("timeline"), // U-12 compared it (D-052)
+      enforced("tools"), // U-12 compared it (D-052)
+      enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...UNTAGGED, ...U2_WAIVERS.filter((waiver) => waiver.region === "ask")],
+    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...COLOPHON_TAB],
   },
   {
     id: "boot@390",
@@ -888,7 +1003,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 390, height: 3375 },
     owner: "U-8",
     status: "active",
-    reason: "the drawer's Trace tab waits for U-8 (#108)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-11 compared it: no longer 8 px high (D-048)
@@ -897,7 +1011,7 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
-      region("drawer", 108), // U-8
+      enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
     waived: [
@@ -905,6 +1019,7 @@ export const boards: readonly Board[] = [
       ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"]),
       ...UNTAGGED,
       GATE_PHONE_CHECKS,
+      ...TRACE_RUN_TEXT,
     ],
   },
   {
@@ -917,7 +1032,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 390, height: 2536 },
     owner: "U-12",
     status: "active",
-    reason: "the drawer's MCP tab waits for U-12 (#112)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-11 compared it: no longer 8 px high (D-048)
@@ -926,7 +1040,7 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
-      region("drawer", 112), // U-12
+      enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
     waived: [
@@ -934,6 +1048,7 @@ export const boards: readonly Board[] = [
       ...shortBars(["#1 get_skills · 41 ms (t 3–44 ms)"]),
       ...UNTAGGED,
       GATE_PHONE_CHECKS,
+      ...MCP_TAB,
     ],
   },
   {
@@ -946,18 +1061,17 @@ export const boards: readonly Board[] = [
     viewport: { width: 390, height: 2480 },
     owner: "U-12",
     status: "active",
-    reason: "the drawer's Colophon tab waits for U-12 (#112)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      region("context", 102), // U-2
+      enforced("context"), // U-12 compared it (D-052)
       enforced("ask"), // U-9 and U-11 compared it: no longer 8 px high (D-048)
-      region("gate", 102), // U-2
-      region("agent", 102), // U-2
-      region("timeline", 102), // U-2
-      region("tools", 102), // U-2
-      region("drawer", 112), // U-12
+      enforced("gate"), // U-12 compared it (D-052)
+      enforced("agent"), // U-12 compared it (D-052)
+      enforced("timeline"), // U-12 compared it (D-052)
+      enforced("tools"), // U-12 compared it (D-052)
+      enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...UNTAGGED, ...U2_WAIVERS.filter((waiver) => waiver.region === "ask")],
+    waived: [...U2_WAIVERS, GATE_PHONE_CHECKS, ...UNTAGGED, ...COLOPHON_TAB],
   },
 ];

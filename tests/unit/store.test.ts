@@ -69,6 +69,8 @@ describe("the UI store", () => {
   it("holds the drawer, the tab, the ask box, the boot and the trace view, and none of the run's fields", () => {
     const state = createUiStore().getState();
     expect(Object.keys(state).toSorted()).toEqual([
+      "announce",
+      "announcement",
       "askText",
       "askUnknown",
       "bootRequest",
@@ -83,6 +85,15 @@ describe("the UI store", () => {
     ]);
     const runFields = Object.keys(initialState());
     for (const key of Object.keys(state)) expect(runFields).not.toContain(key);
+  });
+
+  it("counts each announcement asked for, so the live region adds each one once", () => {
+    const store = createUiStore();
+    expect(store.getState().announcement).toBeNull();
+    store.getState().announce("Live questions are off.");
+    expect(store.getState().announcement).toEqual({ n: 1, text: "Live questions are off." });
+    store.getState().announce("Live questions are off.");
+    expect(store.getState().announcement).toEqual({ n: 2, text: "Live questions are off." });
   });
 
   it("sets a preset in one write, so a subscriber sees it whole", () => {

@@ -30,6 +30,14 @@ export type DrawerRequest = {
   readonly anchor: string | null;
 };
 
+// A sentence for the page's one live region that no run produced: the ask box's live-off hint, or
+// `Copied` after the MCP tab's Copy (spec 03 sections 5.4 and 7.2). The region adds one paragraph per new `n`, so a sentence asked for once is
+// announced once; the region clears it when a run starts.
+export type Announcement = {
+  readonly n: number;
+  readonly text: string;
+};
+
 export type UiFields = {
   readonly drawerOpen: boolean;
   readonly tab: DrawerTab;
@@ -42,6 +50,7 @@ export type UiFields = {
   // Incremented by `requestBoot()`; U-11's boot overlay replays when it changes (spec 02 section 12).
   readonly bootRequest: number;
   readonly drawerRequest: DrawerRequest | null;
+  readonly announcement: Announcement | null;
 };
 
 export type UiStoreState = UiFields & {
@@ -51,6 +60,7 @@ export type UiStoreState = UiFields & {
   // `/replay` and the top bar's mark: play the boot sequence again (U-11's overlay reads it).
   readonly requestBoot: () => void;
   readonly requestDrawer: (tab: DrawerTab, anchor: string | null) => void;
+  readonly announce: (text: string) => void;
 };
 
 export type UiStore = StoreApi<UiStoreState>;
@@ -65,6 +75,7 @@ export function initialUi(): UiFields {
     traceView: "events",
     bootRequest: 0,
     drawerRequest: null,
+    announcement: null,
   };
 }
 
@@ -82,6 +93,9 @@ export function createUiStore(initial: Partial<UiFields> = {}): UiStore {
       setState((state) => ({
         drawerRequest: { n: (state.drawerRequest?.n ?? 0) + 1, tab, anchor },
       }));
+    },
+    announce: (text) => {
+      setState((state) => ({ announcement: { n: (state.announcement?.n ?? 0) + 1, text } }));
     },
   }));
 }
@@ -114,6 +128,10 @@ export function useRequestBoot(): () => void {
 
 export function useRequestDrawer(): (tab: DrawerTab, anchor: string | null) => void {
   return useStore(useUiStore(), (state) => state.requestDrawer);
+}
+
+export function useAnnounce(): (text: string) => void {
+  return useStore(useUiStore(), (state) => state.announce);
 }
 
 // The latest UI fields, read inside a handler or a store subscription without re-rendering: the

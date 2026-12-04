@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RELEASE_TAG, RELEASE_TAG_MAX } from "./release-tag.mjs";
-import { releaseTag } from "./version";
+import { StackPackageSchema } from "@/lib/schema";
+import { mcpRoute, releaseTag, stackMajors } from "./version";
 
 // The release the page was built from (D-035 as amended by D-048). `src/lib/version.ts` is written
 // by `scripts/write-version.mjs` at build time and git-ignored; this module is its boundary: the
@@ -29,4 +30,23 @@ export function releaseOf(tag: unknown, repository: string): Release {
 
 export function currentRelease(repository: string): Release {
   return releaseOf(releaseTag, repository);
+}
+
+// The build facts the same module holds (D-052): each package's installed major version, or null
+// when it is not installed, and whether the MCP server's route was in the tree. Parsed here like the
+// tag, so a stale or hand-edited module fails the build rather than reaching the Colophon. A record
+// keyed by an enum is exhaustive in Zod 4: every package once, and no other key.
+export const BuildFactsSchema = z.strictObject({
+  stack: z.record(StackPackageSchema, z.int().nonnegative().nullable()),
+  mcpRoute: z.boolean(),
+});
+
+export type BuildFacts = z.infer<typeof BuildFactsSchema>;
+
+export function buildFactsOf(stack: unknown, route: unknown): BuildFacts {
+  return BuildFactsSchema.parse({ stack, mcpRoute: route });
+}
+
+export function currentBuild(): BuildFacts {
+  return buildFactsOf(stackMajors, mcpRoute);
 }
