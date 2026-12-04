@@ -215,9 +215,7 @@ test.describe("slash commands at 1440", () => {
     await expect(input).toBeFocused();
   });
 
-  test("/rules opens the Colophon tab on its house rules, or the tab until they exist", async ({
-    page,
-  }) => {
+  test("/rules opens the Colophon tab with focus on its house rules' heading", async ({ page }) => {
     await open(page);
     const input = page.locator(`${ask} input`);
     await input.fill("/rules");
@@ -227,26 +225,21 @@ test.describe("slash commands at 1440", () => {
       "aria-selected",
       "true",
     );
+    // U-12's heading, the real one: an h3 named by the config's title.
     const rules = page.locator("#panel-colophon #rules");
-    if ((await rules.count()) > 0) await expect(rules).toBeFocused();
-    else await expect(page.getByRole("tab", { name: "Colophon" })).toBeFocused();
+    await expect(rules).toHaveJSProperty("tagName", "H3");
+    await expect(rules).toHaveText(config.ui.colophon.rulesTitle);
+    await expect(rules).toBeFocused();
+    await expect(rules).toBeInViewport();
   });
 
   // D-047 item 6 (review of batch b-9, finding 1): the anchor survives the switch of tab. The
-  // house rules arrive with U-12, so until then the test gives the Colophon panel a `#rules`
-  // heading of its own, as the review did; once U-12 renders one, the test uses that.
+  // heading is the Colophon's own house-rules heading (U-12), not one the test injects.
   test("/rules from another tab ends with focus on the house rules, not on the tab", async ({
     page,
   }) => {
     await open(page);
-    await page.evaluate(() => {
-      const panel = document.querySelector("#panel-colophon");
-      if (panel === null || panel.querySelector("#rules") !== null) return;
-      const heading = document.createElement("h3");
-      heading.id = "rules";
-      heading.textContent = "house rules";
-      panel.append(heading);
-    });
+    await expect(page.locator("#panel-colophon h3#rules")).toHaveCount(1);
     for (const start of ["Answer", "Trace"]) {
       await page.getByRole("tab", { name: start }).click();
       await expect(page.getByRole("tab", { name: start })).toHaveAttribute("aria-selected", "true");

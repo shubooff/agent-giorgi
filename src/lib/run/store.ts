@@ -37,6 +37,7 @@ import {
   gateCard,
   loopPhase,
   loopSteps,
+  mcpCall,
   meter,
   type RunConfig,
   type RunLabel,
@@ -47,7 +48,7 @@ import {
   toolCard,
   traceCount,
 } from "./selectors";
-import type { RunState } from "./state";
+import type { CallState, RunState } from "./state";
 
 export {
   type AnswerEvent,
@@ -234,6 +235,11 @@ export function useDrawerStatus(): string | null {
 
 export function useApproval(): RunState["approval"] {
   return useRun((run) => run.approval);
+}
+
+// The MCP tab's recorded call (U-12): the reducer's own call object, so the reference is stable.
+export function useMcpCall(): CallState | null {
+  return useRun(mcpCall);
 }
 
 export function useEvents(): RunState["events"] {

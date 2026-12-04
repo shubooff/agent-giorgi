@@ -135,6 +135,8 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` and line |
 | `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes(answer)` | the rows, segments, ticks, axis and meta, drawn by `drawTimeline()` (`src/lib/run/timeline.ts`) through `TimelineView`, which `/e2e/states` renders too |
 | `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
+| `CopyButton` | `src/components/drawer/CopyButton.tsx` | — (its own copied state) | the MCP tab's Copy button: writes the install command to the clipboard and says `Copied` for `fast` plus a hold, only after the write resolved (spec 03 §5.4, D-052) |
+| `McpReplay` | `src/components/drawer/McpReplay.tsx` | `useMcpCall()` | the MCP tab's "Replay an MCP call", which plays the featured MCP query through `usePlayQuery()`, and the recorded call under it (spec 03 §5.4, spec 05 §6, D-052) |
 | `AskBox`, `DrawerTabs` | `src/components/ask/AskBox.tsx`, `src/components/drawer/DrawerTabs.tsx` | the UI store; spec 03 | the ask box, the drawer's state |
 | `BootOverlay` | `src/components/shell/BootOverlay.tsx` | the UI store's `bootRequest`; the run store's status, read when a replay is asked for | section 12; writes `bootSeen`, `data-boot` on `<html>`, and opens the drawer on the welcome pane after an assembly |
 | `BootReplay` | `src/components/shell/BootReplay.tsx` | — | the top bar's brand button: calls `requestBoot()` (section 12) |
@@ -419,6 +421,7 @@ apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns th
 | `useLanes(answer = [])` | `Timeline` | `RunTimeline` |
 | `useDrawerStatus()` | section 7.6 | the drawer's status line |
 | `useApproval()` | `RunState['approval']` | the contact card (spec 03 §8) |
+| `useMcpCall()` | `mcpCall(state)`: the current run's first `CallState` when its `source` is `'mcp'`, else null | `McpReplay` (spec 05 §6, D-052) |
 | `useEvents()`, `useDropped()` | the log and the count | `TracePane` |
 | `useTicketEvents()` | the last accepted event and its index | `Wires` |
 | `useApply()` | `apply` | the run player and the contact flow |
