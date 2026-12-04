@@ -19,6 +19,7 @@
 @import "../components/ask/ask.css";
 @import "../components/drawer/drawer.css";
 @import "../components/drawer/trace.css";
+@import "../components/drawer/mcp-colophon.css";
 
 /* Tailwind's named defaults for colour, shadow, blur and motion are removed, so their utilities
    compile to nothing: its palette (`bg-red-500`), its shadows and blurs (`shadow-md`, `blur-sm`),

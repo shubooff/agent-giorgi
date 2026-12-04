@@ -103,6 +103,24 @@ function onFirstRead<T extends object>(keys: readonly (keyof T)[], parse: () => 
 // learns it only from the presets `page.tsx` hands it, which are null without the flag.
 export const e2e: boolean = process.env.NEXT_PUBLIC_E2E === "1";
 
+// The site's origin for the MCP tab's install command (D-052), read without demanding it: a build
+// takes no environment (above), and the prerendered page must not fail on it. Absent or blank, it
+// answers null and the tab prints no command, rather than a made-up host (rule 3; spec 06 section
+// 1: a wrong origin in a copyable snippet is worse than none). Set but not a URL, it throws, as
+// `publicEnv` does: a misconfigured deployment fails its build rather than printing it.
+export function parseSiteOrigin(value: string | undefined): string | null {
+  if (value === undefined || value === "") return null;
+  const url = new URL(parsePublicEnv({ NEXT_PUBLIC_SITE_ORIGIN: value }).NEXT_PUBLIC_SITE_ORIGIN);
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("Invalid public environment: NEXT_PUBLIC_SITE_ORIGIN must be an http(s) URL");
+  }
+  return url.origin;
+}
+
+export function siteOrigin(): string | null {
+  return parseSiteOrigin(publicSource.NEXT_PUBLIC_SITE_ORIGIN);
+}
+
 export const env: ServerEnv = onFirstRead(
   Object.keys(ServerEnvSchema.shape) as readonly (keyof ServerEnv)[],
   () => parseServerEnv(serverSource),

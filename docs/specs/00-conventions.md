@@ -39,7 +39,7 @@ These eighteen are the whole set, the same eighteen as before the restart. CI, t
 | `format:check` | `oxfmt` check, no writes |
 | `typecheck` | writes `src/lib/version.ts` offline (D-048), then `tsc --noEmit` |
 | `test` | writes `src/lib/version.ts` offline (D-048), then `vitest run` (unit tests, including the rule-fixture test of section 4 and the trace validation) |
-| `test:e2e` | `build` with `NEXT_PUBLIC_E2E=1`, then `playwright test`. It builds rather than assuming a build, because the test-only routes (`/?state=…`, `/e2e/states`; ARCHITECTURE §8) exist only in a build made with the flag, and nothing else sets it: CI's build step takes no environment, and Playwright's `webServer` env reaches only the server process, after the flag has been inlined. |
+| `test:e2e` | `build` with `NEXT_PUBLIC_E2E=1`, and `NEXT_PUBLIC_SITE_ORIGIN` set to the test server's origin (`http://127.0.0.1:3100`) unless the environment names one, so the MCP tab prints its install command (D-052); then `playwright test`. It builds rather than assuming a build, because the test-only routes (`/?state=…`, `/e2e/states`; ARCHITECTURE §8) exist only in a build made with the flag, and nothing else sets it: CI's build step takes no environment, and Playwright's `webServer` env reaches only the server process, after the flag has been inlined. |
 | `test:design` | the design suite (spec 08). `--board <id>` runs one board (`answer@1440`), `--region <name>` one region |
 | `check` | `lint` + `format:check` + `typecheck` + `test`, in that order |
 | `check:rules` | the rules script of section 4, over `src/`, `agent.config.ts`, `content/`, `docs/log/` |
@@ -52,7 +52,7 @@ These eighteen are the whole set, the same eighteen as before the restart. CI, t
 
 `check` is what a session runs before opening a pull request. `check:rules` and `check:secrets` are part of the fast part of the pull request level but not of `check`: neither needs an install step, so both run separately when only documents changed.
 
-**The version module.** `src/lib/version.ts` is generated and git-ignored. It holds the latest **release** tag reachable from the built commit, `git describe --tags --abbrev=0 --match 'v[0-9]*'` checked against `v<n>[.<n>[.<n>]][-…]` and at most 64 characters (`src/lib/release-tag.mjs`, the one rule the script and `ReleaseTagSchema` share, D-050), asked again past any nearer `v…` tag that fails that check, so a malformed tag never hides an older release (D-050), or `null`, which the page reads as `untagged`: the repository's `archive/*` tags and the owner's `milestone/<letter>` tags are not releases (D-048). `build` writes it, and when the clone is shallow and finds none, as Vercel's is, it asks `origin` for its release tags (`git ls-remote`) and fetches the history and the tags once only if there is one; a remote it cannot reach, or a failed fetch, reads `untagged` and never fails the build (D-050); `dev`, `typecheck` and `test` write it with `--offline`, which never touches the network. So a fresh clone, and a worktree installed with `--ignore-scripts`, need no other step; `prepare` only installs the hooks (D-048 moved the write out of it, because `--ignore-scripts` skips it). The script's name is the one new file this spec adds to `scripts/`; it is not a nineteenth package script. `src/lib/release.ts` parses the module with Zod and is the one place the page reads it.
+**The version module.** `src/lib/version.ts` is generated and git-ignored. It holds the latest **release** tag reachable from the built commit, `git describe --tags --abbrev=0 --match 'v[0-9]*'` checked against `v<n>[.<n>[.<n>]][-…]` and at most 64 characters (`src/lib/release-tag.mjs`, the one rule the script and `ReleaseTagSchema` share, D-050), asked again past any nearer `v…` tag that fails that check, so a malformed tag never hides an older release (D-050), or `null`, which the page reads as `untagged`: the repository's `archive/*` tags and the owner's `milestone/<letter>` tags are not releases (D-048). `build` writes it, and when the clone is shallow and finds none, as Vercel's is, it asks `origin` for its release tags (`git ls-remote`) and fetches the history and the tags once only if there is one; a remote it cannot reach, or a failed fetch, reads `untagged` and never fails the build (D-050); `dev`, `typecheck` and `test` write it with `--offline`, which never touches the network. So a fresh clone, and a worktree installed with `--ignore-scripts`, need no other step; `prepare` only installs the hooks (D-048 moved the write out of it, because `--ignore-scripts` skips it). The script's name is the one new file this spec adds to `scripts/`; it is not a nineteenth package script. `src/lib/release.ts` parses the module with Zod and is the one place the page reads it. The module also holds the **build facts** the Colophon and the MCP tab print (D-052): the installed major version of each package in `src/lib/stack-packages.mjs` (`next`, `ai`, `mcp-handler`, `zod`, `zustand`), read from `node_modules/<name>/package.json` and `null` for one not installed, and whether `src/app/api/mcp/route.ts` exists in the tree, so a row cannot drift from what was built. A missing or extra package, or a major that is not a whole number, fails the parse.
 
 ## 3. Folder layout
 
@@ -73,7 +73,7 @@ scripts/
   design-tokens.mjs        design:tokens
   design-suite.mjs         test:design
   record-trace.mjs         trace:record
-  write-version.mjs        src/lib/version.ts (D-035, D-048)
+  write-version.mjs        src/lib/version.ts (D-035, D-048, D-052)
 src/
   env.ts                   the only reader of process.env
   app/
@@ -94,8 +94,9 @@ src/
     run/                   reducer, store, selectors, lanes()
     replay/                player, pacer, fixture states
     motion/                tokens (generated)
-    version.ts             generated, git-ignored (D-035, D-048)
-    release.ts             reads version.ts through Zod: the tag and its release link (D-048)
+    version.ts             generated, git-ignored (D-035, D-048, D-052)
+    release.ts             reads version.ts through Zod: the tag, its release link and the build facts (D-048, D-052)
+    stack-packages.mjs     the packages whose major the version module records, shared with write-version.mjs (D-052)
     release-tag.mjs        what a release tag is, shared by release.ts and write-version.mjs (D-050)
     boot.ts                the boot's lines, timing and inline head script (spec 02 §12)
   components/

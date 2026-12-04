@@ -376,6 +376,15 @@ export function callNumber(state: RunState, callId: string): number | null {
   return index === -1 ? null : index + 1;
 }
 
+// The MCP tab's recorded call (spec 05 section 6, D-052): the current run's first call when the run
+// came over MCP, as the reducer stored it, or null. An MCP run makes one call and has no model, so
+// there is no second call to choose between; a web run's calls are not MCP calls, so it has none.
+export function mcpCall(state: RunState): CallState | null {
+  if (state.source !== "mcp") return null;
+  const first = state.callOrder[0];
+  return first === undefined ? null : (state.calls[first] ?? null);
+}
+
 // The status line in parts, so the island can colour one of them (spec 07 section 3.9): the
 // verified verdict in the eval signal, a failed verdict's first failing check in the HITL signal.
 // The parts joined are always drawerStatus's words.

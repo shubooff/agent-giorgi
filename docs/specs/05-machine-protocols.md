@@ -100,13 +100,14 @@ The tab's layout, copy button and replay control are spec 03's (U-12). What it s
 
 | Item | Source |
 |---|---|
-| The endpoint | `NEXT_PUBLIC_SITE_ORIGIN` + `/api/mcp` (spec 06 §1), never a literal |
-| The install snippet | one template in `src/lib/content/mcp-snippet.ts`, the v18 command `claude mcp add --transport http agent-giorgi <endpoint>` with the endpoint interpolated. The flag spelling is **not verified**; W-1 pastes it into Claude Code and fixes the template until it works |
-| One row per tool | `config.tools` in order: name, the one-line description, and its MCP state — `exposed`, `later` ("arrives with the lab"), or `not exposed` for `draft_contact` ("only a person can approve a message") |
+| The endpoint | the origin of `NEXT_PUBLIC_SITE_ORIGIN` + `/api/mcp` (spec 06 §1), never a literal; a build without the variable prints no command (D-052) |
+| The install snippet | one template in `src/lib/content/mcp-snippet.ts`, the v18 command `claude mcp add --transport http <name> <endpoint>` with the config's `mcp.name` (`agent-giorgi`) and the endpoint interpolated. The flag spelling is **not verified**; W-1 pastes it into Claude Code and fixes the template until it works |
+| One row per tool | `config.tools` in order: name, what it returns (the tool's `returns`, D-052), and its MCP state — `exposed` when the registry's `mcpTools` serves it, `later` for `get_lab`, or `not exposed` for `draft_contact` (only a person can approve a message) |
 | That the server is read-only | a fixed line in the tab's copy |
-| The replayed call | the featured query with `source: 'mcp'` (spec 01 §3), played from its trace: the request as `tools/call <tool>` with the recorded `tool-call.input`; the reply as the `tool-result`'s `summary`, `itemCount`, `sourceIds` and `durationMs` |
+| That the server is not deployed yet | `ui.mcp.notServed`, shown while the version module says `src/app/api/mcp/route.ts` was not in the built tree (D-052) |
+| The replayed call | the featured query with `source: 'mcp'` (spec 01 §3), played from its trace: the request as `tools/call <tool>` with the recorded `tool-call.input`; the reply as the `tool-result`'s `summary`, `itemCount`, `sourceIds` and `durationMs`, read from the reducer's call state (`mcpCall()`, spec 02 §9.1) |
 
-- The rows are built from the same registry entries as `mcpTools()`, so the tab cannot list a tool the server does not serve, or hide one it does.
+- The rows read `exposed` from the registry's `mcpTools`, the list `mcpTools()` serves (`mcpRows()` in `src/lib/content/mcp-snippet.ts`), so the tab cannot list a tool the server does not serve, or hide one it does.
 - **The replay shows only what the trace holds.** The v18 prototype printed a JSON-RPC envelope with a hard-coded `id: 7` and a result body; a trace carries neither, so the tab prints neither (rule 3). The duration is labelled as the round trip the recorder measured (spec 04 §9).
 - The snippet is also present as selectable text, so a browser that blocks `navigator.clipboard.writeText` still lets a visitor copy it by hand.
 
@@ -124,5 +125,5 @@ The tab's layout, copy button and replay control are spec 03's (U-12). What it s
 | `/resume` reads with JavaScript disabled | `tests/e2e/resume.spec.ts` with `javaScriptEnabled: false`: every section, no empty one, the `SAMPLE` tags. |
 | JSON-LD is safe and marked while samples remain | `tests/unit/json-ld.test.ts`: a content string holding `</script>` is escaped, and `description` starts with `SAMPLE CONTENT` while `hasSamples` is true. |
 | The OG image renders | `tests/e2e/og.spec.ts` asserts a PNG of 1200 × 630; a link preview is checked by hand on a preview deployment at W-7. |
-| The MCP tab lists exactly the served tools and invents nothing | `tests/e2e/mcp-tab.spec.ts` (with spec 03) compares the rows with `mcpTools()` and asserts the replayed call shows no JSON-RPC id. |
+| The MCP tab lists exactly the served tools and invents nothing | `tests/unit/mcp-colophon.test.ts` checks `mcpRows()` against the served list (and an empty one) and the recorded call's text against `mcp-run`; `tests/e2e/mcp-tab.spec.ts` (with spec 03) compares the rendered rows with the registry's rule over the config, since Playwright cannot load the registry, and asserts the replayed call shows no JSON-RPC id. W-1 adds the comparison with `mcpTools()` itself. |
 | The snippet works as pasted | by hand in Claude Code (W-1); marked not verified in section 6 until then. |

@@ -190,7 +190,7 @@ Every board gets spec 08 §5's checks: 5.1 layout and style, 5.2 pixels (milesto
 | `answer` | `fit-run` played from `idle`: the `run-finish` rows; the answer ticket, the drawer opening, cards landing `stagger` apart; the status line names the verdict and says "grounded" only when grounding passed; the live region announces the answer once | as `running` |
 | `trace` | raw events only; the count in the tab equals the events received; nothing summed in the browser; Events / Raw JSON by `aria-pressed`; JSON without signal colours | 390: the payload on its own line |
 | `mcp` | the MCP run (`mcp-run`) activates Call only, with the gate `quiet` (`not used · mcp`) and the context quiet; the snippet copies; exposure comes from the config and `draft_contact` is not exposed | — |
-| `colophon` | the version row equals `git describe --tags --abbrev=0` or reads `untagged`; `/stack` and `/rules` open this tab | — |
+| `colophon` | the version row equals the latest `v…` release tag (`git describe --tags --abbrev=0 --match 'v[0-9]*'`) or reads `untagged`; the stack rows follow the installed majors (D-052); `/stack` and `/rules` open this tab, `/rules` on `h3#rules` | — |
 
 `/e2e/states` is checked with the same four checks for the states no board draws: a tool card `error`, `awaiting`, `denied` and `later`; the gate `listen` and `refuse`; the run state `error`; a failed verdict; each answer card kind with and without `SAMPLE`; the contact draft card's seven states (spec 03 §9.3).
 

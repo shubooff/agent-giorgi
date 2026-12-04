@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { STACK_PACKAGES } from "../stack-packages.mjs";
 import {
   ContextCardIdSchema,
   GateCheckNameSchema,
@@ -28,6 +29,8 @@ export const ToolConfigSchema = z.strictObject({
   // MCP's, and too long for a card.
   caption: z.string().min(1).max(32),
   description: z.string().min(1).max(240),
+  // What it returns, in a few words: the MCP tab's row for it (spec 03 section 5.4).
+  returns: z.string().min(1).max(40),
   // 'later': no implementation yet, and the card says so at all times (D-029).
   status: z.enum(["built", "later"]),
   mcp: z.enum(["exposed", "later", "never"]),
@@ -65,6 +68,13 @@ export const FeaturedQuerySchema = z.strictObject({
 });
 
 export const DrawerTabSchema = z.enum(["answer", "trace", "mcp", "colophon"]);
+
+// The packages a Colophon row may name (D-052); `src/lib/stack-packages.mjs` is the list, which
+// the version script reads too.
+export const StackPackageSchema = z.enum(STACK_PACKAGES);
+
+// Where a stack row puts the package's installed major version.
+export const MAJOR_SLOT = "{major}";
 
 // A line of interface copy: every title, caption and sentence the board shows comes from the config
 // (spec 02 section 1, rule 15), never from a literal in a component.
@@ -174,8 +184,43 @@ export const UiSchema = z.strictObject({
     ...PaneHeadSchema.shape,
     tag: copy(8), // the tag on a tool card MCP exposes
     exposure: z.strictObject({ exposed: copy(16), later: copy(16), never: copy(16) }),
+    // The install snippet's button, and what it says for a moment after a copy that happened.
+    copy: copy(16),
+    copied: copy(16),
+    // In the snippet's place when the build had no site origin: no command with a guessed one
+    // (spec 06 section 1, D-052).
+    noOrigin: copy(160),
+    // Under the line while the build has no MCP route: the tab never reads as a live server (D-052).
+    notServed: copy(160),
+    replay: copy(32), // the button that replays the recorded MCP call
+    request: copy(16), // the recorded call's two parts (spec 05 section 6)
+    response: copy(40),
+    method: copy(24), // the MCP method the request names
   }),
-  colophon: z.strictObject({ ...PaneHeadSchema.shape, sourceLabel: copy(24) }),
+  colophon: z.strictObject({
+    ...PaneHeadSchema.shape,
+    sourceLabel: copy(24),
+    versionLabel: copy(24),
+    versionNote: copy(60), // after the release tag; `untagged` stands alone
+    // The build rows (spec 03 section 5.5): a package's row shows its installed major version where
+    // the text says `{major}`, and is not shown when the package is not installed (D-052, rule 3).
+    stack: z
+      .array(
+        z.strictObject({
+          label: copy(16),
+          package: StackPackageSchema.nullable(),
+          text: copy(80),
+        }),
+      )
+      .max(8),
+    rulesTitle: copy(24),
+    // The house rules: each a plain sentence of one of spec 00 section 4's rules, with its number.
+    rules: z
+      .array(z.strictObject({ rule: z.int().min(1).max(99), text: copy(120) }))
+      .min(1)
+      .max(12),
+    signature: copy(60), // after the name and the version on the last line
+  }),
 });
 
 export const CommandActionSchema = z.discriminatedUnion("kind", [
@@ -216,6 +261,8 @@ export const AgentConfigSchema = z
       label: z.string().min(1).max(40),
     }),
     repository: z.url(),
+    // The MCP server's name: the install snippet's and, with W-1, the server's own (spec 05).
+    mcp: z.strictObject({ name: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/) }),
     links: z.array(AgentLinkSchema).min(1),
     model: z.strictObject({
       id: z.string().min(1),
@@ -442,6 +489,34 @@ export const AgentConfigSchema = z
         }
       });
     }
+
+    // 9. The Colophon: a stack row names each package at most once and shows its major version
+    // exactly when it names one; each house rule is a different rule (D-052).
+    const { stack, rules } = config.ui.colophon;
+    const packages = stack.flatMap((row) => (row.package === null ? [] : [row.package]));
+    for (const name of duplicates(packages)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ui", "colophon", "stack"],
+        message: `package '${name}' has two rows`,
+      });
+    }
+    stack.forEach((row, index) => {
+      if (row.text.includes(MAJOR_SLOT) !== (row.package !== null)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ui", "colophon", "stack", index, "text"],
+          message: `a row shows ${MAJOR_SLOT} exactly when it names a package`,
+        });
+      }
+    });
+    for (const rule of duplicates(rules.map((entry) => String(entry.rule)))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ui", "colophon", "rules"],
+        message: `rule ${rule} is listed twice`,
+      });
+    }
   });
 
 export type AgentLink = z.infer<typeof AgentLinkSchema>;
@@ -450,6 +525,7 @@ export type ContextCard = z.infer<typeof ContextCardSchema>;
 export type McpQueryInput = z.infer<typeof McpQueryInputSchema>;
 export type FeaturedQuery = z.infer<typeof FeaturedQuerySchema>;
 export type DrawerTab = z.infer<typeof DrawerTabSchema>;
+export type StackPackage = z.infer<typeof StackPackageSchema>;
 export type Ui = z.infer<typeof UiSchema>;
 export type CommandAction = z.infer<typeof CommandActionSchema>;
 export type Command = z.infer<typeof CommandSchema>;

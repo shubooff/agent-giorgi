@@ -81,6 +81,9 @@ AgentConfigSchema = z.strictObject({
     label: z.string().min(1).max(40),
   }),
   repository: z.url(),                       // the top bar's source link; the version tag links to its releases (D-035)
+  mcp: z.strictObject({
+    name: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/),  // the MCP server's name in the install command, 'agent-giorgi' (D-052)
+  }),
   links: z.array(z.strictObject({
     label: z.string().min(1).max(40),
     href:  z.url(),
@@ -118,6 +121,7 @@ ToolConfigSchema = z.strictObject({
   title:       z.string().min(1).max(32),    // the card's title
   description: z.string().min(1).max(240),   // the model's tool description and MCP's
   caption:     z.string().min(1).max(32),    // the card's short line, 'story · how he works' (the board's words)
+  returns:     z.string().min(1).max(40),    // what it returns, the MCP tab's row: 'story, principles, contact' (D-052)
   status:      z.enum(['built', 'later']),   // 'later': no implementation yet; the card is disabled (D-029)
   mcp:         z.enum(['exposed', 'later', 'never']),
   query:       QueryIdSchema.nullable(),     // the featured query its card plays (spec 03 §4, v18's data-run); null plays nothing (D-047)
@@ -167,8 +171,10 @@ UiSchema = z.strictObject({                // every word the page shows that is 
   answer:   { kicker, composing, refused, error, sources, next, sample, proof, present },
   trace:    { empty, views: { label, events, json }, totals, dropped },  // spec 03 §7.1 (U-8, D-051)
   live:     { approval },                    // the live region's approval sentence, spec 03 §7.2 (U-8, D-051)
-  mcp:      { kicker, title, line, tag, exposure: { exposed, later, never } },
-  colophon: { kicker, title, line, sourceLabel },
+  mcp:      { kicker, title, line, tag, exposure: { exposed, later, never }, copy, copied, noOrigin, notServed, replay, request, response, method },  // spec 03 §5.4 (D-052)
+  colophon: { kicker, title, line, sourceLabel, versionLabel, versionNote,
+              stack: [{ label, package: StackPackage | null, text }] ≤ 8,   // text holds `{major}` exactly when package is set
+              rulesTitle, rules: [{ rule: 1..99, text }] 1..12, signature },  // spec 03 §5.5 (D-052)
 })                                          // every leaf a trimmed string with a length cap; src/lib/schema/config.ts is exact
 
 There is no graph, no layout and no node list (D-027). The order of `tools`, `contextCards` and `featuredQueries` is the order on screen.
@@ -188,6 +194,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them. This one is a `.max()` on each field rather than a `.superRefine`; it fails the same way.
 7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
 8. `gate.checks`, `ui.agent.loop` and `ui.drawer.tabs` each name every check, loop step and tab exactly once, and every id in `ui.ask.chips` and `ui.welcome.start` names a featured query (U-2).
+9. The Colophon's `stack` names each package at most once, a row's `text` holds `{major}` exactly when it names a package, and `rules` gives each rule number once (U-12, D-052). `StackPackage` is the enum of `src/lib/stack-packages.mjs` (`next`, `ai`, `mcp-handler`, `zod`, `zustand`), the packages whose installed major the build writes into the version module (spec 00 §3).
 
 An MCP query's `input` is re-parsed by that tool's input schema when the registry is built (section 2), so a query that the tool would refuse fails the build rather than the recording.
 

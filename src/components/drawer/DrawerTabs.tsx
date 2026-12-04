@@ -158,8 +158,9 @@ export function DrawerTabs(props: {
   });
 
   // The request's anchor takes focus, scrolled into view, once its own tab is selected and its
-  // panel is no longer hidden. An anchor the panel does not have leaves focus on the tab: the
-  // Colophon's house rules arrive with U-12. A tab the visitor picks drops it (`onTabKey`, a click).
+  // panel is no longer hidden. An anchor the panel does not have leaves focus on the tab; `/rules`
+  // has one, the Colophon's house-rules heading (U-12). A tab the visitor picks drops it
+  // (`onTabKey`, a click).
   useEffect(() => {
     const pending = pendingAnchor.current;
     if (pending === null || pending.tab !== tab) return;
