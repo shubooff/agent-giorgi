@@ -19,10 +19,13 @@
 //    for the same route, which is what makes this assertion able to fail.
 // 4. No marker from a test-only page, no `tests/fixtures/` path and no fixture name reaches
 //    `.next/static/`, which is what the browser ever loads.
-// 4a. No server variable's name reaches `.next/static/`. `src/env.ts` is server only (D-043); a
+// 4a. No server variable leaks into `.next/static/`. `src/env.ts` is server only (D-043); a
 //    client module that imported it shipped the whole file, schema and `process.env` reads
 //    included (review of batch b-7, finding 9). The names come from the file's own reads, minus
-//    the `NEXT_PUBLIC_*` ones, which are public by definition.
+//    the `NEXT_PUBLIC_*` ones, which are public by definition. A leak, not a mention (#194): a
+//    name fails where it is code (a member or bracket read, an object or destructuring key) or
+//    where the env module's own error text is, never as words inside a string, and source maps
+//    are skipped. The shapes, measured on a real leak, are in `scripts/server-name-leaks.mjs`.
 // 5. The built server answers 404 for each route, and `/?state=answer` serves the same page as
 //    `/`: the state route is inert without the flag. The behaviour, not the artefact.
 //
@@ -34,18 +37,27 @@
 // `--build` runs `next build` first, with the variable removed from the child's environment.
 // Without it the existing `.next` is used, which is how it runs after a build step that already
 // happened: in CI's `browser` job the unflagged `pnpm build` is already there, so this costs a
-// server start and a few requests rather than a second build.
+// server start and a few requests rather than a second build. `--port <n>` moves the server it
+// starts (default 3150), for a machine where another session holds that port.
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { ENV_MODULE_MARKER, serverNameLeaksIn, walk } from "./server-name-leaks.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const next = path.join(repoRoot, "node_modules", ".bin", "next");
 const nextDir = path.join(repoRoot, ".next");
 const build = process.argv.includes("--build");
-const port = 3150;
+const portAt = process.argv.indexOf("--port");
+const port = portAt === -1 ? 3150 : Number(process.argv[portAt + 1]);
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  console.error(
+    `check:routes: --port needs a port number, not ${JSON.stringify(process.argv[portAt + 1])}`,
+  );
+  process.exit(2);
+}
 
 // Text that exists only to be looked for: a string from a test-only page that no other page holds,
 // and the folder the fixtures live in.
@@ -59,16 +71,6 @@ function check(ok, what) {
     console.error(`  FAIL  ${what}`);
     failures.push(what);
   }
-}
-
-function walk(dir, files = []) {
-  if (!existsSync(dir)) return files;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, files);
-    else if (entry.isFile()) files.push(full);
-  }
-  return files;
 }
 
 /**
@@ -100,6 +102,11 @@ function testOnlyRoutes(probe) {
 /** The server variables `src/env.ts` reads: every `process.env.NAME` that is not `NEXT_PUBLIC_*`. */
 function serverVariableNames() {
   const text = readFileSync(path.join(repoRoot, "src", "env.ts"), "utf8");
+  // The marker is half of what assertion 4a looks for; without it that half would pass vacuously.
+  check(
+    text.includes(ENV_MODULE_MARKER),
+    `src/env.ts still holds the marker check:routes looks for (${ENV_MODULE_MARKER})`,
+  );
   const names = new Set();
   for (const [, name] of text.matchAll(/process\.env\.([A-Z][A-Z0-9_]*)/g)) {
     if (!name.startsWith("NEXT_PUBLIC_")) names.add(name);
@@ -250,10 +257,10 @@ check(
 );
 
 const serverNames = serverVariableNames();
-const exposed = grepFiles(path.join(nextDir, "static"), serverNames);
+const exposed = serverNameLeaksIn(path.join(nextDir, "static"), serverNames, repoRoot);
 check(
   serverNames.length > 0 && exposed.length === 0,
-  `no server variable name (${serverNames.length} read by src/env.ts) in .next/static/ (${exposed.join("; ")})`,
+  `no server variable (${serverNames.length} read by src/env.ts) read, keyed or inlined in .next/static/, and not the env module (${exposed.join("; ")})`,
 );
 
 await serves(routes);
@@ -264,5 +271,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, and no page marker, fixture or server variable name reaches .next/static/.",
+  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, and no page marker, fixture or server variable reaches .next/static/.",
 );
