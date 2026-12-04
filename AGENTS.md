@@ -93,7 +93,7 @@ The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On t
 - `typecheck` — writes the version module offline, then `tsc --noEmit`.
 - `test` — writes the version module offline, then `vitest run`: the unit tests, including the rule-fixture test of spec 00 §4.
 - `test:e2e` — `build` with `NEXT_PUBLIC_E2E=1`, then `playwright test` (Chromium; `corepack pnpm exec playwright install chromium` once).
-- `test:design` — the design suite (spec 08); `--board <id>` runs one board, `--region <name>` one region. A stub until the first region is built.
+- `test:design` — the design suite (spec 08, D-058): layout and style, axe and the waivers of every active board against a flagged local production build, from `tests/design/`. `--board <id>[,<id>]` runs those boards, `--region <name>` one region; `--port` (default 3210; a server already there is used, and must be flagged) and `--boards-port` (default 4173) move the servers; `--build` builds flagged first; `--pixels` refuses (not built).
 - `check` — `lint` + `format:check` + `typecheck` + `test`, in that order. Run it before opening a pull request.
 - `check:rules` — the rules script of spec 00 §4, over `src/`, `agent.config.ts`, `content/`, `docs/log/`.
 - `check:routes` — rule 19's build half over a build made without `NEXT_PUBLIC_E2E`; `--build` writes the version module and makes that build first.

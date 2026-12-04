@@ -1,0 +1,412 @@
+// The design suite's pure half (spec 08 section 5.1, D-058): normalisation, colour distance,
+// matching, the comparison of a pair, waivers and the stale-waiver check. The in-page half runs
+// in Playwright (`pnpm test:design`).
+import { describe, expect, it } from "vitest";
+import {
+  COLOUR_TOLERANCE,
+  STYLE_PROPERTIES,
+  align,
+  compareColours,
+  compareElements,
+  compareRegion,
+  expandProperties,
+  match,
+  normaliseFamily,
+  normaliseStyle,
+  normaliseTransform,
+  oklabDistance,
+  parseColour,
+  px,
+  type ExtractedElement,
+  type RegionExtract,
+  type StyleProperty,
+} from "../../design/extract.ts";
+import { boards, type Board } from "../../design/manifest.ts";
+import { checkWaivers, compareBoardRegion, waiversAt } from "../design/board.ts";
+
+function style(over: Partial<Record<StyleProperty, string>> = {}): Record<StyleProperty, string> {
+  const base = Object.fromEntries(STYLE_PROPERTIES.map((p) => [p, "0px"])) as Record<
+    StyleProperty,
+    string
+  >;
+  return {
+    ...base,
+    fontFamily: "Geist",
+    fontSize: "14px",
+    fontWeight: "400",
+    lineHeight: "20px",
+    letterSpacing: "normal",
+    color: "rgb(240, 240, 240)",
+    backgroundColor: "rgba(0, 0, 0, 0)",
+    transform: "none",
+    ...over,
+  };
+}
+
+function el(over: Partial<ExtractedElement> = {}): ExtractedElement {
+  return {
+    parent: 0,
+    tag: "div",
+    role: "",
+    ariaHidden: false,
+    name: "",
+    id: "",
+    data: {},
+    text: "",
+    isText: false,
+    block: true,
+    clips: false,
+    cls: "",
+    box: { x: 0, y: 0, width: 100, height: 20 },
+    style: style(),
+    opacity: 1,
+    filters: [],
+    before: "",
+    after: "",
+    family: "Geist",
+    familyLoaded: true,
+    label: over.tag ?? "div",
+    waivers: [],
+    fromRun: false,
+    ...over,
+  };
+}
+
+const root = (): ExtractedElement => el({ parent: -1, label: "root" });
+
+function region(
+  elements: ExtractedElement[],
+  visuallyHidden: RegionExtract["visuallyHidden"] = [],
+): RegionExtract {
+  return { region: "drawer", found: true, elements, visuallyHidden };
+}
+
+describe("normalisation", () => {
+  it("rounds lengths to half a pixel", () => {
+    expect(px("10.26px")).toBe(10.5);
+    expect(px("10.2px")).toBe(10);
+    expect(px("auto")).toBeNull();
+  });
+
+  it("resolves normal spacing and gaps to 0px", () => {
+    expect(normaliseStyle("letterSpacing", "normal")).toBe("0px");
+    expect(normaliseStyle("rowGap", "normal")).toBe("0px");
+    expect(normaliseStyle("columnGap", "normal")).toBe("0px");
+    expect(normaliseStyle("paddingLeft", "6.2px")).toBe(normaliseStyle("paddingLeft", "6px"));
+  });
+
+  it("compares the first family, with next/font's names for Geist", () => {
+    expect(normaliseStyle("fontFamily", '"GeistMono", ui-monospace, monospace')).toBe("Geist Mono");
+    expect(normaliseFamily("GeistSans")).toBe("Geist");
+    expect(normaliseFamily("Geist")).toBe("Geist");
+  });
+
+  it("writes transform none as the identity matrix", () => {
+    expect(normaliseTransform("none")).toBe(normaliseTransform("matrix(1, 0, 0, 1, 0, 0)"));
+    expect(normaliseTransform("matrix(1, 0, 0, 1, 0, 326)")).not.toBe(
+      normaliseTransform("matrix(1, 0, 0, 1, 0, 322)"),
+    );
+  });
+});
+
+describe("colour", () => {
+  it("reads hex, rgb, modern rgb, oklab and oklch as the same colour", () => {
+    const hex = parseColour("#646567");
+    const rgb = parseColour("rgb(100, 101, 103)");
+    const modern = parseColour("rgb(100 101 103 / 1)");
+    expect(hex && rgb && modern).toBeTruthy();
+    if (!hex || !rgb || !modern) return;
+    expect(oklabDistance(hex, rgb)).toBeLessThan(1e-6);
+    expect(oklabDistance(hex, modern)).toBeLessThan(1e-6);
+    const ok = parseColour(`oklab(${hex.L} ${hex.a} ${hex.b})`);
+    expect(ok && oklabDistance(hex, ok)).toBeLessThan(1e-6);
+  });
+
+  it("allows one 8-bit step and no more", () => {
+    expect(compareColours("rgb(100, 101, 103)", "rgb(101, 101, 103)").same).toBe(true);
+    const far = compareColours("rgb(100, 101, 103)", "rgb(110, 101, 103)");
+    expect(far.same).toBe(false);
+    expect(far.distance).toBeGreaterThan(COLOUR_TOLERANCE);
+  });
+
+  it("compares alpha exactly, and any two transparent colours as equal", () => {
+    expect(compareColours("rgba(10, 10, 10, 0.5)", "rgba(10, 10, 10, 0.51)").same).toBe(false);
+    expect(compareColours("transparent", "rgba(255, 0, 0, 0)").same).toBe(true);
+  });
+});
+
+describe("matching", () => {
+  it("aligns two sequences by the longest common subsequence", () => {
+    expect(align(["a", "b", "c", "d"], ["a", "c", "d", "e"])).toEqual([
+      [0, 0],
+      [2, 1],
+      [3, 2],
+    ]);
+  });
+
+  it("pairs by data attribute, by a mapped board id, and by role and name", () => {
+    const board = [
+      root(),
+      el({ id: "ver", text: "v1", isText: true }),
+      el({ tag: "button", role: "button", name: "Copy" }),
+    ];
+    const page = [
+      root(),
+      el({ tag: "button", role: "button", name: "Copy" }),
+      el({ data: { part: "version" }, text: "untagged", isText: true }),
+    ];
+    const m = match(board, page, { ver: "part:version" });
+    expect(m.pairs).toContainEqual({ board: 1, page: 2 });
+    expect(m.pairs).toContainEqual({ board: 2, page: 1 });
+    expect(m.unmatchedBoard).toEqual([]);
+  });
+
+  it("never pairs two siblings whose classes differ (a run's JSON keys and strings)", () => {
+    const span = (cls: string, text: string): ExtractedElement =>
+      el({ tag: "span", cls, text, isText: true, fromRun: true });
+    const board = [
+      root(),
+      span("k", '"seq"'),
+      span("n", "19"),
+      span("k", '"type"'),
+      span("s", '"block"'),
+    ];
+    const page = [root(), span("k", '"seq"'), span("n", "21"), span("k", '"type"'), span("n", "4")];
+    const m = match(board, page, {});
+    for (const { board: b, page: p } of m.pairs) expect(board[b]!.cls).toBe(page[p]!.cls);
+    expect(m.unmatchedBoard).toEqual([4]);
+    expect(m.unmatchedPage).toEqual([4]);
+  });
+
+  it("pairs text that occurs once on each side whatever its order (names then values, or pairs)", () => {
+    const t = (tag: string, text: string): ExtractedElement => el({ tag, text, isText: true });
+    const board = [
+      root(),
+      t("span", "steps"),
+      t("span", "total"),
+      t("span", "3"),
+      t("span", "6080"),
+    ];
+    const page = [root(), t("dt", "steps"), t("dd", "3"), t("dt", "total"), t("dd", "6080")];
+    const m = match(board, page, {});
+    for (const { board: b, page: p } of m.pairs) expect(board[b]!.text).toBe(page[p]!.text);
+    expect(m.unmatchedBoard).toEqual([]);
+  });
+});
+
+describe("comparing a pair", () => {
+  it("reports a role the page adds only where a decision allows it", () => {
+    const heading = compareElements(
+      el({ text: "Context", isText: true }),
+      el({ tag: "h2", role: "heading", text: "Context", isText: true }),
+    );
+    expect(heading.map((d) => d.property)).not.toContain("role");
+    const link = compareElements(el({ tag: "span" }), el({ tag: "a", role: "link" }));
+    expect(link.map((d) => d.property)).toContain("role");
+  });
+
+  it("compares run text by its style only, and a clipped label's box by the layout", () => {
+    const b = el({
+      text: "#1",
+      isText: true,
+      fromRun: true,
+      clips: true,
+      box: { x: 0, y: 0, width: 12, height: 18 },
+    });
+    const p = el({
+      text: "#1 get_roles",
+      isText: true,
+      fromRun: true,
+      clips: true,
+      box: { x: 0, y: 0, width: 4.6, height: 18 },
+    });
+    const properties = compareElements(b, p).map((d) => d.property);
+    expect(properties).not.toContain("text");
+    expect(properties).toContain("width");
+    const chip = compareElements(
+      el({
+        text: "r-lead",
+        isText: true,
+        fromRun: true,
+        box: { x: 0, y: 0, width: 54.8, height: 16 },
+      }),
+      el({
+        text: "role-tech-lead",
+        isText: true,
+        fromRun: true,
+        box: { x: 0, y: 0, width: 109.2, height: 16 },
+      }),
+    );
+    expect(chip).toEqual([]);
+  });
+
+  it("never compares a text element's height, nor the colour of a border side 0 px wide", () => {
+    const b = el({
+      text: "a",
+      isText: true,
+      box: { x: 0, y: 0, width: 100, height: 20 },
+      style: style({ borderTopColor: "rgb(255, 0, 0)" }),
+    });
+    const p = el({
+      text: "a",
+      isText: true,
+      box: { x: 0, y: 0, width: 100, height: 26 },
+      style: style({ borderTopColor: "rgb(0, 0, 255)" }),
+    });
+    expect(compareElements(b, p)).toEqual([]);
+  });
+
+  it("holds boxes to one pixel and compares effective opacity", () => {
+    const b = el({ box: { x: 10, y: 0, width: 100, height: 20 }, opacity: 0.5 });
+    expect(
+      compareElements(b, el({ box: { x: 11, y: 0, width: 100, height: 20 }, opacity: 0.5 })),
+    ).toEqual([]);
+    const d = compareElements(b, el({ box: { x: 12, y: 0, width: 100, height: 20 }, opacity: 1 }));
+    expect(d.map((x) => x.property)).toEqual(["x", "opacity"]);
+  });
+});
+
+describe("a region", () => {
+  it("lets a waiver absorb the properties it names, on either side, and counts what it matched", () => {
+    const board = [
+      root(),
+      el({ text: "v1", isText: true, data: { part: "version" }, waivers: [0] }),
+    ];
+    const page = [
+      root(),
+      el({ text: "untagged", isText: true, data: { part: "version" }, waivers: [0] }),
+    ];
+    const waived = compareRegion(
+      region(board),
+      region(page),
+      [{ selector: "x", properties: ["text"] }],
+      {},
+    );
+    expect(waived.differences).toEqual([]);
+    expect(waived.waived).toHaveLength(1);
+    expect(waived.waiverElements).toEqual([2]);
+    const notWaived = compareRegion(
+      region(board),
+      region(page),
+      [{ selector: "x", properties: ["width"] }],
+      {},
+    );
+    expect(notWaived.differences.map((d) => d.property)).toEqual(["text"]);
+  });
+
+  it("reports unmatched elements per side, and a font that did not load", () => {
+    const board = [root(), el({ tag: "p", text: "only here", isText: true, cls: "a" })];
+    const page = [
+      root(),
+      el({ tag: "p", text: "elsewhere", isText: true, cls: "b", familyLoaded: false }),
+    ];
+    const result = compareRegion(region(board), region(page), [], {});
+    expect(result.unmatched).toEqual({ board: 1, page: 1 });
+    expect(result.fonts).toEqual(["page: Geist did not load"]);
+  });
+
+  it("expands a group of properties", () => {
+    expect([...expandProperties(["padding", "y"])]).toEqual([
+      "paddingTop",
+      "paddingRight",
+      "paddingBottom",
+      "paddingLeft",
+      "y",
+    ]);
+  });
+});
+
+describe("the manifest's waivers", () => {
+  it("every waiver carries a match the suite can apply", () => {
+    for (const board of boards)
+      for (const w of board.waived) {
+        expect(w.match, `${board.id}: ${w.element}`).toBeDefined();
+        for (const p of w.match?.properties ?? [])
+          expect([...expandProperties([p])].length, `${board.id}: ${p}`).toBeGreaterThan(0);
+      }
+  });
+
+  it("applies a waiver only at the widths it names", () => {
+    const at = (id: string): Board => {
+      const b = boards.find((x) => x.id === id);
+      if (!b) throw new Error(id);
+      return b;
+    };
+    const who = (b: Board) => waiversAt(b).some(({ waiver }) => waiver.match?.selector === ".who");
+    expect(who(at("idle@1440"))).toBe(true);
+    expect(who(at("idle@820"))).toBe(false);
+  });
+
+  it("fails a stale waiver and one without a match, and notes one that absorbs nothing", () => {
+    const base = boards.find((b) => b.id === "answer@1440");
+    if (!base) throw new Error("answer@1440");
+    const drawer = base.regions.find((r) => r.region === "drawer");
+    if (!drawer) throw new Error("drawer");
+    const board: Board = {
+      ...base,
+      regions: [drawer],
+      waived: [
+        {
+          region: "drawer",
+          element: "stale",
+          property: "height",
+          reason: "r",
+          approvedBy: "a",
+          approvedOn: "d",
+          match: { selector: ".nothing", properties: ["height"] },
+        },
+        {
+          region: "drawer",
+          element: "quiet",
+          property: "height",
+          reason: "r",
+          approvedBy: "a",
+          approvedOn: "d",
+          match: { selector: ".x", properties: ["height"] },
+        },
+        {
+          region: "drawer",
+          element: "unreadable",
+          property: "height",
+          reason: "r",
+          approvedBy: "a",
+          approvedOn: "d",
+        },
+      ],
+    };
+    const elements = [root(), el({ waivers: [1] })];
+    const report = compareBoardRegion(
+      board,
+      drawer,
+      { board: [region(elements)], page: [region(elements)] },
+      0,
+    );
+    const { failures, notes } = checkWaivers(board, [report]);
+    expect(failures).toHaveLength(2);
+    expect(failures[0]).toContain("is stale");
+    expect(failures[1]).toContain("has no match");
+    expect(notes).toHaveLength(1);
+  });
+
+  it("fails a visually hidden page element the region does not list", () => {
+    const base = boards.find((b) => b.id === "answer@1440");
+    const drawer = base?.regions.find((r) => r.region === "drawer");
+    if (!base || !drawer) throw new Error("answer@1440");
+    const elements = [root()];
+    const report = compareBoardRegion(
+      base,
+      drawer,
+      {
+        board: [region(elements)],
+        page: [
+          region(elements, [
+            { label: "span.sr", text: "hidden", listed: false },
+            { label: "h3", text: "listed", listed: true },
+          ]),
+        ],
+      },
+      0,
+    );
+    expect(report.failures.filter((f) => f.includes("visually hidden"))).toHaveLength(1);
+  });
+});
