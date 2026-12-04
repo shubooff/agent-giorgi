@@ -69,25 +69,40 @@ export function displayMs(nowMs: number, clock: StageClock | null, stageMs: numb
 
 // Typing (D-053 item 4): how much of a text is shown. A text that extends the shown one continues
 // where it was; a text that does not keeps only the part it shares with what was shown, so nothing
-// shown is ever a character the text does not have.
+// shown is ever a character the text does not have. `shown` counts UTF-16 code units, as `slice`
+// does, and always ends on a code point: half of a surrogate pair (an emoji) renders U+FFFD, a
+// character the model did not write (review of batch b-11, finding 5).
 export type Typing = { readonly text: string; readonly shown: number };
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
 
 export function retarget(typing: Typing, text: string): Typing {
   const limit = Math.min(typing.shown, text.length);
   let common = 0;
   while (common < limit && typing.text.charCodeAt(common) === text.charCodeAt(common)) common += 1;
+  // Two characters that share their high half share no character: keep what is before them.
+  if (common > 0 && isHighSurrogate(text.charCodeAt(common - 1))) common -= 1;
   return { text, shown: common };
 }
 
-// After `elapsedMs` at one character every `msPerChar`, from `from` characters shown.
+// After `elapsedMs` at one character every `msPerChar`, from `from` code units shown: one code
+// point per character, so an astral character appears whole.
 export function advance(
   typing: Typing,
   from: number,
   elapsedMs: number,
   msPerChar: number,
 ): Typing {
-  const added = msPerChar > 0 ? Math.floor(Math.max(0, elapsedMs) / msPerChar) : typing.text.length;
-  return { text: typing.text, shown: Math.min(typing.text.length, from + added) };
+  const { text } = typing;
+  if (!(msPerChar > 0)) return { text, shown: text.length };
+  const added = Math.floor(Math.max(0, elapsedMs) / msPerChar);
+  let shown = Math.min(Math.max(0, from), text.length);
+  for (let step = 0; step < added && shown < text.length; step += 1) {
+    shown += (text.codePointAt(shown) ?? 0) > 0xffff ? 2 : 1;
+  }
+  return { text, shown };
 }
 
 export function shownText(typing: Typing): string {

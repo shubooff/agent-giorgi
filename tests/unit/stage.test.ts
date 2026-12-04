@@ -153,4 +153,21 @@ describe("typing (D-053 item 4)", () => {
       typing = advance(typing, typing.shown, 200, 14);
     }
   });
+
+  // Review of batch b-11, finding 5: an astral character (an emoji) is two UTF-16 code units, and a
+  // lone half renders U+FFFD, a character the model did not write. Typing advances by code points.
+  it("never shows half of a surrogate pair", () => {
+    const astral = "a\u{1F600}b\u{1F680}";
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+    const start: Typing = { text: astral, shown: 0 };
+    const shown = [0, 1, 2, 3, 4, 5].map((chars) => shownText(advance(start, 0, chars * 14, 14)));
+    expect(shown).toEqual(["", "a", "a\u{1F600}", "a\u{1F600}b", astral, astral]);
+    for (const part of shown) expect(lone.test(part)).toBe(false);
+    // Continuing from a shown boundary counts code points from there.
+    expect(shownText(advance(start, 3, 14, 14))).toBe("a\u{1F600}b");
+    // Two emoji that share their high half: what both share is the "a" alone.
+    const kept = retarget({ text: "a\u{1F600}", shown: 3 }, "a\u{1F601}");
+    expect(kept.shown).toBe(1);
+    expect(lone.test(shownText(kept))).toBe(false);
+  });
 });
