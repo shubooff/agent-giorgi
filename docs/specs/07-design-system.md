@@ -17,13 +17,13 @@ Rules that bind every component here:
 
 1. **Colour, duration and easing come from tokens.** Type, space and radius come from tokens wherever one exists (section 2); a page-specific length such as a column width lives in the layout CSS of spec 02, never in a component.
 2. **Only `transform`, `opacity`, the colour properties, `offset-distance` and `stroke-dashoffset` animate.** `stroke-dashoffset` is a paint property, cheap, and readable through `getAnimations()`, so the wires' draw-in and the lit-wire fill keep v18's technique. Never `width`, `height`, `top`, `left`, `filter`, `backdrop-filter`, `box-shadow` or `clip-path`. v18 animates two of those; section 7 corrects each.
-3. **Dimming is opacity.** Desaturation comes from a `-dim` token colour, never from a filter.
+3. **Dimming is opacity, and never takes words below `color-text-faint`.** Desaturation comes from a `-dim` token colour, never from a filter. A quiet card dims its frame, not its words: its background and border take `opacity-quiet` as alpha and its text turns `text-faint`, so it stays at 4.5:1 (D-060, which amends this rule; until #176 the whole card took `opacity-quiet`, which put its text at 1.66–3.22:1). The board behind the open drawer is still dimmed as a group by `opacity-behind-drawer`, and its text falls under 4.5:1 there (#180).
 4. **Every state is drawn.** A region with five states has five drawn states, on a board or on `/e2e/states`.
 5. **A signal colour marks a state of the run, never decoration.** It appears only under a `data-s` value spec 02 derives from events. A content level, a JSON key, a card's tool id and the brand mark are not states (section 7).
 6. **A hover never overrides a live status colour.** Hover rules are scoped to the resting state (`[data-s="idle"]:hover`), so a pointer cannot hide what the run is saying.
 7. **A status never changes a size.** A card that goes busy, done, awaiting approval or denied keeps its box. The drawer's open height is the one size that changes, and it changes without animation (section 3.10).
 8. **An interrupted animation fades, it never snaps.** A ticket cancelled by a new run goes to `opacity: 0` over `fast` with `ease-exit`.
-9. **`color-text-faint` is readable text.** v18 raised it from the design system's `#5a626e` to `#7d8590` because the page uses it for labels, and its own note says this gives 4.5:1 or better on every surface. That claim is v18's and was not measured here; spec 08's axe check is what confirms it.
+9. **`color-text-faint` is readable text, and the floor for any word on the board.** v18 raised it from the design system's `#5a626e` to `#7d8590` because the page uses it for labels. Measured by D-060 from the token values with WCAG 2's relative luminance: 4.62:1 on `bg-elevated`, 4.98 on `bg-surface`, 5.17 on `bg-sunken`, 5.31 on `bg-canvas`, and 5.21 on a quiet card's frame (`bg-surface` at `opacity-quiet` over `bg-canvas`). Nothing on the board dims a word below it, except the board behind the open drawer (#180). Spec 08's axe check confirms it at 390 only: at 1440 and 820 the wire layer hides the columns from axe (#181), so `tests/e2e/contrast.spec.ts` measures the quiet cards at all three widths itself.
 
 ---
 
@@ -173,7 +173,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 
 | Token | v18 value | Use |
 |---|---|---|
-| `opacity-quiet` | 0.38 | a card the run has not used (`data-s="quiet"`) |
+| `opacity-quiet` | 0.38 | the alpha of the frame (background and border) of a card the run has not used (`data-s="quiet"`); never the card's `opacity`, so its words stay at `text-faint` (D-060) |
 | `opacity-behind-drawer` | 0.5 | the board's columns behind the open drawer |
 | `opacity-trail` | 0.35 | a lit wire after its ticket arrives |
 | `opacity-heartbeat` | 0.35, the pinned token's value (v18: 0.35 wire, 0.6 dot) | a heartbeat ghost: its wire segment and its dot both take 0.35 (rule 8; section 3.8, D-055). The token's own description in the design source (`design/source/design-system/tokens.json`) still says its dot is at 0.6; no token holds 0.6, so the description is wrong, not the app, and the design source is not edited here (review of batch b-11, finding 7) |
@@ -258,7 +258,7 @@ Seven cards (`data-context`), in this order: `who`, `profile`, `question`, `rule
 | `idle` | `border-subtle` |
 | `active` | border `signal-context` at 60 % |
 | `done` | border `signal-context` at 30 % of `border-subtle` |
-| `quiet` | `opacity-quiet` (an MCP run, which has no context; section 4) |
+| `quiet` | background `bg-surface` and border `border-subtle` at `opacity-quiet` alpha, every word `text-faint` (an MCP run, which has no context; section 4; D-060) |
 
 Each card's line and status are spec 02 §7.5's: every number comes from `context-ready`, the last `step-start`, a `step-finish` or the config, and the profile card says `cached` only once a `step-finish` reported cached input tokens above 0. That word is `text-muted` like the rest of the line (v18 paints "cache hit" cyan; section 7).
 
@@ -290,7 +290,7 @@ A 40 px bar (44 px on a phone) docked under the ask box: `radius-card`, padding 
 | `active` | `signal-eval` | "screening" | boxes unchanged; nothing moves until the event |
 | `pass` | `signal-eval` | "pass · 4 checks", `signal-eval` | each box filled `signal-eval`, name `text-muted` |
 | `refuse` | `signal-hitl` | "refused · <check>", `signal-hitl`, error icon | passing boxes `signal-eval`; the failing box filled `signal-hitl` (no ✗, as the boards draw it; D-042), its name `text-primary` |
-| `quiet` | `opacity-quiet` | unchanged | unchanged |
+| `quiet` | frame at `opacity-quiet` alpha, posts `text-faint` (D-060) | `text-faint` | boxes unchanged, names `text-faint` |
 
 `listen` is UI state from the ask box (typing), not a run state, so it takes no signal colour (v18 paints it cyan; section 7). An MCP run has no gate (spec 01): the gate is `quiet` for its whole length, and v18's "checking the call / tool allowed" is not carried.
 
@@ -346,7 +346,7 @@ Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles
 | Tool `data-s` | Look |
 |---|---|
 | `idle` | dot `text-faint`; hover `border-active` |
-| `quiet` | `opacity-quiet` (a run is playing and has not called this tool) |
+| `quiet` | background `bg-surface` and border `border-subtle` at `opacity-quiet` alpha; every word (name, title, caption, `MCP` tag) `text-faint`; the dot as at rest (a run is playing and has not called this tool; D-060). It differs from `later` by the solid border and the caption it keeps |
 | `active` | border accent at 60 %, dot accent and blinking, skeleton shown and pulsing, a 1 px accent line scanning down the card |
 | `done` | border accent at 30 %, dot accent, steady; the caption returns |
 | `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the caption with the error icon |
@@ -445,7 +445,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | Event | Order | Delay | Element | Property | Duration | Easing | Reduced motion |
 |---|---|---|---|---|---|---|---|
 | `run-start` | 1a | none | top-bar state → `busy` | `color` | `status` | `standard` | set at once |
-| | 1b | none | every tool card → `quiet`; on an MCP run, every context card and the gate too (spec 02 §7.4). **A run does not know in advance which tools it will call**, so all quiet and each returns when a call names it (v18 dims only the tools its script will use) | `opacity` → `opacity-quiet` | `dim` | `standard` | set at once |
+| | 1b | none | every tool card → `quiet`; on an MCP run, every context card and the gate too (spec 02 §7.4). **A run does not know in advance which tools it will call**, so all quiet and each returns when a call names it (v18 dims only the tools its script will use) | `background-color` and `border-color` → `opacity-quiet` alpha, `color` → `text-faint` (D-060) | `dim` | `standard` | set at once |
 | | 1c | none | gate → `active` ("screening") | `color` | `status` | `standard` | set at once |
 | | 1d | none | an open drawer closes; the Answer pane shows the composing skeleton | `transform` | `drawer` | `standard` | set at once |
 | | 1e | — | a running heartbeat is cancelled (rule 8 of section 1); a heartbeat never starts while a run plays. Every ticket in flight is paused where it is and every lit wire and trail fades out (D-055) | `opacity` → 0 | `fast` | `exit` | never ran |
@@ -462,7 +462,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | 1b | none | the step counter and the limits card's detail take the step number; the limits card → `active` | text; `border-color` | `status` | `standard` | set at once |
 | `tool-call` | 1 | none | a call ticket, agent → tool, with its lit wire | `offset-distance` | `ticket-call` | `packet` | no ticket |
 | | 1b | none | a new open segment on its lane | none: placed at once | — | — | the same |
-| | 2a | after-ticket-call | the card un-quiets | `opacity` → 1 | `status` | `standard` | set at once |
+| | 2a | after-ticket-call | the card un-quiets | `background-color`, `border-color`, `color` back to the state's own | `status` | `standard` | set at once |
 | | 2b | after-ticket-call | the card → `active`: border, dot blinking, skeleton pulsing, scan line | `border-color`, `background-color`; `opacity`; `transform` of the line | `status`; `blink`, `pulse`, `tool-scan`, infinite | `standard`; `blink`, `pulse`, `linear` | colour only, nothing loops |
 | `tool-result` | 1a | none | the card → `done`; loops stop | `border-color`, `background-color` | `status` | `standard` | set at once |
 | | 1b | none | a result ticket, tool → agent | `offset-distance` 100 → 0 % | `ticket-result` | `packet` | no ticket |
