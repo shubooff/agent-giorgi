@@ -50,6 +50,14 @@
 // v19's own id, element or aria-label (spec 08 section 4.2's table). `interactions` are named by the
 // task that builds them (spec 09 section 7.2); none is listed yet.
 //
+// U-8 (#108) built the Trace tab and the page's live region, and compared the drawer on the three
+// trace boards by hand against a flagged local production build, with effective opacity: the frame,
+// the tab bar, the view toggle, the raw JSON's lines and spans, the totals and, with the board's list
+// unhidden, the event rows. Each matches in box and style but for the font family's name; the
+// fixture's events are longer than the board's sample, so the JSON is taller and what follows it
+// lower (`TRACE_RUN_TEXT`), and at 820 the open drawer's height is U-7's waiver. The drawer is
+// enforced on all three, so every region of the trace boards is (D-051).
+//
 // U-9 (#109) made the ask region a client island and compared it by hand on the idle, welcome,
 // answer and colophon boards against a flagged local production build, with effective opacity: it
 // renders what the server rendered. On `colophon@1440` and `colophon@820` the region matches but for
@@ -339,6 +347,34 @@ const DRAWER_CLOSED_PANELS: Waiver = {
 };
 
 /**
+ * U-8 (D-051): the trace boards' raw JSON is v18's sample run; the page's is the fixture's events,
+ * the same keys in the same order but longer values (more `sourceIds`, the gate's own check details,
+ * the fit run's own text), so the same 25 lines wrap to more rows. Spec 08 section 4.4 compares
+ * run-dependent text by its style; these are the boxes that text sets, waived for as long as the
+ * fixtures are not v18's run.
+ */
+const TRACE_RUN_TEXT: readonly Waiver[] = [
+  {
+    region: "drawer",
+    element: "#panel-trace and its pre.json and the spans in it",
+    property: "height, and the spans' x and y",
+    reason:
+      "the fixture's events (not v18's sample) are longer, so the same 25 JSON lines wrap to more rows",
+    approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
+    approvedOn: "2026-12-04",
+  },
+  {
+    region: "drawer",
+    element: "#panel-trace .totals and its cells; at 390 section.drawer and .drawer__b",
+    property: "y; at 390 height",
+    reason:
+      "the totals follow the taller JSON, and at 390 the drawer in the page flow grows with its panel",
+    approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
+    approvedOn: "2026-12-04",
+  },
+];
+
+/**
  * D-044 item 2: a timeline bar is exactly as wide as its measured duration, so a bar shorter than
  * the board's 12 px of padding is drawn narrower than the board draws it (v18's padding widens it).
  * Each such bar of a board is waived for its width and its padding; the choice is meant to last.
@@ -496,7 +532,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 1440, height: 900 },
     owner: "U-8",
     status: "active",
-    reason: "the drawer's Trace tab waits for U-8 (#108)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-7 compared it (D-045)
@@ -505,10 +540,10 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
-      region("drawer", 108), // U-8
+      enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
   },
   {
     id: "mcp@1440",
@@ -692,7 +727,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 820, height: 1180 },
     owner: "U-8",
     status: "active",
-    reason: "the drawer's Trace tab waits for U-8 (#108)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-7 compared it (D-045)
@@ -701,10 +735,10 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
       enforced("tools"), // U-7 compared it (D-045)
-      region("drawer", 108), // U-8
+      enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED],
+    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...TRACE_RUN_TEXT, ...UNTAGGED],
   },
   {
     id: "mcp@820",
@@ -888,7 +922,6 @@ export const boards: readonly Board[] = [
     viewport: { width: 390, height: 3375 },
     owner: "U-8",
     status: "active",
-    reason: "the drawer's Trace tab waits for U-8 (#108)",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
       enforced("context"), // U-11 compared it: no longer 8 px high (D-048)
@@ -897,7 +930,7 @@ export const boards: readonly Board[] = [
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("tools"), // U-11 compared it: no longer 8 px high (D-048)
-      region("drawer", 108), // U-8
+      enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
     waived: [
@@ -905,6 +938,7 @@ export const boards: readonly Board[] = [
       ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"]),
       ...UNTAGGED,
       GATE_PHONE_CHECKS,
+      ...TRACE_RUN_TEXT,
     ],
   },
   {

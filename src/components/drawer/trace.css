@@ -1,0 +1,111 @@
+/* The Trace tab (spec 03 section 7.1, spec 07 section 3.10): the view toggle, the event list, the
+   raw JSON and the totals, ported from the pinned v19 boards (`trace@1440`, `@820`, `@390`). The
+   toggle's buttons are drawer tabs (drawer.css) pressed instead of selected. The JSON carries no
+   signal colour (spec 02 section 13.13): keys and numbers muted, strings primary. Every colour is a
+   token (rule 7); nothing here moves. */
+@layer components {
+  .dtab[aria-pressed="true"] {
+    color: var(--color-text-primary);
+    border-color: var(--color-border-active);
+    background: var(--color-bg-elevated);
+  }
+  .tview {
+    display: flex;
+    gap: 4px;
+  }
+  .tlist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .tlist li {
+    display: grid;
+    grid-template-columns: 64px 110px 1fr;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+    font-family: var(--type-mono-telemetry-font-family);
+    font-size: var(--type-mono-telemetry-font-size);
+    font-weight: var(--type-mono-telemetry-font-weight);
+    line-height: 16px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .tlist li > span {
+    color: var(--color-text-faint);
+  }
+  .tlist li > b {
+    font-weight: 600;
+    color: var(--color-text-primary);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .tlist li > p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .json {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: var(--radius-card);
+    background: var(--color-bg-sunken);
+    font-family: var(--type-mono-json-font-family);
+    font-size: var(--type-mono-json-font-size);
+    font-weight: var(--type-mono-json-font-weight);
+    line-height: var(--type-mono-json-line-height);
+    color: var(--color-text-muted);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .json .k,
+  .json .n {
+    color: var(--color-text-muted);
+  }
+  .json .s {
+    color: var(--color-text-primary);
+  }
+  /* The board draws the five names in a row and their values under them; here each name is a <dt>
+     and its value the <dd> after it, so a screen reader reads them in pairs, and the grid flows by
+     column to put them back where the board has them. */
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    gap: 0;
+    margin: 0;
+    font-family: var(--type-mono-telemetry-font-family);
+    font-size: var(--type-mono-telemetry-font-size);
+    font-weight: var(--type-mono-telemetry-font-weight);
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .totals > dt,
+  .totals > dd {
+    margin: 0;
+    padding: 6px 0;
+    border-bottom: var(--border-hairline) solid var(--color-border-subtle);
+  }
+  .totals > dt {
+    color: var(--color-text-faint);
+  }
+  .totals > dd {
+    color: var(--color-text-primary);
+  }
+  .dropped {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+
+  @media (max-width: 767px) {
+    .tlist li {
+      grid-template-columns: 56px 1fr;
+      gap: 2px 8px;
+    }
+    .tlist li > p {
+      grid-column: 2;
+    }
+  }
+}
