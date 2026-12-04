@@ -298,6 +298,24 @@ describe("comparing a pair", () => {
     expect(compareElements(b, p)).toEqual([]);
   });
 
+  it("compares a word's painted fill as a colour, apart from its colour (review of b-14, finding 2)", () => {
+    // Behind the open drawer a word keeps its colour and recedes by its fill (D-062).
+    const b = el({
+      style: style({ color: "rgb(243, 244, 246)", webkitTextFillColor: "rgb(125, 133, 144)" }),
+    });
+    const same = el({
+      style: style({
+        color: "rgb(243, 244, 246)",
+        webkitTextFillColor: "color(srgb 0.490196 0.521569 0.564706)",
+      }),
+    });
+    expect(compareElements(b, same)).toEqual([]);
+    const p = el({
+      style: style({ color: "rgb(243, 244, 246)", webkitTextFillColor: "rgb(243, 244, 246)" }),
+    });
+    expect(compareElements(b, p).map((x) => x.property)).toEqual(["webkitTextFillColor"]);
+  });
+
   it("holds boxes to one pixel and compares effective opacity", () => {
     const b = el({ box: { x: 10, y: 0, width: 100, height: 20 }, opacity: 0.5 });
     expect(

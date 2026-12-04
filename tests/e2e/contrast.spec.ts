@@ -44,6 +44,27 @@ function measureWords(page: Page, scope: string): Promise<Measured[]> {
   return page.evaluate((scope) => {
     type Rgba = [number, number, number, number];
     const parse = (value: string): Rgba => {
+      // A colour in the middle of a transition computes in Oklab.
+      const oklab = /oklab\(([^)]+)\)/.exec(value);
+      if (oklab?.[1] !== undefined) {
+        const [l = 0, a = 0, b = 0, alpha = 1] = oklab[1]
+          .split(/[\s/]+/)
+          .filter(Boolean)
+          .map(Number);
+        const lc = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+        const mc = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+        const sc = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+        const encode = (v: number): number => {
+          const c = Math.min(1, Math.max(0, v));
+          return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+        };
+        return [
+          encode(4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc),
+          encode(-1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc),
+          encode(-0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc),
+          alpha,
+        ];
+      }
       const srgb = /color\(srgb ([^)]+)\)/.exec(value);
       if (srgb?.[1] !== undefined) {
         const [r = 0, g = 0, b = 0, a = 1] = srgb[1]
@@ -110,7 +131,9 @@ function measureWords(page: Page, scope: string): Promise<Measured[]> {
         if (box.width < 2 || box.height < 2) continue;
         const chain: Element[] = [];
         for (let e: Element | null = element; e !== null; e = e.parentElement) chain.unshift(e);
-        const fg = seen(chain, 0, base, parse(getComputedStyle(element).color));
+        // The painted fill: behind the drawer a word recedes by it, its `color` unchanged (D-062).
+        const fill = getComputedStyle(element).getPropertyValue("-webkit-text-fill-color");
+        const fg = seen(chain, 0, base, parse(fill));
         const bg = seen(chain, 0, base, [0, 0, 0, 0]);
         out.push({ label, text, ratio: Math.round(ratio(fg, bg) * 100) / 100 });
       }

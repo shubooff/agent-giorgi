@@ -44,9 +44,9 @@
     "canvas/Tablet-welcome.dc.html": "b2382b69fe8a8d1dcf98e7d6b3c68874c9aaf804c07feb3beafc0c2c5faad804",
     "canvas/_blob/516bbaa09d7c426e9f4987348339d61f": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
     "canvas/_blob/a16b10aea273d876db796de84427137e": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
-    "canvas/assets/v19-1440.css": "781b6bc163a9a8f944b48a749d1951a69f0289093b61caa2cfbf03aa12b44a75",
+    "canvas/assets/v19-1440.css": "cd4e76683754f4aa8905a6bd7a02d19d1f4933562730e39035232805e482c7fe",
     "canvas/assets/v19-390.css": "2c4027cace1e81065396e249656ba41aff814da942c1f9377d55b29a7adfab8e",
-    "canvas/assets/v19-820.css": "32ce29555a60d82e2e6e313aa13b21dd3e4331e8d7586f6bedc61b4266d86a25",
+    "canvas/assets/v19-820.css": "84c293e7e2892e37e537f95085f99fb211d37ccabbeb43be23390152b6865a73",
     "canvas/canvas.json": "2ad03aa848ba604084f27869bbbbe4bb79410bd175707d6959c459583e4f78c1",
     "canvas/ds/agent-giorgi-v19/tokens.json": "f9557629b40d0a6637e3607728ab9578baf5683a252d66c8b624de02653b488a",
     "canvas/support.js": "7b8f5628bd01794c11723b327302ac3fbb59b225ec44a6eb1e18b5c9c167f519",
@@ -56,7 +56,7 @@
     "design-system/fonts/Geist-Variable.woff2": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
     "design-system/fonts/GeistMono-Variable.woff2": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
     "design-system/fonts/OFL.txt": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
-    "design-system/motion.md": "c87c9c6f4a7d131fd1733d58456983dce8006434d5c29e5c494d87bf6cebe780",
+    "design-system/motion.md": "bd2cf3f75cc835fc828cab8a35fe2296702f73f50fd70eda9ddc50c3e33c3310",
     "design-system/tokens.json": "f9557629b40d0a6637e3607728ab9578baf5683a252d66c8b624de02653b488a"
   }
 }

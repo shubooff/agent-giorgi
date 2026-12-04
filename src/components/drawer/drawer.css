@@ -125,8 +125,8 @@
      spec 07 rules 3 and 9, D-062). An opacity on the columns took every word in them to 2.07-2.60:1
      (#180). The columns stay opaque; `--behind` runs from 0 to 1 over `dim` on them alone, both
      ways, and weights the colours inside: every ground, border, hairline and signal fill takes
-     `opacity-behind-drawer` as alpha, and `text-primary` and `text-muted` turn `text-faint`, the
-     floor. The top highlight switches, as a shadow never animates. On a phone nothing dims. */
+     `opacity-behind-drawer` as alpha, and every word's painted fill turns `text-faint`, the floor.
+     The top highlight switches, as a shadow never animates. On a phone nothing dims. */
   @media (min-width: 768px) {
     .board {
       --front-bg-surface: var(--color-bg-surface);
@@ -134,8 +134,6 @@
       --front-bg-sunken: var(--color-bg-sunken);
       --front-border-subtle: var(--color-border-subtle);
       --front-border-active: var(--color-border-active);
-      --front-text-primary: var(--color-text-primary);
-      --front-text-muted: var(--color-text-muted);
       --front-signal-agent: var(--color-signal-agent);
       --front-signal-context: var(--color-signal-context);
       --front-signal-tool: var(--color-signal-tool);
@@ -146,24 +144,38 @@
       --front-signal-tool-dim: var(--color-signal-tool-dim);
       --front-signal-eval-dim: var(--color-signal-eval-dim);
       --front-signal-hitl-dim: var(--color-signal-hitl-dim);
-      --front-duration-fast: var(--duration-fast);
-      --front-duration-status: var(--duration-status);
-      --front-duration-dim: var(--duration-dim);
+      --front-text-primary: var(--color-text-primary);
     }
-    /* While `--behind` is between 0 and 1 the transitions inside the columns take no time, so each
-       colour follows it exactly instead of chasing it and finishing up to a transition later; at
-       rest they keep their own durations. A status that changes during those `dim` milliseconds
-       switches at once. */
     /* `--behind` is declared 0 here, not only registered so: an engine without `@property` takes
        it as an ordinary custom property, which never transitions, and the columns then draw exactly
-       as in front while the drawer is closed (review of batch b-14, finding 1). */
+       as in front while the drawer is closed (review of batch b-14, finding 1). `--behind-to` is
+       where it is going, 0 or 1, with no transition. */
     .board > :is(.ctx, .mid, .tools) {
       --behind: 0;
-      --moving: clamp(0, var(--behind) * (1 - var(--behind)) * 1e9, 1);
-      --duration-fast: calc(var(--front-duration-fast) * (1 - var(--moving)));
-      --duration-status: calc(var(--front-duration-status) * (1 - var(--moving)));
-      --duration-dim: calc(var(--front-duration-dim) * (1 - var(--moving)));
-      --behind-alpha: calc((1 - var(--behind) * (1 - var(--opacity-behind-drawer))) * 100%);
+      --behind-to: 0;
+      /* A word that inherits its colour takes the column's, not the page's. */
+      color: var(--color-text-primary);
+      transition: --behind var(--duration-dim) var(--ease-standard);
+    }
+    .board:has(> .drawer[data-drawer="open"]) > :is(.ctx, .mid, .tools) {
+      --behind: 1;
+      --behind-to: 1;
+      --shadow-inset-top: var(--shadow-inset-top-behind);
+      --shadow-inset-top-quiet: var(--shadow-inset-top-quiet-behind);
+    }
+    /* Every element, and every pseudo-element it draws, weighs the tokens by its own `--b`, so no
+       colour is inherited half-way from a parent. `--b` follows `--behind` frame by frame where the
+       element has no colour transition of its own. Where it has one, a colour that changed every
+       frame would restart that transition every frame and chase `--behind`, landing up to a
+       transition late; there `--b` is `--behind-to`, so the colour changes once, in the frame the
+       drawer moves, and runs on its own token (`fast`, `status` or `dim`, none longer than `dim`).
+       A status that changes in the same frame runs with it (review of batch b-14, finding 2). */
+    .board > :is(.ctx, .mid, .tools),
+    .board > :is(.ctx, .mid, .tools) *,
+    .board > :is(.ctx, .mid, .tools) *::before,
+    .board > :is(.ctx, .mid, .tools) *::after {
+      --b: var(--behind);
+      --behind-alpha: calc((1 - var(--b) * (1 - var(--opacity-behind-drawer))) * 100%);
       --color-bg-surface: color-mix(
         in srgb,
         var(--front-bg-surface) var(--behind-alpha),
@@ -239,33 +251,62 @@
         var(--front-signal-hitl-dim) var(--behind-alpha),
         transparent
       );
-      --color-text-primary: color-mix(
+      /* The words recede by their painted fill, never by `color`: a word's colour keeps its
+         status transitions, and the fill, which has none, follows `--behind`. */
+      -webkit-text-fill-color: color-mix(
         in srgb,
         var(--color-text-faint) calc(var(--behind) * 100%),
-        var(--front-text-primary)
+        currentcolor
       );
-      --color-text-muted: color-mix(
-        in srgb,
-        var(--color-text-faint) calc(var(--behind) * 100%),
-        var(--front-text-muted)
-      );
-      /* A word that inherits its colour takes the column's, not the page's. */
-      color: var(--color-text-primary);
-      transition: --behind var(--front-duration-dim) var(--ease-standard);
     }
-    .board:has(> .drawer[data-drawer="open"]) > :is(.ctx, .mid, .tools) {
-      --behind: 1;
-      --shadow-inset-top: var(--shadow-inset-top-behind);
-      --shadow-inset-top-quiet: var(--shadow-inset-top-quiet-behind);
+    .board
+      > :is(.ctx, .mid, .tools)
+      :is(
+        .node,
+        .step,
+        .gate__post,
+        .gate__checks li,
+        .tool__h i,
+        .mcp-tag,
+        .seg,
+        .chip,
+        .ask input,
+        .core
+      ),
+    .board > :is(.ctx, .mid, .tools) .gate__checks li::before {
+      --b: var(--behind-to);
+    }
+    .board > :is(.ctx, .mid, .tools) .ask input {
+      transition:
+        border-color var(--duration-fast) var(--ease-standard),
+        background-color var(--duration-dim) var(--ease-standard);
+    }
+    .board > :is(.ctx, .mid, .tools) ::placeholder {
+      -webkit-text-fill-color: currentcolor;
+    }
+    /* A mark drawn in its word's colour keeps that colour and recedes by its stroke. */
+    .board > :is(.ctx, .mid, .tools) .ico {
+      --b: 0;
+      stroke-opacity: calc(1 - var(--behind) * (1 - var(--opacity-behind-drawer)));
     }
     /* The words that keep their colour behind it, each at 4.5:1 or better on its receded ground: a
        live signal's word, and a timeline segment's, which sits on its signal fill, where faint
        would not read. */
+    .board > .mid .gate[data-s="pass"] .gate__v,
+    .board > .mid .gate[data-s="refuse"] .gate__v,
+    .board > .mid .step[data-s="active"] b,
+    .board > .mid .think::after,
+    .board > .mid .seg {
+      -webkit-text-fill-color: currentcolor;
+    }
     .board > .mid .gate[data-s="pass"] .gate__v {
       color: var(--front-signal-eval);
     }
     .board > .mid .gate[data-s="refuse"] .gate__v {
       color: var(--front-signal-hitl);
+    }
+    .board > .mid .gate[data-s="refuse"] .gate__v .ico {
+      stroke-opacity: 1;
     }
     .board > .mid .step[data-s="active"] b,
     .board > .mid .think::after {
@@ -277,7 +318,7 @@
     .board > .mid .seg[data-open] {
       color: color-mix(
         in srgb,
-        var(--front-text-primary) calc(var(--behind) * 100%),
+        var(--front-text-primary) calc(var(--behind-to) * 100%),
         var(--color-bg-canvas)
       );
     }

@@ -165,7 +165,7 @@ match: { selector: '[data-part="version"]', properties: ['text'] }
 
 ### 5.1 Layout and style — the main check
 
-One extractor, `design/extract.ts`, run on the board and on the page. For every element it collects it returns the role, the accessible name, the `data-part` where there is one, the box relative to the region's origin, and the computed font family, size, weight, line height, letter spacing, colour, background colour, border widths and colours, radius, padding, gap, opacity and transform.
+One extractor, `design/extract.ts`, run on the board and on the page. For every element it collects it returns the role, the accessible name, the `data-part` where there is one, the box relative to the region's origin, and the computed font family, size, weight, line height, letter spacing, colour, painted text fill (`-webkit-text-fill-color`: behind the open drawer a word recedes by its fill, its colour unchanged, D-062), background colour, border widths and colours, radius, padding, gap, opacity and transform.
 
 **Opacity and filters are effective, not own (D-043).** An element's `opacity` is compared as its own times every ancestor's up to the document, and its `filter` as the list of every non-`none` filter on it and its ancestors, on both sides. A board can dim a whole column on a wrapper outside the region (until D-062 the open drawer set 0.5 on the columns of the welcome, answer, trace and MCP boards at 1440 and 820; it now leaves them opaque and recedes their colours, which the comparison of colours sees), and a comparison of the region's own subtree would pass while the two differ on screen. The same holds for a by-hand check (the design-check skill).
 

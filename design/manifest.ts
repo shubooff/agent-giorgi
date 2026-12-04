@@ -560,7 +560,9 @@ const UNTAGGED: readonly Waiver[] = [
  * value by the board part its line names (the agent's amber for identity, model and limits, the
  * context cyan for content, the tool violet for tools and mcp, the evaluator green for the input
  * gate; release stays text-primary) and draws the mark in the agent's amber. D-054 item 4 lets the
- * task waive the colour until the canvas is re-pinned; this task does not re-pin it.
+ * task waive the colour until the canvas is re-pinned; this task does not re-pin it. The painted
+ * fill follows the colour, so each waives both since the suite compares the fill (review of batch
+ * b-14, finding 2).
  */
 const BOOT_COLOURS: readonly Waiver[] = [
   {
@@ -569,7 +571,7 @@ const BOOT_COLOURS: readonly Waiver[] = [
     property: "color",
     reason:
       "each value takes the signal of the board part its line names (D-054 item 1); the boards draw every value in text-primary",
-    match: { selector: ".boot li .r[data-k]", properties: ["color"] },
+    match: { selector: ".boot li .r[data-k]", properties: ["color", "webkitTextFillColor"] },
     approvedBy: "the owner, D-054",
     approvedOn: "2026-12-04",
   },
@@ -578,7 +580,7 @@ const BOOT_COLOURS: readonly Waiver[] = [
     element: ".boot__id .mark",
     property: "color",
     reason: "the mark is the agent's amber (D-054 item 2); the boards draw it in the text colour",
-    match: { selector: ".boot__id .mark", properties: ["color"] },
+    match: { selector: ".boot__id .mark", properties: ["color", "webkitTextFillColor"] },
     approvedBy: "the owner, D-054",
     approvedOn: "2026-12-04",
   },
