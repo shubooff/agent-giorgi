@@ -8,7 +8,7 @@ The build follows the agent-v18 design (D-027, the restart of 2026-12-01), with 
 
 **Milestone B — Base** is done except two issues: B-7 (#100, the owner's) and #73 (wire `check:routes` into CI and drop `ci.yml`'s dead `check:rules` guard, a `.github/` task). Of B-7, #93 is merged and the project's workflows "Item closed" and "Pull request merged" are on (every closed issue in the project is at Done; the latest reached it within seconds of closing); what remains is `CONTACT_TO` in Vercel, the Resend key's local test send once S-5 exists, and the optional "Automatically delete head branches".
 
-**Milestone U — The board on replay**: every roadmap task is closed, U-1 to U-15. The deep QA pass, U-14, ran on 2026-12-04 (`docs/log/2026-12-04-qa-u.md`) and filed six findings; batch b-16 fixed five of them (#190 to #194). Open in U: #195 (a design-suite axe test that hung once), #187 (a flaky live-region test), #197 (the screen-reader pass the QA pass cut), #184 (the owner's: publish b-13's and b-14's design changes to the claude.ai artifacts), and #204 (this housekeeping).
+**Milestone U — The board on replay**: every roadmap task is closed, U-1 to U-15. The deep QA pass, U-14, ran on 2026-12-04 (`docs/log/2026-12-04-qa-u.md`) and filed six findings; batch b-16 fixed five of them (#190 to #194). Open in U: #195 (a design-suite axe test that hung once), #187 (a flaky live-region test), #197 (the screen-reader pass the QA pass cut), #184 (the owner's: publish b-13's and b-14's design changes to the claude.ai artifacts), #207 (run the design suite in CI, a `.github/` task that goes to `main` alone, like #73), and #204 (this housekeeping).
 
 Batches `batch/b-2` to `batch/b-16` are in `main` (b-16 as 42ba0c1). Since b-10:
 
@@ -21,7 +21,7 @@ Batches `batch/b-2` to `batch/b-16` are in `main` (b-16 as 42ba0c1). Since b-10:
 - **b-16** (#198): #190 to #194, five of the pass's findings.
 - **b-17** (#205): #204, housekeeping after milestone U (docs, roadmap, status and the project's Origin field), which the owner asked for on 2026-12-05.
 
-**The current batch is `batch/b-17`.** Next: close milestone U (#195, #187, #197, and #184 with the owner), then milestone S, whose tasks touch `/api/agent` and `/api/contact` and form batches of their own (D-034).
+**The current batch is `batch/b-17`.** Next: close milestone U (#195, #187, #197, #207, and #184 with the owner), then milestone S, whose tasks touch `/api/agent` and `/api/contact` and form batches of their own (D-034).
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 
@@ -63,10 +63,10 @@ Chromium only, everywhere below: Safari and Firefox have not run, and no screen 
 
 | Claim | How |
 |---|---|
-| CI is green on `main` | `static`, `test`, `browser` and the Vercel deployment passed on `main` at `42ba0c1` (run 47435588366, 2026-12-04): lint, format, type-check, secrets, `check:rules` and the workflow check; the unit tests; an unflagged build, then the flagged build and the browser suite. Not in CI: `check:routes` (#73), the design suite and the two design checks (the commit hook runs those). |
+| CI is green on `main` | `static`, `test`, `browser` and the Vercel deployment passed on `main` at `42ba0c1` (run 47435588366, 2026-12-04): lint, format, type-check, secrets, `check:rules` and the workflow check; the unit tests; an unflagged build, then the flagged build and the browser suite. Not in CI: `check:routes` (#73), the design suite (#207) and the two design checks (the commit hook runs those). |
 | `pnpm check` and `check:rules` pass | Run by this housekeeping session on 2026-12-05, on its branch of `batch/b-17`, whose application code is `main`'s at `42ba0c1`: `corepack pnpm check` (lint, format, type-check, 810 unit tests in 39 files) and `check:rules` pass (`docs/log/2026-12-05-204-housekeeping.md`). b-16's fixes reported the same 810 on `ca7c1de`. |
 | Every active board matches (spec 08 §5.1 and §5.4) | `pnpm test:design --build` over the 24 boards against a flagged local production build: 219 passed in 58.7 s on `ca7c1de` (b-16's fixes log), and 219 passed in 58.8 s on this session's branch on 2026-12-05 (`--build --port 3371 --boards-port 4371`). Pixels (§5.2) and motion (§5.3) are not built; U-10's `tests/e2e/motion.spec.ts` reads the tickets' timings against the motion tokens in CI's `browser` job. |
 | Rule 19: no test route in an unflagged build | `pnpm check:routes --build` on `ca7c1de`: 11 of 11 assertions (b-16's fixes log). Not in CI (#73). |
 | Milestone U's deep pass | U-14 on 2026-12-04 (`docs/log/2026-12-04-qa-u.md`), at `2d7554b`: boards, axe (0 serious or critical), keyboard and the exploratory session on a local flagged build; performance on the production alias, standing in for the preview behind Vercel Authentication by a decision for that pass. Lighthouse 13.6.0, mobile preset, median of three: LCP 0.94 s against 2.0 s, CLS 0.004 against 0.05; `/` transferred 222,019 bytes of JavaScript, the number W-4's budget starts from. |
-| Every project item has its Origin, and closed issues reach Done by themselves | Read from the project through GraphQL on 2026-12-05: 63 items, 41 `Roadmap` and 22 `Found` (#204 among them), none without Origin; every closed issue's Status is Done, and the five closed last (#190 to #194) reached it 3 to 7 seconds after closing. |
+| Every project item has its Origin, and closed issues reach Done by themselves | Read from the project through GraphQL on 2026-12-05: 64 items, 41 `Roadmap` and 23 `Found` (#204 and #207 among them; re-read by the batch's review), none without Origin; every closed issue's Status is Done, and the five closed last (#190 to #194) reached it 3 to 7 seconds after closing. |
 | AI SDK 7 emits `start-step` and `finish-step` (with `usage`) | Context7, `ai@7.0.0` documentation, 2026-12-01. Not run: S-1 runs it. |

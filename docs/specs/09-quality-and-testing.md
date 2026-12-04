@@ -31,7 +31,7 @@ lefthook (spec 00 §1) runs `format` and `lint` on staged files and the two desi
 | `static`: workflow rules, lint, format check, type-check, secrets, `check:rules` | CI, every push, required | about 1 min |
 | `test`: `pnpm test` — unit and contract tests, the rule fixtures, trace validation | CI, every push, required | about 1 min |
 | `browser`: `pnpm build`, then the browser smoke (`pnpm test:e2e`) and the byte budget read from that build | CI, every push | at most 3 min |
-| the touched design boards, `pnpm test:design --board <id>` | local, the author; CI's `browser` job once a `.github/` task wires it in (spec 08 §5.6's timing exists since #151) | at most 2 min a board |
+| the touched design boards, `pnpm test:design --board <id>` | local, the author; CI's `browser` job once a `.github/` task wires it in (#207; spec 08 §5.6's timing exists since #151) | at most 2 min a board |
 | job overhead: checkout, Node, `pnpm install --frozen-lockfile`, the build, the Chromium download | CI | not counted: paid per job, and no cap on it would be honest |
 
 **"About a minute" is the owner's preference and an allocation, not a measurement.** No job has run against application code since the restart. B-2 records the first real figures in its session log and here; if `static` or `test` grows past about two minutes, the cut is named in spec 10, not made silently.
