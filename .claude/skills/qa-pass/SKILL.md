@@ -108,20 +108,32 @@ Two findings this step produces that the suite does not report as failures:
 
 ## Step 2 — Accessibility and keyboard — 7 minutes
 
-axe on every state. The states are on the **local** build, because their route does not exist on the deployed site; `/` is checked on the deployed site too, since it is what a visitor actually gets (`/resume` joins it once W builds it).
+axe on every state. The states are on the **local** build, because their route does not exist on the deployed site; `/` and its MCP tab are checked on the deployed site too, since they are what a visitor actually gets (`/resume` joins them once W builds it). Set the viewport for each width explicitly; a record without its width cannot say which width passed.
 
 ```bash
-# local: the eight states and /e2e/states, at 1440 and again at 390
-for S in boot idle welcome running answer trace mcp colophon; do
-  $AB open "$LOCAL/?state=$S"; $AB wait 1500
-  $AB a11y --json | jq -c --arg s "$S" '{s:$s, counts:.data.counts,
-    v:[.data.violations[]|{id,impact,n:(.nodes|length)}]}' >> "$OUT/reports/a11y-local.jsonl"
+# local: the eight states and /e2e/states, at 1440 and at 390; each record names its width
+for W in "1440 900" "390 844"; do
+  w=${W% *}; h=${W#* }
+  $AB set viewport $w $h
+  for S in boot idle welcome running answer trace mcp colophon e2e-states; do
+    if [ "$S" = e2e-states ]; then U="$LOCAL/e2e/states"; else U="$LOCAL/?state=$S"; fi
+    $AB open "$U"; $AB wait 1500
+    $AB a11y --json | jq -c --arg s "$S" --arg w "$w" '{s:$s, w:($w|tonumber), counts:.data.counts,
+      v:[.data.violations[]|{id,impact,n:(.nodes|length)}]}' >> "$OUT/reports/a11y-local.jsonl"
+  done
 done
-$AB open "$LOCAL/e2e/states"; $AB a11y --json | jq -c '{s:"e2e-states", v:[.data.violations[]|{id,impact}]}' \
-  >> "$OUT/reports/a11y-local.jsonl"
-# deployed: what a visitor gets (/resume, /llms.txt and /api/mcp come with milestones S and W)
-$AB open "$PREVIEW/"; $AB wait 2500
-$AB a11y --json | jq -c '{s:"/", v:[.data.violations[]|{id,impact}]}' >> "$OUT/reports/a11y-preview.jsonl"
+# deployed: what a visitor gets, / and its MCP tab, at both widths
+# (/resume, /llms.txt and /api/mcp come with milestones S and W)
+for W in "1440 900" "390 844"; do
+  w=${W% *}; h=${W#* }
+  $AB set viewport $w $h
+  $AB open "$PREVIEW/"; $AB wait 2500
+  $AB a11y --json | jq -c --arg w "$w" '{s:"/", w:($w|tonumber), counts:.data.counts,
+    v:[.data.violations[]|{id,impact,n:(.nodes|length)}]}' >> "$OUT/reports/a11y-preview.jsonl"
+  $AB click '#tab-mcp'; $AB wait 1000
+  $AB a11y --json | jq -c --arg w "$w" '{s:"/ MCP tab", w:($w|tonumber), counts:.data.counts,
+    v:[.data.violations[]|{id,impact,n:(.nodes|length)}]}' >> "$OUT/reports/a11y-preview.jsonl"
+done
 ```
 
 The result is under `.data` (`violations`, `incomplete`, `counts`, `axeVersion`); an empty `violations` with `counts.passes` above zero is a real pass, not a parse miss. Serious and critical violations are findings; moderate ones are a list in the report, not issues, unless the owner asks.
