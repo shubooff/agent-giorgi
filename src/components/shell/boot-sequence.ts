@@ -69,6 +69,12 @@ export function createSequence(deps: Deps): {
   // attribute after the assembly. The overlay is `off` from `boot-fade` on while the assembly still
   // runs, so the overlay's phase cannot say this (review of batch b-16, finding 1).
   let running = false;
+  // A cut during `play` sets the once-per-tab key a microtask later, and the same instance's next
+  // mount cancels it. Strict Mode's cleanup and second mount run in one synchronous pass, so its
+  // synthetic cut never sets the key before the boot has played; a real cut has no such mount and
+  // sets it (review of batch b-16, finding 5). The attribute and `bootSeen` still change at once,
+  // so a new island that mounts in the same commit shows the board (finding 1).
+  let seenPending = false;
   const listeners = new Set<() => void>();
 
   const show = (next: View): void => {
@@ -135,9 +141,16 @@ export function createSequence(deps: Deps): {
     const { phase } = view;
     if (running) {
       running = false;
-      markSeen();
       setBoot(null);
       cut = phase === "play";
+      if (cut) {
+        seenPending = true;
+        queueMicrotask(() => {
+          if (!seenPending) return;
+          seenPending = false;
+          markSeen();
+        });
+      } else markSeen();
     } else if (phase !== "still") return;
     deps.setUi({ bootSeen: true });
     show(OFF);
@@ -163,6 +176,7 @@ export function createSequence(deps: Deps): {
       const state = document.documentElement.getAttribute("data-boot");
       const resume = cut;
       cut = false;
+      seenPending = false;
       if (state === "hold") show({ phase: "hold", shown: BOOT_FRAME.lines });
       else if (state === "" || state === "play" || resume) play();
       else deps.setUi({ bootSeen: true });

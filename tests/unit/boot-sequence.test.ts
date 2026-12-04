@@ -82,7 +82,7 @@ describe("the boot sequence", () => {
 // #192: a cleanup before the sequence ends leaves <html> where the board shows, with the boot
 // marked seen, as the end of the sequence would.
 describe("an unmount before the sequence ends", () => {
-  it("during play clears data-boot, sets the key and marks the boot seen", () => {
+  it("during play clears data-boot, sets the key and marks the boot seen", async () => {
     stubPage("");
     const boot = sequence();
     const cleanup = boot.mount();
@@ -90,6 +90,9 @@ describe("an unmount before the sequence ends", () => {
     expect(boot.view()).toEqual({ phase: "play", shown: 4 });
     cleanup();
     expect(attribute).toBeNull();
+    expect(ui.bootSeen).toBe(true);
+    // The key follows a microtask later, unless the same instance mounts again first (finding 5).
+    await Promise.resolve();
     expect(storage.get(BOOT_KEY)).toBe("1");
     expect(ui.bootSeen).toBe(true);
     expect(boot.view().phase).toBe("off");
@@ -229,6 +232,40 @@ describe("a development double mount", () => {
     expect(storage.get(BOOT_KEY)).toBe("1");
     expect(ui.bootSeen).toBe(true);
     expect(ui.drawerOpen).toBe(true);
+  });
+
+  // Review of batch b-16, finding 5: the synthetic cleanup between the two mounts is no cut, so it
+  // leaves the once-per-tab key unset; a reload during that boot plays it again. The key is set
+  // when the boot ends, as in production.
+  it("leaves the key unset until the boot ends", async () => {
+    stubPage("");
+    const boot = sequence();
+    const cleanup = boot.mount();
+    cleanup();
+    boot.mount();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(storage.has(BOOT_KEY)).toBe(false);
+    vi.advanceTimersByTime(holdEndsAt(LINES) - 1);
+    await Promise.resolve();
+    expect(storage.has(BOOT_KEY)).toBe(false);
+    expect(attribute).toBe("play");
+    vi.advanceTimersByTime(1);
+    expect(storage.get(BOOT_KEY)).toBe("1");
+    expect(attribute).toBe("assemble");
+  });
+
+  it("still sets the key at a real cut after the double mount", async () => {
+    stubPage("");
+    const boot = sequence();
+    boot.mount()();
+    const cleanup = boot.mount();
+    vi.advanceTimersByTime(lineAt(2));
+    cleanup();
+    await Promise.resolve();
+    expect(storage.get(BOOT_KEY)).toBe("1");
+    expect(attribute).toBeNull();
+    expect(ui.bootSeen).toBe(true);
   });
 
   it("on a page whose key is set shows the board both times", () => {
