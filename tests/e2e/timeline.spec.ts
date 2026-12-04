@@ -507,3 +507,35 @@ test.describe("without JavaScript", () => {
     });
   }
 });
+
+// Review of batch b-13, finding 4 (D-061 item 1): lanes that stop scrolling while they hold focus
+// keep their tab stop, so focus never drops to the body; they give it up when focus leaves.
+test("the focused lanes keep focus when a resize stops them scrolling, and lose the stop on blur", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto("/?state=answer");
+  const lanes = lanesFigure(page);
+  await expect(lanes).toHaveAttribute("tabindex", "0");
+  await tabPastAsk(page);
+  await expect(lanes).toBeFocused();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeLessThanOrEqual(1);
+  // Give the observer a frame to measure, then focus is still on the lanes.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+  await expect(lanes).toBeFocused();
+  await expect(lanes).toHaveAttribute("tabindex", "0");
+
+  // Tab away: the stop goes, and Shift+Tab back from the first tool card skips the lanes.
+  await page.keyboard.press("Tab");
+  await expect(page.locator(firstTool).first()).toBeFocused();
+  await expect(lanes).not.toHaveAttribute("tabindex");
+  await page.keyboard.press("Shift+Tab");
+  await expect(lanes).not.toBeFocused();
+  expect(
+    await page.evaluate((selector) => document.activeElement?.closest(selector) !== null, ask),
+  ).toBe(true);
+});

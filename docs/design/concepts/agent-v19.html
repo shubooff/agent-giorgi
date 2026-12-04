@@ -1050,10 +1050,11 @@ function renderRun() {
    named by the meta line while a run is drawn; the empty sentence speaks for itself. */
 function lanesFocus() {
   var el = $('run-lanes'); if (!el) return;
-  if (el.scrollHeight - el.clientHeight > 1) el.tabIndex = 0; else el.removeAttribute('tabindex');
+  /* lanes that hold focus keep their stop until focus leaves them, so a resize never drops focus to the body */
+  if ((RUNV && el.scrollHeight - el.clientHeight > 1) || document.activeElement === el) el.tabIndex = 0; else el.removeAttribute('tabindex');
   if (RUNV) el.setAttribute('aria-labelledby', 'run-meta'); else el.removeAttribute('aria-labelledby');
 }
-new ResizeObserver(lanesFocus).observe($('run-lanes'));
+new ResizeObserver(lanesFocus).observe($('run-lanes')); $('run-lanes').addEventListener('blur', lanesFocus);
 /* Places the timeline on a clock. With no stage clock it is the last event's atMs (spec 02 §8); while the stage
    clock runs it eases toward the next event's atMs and never past it (D-053). Every label is a measured time. */
 var RUNV = null;

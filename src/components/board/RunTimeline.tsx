@@ -21,8 +21,9 @@ import { TimelineView } from "./TimelineView";
 //
 // The lanes take focus only while they scroll (#177, D-061). How tall their content is depends on
 // the number of rows and the row height in CSS, and how tall their box is on the viewport, so they
-// are measured when the rows change and whenever the box resizes. That is UI state about the box,
-// never shown as telemetry; the server renders no tab stop, and with no run the lanes never scroll.
+// are measured when the rows change and whenever the box resizes, and the stop stays while the
+// lanes hold focus and goes when focus leaves them. That is UI state about the box, never shown as
+// telemetry; the server renders no tab stop, and with no run the lanes never scroll.
 export function RunTimeline(props: { readonly ui: AgentConfig["ui"]["timeline"] }): ReactNode {
   const timeline = useLanes();
   const stage = useStageSnapshot();
@@ -35,12 +36,20 @@ export function RunTimeline(props: { readonly ui: AgentConfig["ui"]["timeline"] 
     const lanes = lanesRef.current;
     if (lanes === null) return undefined;
     // With no run the lanes never scroll (the CSS sees to it); as a guard, the empty drawing is
-    // never a tab stop whatever the box measures.
-    const measure = (): void => setFocusable(rows > 0 && scrollsByKeyboard(scrollBoxOf(lanes)));
-    measure();
-    const observer = new ResizeObserver(measure);
+    // never a tab stop whatever the box measures. Lanes that hold focus keep their stop until focus
+    // leaves them, so a resize that stops them scrolling never drops focus to the body (D-061).
+    const measure = (focused: boolean): void =>
+      setFocusable(focused || (rows > 0 && scrollsByKeyboard(scrollBoxOf(lanes))));
+    const remeasure = (): void => measure(document.activeElement === lanes);
+    const blurred = (): void => measure(false);
+    remeasure();
+    const observer = new ResizeObserver(remeasure);
     observer.observe(lanes);
-    return () => observer.disconnect();
+    lanes.addEventListener("blur", blurred);
+    return () => {
+      observer.disconnect();
+      lanes.removeEventListener("blur", blurred);
+    };
   }, [rows]);
   return <TimelineView ui={props.ui} view={view} focusable={focusable} lanesRef={lanesRef} />;
 }
