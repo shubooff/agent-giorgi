@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ErrorIcon } from "@/components/shell/ErrorIcon";
 import { Mark } from "@/components/shell/Mark";
+import { TypedText } from "./TypedText";
 import type { CardView, GateCard } from "@/lib/run/selectors";
 import type {
   AgentConfig,
@@ -59,6 +60,8 @@ export type AgentView = {
   readonly steps: Readonly<Record<LoopStep, LoopStepStatus>>;
   readonly round: string;
   readonly think: string;
+  // How much of the think line is typed so far (D-053 item 4); the whole line when absent.
+  readonly thinkShown?: string;
   readonly meter: string;
 };
 
@@ -93,7 +96,7 @@ export function AgentCardView(props: {
       </div>
       <div className="agent__f">
         <span className="think type-think" data-part="think">
-          {view.think}
+          <TypedText text={view.think} shown={view.thinkShown ?? view.think} />
         </span>
         <span className="type-mono-badge" data-part="meter">
           {view.meter}

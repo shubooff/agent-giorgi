@@ -50,6 +50,7 @@ import {
   traceCount,
 } from "./selectors";
 import type { CallState, RunState } from "./state";
+import { acceptedSince } from "./wires";
 
 export {
   type AnswerEvent,
@@ -267,9 +268,25 @@ export function useAnnouncements(words: AnnounceWords): Announcements {
   return runAnnouncements(useEvents(), words);
 }
 
-export function useTicketEvents(): { event: AgentEvent | null; index: number } {
-  return useRunShallow((run) => ({
-    event: run.events.at(-1) ?? null,
-    index: run.events.length - 1,
-  }));
+// The events that start tickets (spec 02 section 11.2). A ticket starts once per accepted event, so
+// the island needs every event the reducer accepted, in order, even when a source applies several
+// within one render (the state route's instant pacer does): the listener runs synchronously inside
+// `apply`, like `useRunTransition`, with only the newly accepted events (`acceptedSince`).
+// `restarted` is true for a new run, whose whole log it then gets.
+export type TicketListener = (
+  accepted: readonly AgentEvent[],
+  run: RunState,
+  restarted: boolean,
+) => void;
+
+export function useTicketEvents(listener: TicketListener): void {
+  const { store } = useRunContext();
+  useEffect(
+    () =>
+      store.subscribe((next, previous) => {
+        const change = acceptedSince(next.run, previous.run);
+        if (change !== null) listener(change.accepted, next.run, change.restarted);
+      }),
+    [store, listener],
+  );
 }

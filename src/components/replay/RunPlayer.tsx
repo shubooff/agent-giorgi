@@ -10,6 +10,8 @@ import {
 } from "react";
 import { createPlayer, ownRunId, type Player } from "@/lib/replay/player";
 import { loadTrace, runErrorEvent } from "@/lib/replay/load";
+import { viewportPacing } from "@/lib/replay/pacer";
+import { useStage } from "@/lib/replay/stage-store";
 import { type QueryFixtures, querySource } from "@/lib/replay/query-source";
 import { useApply } from "@/lib/run/store";
 import { type TraceMeta, traceMetaOf, useSetTraceMeta } from "@/components/shell/trace-meta";
@@ -36,8 +38,12 @@ export function RunPlayer(props: {
 }): ReactNode {
   const apply = useApply();
   const setMeta = useSetTraceMeta();
-  // The pacer is chosen per run, from the width and motion setting when the run starts.
-  const [player] = useState(() => createPlayer({ apply }));
+  // The stage clock and the typing follow this player's runs only (D-053, D-056): the state route's
+  // own player is instant and tells the stage nothing, so a fixture state shows no clock.
+  const stage = useStage();
+  // The pacer is chosen per run, from the width and motion setting when the run starts, and tells
+  // the stage of each wait it decides.
+  const [player] = useState(() => createPlayer({ apply, onSchedule: stage.schedule }));
   // Each start takes a ticket. A query's trace loads before it plays, so a later start, made while
   // it loads, must win: a load that finishes after a newer start plays nothing.
   const [tickets] = useState(createTickets);
@@ -45,10 +51,16 @@ export function RunPlayer(props: {
   // writing to a store nothing shows (spec 03 section 2).
   useEffect(() => () => player.cancel(), [player]);
 
+  // A run begins on the stage with the motion setting its pacer's table is chosen from.
+  const begin = (trace: Trace): ReturnType<Player["play"]> => {
+    stage.begin(!viewportPacing().reducedMotion);
+    return player.play(trace);
+  };
+
   const play: Play = (trace, meta) => {
     tickets.take();
     setMeta(meta);
-    return player.play(trace);
+    return begin(trace);
   };
 
   const playQuery: PlayQuery = (queryId) => {
@@ -60,11 +72,12 @@ export function RunPlayer(props: {
         // shows the loader's message as a run of its own, with a runId from the play count, so the
         // reducer takes it after a finished run too (spec 03 section 2, D-049).
         player.cancel();
+        stage.clear();
         apply(runErrorEvent(loaded.message, ownRunId(queryId)));
         return;
       }
       setMeta(traceMetaOf(loaded.trace));
-      void player.play(loaded.trace);
+      void begin(loaded.trace);
     });
   };
 

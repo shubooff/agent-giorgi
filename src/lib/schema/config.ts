@@ -139,6 +139,14 @@ export const UiSchema = z.strictObject({
       .length(LoopStepSchema.options.length),
   }),
   timeline: z.strictObject({ title: copy(32), idle: copy(32), empty: copy(160) }),
+  // The words a ticket draws besides the event's own fields (spec 02 §11.2): the question and answer
+  // tickets' titles and the call and result tags, which follow `#n`.
+  tickets: z.strictObject({
+    question: copy(16),
+    answer: copy(16),
+    call: copy(8),
+    result: copy(8),
+  }),
   tools: HeadingSchema,
   drawer: z.strictObject({
     label: copy(80),

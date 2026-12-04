@@ -61,8 +61,9 @@ export function drawerOnRun(next: RunMoment, previous: RunMoment): DrawerMove | 
   return null;
 }
 
-// The run's first card opens it on the Answer tab if it is closed (spec 07 section 4.1). `before`
-// and `after` are the current run's card counts.
-export function drawerOnCards(before: number, after: number, open: boolean): DrawerMove | null {
-  return before === 0 && after > 0 && !open ? { drawerOpen: true, tab: "answer" } : null;
+// The run's answer reaching the drawer opens it on the Answer tab if it is closed (spec 07 section
+// 4.1): when the answer ticket lands, or at the first card where no ticket flies. The wires raise
+// it once per run, on its first card (`firstCard()` in `src/lib/run/wires.ts`).
+export function drawerOnAnswer(open: boolean): DrawerMove | null {
+  return open ? null : { drawerOpen: true, tab: "answer" };
 }

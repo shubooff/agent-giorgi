@@ -18,6 +18,7 @@ Every duration and easing is named here by its token and never by a bare number 
   <main class="board" data-region="board" data-run="idle">
     <h1 class="sr-only">                                           config.identity.name
     <svg class="wires" aria-hidden="true">                         client: Wires (section 11)
+    <div class="tickets" aria-hidden="true">                       client: Wires' tickets; z-index puts them over the columns, under the drawer
     <section data-region="context" aria-label="What the agent always knows">  7 context cards
     <div class="mid">
       <section data-region="ask" aria-label="Ask">                  spec 03 §3
@@ -26,7 +27,6 @@ Every duration and easing is named here by its token and never by a bare number 
       <section data-region="timeline" aria-label="Run timeline">
     <section data-region="tools" aria-label="Tools: the portfolio">  6 tool cards
     <section data-region="drawer" data-drawer="closed">            frame here, tabs in spec 03 §5
-    <div class="tickets" aria-hidden="true">                       client: Wires' tickets
     <div data-part="live-region" aria-live="polite">               client: LiveRegion, spec 03 §7.2
   </main>
   <div data-region="boot" aria-hidden="true" hidden>               client: BootOverlay (section 12)
@@ -72,6 +72,10 @@ This section is the single definition. Specs 03, 07, 08 and 09 and both project 
 | `data-command` | each command chip | the command, for example `/whoami` |
 | `data-lane` | each timeline row | `gate`, `context`, `agent`, `tools-<n>`, `events`; the lanes `<figure>` and the last tick carry `data-open` while the run is live (D-044) |
 | `data-seg` | each timeline segment | `gate`, `context`, `plan`, `read`, `compose`, `tool`, `hitl`; an open one carries `data-open`, one closed by a `tool-error` or left open when the run ended carries `data-error` (D-044) |
+| `data-wire` | each wire's `<path>`, and each ticket on it | the wire's key (section 11.1): `ctx-<key>`, `guard`, `tool-<tool>`, `answer` (D-055) |
+| `data-lit` | each lit wire and trail over a wire (section 11.2) | the wire's key, as `data-wire` |
+| `data-ticket` | each ticket (`data-part="ticket"`) | `question`, `context`, `call`, `result`, `answer`, `heartbeat` (D-055) |
+| `data-dot` | the dot of a labelled ticket, its own element under every label (section 11.2) | the ticket's kind, as `data-ticket` (D-055) |
 
 There is no `data-source` or `data-mode` on the root: only the badge knows whether a run is a replay (rule 4).
 
@@ -131,21 +135,21 @@ Each island subscribes to one slice through one selector hook (section 9) and wr
 | `ReplayBadge` | `src/components/shell/ReplayBadge.tsx` | `useRunMode()` and the trace envelope (spec 03 §2) | the badge text; the only reader of the mode (rule 4) |
 | `ContextCardState` | `src/components/board/ContextCardState.tsx` | `useContextCard(key)` | one card's `data-s` and line |
 | `GateState` | `src/components/board/GateState.tsx` | `useGate()` and the UI store's ask text | the gate's `data-s`, each check's `data-pass`, the verdict |
-| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, `useThinkLine()` (the run-error's message; the answer accumulator's text for the current step while the run is `running`, D-045) | the four steps' `data-s`, the counter, the think line, the meter |
+| `LoopState` | `src/components/board/LoopState.tsx` | `useLoop()`, `useStepCounter()`, `useMeter()`, `useThinkLine()` (the run-error's message; the answer accumulator's text for the current step while the run is `running`, D-045); the stage's typing switch (`useStageTyping()`, `useTyped()`, D-053, D-056; not the whole snapshot, which changes on every frame of the clock) | the four steps' `data-s`, the counter, the think line (typed while a paced run is `running`), the meter |
 | `ToolCardState` | `src/components/board/ToolCardState.tsx` | `useToolCard(tool)` | one card's `data-s` and line |
-| `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes(answer)` | the rows, segments, ticks, axis and meta, drawn by `drawTimeline()` (`src/lib/run/timeline.ts`) through `TimelineView`, which `/e2e/states` renders too |
+| `RunTimeline` | `src/components/board/RunTimeline.tsx` | `useLanes(answer)`; the stage clock (`useStageSnapshot()`, D-056) | the rows, segments, ticks, axis and meta, drawn by `drawTimeline()` (`src/lib/run/timeline.ts`) through `TimelineView`, which `/e2e/states` renders too; between two released events, at the stage time (`atStage()`, section 8) |
 | `AnswerPane`, `TracePane` | `src/components/drawer/AnswerPane.tsx`, `TracePane.tsx` | spec 03 §6 and §7 | their panels |
 | `CopyButton` | `src/components/drawer/CopyButton.tsx` | — (its own copied state); the UI store's `announce` | the MCP tab's Copy button: writes the install command to the clipboard and says `Copied` for `fast` plus a hold, and announces it through the live region, only after the write resolved (spec 03 §5.4, D-052) |
 | `McpReplay` | `src/components/drawer/McpReplay.tsx` | `useMcpCall()` | the MCP tab's "Replay an MCP call", which plays the featured MCP query through `usePlayQuery()`, and the recorded call under it (spec 03 §5.4, spec 05 §6, D-052) |
 | `AskBox`, `DrawerTabs` | `src/components/ask/AskBox.tsx`, `src/components/drawer/DrawerTabs.tsx` | the UI store; spec 03 | the ask box, the drawer's state |
 | `BootOverlay` | `src/components/shell/BootOverlay.tsx` | the UI store's `bootRequest`; the run store's status, read when a replay is asked for | section 12; writes `bootSeen`, `data-boot` on `<html>`, and opens the drawer on the welcome pane after an assembly |
 | `BootReplay` | `src/components/shell/BootReplay.tsx` | — | the top bar's brand button: calls `requestBoot()` (section 12) |
-| `Wires` | `src/components/board/Wires.tsx` | `useTicketEvents()` and the rendered boxes | section 11 |
+| `Wires` | `src/components/board/Wires.tsx` | `useTicketEvents(listener)`, `useAnswerTransition()` (the answer ticket), the run status and the rendered boxes | the wires, lit wires, trails, tickets and heartbeat of section 11 (D-055) |
 | `LiveRegion` | `src/components/board/LiveRegion.tsx` | `useAnnouncements(words)` and the UI store's `announcement` | the page's one `aria-live` region: one paragraph per announcement (spec 03 §7.2, D-051) |
-| `RunPlayer` | `src/components/replay/RunPlayer.tsx` | — (renders nothing of its own; wraps the page) | holds the page's one player, runs traces through the pacer into `apply` and writes the badge's envelope (spec 03 §1); the controls that start a run call `usePlayTrace()` |
+| `RunPlayer` | `src/components/replay/RunPlayer.tsx` | — (renders nothing of its own; wraps the page) | holds the page's one player, runs traces through the pacer into `apply` and writes the badge's envelope (spec 03 §1); tells the stage when a paced run begins and passes it each wait the pacer decides (`onSchedule`, section 10.1, D-056); the controls that start a run call `usePlayTrace()` |
 | `FixtureRunner` | `src/components/replay/FixtureRunner.tsx` | — (renders nothing) | the test-only state route (spec 03 §9) |
 
-**`'use client'` appears in these files and nowhere else** (rule 9), plus the four store modules the islands share: `src/lib/run/store.ts`, `src/lib/ui/store.ts`, `src/lib/run/answer.ts` and `src/components/shell/trace-meta.ts` (the trace's envelope, which the player writes and the badge reads, spec 03 §2). `scripts/check-rules.mjs` holds the same list as `CLIENT_FILES`; a new island changes this table and that list in one pull request. Every other component is a Server Component.
+**`'use client'` appears in these files and nowhere else** (rule 9), plus the five store modules the islands share: `src/lib/run/store.ts`, `src/lib/ui/store.ts`, `src/lib/run/answer.ts`, `src/components/shell/trace-meta.ts` (the trace's envelope, which the player writes and the badge reads, spec 03 §2) and `src/lib/replay/stage-store.ts` (the stage of section 8, D-056). `scripts/check-rules.mjs` holds the same list as `CLIENT_FILES`; a new island changes this table and that list in one pull request. Every other component is a Server Component.
 
 ### 4.3 Without JavaScript
 
@@ -377,7 +381,9 @@ Segment = { kind: 'gate' | 'context' | 'plan' | 'read' | 'compose' | 'tool' | 'h
 4. **tools** — one bar per `tool-call`, from its `atMs` to the `atMs` of its `tool-result` or `tool-error`, labelled `#n <tool>`, keyed `tools-1`, `tools-2`, … from 1. Bars are packed greedily: a call goes in the first lane whose last bar ended at or before its start, and a new lane opens otherwise; an open bar never ends. The first lane is labelled `tools`, the others are unlabelled. A `draft_contact` bar has kind `hitl` and ends at its `approval-request`: the draft is the tool's work, and the human's time deciding is not run time.
 5. **events** — one tick per event it is given, at its `atMs`. The island passes the run store's events and the answer accumulator's `text-delta` and `block` events merged in `seq` order by `bySeq(run, answer)`, as the boards tick them (D-044); no segment reads the answer channel. `useLanes()` reads the accumulator itself, the current run's events only (#157, D-045).
 
-**Axis.** While the run is live, `axisMs = max(1500, nowMs × 1.12)`; once it is done, `max(1000, totalMs ?? nowMs)` (v18's constants, which are layout values, not timings). `nowMs` is the last released event's `atMs`, never the wall clock, so an open segment is drawn to the last thing that happened. The axis shows `0 ms`, `axisMs / 2` and `axisMs`.
+**Axis.** While the run is live, `axisMs = max(1500, nowMs × 1.12)` (`liveAxisMs()`); once it is done, `max(1000, totalMs ?? nowMs)` (v18's constants, which are layout values, not timings). In the model `nowMs` is the last released event's `atMs`, never the wall clock. The axis shows `0 ms`, `axisMs / 2` and `axisMs`.
+
+**Stage time** (D-053 item 2, D-056). `lanes()` stays pure and its model is unchanged; the island draws it at a display time. Between two released events a paced replay runs a **stage clock** that moves linearly from the last released event's `atMs` toward the next one's over the pacer's wait for it (section 10.1), and never past it: `atStage(timeline, ms)` (`src/lib/run/timeline.ts`) sets `nowMs` to that time and `axisMs` to `liveAxisMs()` of it, so the open segments grow to it, the now line and the axis move, and the meta line counts (`running · 1.4 s`). It never moves the timeline back: a time at or before the last released event, a stale clock (from before that event or from an earlier run) or a finished run draws the model as it is (`displayMs()`, `src/lib/replay/stage.ts`). Live, the clock is the real elapsed time added to the last released event's `atMs`, never past the `atMs` of an event received and not yet released (`follow`; the live adapter, S-1, schedules it). The clock lives in the stage (`src/lib/replay/stage-store.ts`), which is neither the run store nor the UI store and never reaches the reducer (rule 2). There is no clock under reduced motion, in a fixture state (the state route plays through its own instant player and never tells the stage) or after the run: the timeline is then drawn at the last released event's `atMs`.
 
 **Events after `run-finish`** (the contact run's approval and send) are not on the timeline: the axis ends at `run-finish`, or at `run-error`, the first terminal event. They are in the Trace tab.
 
@@ -385,16 +391,16 @@ Segment = { kind: 'gate' | 'context' | 'plan' | 'read' | 'compose' | 'tool' | 'h
 
 | | While live | Done |
 |---|---|---|
-| open segments | drawn to `nowMs`, `data-open`, in their signal colour | an open bar (no result) drawn to the end with `data-error`, named `· no result` |
+| open segments | drawn to `nowMs` or the stage time, `data-open`, in their signal colour | an open bar (no result) drawn to the end with `data-error`, named `· no result` |
 | a bar closed by `tool-error` | its dim colour, `data-error` (hitl) | the same, named `· error` |
 | finished segments | their dim colour | their dim colour |
 | the last tick | `data-open` | plain |
-| the now line | at `nowMs` | hidden |
-| meta (`data-part="run-meta"`) | `running · <nowMs>` | `<calls> calls · <totalMs>` (`1 call` for one; `nowMs` after a `run-error`) |
+| the now line | at `nowMs`, or the stage time | hidden |
+| meta (`data-part="run-meta"`) | `running · <nowMs or the stage time>` | `<calls> calls · <totalMs>` (`1 call` for one; `nowMs` after a `run-error`) |
 
 **Rendering.** `RunTimeline` renders rows as a CSS grid; a segment's `left` and `width` are percentages of `axisMs`, so the timeline needs no measuring. A segment is exactly as wide as its duration: its padding never widens a bar past it (D-044), and v19's 3 px floor is the one exception. A label that does not fit is clipped by CSS (`text-overflow: ellipsis`); each segment carries its full text, duration and offsets in `title` and in its accessible name (`role="img"`), for example `#1 get_roles · 380 ms (t 2400–2780 ms)`. The ticks, grid lines, now line and axis are `aria-hidden`. The lanes are a `<figure>` whose caption is the meta line; the ordered, accessible account of the run is the Trace tab (spec 03 §7). A refused run shows the gate row alone.
 
-**Reduced motion** keeps every real timing: the timeline is the same model; only the transitions of segments growing are removed.
+**Reduced motion** keeps every real timing: the timeline is the same model, drawn at each released event with no stage clock between them; only the transitions of segments growing are removed.
 
 ## 9. The stores
 
@@ -426,14 +432,14 @@ apply(event: AgentEvent): void   // reduces; sets nothing when reduce returns th
 | `useEvents()`, `useDropped()` | the log and the count | `TracePane` |
 | `useTraceEvents()` | the run's accepted events and the answer accumulator's `text-delta` and `block` of the same run, by `seq` (`bySeq`) | `TracePane` |
 | `useAnnouncements(words)` | `runAnnouncements()` over the accepted events (spec 03 §7.2) | `LiveRegion` |
-| `useTicketEvents()` | the last accepted event and its index | `Wires` |
+| `useTicketEvents(listener)` | not a selector: a subscription to the run store that calls `listener(accepted, next, restarted)` synchronously with the events each change appended (`acceptedSince()`, `src/lib/run/wires.ts`), or the whole new log after a `run-start` (D-055) | `Wires` |
 | `useApply()` | `apply` | the run player and the contact flow |
 
 A hook that builds an object compares it with `useShallow`, so every object a hook builds is flat, its fields strings, numbers or references taken from run state (`useLoop()` returns `{ phase, plan, call, read, answer }`); a nested fresh object would never compare equal. `useLanes()` selects `events`, merges the answer events it is given, and builds the timeline in the hook body, so it re-runs once per accepted event; the React Compiler memoises it, and no `useMemo` is written by hand.
 
 ### 9.2 The UI store
 
-`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `askUnknown` (a command that ran nothing, spec 03 §3.3), `bootSeen`, `traceView` (`events` or `json`), and two requests the ask box's commands make: `bootRequest`, a number `requestBoot()` increments (the top bar's mark calls it too), which the boot overlay replays on (section 12) and which is the one seam between the boot and the slash commands (D-048), and `drawerRequest` (`{ n, tab, anchor }`), which `requestDrawer(tab, anchor)` sets and the drawer's island opens as the visitor's own open (spec 03 §3.3, D-047). A third, `announcement` (`{ n, text }` or `null`), is what `announce(text)` sets: a sentence for the live region that no run produced (the ask box's live-off hint, and `Copied` after the MCP tab's Copy), which the region adds once per `n` and clears when a run starts (spec 03 §7.2, D-051). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
+`src/lib/ui/store.ts`. What is not telemetry: `drawerOpen`, `tab`, `askText`, `askUnknown` (a command that ran nothing, spec 03 §3.3), `bootSeen`, `traceView` (`events` or `json`), and two requests the ask box's commands make: `bootRequest`, a number `requestBoot()` increments (the top bar's mark calls it too), which the boot overlay replays on (section 12) and which is the one seam between the boot and the slash commands (D-048), and `drawerRequest` (`{ n, tab, anchor }`), which `requestDrawer(tab, anchor)` sets and the drawer's island opens as the visitor's own open (spec 03 §3.3, D-047). A third, `announcement` (`{ n, text }` or `null`), is what `announce(text)` sets: a sentence for the live region that no run produced (the ask box's live-off hint, and `Copied` after the MCP tab's Copy), which the region adds once per `n` and clears when a run starts (spec 03 §7.2, D-051). A fourth, `answerArrival` (`{ n, runId }` or `null`), is what `arriveAnswer(runId)` sets: the wires' island raises it once per run when the answer ticket lands at the drawer, or at the run's first card where no ticket flies, and the drawer's island opens on it, in the same task, when `runId` is still the run store's (section 11.2, spec 07 §4.1; review of batch b-11, finding 1). Components write it directly. **It never holds or shows telemetry**: no count, status or timing of a run is in it, and a component that shows one reads the run store (rule 2). The gate's `N chars` while typing is the one place the UI store's text reaches a run card, and it is shown only while no run is in progress (section 7.3).
 
 ### 9.3 The answer accumulator
 
@@ -446,11 +452,14 @@ A hook that builds an object compares it with `useShallow`, so every object a ho
 ### 10.1 The rule
 
 ```
-wait before event n = max( cost(event n−1), min(atMs[n] − atMs[n−1], gapCapMs) ) / speed
+wait before event n = max( cost(event n−1), min(atMs[n] − atMs[n−1], gapCapMs), hold(event n−1) ) / speed
 ```
 
-- The first event waits nothing. `gapCapMs` is 1200 (D-005), so the cost is a minimum and the recorded pause a maximum: a run never goes faster than it reads, and never slower than it was recorded, beyond the cap.
+- The first event waits nothing. `gapCapMs` is 1600 (D-053 item 3; it was 1200, D-005), so the cost and the hold are minimums and the recorded pause a maximum: a run never goes faster than it reads, and never slower than it was recorded, beyond the cap.
 - `cost` is a property of the event just applied: the choreography it starts must finish before the next event lands.
+- `hold` (`HOLDS`) is the least time an event stays on stage where the model's work could be too quick to see: `run-start` 600, `step-start` 1000, `eval-result` 400; every other event holds nothing (D-053 item 3). It sits in the cost table next to `first` and `later`.
+- Under reduced motion every cost and every hold is 0, so a wait is the capped recorded gap alone.
+- Each wait the pacer decides between two events is reported to `onSchedule({ fromMs, toMs, waitMs })` as it decides it: the last event's `atMs`, the next one's and the wait. The page's player passes the stage's `schedule`, which runs the stage clock of section 8 over it (D-056). The pacer stays the one place a wait is decided; nothing re-derives one.
 - An event the reducer drops still takes its cost; the pacer is upstream of the reducer and does not know.
 - `speed` divides the whole wait. Cancel aborts the pending release and emits nothing more (spec 03 §2).
 - The live adapter's events pass through the same pacer, so a live run reads like a recorded one with no second implementation; a live event that arrives later than its cost is released at once.
@@ -489,7 +498,8 @@ Every cost is a sum of motion tokens, written once as the exported constant `COS
 
 - **Measured after hydration.** The island reads the rendered boxes of the cards (`getBoundingClientRect`, relative to the board) and writes one `<path>` per wire into the SVG. It re-measures on a `ResizeObserver` on the board and when fonts finish loading. There is no layout module: the cards are where CSS put them, and the wires follow.
 - **The wire set**, each with a key: `ctx-<key>` from each context card's right edge to the agent's left edge, spread down it (desktop only); `guard` from the gate's bottom centre to the agent's top centre; `tool-<tool>` from the agent's right edge to each tool card's left edge; `answer` from the timeline's bottom centre to the top of the closed drawer. v18's paths are horizontal cubic curves whose control points sit half the horizontal distance out, at least 24 px; the vertical wires are straight.
-- **Drawing in.** When the board assembles (section 12), each wire draws in by `stroke-dashoffset` over `wire-draw`, one `wire-stagger` apart (v18: 900 ms, 40 ms). Under reduced motion the wires are simply there.
+- **Drawing in.** When the board assembles (section 12), each wire draws in by `stroke-dashoffset` over `wire-draw`, one `wire-stagger` apart (v18: 900 ms, 40 ms), in the order of the wire set above, with `ease-standard`. While the boot covers the board and while it assembles (`html[data-boot]`), the wires and tickets are hidden; the island starts the draw-in when `data-boot` goes from `assemble` to absent. A load without the boot (the key set, the state route) shows the wires at once. Under reduced motion the wires are simply there.
+- Every path has `pathLength="1"`, so a dash offset of 1 is a whole wire at any length. The geometry is pure (`wirePaths()`, `src/lib/run/wires.ts`); the island only measures and writes (D-055).
 
 ### 11.2 Tickets
 
@@ -501,17 +511,23 @@ A ticket is a dot and, where it has one, a label travelling one wire. It is a `<
 | `context-ready` | one dot per wire, no label, staggered | each `ctx-<key>`, in | — | `ticket-short` |
 | `tool-call` | `#n CALL` | `tool-<tool>`, out | the tool name; second line the input as compact JSON, truncated by CSS | `ticket-call` |
 | `tool-result` | `#n RESULT` | `tool-<tool>`, back | the result's `summary` | `ticket-result` |
+| `approval-response` approved | `#n CALL`, after `after-status` | `tool-draft_contact`, out | the tool name, no second line | `ticket-call` |
 | the first `block` | `answer` | `answer`, down | the word `answer` | `ticket-answer` |
 | anything else | none | | | |
 
 - The colour is the wire's signal: the gate's evaluator green, context cyan, tools violet, `draft_contact` rose, the answer agent amber (spec 07). Signal colours mark these live states only (rule 7).
 - An MCP run sends its `tool-call` and `tool-result` tickets and nothing else.
-- **One ticket per accepted event.** The island starts a ticket when `useTicketEvents()` reports a new accepted index; an event the reducer ignored or dropped starts none, so a repeated result cannot fire a second flight. Concurrent labelled tickets stack upward one lane each so their labels do not overlap (v18: 44 px per lane).
-- A `run-start` removes every trail and ticket in flight.
+- The words `question`, `answer`, `CALL` and `RESULT` are the config's `ui.tickets` (spec 01); every other value on a label is a field of an event (rule 3). The table is `ticketsFor()` and `answerTicket()` in `src/lib/run/wires.ts`. The `question` ticket leaves `after-gate-scan` after its event; the context dots one `stagger` apart (D-055).
+- **One ticket per accepted event.** `useTicketEvents(listener)` subscribes to the run store and calls the island synchronously with the events each change appended to the log, so events the instant pacer applies in one task are each seen (D-055). An event the reducer ignored or dropped leaves the log unchanged and starts none, so a repeated result cannot fire a second flight. Concurrent labelled tickets stack upward one lane each so their labels do not overlap (v18: 44 px per lane, `value-ticket-lane`).
+- **The dot is its own element** (`data-dot`). `offset-path` makes each ticket a stacking context, so a dot inside a later ticket would paint over an earlier ticket's label; a labelled ticket's dot is a second element on the same path and timing, in a layer under every label. Unlabelled tickets (the context dots, the heartbeat) carry their dot inside (D-055).
+- **The answer reaches the drawer when its ticket lands.** The `answer` ticket flies to the closed drawer; when it lands (or is interrupted), the island raises the UI store's `answerArrival` (section 9.2), on which the drawer opens on the Answer tab, so the drawer never covers the ticket (spec 07 §4.1, the first `block`; review of batch b-11, finding 1). Where no ticket flies (a phone, reduced motion, an `answer` wire not measured, the state route's own fixture) it is raised at the first card, as the drawer opened before.
+- **The lit wire** is a second path over the wire with `stroke-dasharray: 1`, filled by `stroke-dashoffset` from 1 to 0 (from −1 for a returning ticket) on the ticket's duration, easing and delay; when the ticket arrives the lit wire fades to `opacity-trail` over `trail-fade` and stays there as the trail.
+- A `run-start` (and a `run-error`) ends every ticket and fades every lit wire and trail out over `fast`; on a phone or under reduced motion they are removed at once.
+- **The state route** (spec 03 §9.2) plays its fixture through the instant player, so every ticket starts at once: a call still open at the pause is held part-way, at 72 %, 50 % and 30 % of its wire in the order of the open calls (v18's running board), its `currentTime` found from `easing.packet`; a result ends its call's held ticket; every other ticket is shown as its trail. This is the route's own fixture only: a run the visitor starts afterwards, which the page's player begins on the stage (the stage's `runs`, section 8, D-056), flies its tickets as on `/` (review of batch b-11, finding 3).
 
 ### 11.3 Heartbeat
 
-While the run is `idle`, the page is visible and the width is desktop, one unlabelled dot travels one context wire chosen at random every `heartbeat-interval`, over `heartbeat`, at reduced opacity (v18: every 3400 ms, over 1700 ms). It writes nothing to any store and claims nothing (rule 3). It stops when a run starts and never starts under reduced motion; the island checks the media query itself so no timer runs.
+While the run is `idle`, the page is visible, the boot is over and the width is desktop, one unlabelled dot (`data-ticket="heartbeat"`) travels one context wire chosen at random every `heartbeat-interval`, over `heartbeat` with `easing.packet`, at `opacity-heartbeat`, with a segment of light 18 % of the wire long travelling with it (v18: every 3400 ms, over 1700 ms). It does not run in the state route. It writes nothing to any store and claims nothing (rule 3). It stops when a run starts and never starts under reduced motion; the island checks the media query itself so no timer runs.
 
 ## 12. The boot sequence and the board's assembly
 
@@ -523,16 +539,18 @@ While the run is `idle`, the page is visible and the width is desktop, one unlab
 - **Skippable.** Any key, click or tap ends it at once: the overlay fades over `boot-fade` and the board assembles. The overlay is `aria-hidden` and takes no focus, so a screen reader user meets the page, and a keyboard user's first key both skips it and does its own work: the listener never calls `preventDefault` (D-048 settles spec 03 §3.4's wording to this). The click or key that asked for a replay is older than the replay and never skips it.
 - **The lines.** One line every `boot-line` (v18: 230 ms) after `boot-lead`, each fading in over `fast` with its value `boot-result` later, a progress bar by `scaleX` over `boot-bar`, then the fade `boot-hold` after the last line. **Every line states only a true thing known at build time**, from the config, the registry and `src/lib/version.ts`, with a value that is a count or a name — never `ok`, `ready`, `armed`, `signed`, `tagged` or `listening`, because nothing is checked while it plays (section 13). Counts are grouped as en-US numbers.
 
-  | Line | Value |
-  |---|---|
-  | `identity` | `config.identity.uri` |
-  | `content` | `<n> items · <s> sample` from the registry |
-  | `tools` | `<n>` from the config, then the tool names on two lines |
-  | `input gate` | `<n> checks` from the config |
-  | `mcp /api/mcp` | `<n> tools exposed`: the registry's `mcpTools` |
-  | `model` | the configured model id |
-  | `limits` | `<promptMax> chars · <maxSteps> steps · <maxOutputTokens> tokens` |
-  | `release` | the release tag from `src/lib/version.ts`, or `untagged` (D-035, D-048) |
+  | Line | Value | Value's colour (D-054) |
+  |---|---|---|
+  | `identity` | `config.identity.uri` | agent |
+  | `content` | `<n> items · <s> sample` from the registry | context |
+  | `tools` | `<n>` from the config, then the tool names on two lines | tool (the names stay muted) |
+  | `input gate` | `<n> checks` from the config | eval |
+  | `mcp /api/mcp` | `<n> tools exposed`: the registry's `mcpTools` | tool |
+  | `model` | the configured model id | agent |
+  | `limits` | `<promptMax> chars · <maxSteps> steps · <maxOutputTokens> tokens` | agent |
+  | `release` | the release tag from `src/lib/version.ts`, or `untagged` (D-035, D-048) | `text-primary` |
+
+  **Colours** (D-054). Each value takes the signal colour of the board part its line names, as the table says: `BootLine.signal` in `src/lib/boot.ts`, written as `data-k` on the value and coloured by `boot.css` from the signal tokens. The labels, the dots and the two lines of tool names stay muted. The colour previews the part that lights a moment later when the board assembles; it stands for no result, and no line says one (section 13.6). The mark (`.boot__id .mark`) is the agent's amber while the boot plays, in the held frame and under reduced motion alike. The boot boards draw the values in `text-primary`; the difference is a typed waiver in `design/manifest.ts` until the canvas is re-pinned.
 
 - **The held frame.** The state route's `boot` (spec 03 §9.2) is the head script's `data-boot="hold"`: the first six lines, the bar at 75% (v18's frame, not a moment of the sequence), no timer, no animation and no blinking mark, not skippable and never setting the key.
 - **Assembly.** When the overlay starts to fade, the board's nineteen assembling elements (the context column's head and seven cards, the ask box, the gate, the agent card and the timeline, the tool column's head and six cards) fade and slide in, one `assemble-stagger` apart in that order, each over `assemble` (v18: 55 ms, 520 ms); then the wires draw in (section 11.1). After assembly, on desktop and tablet (768 px and wider), the drawer opens on the Answer tab's welcome pane (spec 03 §5.2), unless it is already open or a run has started. The welcome follows an assembly only: a reload with the key set, reduced motion and the state route show the idle page with the drawer closed, as the idle boards draw it (D-048).
@@ -545,16 +563,16 @@ v18 is the design reference for layout, type, colour and motion. Its behaviour w
 1. **The skill-match card** ("6 of 7 the role asks for", with a gap the content does not hold) is invented. Answer cards come only from tool results through the card registry (D-003, spec 01).
 2. **The fit answer's prose is hard-coded.** The answer line is the model's text, or the recorded text of a recorded run.
 3. **The gate ticks its checks on a timer.** The checks change only on `gate-result`, all at once, each from its own `pass`; the scan line is choreography after the event (section 7.3).
-4. **The think and reread lines are canned.** The think line shows only text the model wrote in that step, and is empty otherwise (D-028).
+4. **The think and reread lines are canned.** The think line shows only text the model wrote in that step, and is empty otherwise (D-028). In a paced run it is typed out at one character every `type-char`, continuing when the text extends, and only ever shows a beginning of that text; the whole text is its accessible text at once, and under reduced motion and in fixture states it shows whole (D-053 item 4).
 5. **"Grounded" is shown whenever there are sources.** The status line follows `eval-result`; "grounded" appears only when the grounding check passed (section 7.6, D-019).
 6. **The boot claims `signed`, `tagged`, `listening`, `armed` and `ready`** with nothing checked. The lines state counts and names known at build time (section 12).
 7. **The MCP reply's JSON-RPC id 7 is hard-coded.** The MCP tab plays a recorded MCP trace (spec 03 §5.4, spec 05).
 8. **"Cache hit" is shown without a provider signal.** The profile card shows a cache hit only once a `step-finish` has reported `usage.cachedInputTokens` above zero, and otherwise says nothing about a cache (section 7.5).
 9. **Unused tools are dimmed at the start of a run**, which requires knowing the run in advance. A card is quiet only until its first call (section 7.4).
-10. **Its timings measure animation**, and it labels them "sample timings". Every timing is a recorded `atMs` or `durationMs` (rule 3); the label is gone.
+10. **Its timings measure animation**, and it labels them "sample timings". Every timing is a recorded `atMs` or `durationMs` (rule 3); the label is gone. Between two released events the timeline's stage clock shows a time between them, never past the next (D-053 item 2, section 8): when a value is shown is presentation, what it is stays measured.
 11. **The REPLAY badge is hidden on phones.** It is visible at every width (rule 4).
 12. **An MCP run animates Plan, Read and Answer** although no model step ran. An MCP run shows Call only, the gate `not used · mcp` and the context cards quiet (D-030).
-13. **Signal colours are used statically**: the amber brand mark and skill gaps, green "expert" levels and boot results, cyan JSON keys and "cache hit", violet card ids. Static text uses the text tokens; signal colours mark live states only (rule 7).
+13. **Signal colours are used statically**: the amber brand mark and skill gaps, green "expert" levels and boot results, cyan JSON keys and "cache hit", violet card ids. Static text uses the text tokens; signal colours mark live states only (rule 7). The one exception is the boot overlay (D-054): its values take the signal of the board part each line names and its mark is amber, a preview of the board coming up and never a verdict; green `ok` results are still not copied (section 12).
 14. **A radial-gradient dot grid and large drop shadows.** No gradients and no glow blurs (rule 7); whether a dot grid without a gradient exists, and which shadows, is spec 07's.
 15. **Tickets move on `requestAnimationFrame` with a hand-written cubic**, and the canvas tokens disagree with the page (650 against 950 ms). Tickets are the Web Animations API on `offset-path` with token durations and easings (section 11.2, rule 8).
 16. **Contact has no Deny, "awaiting approval" never clears, and there is no approval event.** Spec 03 §8.
@@ -586,8 +604,9 @@ Three more, found by U-2 against the v19 idle boards and settled by D-040; the f
 | The selectors are derived from events alone | `tests/unit/selectors.test.ts` over every fixture of spec 03 §9: the loop phase after each event index, with rules 1 to 8 of section 7.1 each covered; an MCP run ends with Call alone `done`; a refused gate never starts the loop; tool cards are `quiet` until their first call; the status line says "grounded" only when grounding passed |
 | `lanes()` follows the recorded offsets | `tests/unit/lanes.test.ts`: each segment's start and end equal the fixture's `atMs` values; three concurrent calls pack into three lanes and a later call reuses the first free one; a `draft_contact` bar ends at its `approval-request`; events after `run-finish` are absent; the axis formulas; the output is identical whether the trace was replayed at 1×, with the pacer off or under reduced motion; `bySeq` ticks the answer channel and changes no segment. `tests/unit/timeline.test.ts`: `drawTimeline()` places every segment and tick at `atMs / axisMs`, each tool bar's width is its result's `durationMs`, and the meta, axis and names equal the running, trace and MCP boards'. `tests/e2e/timeline.spec.ts`, with and without reduced motion: every drawn bar's name, inline percentages and box against its track equal the fixture's `atMs` and `durationMs`, at rest, live, after the run and at mid-run pauses; live and final are `data-open` and its absence; under reduced motion nothing animates and the drawing is identical. U-6's "done when" |
 | The stores | `tests/unit/store.test.ts`: one mutator, per-provider isolation, `apply` hands `text-delta` and `block` to the accumulator and not to the reducer; the UI store holds none of the run's fields |
-| The pacer | `tests/unit/pacer.test.ts`: each cost equals its token sum, asserted against the token module and never a literal; the longer of cost and capped gap wins; the first event waits nothing; the phone and reduced-motion tables; `speed` divides the wait. `tests/e2e/pacing.spec.ts`: a featured replay's wall-clock length is within a loose band of the sum of its costs and capped gaps |
-| Tickets are WAAPI, from tokens, one per accepted event | `tests/e2e/motion.spec.ts` with spec 09's collector over a run: every ticket animation is `offset-distance` with its token's duration and easing; a duplicated `tool-result` in a fixture starts no second ticket; at 390 px and under reduced motion no ticket starts. U-10's "done when" |
+| The pacer | `tests/unit/pacer.test.ts`: each cost equals its token sum, asserted against the token module and never a literal; the holds are D-053's and every other event holds nothing; the longest of cost, capped gap and hold wins, over every event of the main run; the cap is 1600; the first event waits nothing; the phone and reduced-motion tables, every cost and hold 0 under reduced motion; `speed` divides the wait; `onSchedule` reports each wait with the two `atMs` it lies between. `tests/e2e/pacing.spec.ts`: a featured replay's wall-clock length is within a loose band of the sum of its costs and capped gaps |
+| The stage clock and the typing (D-053, D-056) | `tests/unit/stage.test.ts`: the clock moves linearly from one `atMs` to the next over the wait and never past it, over every release of the main run; a live `follow` clock never passes its ceiling; a stale or absent clock draws the last released event; `atStage()` moves the now line, axis and meta of a live run only and leaves the rows and ticks alone; typing reveals one character a `type-char`, continues when the text extends and only ever shows a beginning of the text. `tests/unit/run-player.test.ts`: the player begins the stage and passes it one wait per pair of events. `tests/e2e/stage.spec.ts` at 1440, sampling every frame of a paced `fit` replay: the meta line and the now line move between two events and never pass the next event's `atMs`; the think and answer lines type only the run's text; under reduced motion every timing is the last released event's and no line is typed. `tests/e2e/boot.spec.ts`: the values' and the mark's colours are their tokens' (D-054) |
+| Tickets are WAAPI, from tokens, one per accepted event | `tests/e2e/motion.spec.ts` with spec 09's collector over a run: every ticket animation is `offset-distance` with its token's duration and easing; a duplicated `tool-result` starts no second ticket (`tests/unit/wires.test.ts`, because `TraceSchema` refuses a trace with a repeated result, so no fixture can carry one); at 390 px and under reduced motion no ticket starts, and under reduced motion no animation runs at all. U-10's "done when" |
 | Wires follow the rendered boxes | the same suite: each wire's end points lie on the edges of the two boxes it joins, within 1 px, at 1440 and 820, and after a resize |
 | The boot runs once, skips, says only true things | `tests/e2e/boot.spec.ts`: on a first load the overlay shows and ends by itself, sets the key, assembles the board and opens the welcome; the lines arrive `boot-lead`, then `boot-line` apart; a key (which still does its own work) or a click ends it; a reload in the same tab shows none; under reduced motion there is none, the mark shows every line at once, and a replay by the mark or `/replay` leaves an open drawer open; a fixture state other than `boot` has none and `boot` holds the frame; the assembly's delays and durations are the tokens; the mark replays it, but not while a run is in progress; without JavaScript there is no overlay. `tests/unit/boot.test.ts`: every line's value equals the config, the registry or `version.ts`, no line contains `ok`, `ready`, `armed`, `signed`, `tagged` or `listening`, and the head script's branches. `tests/unit/version.test.ts`: the version script over throwaway repositories, archive and milestone tags reading `untagged`. U-11's "done when" |
 | Nothing animates a layout property | spec 09's choreography check: only `transform`, `opacity`, colours, `stroke-dashoffset` and `offset-distance` animate. The drawer opens by `transform`, not by animating its height (spec 03 §5.1) |

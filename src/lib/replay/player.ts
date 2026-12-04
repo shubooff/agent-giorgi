@@ -1,5 +1,5 @@
 import { type AgentEvent, RunStartEventSchema, type Trace } from "@/lib/schema";
-import { costTable, createPacer, viewportPacing, type Pacer } from "./pacer";
+import { costTable, createPacer, type Pacer, type Release, viewportPacing } from "./pacer";
 
 // The replay player of spec 03 section 2, ported from `archive/batch-m1`
 // `src/lib/replay/player.ts`. The pacing moved out of it into the pacer (spec 02 section 10): the
@@ -17,6 +17,9 @@ export type PlayerOptions = {
   // The caller's pacer: the state route's instant one, or a test's. Absent, each `play` builds
   // the table for the width and motion setting at the moment the run starts (spec 02 section 10.2).
   readonly pacer?: Pacer;
+  // Handed to the pacer each play builds: told of each wait as it is decided, so the stage clock
+  // can run the timeline toward the next event (D-053, D-056). A caller's own pacer carries its own.
+  readonly onSchedule?: (release: Release) => void;
 };
 
 export type Player = {
@@ -106,7 +109,12 @@ export function createPlayer(options: PlayerOptions): Player {
     const stopAfter = pauseAt === "last" ? lastIndex : Math.min(pauseAt, lastIndex);
     if (stopAfter < 0) return "paused";
 
-    const pacer = options.pacer ?? createPacer({ costs: costTable(viewportPacing()) });
+    const pacer =
+      options.pacer ??
+      createPacer({
+        costs: costTable(viewportPacing()),
+        ...(options.onSchedule === undefined ? {} : { onSchedule: options.onSchedule }),
+      });
     pacer.reset();
 
     for (let index = 0; index <= stopAfter; index += 1) {

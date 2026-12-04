@@ -3,7 +3,8 @@ import { type AgentEvent, DrawerTabSchema } from "@/lib/schema";
 import { reduce, reduceAll } from "@/lib/run/reducer";
 import { runErrorEvent } from "@/lib/replay/load";
 import { initialState, type RunState } from "@/lib/run/state";
-import { drawerHeight, drawerOnCards, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
+import { firstCard } from "@/lib/run/wires";
+import { drawerHeight, drawerOnAnswer, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
 import { createUiStore, initialUi } from "@/lib/ui/store";
 import { fitRun, mcpRun, refusedRun } from "./helpers/runs";
 
@@ -66,6 +67,7 @@ describe("the UI store", () => {
         "bootSeen",
         "drawerOpen",
         "drawerRequest",
+        "answerArrival",
         "tab",
         "traceView",
       ].sort(),
@@ -73,16 +75,20 @@ describe("the UI store", () => {
   });
 });
 
-// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them.
+// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them. The
+// answer arrives at the first card's ticket landing; with no ticket left to land in between, here it
+// arrives with the card.
 function moves(events: readonly AgentEvent[], open = true): string[] {
   const out: string[] = [];
   let state: RunState = initialState();
-  let cards = 0;
+  let cards: string[] = [];
   let drawerOpen = open;
   for (const event of events) {
     if (event.type === "block") {
-      const move = drawerOnCards(cards, cards + 1, drawerOpen);
-      cards += 1;
+      const next = [...cards, event.block.id];
+      const arrives = firstCard({ runId: "r", cards: next }, { runId: "r", cards });
+      cards = next;
+      const move = arrives ? drawerOnAnswer(drawerOpen) : null;
       if (move !== null) {
         drawerOpen = move.drawerOpen;
         out.push(`block: open ${move.tab}`);
@@ -110,9 +116,12 @@ describe("the drawer over a run", () => {
     ]);
   });
 
-  it("does not reopen on a later card once the visitor has it open", () => {
-    expect(drawerOnCards(1, 2, false)).toBeNull();
-    expect(drawerOnCards(0, 1, true)).toBeNull();
+  it("does not reopen on a later card once the visitor has closed it, nor move an open one", () => {
+    expect(firstCard({ runId: "r", cards: ["a", "b"] }, { runId: "r", cards: ["a"] })).toBe(false);
+    expect(firstCard({ runId: "r", cards: ["a"] }, { runId: "r", cards: [] })).toBe(true);
+    expect(firstCard({ runId: "s", cards: ["a"] }, { runId: "r", cards: ["a"] })).toBe(true);
+    expect(drawerOnAnswer(true)).toBeNull();
+    expect(drawerOnAnswer(false)).toEqual({ drawerOpen: true, tab: "answer" });
   });
 
   it("opens on the MCP tab at an MCP run's finish", () => {

@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, type Ref } from "react";
 import type { AnswerCard, Ui } from "@/lib/schema";
 import type { AnswerPaneView, PaneCard } from "@/lib/run/selectors";
+import { TypedText } from "@/components/board/TypedText";
 
 // Spec 03 section 6, spec 07 section 3.10: the Answer tab's views, with no hooks and no client
 // directive (D-042's pattern). AnswerPane, the island, reads the run store and the accumulator and
@@ -177,6 +178,8 @@ export function AnswerPaneBody(props: {
   followUps: (queryId: string) => readonly ChipView[];
   // The answer's card list, for the island that lands each card as it mounts.
   cardsRef?: Ref<HTMLDivElement>;
+  // How much of the answer line is typed so far (D-053 item 4); the whole line when absent.
+  lineShown?: string;
 }): ReactNode {
   const { view, words } = props;
   switch (view.kind) {
@@ -225,7 +228,11 @@ export function AnswerPaneBody(props: {
         <>
           <div className="ans-k type-mono-badge">{words.kicker}</div>
           <h2 className="ans-t type-display">{view.prompt}</h2>
-          {view.line.length === 0 ? null : <p className="ans-line type-body-answer">{view.line}</p>}
+          {view.line.length === 0 ? null : (
+            <p className="ans-line type-body-answer">
+              <TypedText text={view.line} shown={props.lineShown ?? view.line} />
+            </p>
+          )}
           {view.cards.length === 0 ? null : (
             <div className="cards" ref={props.cardsRef}>
               {view.cards.map((item) => (

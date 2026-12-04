@@ -70,6 +70,23 @@ describe("the boot lines", () => {
     expect(tagged.at(-1)?.value).toBe("v1.2.0");
   });
 
+  it("colour each value by the board part its line names, and nothing else (D-054)", () => {
+    const words = config.ui.boot;
+    const rows = bootLines(registry, untagged);
+    expect(rows.map((row) => [row.indent ? "more" : row.label, row.signal])).toEqual([
+      [words.identity, "agent"],
+      [words.content, "context"],
+      [words.tools, "tool"],
+      ["more", null],
+      ["more", null],
+      [words.gate, "eval"],
+      [words.mcp, "tool"],
+      [words.model, "agent"],
+      [words.limits, "agent"],
+      [words.release, null],
+    ]);
+  });
+
   it("never claim anything: no ok, ready, armed, signed, tagged or listening", () => {
     for (const row of bootLines(registry, untagged)) {
       expect(claims(`${row.label} ${row.value}`)).toEqual([]);

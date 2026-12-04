@@ -1,11 +1,12 @@
 import type { AgentEventType } from "@/lib/schema";
-import type { RowKey, Segment, SegmentKind, Timeline } from "./lanes";
+import { liveAxisMs, type RowKey, type Segment, type SegmentKind, type Timeline } from "./lanes";
 import { formatMs } from "./selectors";
 
 // Spec 02 §8 and spec 07 §3.6: the timeline as it is drawn — each segment and tick placed in
 // percent of the axis, the axis labels, the meta line and each segment's accessible name. A pure
-// function of `lanes()`, so every position and every number on it is a recorded `atMs` (rule 3):
-// nothing here reads a clock or measures the page.
+// function of `lanes()`, so every position and every number on it is a recorded `atMs`, or, while
+// the stage clock runs, a time between the last released event and the next (rule 3, D-053): nothing
+// here reads a clock or measures the page; the clock's time is passed in (`atStage`).
 
 // The signal colour an event's tick takes (spec 07 §3.6, v18's map): the gate's events in the
 // evaluator's colour, context in context's, the tools' in the tools', an error or the human's
@@ -66,10 +67,20 @@ export type TimelineDrawing = {
   // The events row's label, beside the rows' own from lanes().
   readonly eventsLabel: string;
   readonly ticks: readonly DrawnTick[];
-  // The now line, as a fraction of the track: at the last event, never the wall clock.
+  // The now line, as a fraction of the track: at the last event, or the stage clock's time between
+  // it and the next (D-053); never the wall clock.
   readonly now: number;
   readonly axis: readonly [start: string, half: string, end: string];
 };
+
+// The timeline drawn at the stage clock's display time (D-053 item 2): open segments, the now line,
+// the axis and the meta line follow it; nothing else changes, because every closed segment and
+// every tick is a released event's. Only while the run is live and the time is past the last
+// released event; otherwise the timeline as `lanes()` gave it, at the last event's `atMs`.
+export function atStage(timeline: Timeline, stageMs: number | null): Timeline {
+  if (stageMs === null || !timeline.live || !(stageMs > timeline.nowMs)) return timeline;
+  return { ...timeline, nowMs: stageMs, axisMs: liveAxisMs(stageMs) };
+}
 
 function percent(ms: number, axisMs: number): number {
   return (ms / axisMs) * 100;

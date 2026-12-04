@@ -16,6 +16,7 @@
 @import "../components/shell/boot.css";
 @import "../components/board/board.css";
 @import "../components/board/timeline.css";
+@import "../components/board/wires.css";
 @import "../components/ask/ask.css";
 @import "../components/drawer/drawer.css";
 @import "../components/drawer/trace.css";
