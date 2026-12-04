@@ -256,8 +256,15 @@ button, input { font: inherit; color: inherit; }
     --front-signal-agent: var(--color-signal-agent); --front-signal-context: var(--color-signal-context); --front-signal-tool: var(--color-signal-tool);
     --front-signal-eval: var(--color-signal-eval); --front-signal-hitl: var(--color-signal-hitl);
     --front-signal-agent-dim: var(--color-signal-agent-dim); --front-signal-context-dim: var(--color-signal-context-dim); --front-signal-tool-dim: var(--color-signal-tool-dim);
-    --front-signal-eval-dim: var(--color-signal-eval-dim); --front-signal-hitl-dim: var(--color-signal-hitl-dim); }
+    --front-signal-eval-dim: var(--color-signal-eval-dim); --front-signal-hitl-dim: var(--color-signal-hitl-dim);
+    --front-duration-fast: var(--duration-fast); --front-duration-status: var(--duration-status); --front-duration-dim: var(--duration-dim); }
+  /* while --behind is between 0 and 1 the transitions inside take no time, so each colour follows --behind exactly
+     instead of chasing it and finishing a transition later; at rest they keep their own */
   .board > .ctx, .board > .tools, .board > .mid {
+    --moving: clamp(0, var(--behind) * (1 - var(--behind)) * 1e9, 1);
+    --duration-fast: calc(var(--front-duration-fast) * (1 - var(--moving)));
+    --duration-status: calc(var(--front-duration-status) * (1 - var(--moving)));
+    --duration-dim: calc(var(--front-duration-dim) * (1 - var(--moving)));
     --behind-alpha: calc((1 - var(--behind) * (1 - var(--opacity-behind-drawer))) * 100%);
     --color-bg-surface: color-mix(in srgb, var(--front-bg-surface) var(--behind-alpha), transparent);
     --color-bg-elevated: color-mix(in srgb, var(--front-bg-elevated) var(--behind-alpha), transparent);
@@ -277,7 +284,7 @@ button, input { font: inherit; color: inherit; }
     --color-text-primary: color-mix(in srgb, var(--color-text-faint) calc(var(--behind) * 100%), var(--front-text-primary));
     --color-text-muted: color-mix(in srgb, var(--color-text-faint) calc(var(--behind) * 100%), var(--front-text-muted));
     color: var(--color-text-primary);   /* a word that inherits its colour takes the column's, not the page's */
-    transition: --behind var(--duration-dim) var(--ease-standard); }
+    transition: --behind var(--front-duration-dim) var(--ease-standard); }
   .board[data-drawer] > .ctx, .board[data-drawer] > .tools, .board[data-drawer] > .mid { --behind: 1;
     --shadow-inset-top: var(--shadow-inset-top-behind); --shadow-inset-top-quiet: var(--shadow-inset-top-quiet-behind); }
   /* the words that keep their colour behind it, each at 4.5:1 or better on its receded ground: a live signal's word,
