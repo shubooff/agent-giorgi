@@ -427,7 +427,7 @@ It runs once per tab, never by itself under reduced motion (`/replay` then shows
 
 `signal-hitl` means **a human must look**: an approval is pending, the gate refused the question, or something failed. The states are told apart by three things, never by hue alone:
 
-- **Motion.** Awaiting approval pulses (`opacity` 1 ↔ 0.6, `status`, alternating, infinite). A refusal and an error are steady.
+- **Motion.** Awaiting approval pulses (`status`, alternating, infinite): the `draft_contact` card by its frame, its border and background to 0.6 of their alpha and back, never its words, which stay at 4.5:1 at the trough, in front of the drawer and behind it; the agent's core, a mark with no words, by `opacity` 1 ↔ 0.6 (D-062; review of batch b-14, finding 3: an `opacity` on the card took its words to 3.91:1, and 3.4:1 behind the drawer). A refusal and an error are steady.
 - **Words.** "awaiting approval", "refused · <check>", or the event's message.
 - **An icon** beside the words: a hand for approval, a triangle for a refusal or an error, 12 px, in the token colour, `aria-hidden` (the words carry the meaning).
 
@@ -474,7 +474,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | 1b | none | the segment closes at `durationMs` in `signal-hitl-dim` | `background-color` | `status` | `standard` | set at once |
 | | — | — | no ticket returns | — | — | — | — |
 | `step-finish` | — | — | no motion of its own; it may change the loop phase (section 4.2) | — | — | — | — |
-| `approval-request` | 1a | none | `draft_contact` → `awaiting`, pulsing; the top bar's words become "awaiting approval" | `border-color`, `color`; `opacity` 1 ↔ 0.6 | `status`; `status`, alternate, infinite | `standard` | colour only, **`animation: none`** |
+| `approval-request` | 1a | none | `draft_contact` → `awaiting`, its frame pulsing (section 3.13); the top bar's words become "awaiting approval" | `border-color`, `color`; the card's `border-color` and `background-color` to 0.6 of their alpha and back, the core's `opacity` 1 ↔ 0.6 | `status`; `status`, alternate, infinite | `standard` | colour only, **`animation: none`** |
 | | — | — | the draft card shows at `run-finish`, which opens the drawer (spec 03 §8.2) | — | — | — | — |
 | `approval-response` | 1 | none | the pulse ends; the card → `sending` (approved) or `denied` | `border-color`, `color` | `status` | `standard` | set at once |
 | | 2 | after-status | approved: a call ticket, agent → `draft_contact`, in `signal-hitl`, with its lit wire (spec 02 §11.2, D-055) | `offset-distance`; the lit wire's `stroke-dashoffset` 1 → 0 with it | `ticket-call` | `packet` | no ticket |

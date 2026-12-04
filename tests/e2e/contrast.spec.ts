@@ -365,3 +365,80 @@ for (const viewport of VIEWPORTS.filter((v) => v.width >= 768)) {
     });
   }
 }
+
+// Review of batch b-14, finding 3: the approval pulse dims the awaiting card's frame, never its
+// words (spec 07 section 1 rule 9). Every word of the card is measured at five points of the
+// pulse's iteration, the trough included, in front of the drawer and, at 820 and wider, behind it.
+test.describe("the approval pulse", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  for (const viewport of VIEWPORTS) {
+    for (const side of viewport.width >= 768
+      ? (["front", "behind"] as const)
+      : (["front"] as const)) {
+      test(`awaiting@${viewport.width} ${side}: every word of the awaiting card stays at 4.5:1 through the pulse`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await page.goto("/?state=answer&fixture=contact-run");
+        const card = '.tool[data-s="awaiting"]';
+        await expect(page.locator(card)).toHaveCount(1);
+        const drawer = page.locator('[data-region="drawer"]');
+        if (viewport.width >= 768) {
+          const open = (await drawer.getAttribute("data-drawer")) === "open";
+          if (open !== (side === "behind"))
+            await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+          await expect(drawer).toHaveAttribute(
+            "data-drawer",
+            side === "behind" ? "open" : "closed",
+          );
+        }
+        await settledAll(page);
+        const period = await page.locator(card).evaluate((el) => {
+          const pulses = el
+            .getAnimations({ subtree: true })
+            .filter((a) => a instanceof CSSAnimation && a.animationName.startsWith("await"));
+          for (const a of pulses) a.pause();
+          Reflect.set(window, "__pulses", pulses);
+          return pulses.map((a) => Number(a.effect?.getTiming().duration));
+        });
+        expect(period.length).toBeGreaterThan(0);
+        const frames: { at: number; opacity: string; border: string }[] = [];
+        for (const step of [0, 0.25, 0.5, 0.75, 1]) {
+          await page.evaluate((fraction) => {
+            for (const a of Reflect.get(window, "__pulses") as Animation[])
+              a.currentTime = Number(a.effect?.getTiming().duration) * fraction;
+          }, step);
+          const measured = await measureWords(page, card);
+          expect(measured.length).toBeGreaterThan(1);
+          expect(
+            measured.filter((m) => m.ratio < 4.5),
+            `at ${step} of the pulse`,
+          ).toEqual([]);
+          frames.push({
+            at: step,
+            ...(await page.locator(card).evaluate((el) => ({
+              opacity: getComputedStyle(el).opacity,
+              border: getComputedStyle(el).borderTopColor,
+            }))),
+          });
+        }
+        // What pulses is the frame: the card stays opaque and its border is not the same at the
+        // peak and the trough.
+        expect(frames.map((f) => f.opacity)).toEqual(["1", "1", "1", "1", "1"]);
+        expect(frames[0]?.border).not.toBe(frames[4]?.border);
+      });
+    }
+  }
+});
+
+/** Waits until no transition runs anywhere on the page. */
+function settledAll(page: Page): Promise<void> {
+  return page.evaluate(async () => {
+    for (;;) {
+      const running = document.getAnimations().filter((a) => a instanceof CSSTransition);
+      if (running.length === 0) return;
+      await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+    }
+  });
+}

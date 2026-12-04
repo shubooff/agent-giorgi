@@ -133,7 +133,7 @@ button, input {font: inherit; color: inherit; }
 .tool[data-s="done"] .tool__h i {background: var(--acc); }
 .tool[data-s="error"] {border-color: var(--color-signal-hitl); }
 .tool[data-s="error"] .tool__h i {background: var(--color-signal-hitl); }
-.tool[data-s="awaiting"] {border-color: var(--color-signal-hitl); animation: await var(--duration-status) var(--ease-standard) alternate infinite; }
+.tool[data-s="awaiting"] {border-color: var(--color-signal-hitl); animation: await-frame var(--duration-status) var(--ease-standard) alternate infinite; }
 .tool[data-s="awaiting"] .tool__h i {background: var(--color-signal-hitl); }
 .tool[data-s="sending"] .tool__h i {background: var(--color-signal-hitl); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
 .tool[data-s="denied"] {border-color: var(--color-border-active); }
@@ -142,6 +142,7 @@ button, input {font: inherit; color: inherit; }
 .tool[data-note] > span:not(.tool__note) {display: none; }
 .tool[data-note] .tool__note {display: block; }
 @keyframes await { to { opacity: 0.6; } }
+@keyframes await-frame { to { border-color: color-mix(in srgb, var(--color-signal-hitl) 60%, transparent); background-color: color-mix(in srgb, var(--color-bg-surface) 60%, transparent); } }
 .tool b {font: 500 14px/18px var(--font-sans); }
 .tool > span {font: 400 12px/16px var(--font-sans); color: var(--color-text-muted); }
 .tool--later {border-style: dashed; cursor: default; }

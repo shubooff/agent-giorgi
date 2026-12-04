@@ -14,7 +14,7 @@ Motion shows that something happened in the run. It never decorates. The full ch
 | The gate scans once after its result | `transform`, `opacity` | `duration-gate-scan`, `ease-packet` |
 | A busy tool | dot blink, skeleton pulse, scan line | `duration-blink`, `duration-pulse`, `duration-tool-scan` |
 | The active loop step | its bar sweeping | `duration-sweep` |
-| Approval waits | `opacity` 1 ↔ 0.6, alternating | `duration-status` |
+| Approval waits | the card's border and background to 0.6 of their alpha and back, never its words; the agent's core `opacity` 1 ↔ 0.6; alternating | `duration-status` |
 | An answer card lands | `opacity`, `translateY(6px)` → none, staggered | `duration-card-land`, `duration-stagger` |
 | The boot | lines, `scaleX` bar, fade, then the board assembles and wires draw in | `duration-boot-*`, `duration-assemble*`, `duration-wire-*` |
 | The idle heartbeat (desktop only) | `offset-distance` at `opacity-heartbeat` | `duration-heartbeat`, every `duration-heartbeat-interval` |
