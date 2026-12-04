@@ -149,3 +149,54 @@ export function checkWaivers(
   }
   return { failures, notes };
 }
+
+/**
+ * One test of a board's run of the suite (spec 08 sections 4.2 and 5.4): a region's check 5.1, an
+ * axe run over some regions, or the waiver check. `expectFail` is the issue a test marked expected
+ * to fail waits for, or null.
+ */
+export type PlannedTest =
+  | { kind: "region"; title: string; region: Region; withAxe: boolean; expectFail: number | null }
+  | { kind: "axe"; title: string; regions: Region[]; expectFail: number | null }
+  | { kind: "waivers"; title: string };
+
+/**
+ * The tests one board runs over the given regions, in order. An `enforced` region's check 5.1 is
+ * one test that must pass. An `expected-fail` region (not built yet) is one test expected to fail
+ * that also runs axe over the region (spec 08 section 4.2). An enforced region whose axe run waits
+ * for an issue (`axeExpectedFail`) keeps its check 5.1 enforced, is left out of the board's axe run,
+ * and gets one axe test of its own expected to fail (section 5.4, D-059): only axe may fail there.
+ */
+export function planBoard(regions: readonly Region[]): PlannedTest[] {
+  const out: PlannedTest[] = [];
+  const waiting: PlannedTest[] = [];
+  for (const region of regions) {
+    if (region.status === "expected-fail") {
+      out.push({
+        kind: "region",
+        title: `${region.region} (expected to fail, #${region.issue})`,
+        region,
+        withAxe: true,
+        expectFail: region.issue,
+      });
+      continue;
+    }
+    out.push({ kind: "region", title: region.region, region, withAxe: false, expectFail: null });
+    if (region.axeExpectedFail !== undefined)
+      waiting.push({
+        kind: "axe",
+        title: `${region.region} axe (expected to fail, #${region.axeExpectedFail})`,
+        regions: [region],
+        expectFail: region.axeExpectedFail,
+      });
+  }
+  out.push({
+    kind: "axe",
+    title: "axe",
+    regions: regions.filter((r) => r.status === "enforced" && r.axeExpectedFail === undefined),
+    expectFail: null,
+  });
+  out.push(...waiting);
+  out.push({ kind: "waivers", title: "waivers" });
+  return out;
+}

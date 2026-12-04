@@ -2,11 +2,12 @@
 // same state, on a flagged local production build. Run through `pnpm test:design`, which narrows it
 // with DESIGN_BOARD and DESIGN_REGION and checks the build first.
 //
-// Per board: one test per `enforced` region (check 5.1, the region's fonts and its visually hidden
-// elements), one test marked expected to fail per `expected-fail` region (the same checks plus an
-// axe run over that region: it fails the run as soon as everything passes), one axe run over the
-// board state's enforced regions (check 5.4), and the waiver check of section 4.3. Checks 5.2 and 5.3
-// are not built (#151's pull request says why).
+// Per board (`planBoard` in board.ts): one test per `enforced` region (check 5.1, the region's fonts
+// and its visually hidden elements), one test marked expected to fail per `expected-fail` region
+// (the same checks plus an axe run over that region: it fails the run as soon as everything passes),
+// one axe run over the board state's enforced regions (check 5.4), one axe test expected to fail per
+// enforced region whose axe run waits for an issue (`axeExpectedFail`, D-059), and the waiver check
+// of section 4.3. Checks 5.2 and 5.3 are not built (#151's pull request says why).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser } from "@playwright/test";
 import { boards, type Board, type Region } from "../../design/manifest.ts";
@@ -14,6 +15,7 @@ import {
   checkWaivers,
   compareBoardRegion,
   extractBoard,
+  planBoard,
   settle,
   type BoardExtract,
   type Origins,
@@ -88,38 +90,35 @@ test.beforeAll(async ({ baseURL }) => {
 
 for (const board of selected) {
   test.describe(board.id, () => {
-    for (const region of regionsOf(board)) {
-      const title =
-        region.status === "enforced"
-          ? region.region
-          : `${region.region} (expected to fail, #${region.issue})`;
-      test(title, async ({ browser, baseURL }) => {
-        test.fail(
-          region.status === "expected-fail",
-          `#${region.status === "expected-fail" ? region.issue : 0}`,
-        );
-        const reports = await reportsOf(browser, board, baseURL ?? "");
-        const report = reports.find((r) => r.region === region);
-        if (!report) throw new Error(`${board.id} · ${region.region}: not compared`);
-        test.info().annotations.push({ type: "unmatched", description: report.unmatched });
-        const failures = [...report.failures];
-        if (region.status === "expected-fail")
-          failures.push(...(await axe(browser, board, baseURL ?? "", [region])));
-        expect(failures, [report.unmatched, ...failures].join("\n")).toEqual([]);
-      });
+    for (const planned of planBoard(regionsOf(board))) {
+      if (planned.kind === "region") {
+        const { region } = planned;
+        test(planned.title, async ({ browser, baseURL }) => {
+          test.fail(planned.expectFail !== null, `#${planned.expectFail ?? 0}`);
+          const reports = await reportsOf(browser, board, baseURL ?? "");
+          const report = reports.find((r) => r.region === region);
+          if (!report) throw new Error(`${board.id} · ${region.region}: not compared`);
+          test.info().annotations.push({ type: "unmatched", description: report.unmatched });
+          const failures = [...report.failures];
+          if (planned.withAxe)
+            failures.push(...(await axe(browser, board, baseURL ?? "", [region])));
+          expect(failures, [report.unmatched, ...failures].join("\n")).toEqual([]);
+        });
+      } else if (planned.kind === "axe") {
+        test(planned.title, async ({ browser, baseURL }) => {
+          test.fail(planned.expectFail !== null, `#${planned.expectFail ?? 0}`);
+          const failures = await axe(browser, board, baseURL ?? "", planned.regions);
+          expect(failures, failures.join("\n")).toEqual([]);
+        });
+      } else {
+        test(planned.title, async ({ browser, baseURL }) => {
+          const reports = await reportsOf(browser, board, baseURL ?? "");
+          const { failures, notes } = checkWaivers(board, reports);
+          for (const note of notes)
+            test.info().annotations.push({ type: "note", description: note });
+          expect(failures, failures.join("\n")).toEqual([]);
+        });
+      }
     }
-
-    test("axe", async ({ browser, baseURL }) => {
-      const enforced = regionsOf(board).filter((r) => r.status === "enforced");
-      const failures = await axe(browser, board, baseURL ?? "", enforced);
-      expect(failures, failures.join("\n")).toEqual([]);
-    });
-
-    test("waivers", async ({ browser, baseURL }) => {
-      const reports = await reportsOf(browser, board, baseURL ?? "");
-      const { failures, notes } = checkWaivers(board, reports);
-      for (const note of notes) test.info().annotations.push({ type: "note", description: note });
-      expect(failures, failures.join("\n")).toEqual([]);
-    });
   });
 }

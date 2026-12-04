@@ -22,7 +22,7 @@ import {
   type StyleProperty,
 } from "../../design/extract.ts";
 import { boards, type Board } from "../../design/manifest.ts";
-import { checkWaivers, compareBoardRegion, waiversAt } from "../design/board.ts";
+import { checkWaivers, compareBoardRegion, planBoard, waiversAt } from "../design/board.ts";
 
 function style(over: Partial<Record<StyleProperty, string>> = {}): Record<StyleProperty, string> {
   const base = Object.fromEntries(STYLE_PROPERTIES.map((p) => [p, "0px"])) as Record<
@@ -408,5 +408,43 @@ describe("the manifest's waivers", () => {
       0,
     );
     expect(report.failures.filter((f) => f.includes("visually hidden"))).toHaveLength(1);
+  });
+});
+
+describe("the tests a board runs", () => {
+  const board = boards.find((b) => b.id === "running@390");
+  if (!board) throw new Error("running@390");
+  const plan = planBoard(board.regions);
+
+  it("enforces check 5.1 on a region whose axe run waits for an issue (review of b-12, finding 1)", () => {
+    for (const name of ["timeline", "tools"]) {
+      const test = plan.find((t) => t.kind === "region" && t.region.region === name);
+      expect(test, name).toMatchObject({ kind: "region", expectFail: null, withAxe: false });
+    }
+  });
+
+  it("runs axe over such a region alone, as the one test expected to fail", () => {
+    const waiting = plan.filter((t) => t.kind === "axe" && t.expectFail !== null);
+    expect(
+      waiting.map((t) => (t.kind === "axe" ? [t.regions.map((r) => r.region), t.expectFail] : [])),
+    ).toEqual([
+      [["timeline"], 177],
+      [["tools"], 176],
+    ]);
+    const boardAxe = plan.find((t) => t.kind === "axe" && t.expectFail === null);
+    expect(boardAxe?.kind === "axe" ? boardAxe.regions.map((r) => r.region) : []).toEqual([
+      "top-bar",
+      "context",
+      "ask",
+      "gate",
+      "agent",
+      "drawer",
+    ]);
+  });
+
+  it("keeps an unbuilt region's checks in one test expected to fail (spec 08 section 4.2)", () => {
+    const unbuilt = { ...board.regions[0]!, status: "expected-fail" as const, issue: 999 };
+    const [test] = planBoard([unbuilt]);
+    expect(test).toMatchObject({ kind: "region", withAxe: true, expectFail: 999 });
   });
 });

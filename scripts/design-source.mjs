@@ -94,6 +94,13 @@ async function manifestProblems() {
     for (const r of b.regions) {
       if (r.status === "expected-fail" && !Number.isInteger(r.issue))
         problems.push(`manifest: ${b.id} · ${r.region} is expected-fail and names no issue`);
+      if (
+        r.axeExpectedFail !== undefined &&
+        (r.status !== "enforced" || !Number.isInteger(r.axeExpectedFail))
+      )
+        problems.push(
+          `manifest: ${b.id} · ${r.region}'s axeExpectedFail must be an issue number on an enforced region`,
+        );
       if (r.pageSelector !== `[data-region="${r.region}"]`)
         problems.push(`manifest: ${b.id} · ${r.region}'s page selector is not its data-region`);
     }

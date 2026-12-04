@@ -89,8 +89,9 @@
 // suite fails on a stale one: the top bar's `.sp` spacer, the closed drawer's panels and the phone
 // gate's checks were drawn by neither side, so their waivers are gone (the checks are a `hidden`
 // entry). `hidden` and `textFromRun` are kept per region name below. The run found two
-// accessibility failures, filed as #176 and #177; the regions they touch are `expected-fail` with
-// them. Three new waivers (D-058) name what earlier comparisons did not.
+// accessibility failures, filed as #176 and #177; the regions they touch are enforced for check 5.1
+// and only their axe run is expected to fail with them (`axeWaits`, D-059). Three new waivers
+// (D-058) name what earlier comparisons did not.
 
 export type BoardState =
   | "boot"
@@ -122,6 +123,11 @@ export type Region =
       boardSelector: string;
       pageSelector: string;
       status: "enforced";
+      /**
+       * The issue its axe run waits for (spec 08 section 5.4, D-059): check 5.1 is enforced as for
+       * any enforced region, and only the axe run over this region is one test expected to fail.
+       */
+      axeExpectedFail?: number;
       /** Page elements visually hidden on purpose that no board draws (D-058 item 2). */
       hidden?: readonly RegionNote[];
       /** Elements whose text the run writes: compared by style, not by text (section 4.4). */
@@ -290,24 +296,15 @@ const HIDDEN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
 };
 
 /**
- * A region that matches its board but fails another check until an issue is fixed: the suite runs
- * its checks as one test marked expected to fail (spec 08 section 4.2).
+ * A region that matches its board, so check 5.1 is enforced, but whose axe run fails until an
+ * issue is fixed: the board's axe run leaves it out, and the suite runs axe over it as one test
+ * marked expected to fail (spec 08 section 5.4, D-059).
  */
-function expectedFail(name: RegionName, issue: number): Region {
-  const textFromRun = TEXT_FROM_RUN[name];
-  const hidden = HIDDEN[name];
-  return {
-    region: name,
-    boardSelector: BOARD_SELECTOR[name],
-    pageSelector: `[data-region="${name}"]`,
-    status: "expected-fail",
-    issue,
-    ...(hidden ? { hidden } : {}),
-    ...(textFromRun ? { textFromRun } : {}),
-  };
+function axeWaits(name: RegionName, issue: number): Region {
+  return { ...enforced(name), axeExpectedFail: issue };
 }
 
-function enforced(name: RegionName): Region {
+function enforced(name: RegionName): Extract<Region, { status: "enforced" }> {
   const textFromRun = TEXT_FROM_RUN[name];
   const hidden = HIDDEN[name];
   return {
@@ -1022,7 +1019,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       enforced("agent"), // U-7 compared it (D-045)
-      expectedFail("timeline", 177), // axe, #177; 5.1 matches
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
       enforced("tools"), // U-5
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -1054,7 +1051,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      expectedFail("timeline", 177), // axe, #177; 5.1 matches
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -1084,7 +1081,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      expectedFail("timeline", 177), // axe, #177; 5.1 matches
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
@@ -1215,8 +1212,8 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      expectedFail("timeline", 177), // axe, #177; 5.1 matches
-      expectedFail("tools", 176), // axe, #176; 5.1 matches
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
@@ -1247,8 +1244,8 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      expectedFail("timeline", 177), // axe, #177; 5.1 matches
-      expectedFail("tools", 176), // axe, #176; 5.1 matches
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
@@ -1277,8 +1274,8 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      expectedFail("timeline", 177), // axe, #177; 5.1 matches
-      expectedFail("tools", 176), // axe, #176; 5.1 matches
+      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
@@ -1302,12 +1299,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      expectedFail("context", 176), // axe, #176; 5.1 matches
+      axeWaits("context", 176), // axe, #176; 5.1 enforced
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
-      expectedFail("gate", 176), // axe, #176; 5.1 matches
+      axeWaits("gate", 176), // axe, #176; 5.1 enforced
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      expectedFail("tools", 176), // axe, #176; 5.1 matches
+      axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],

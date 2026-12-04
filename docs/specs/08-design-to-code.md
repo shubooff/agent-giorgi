@@ -119,6 +119,7 @@ A region is one named area of v18 with two selectors and a status.
 | `pageSelector` | `[data-region="<name>"]` on the page. A CSS class is never a selector on either side |
 | `status` | `enforced` (its checks must pass) or `expected-fail` with `issue` |
 | `issue` | required when `status` is `expected-fail` |
+| `axeExpectedFail` | on an `enforced` region only: the issue its axe run waits for (section 5.4). Check 5.1 stays enforced; only that region's axe test is expected to fail (D-059) |
 | `hidden` | page elements inside the region that are visually hidden and that no board draws, each a selector with its reason (the live region, for example) |
 | `textFromRun` | elements whose text the run writes, each a selector with its reason: compared by style, not by characters (section 5.1) |
 
@@ -215,7 +216,7 @@ For each interaction a board names (spec 09 §7.2), started as section 4.1 says,
 
 ### 5.4 Accessibility
 
-**One axe run per board state**, scoped with an `include` list to that state's compared regions. No serious or critical issue. A region whose axe failure waits for an issue is `expected-fail` with that issue: the board's axe run leaves it out, and its one expected-to-fail test runs axe over that region with its other checks. Contrast is where `color-text-faint`'s claim (spec 07 §1 rule 9) is actually tested. The first run found two such failures, filed as #176 (colour contrast of the dimmed cards at 390) and #177 (the timeline's lanes scroll at 820 and 390 and cannot take focus); their regions are `expected-fail` (D-058).
+**One axe run per board state**, scoped with an `include` list to that state's compared regions. No serious or critical issue. A built region whose axe failure waits for an issue stays `enforced` and carries `axeExpectedFail` with that issue: its check 5.1 runs and must pass like any enforced region's, the board's axe run leaves it out, and one test of its own, marked expected to fail, runs axe over that region alone. Only axe can be the expected failure, so a layout or style difference in such a region still fails the run (D-059, amending D-058 item 9, whose one expected-to-fail test absorbed any failure). `expected-fail` stays for a region not built yet (section 4.2). Contrast is where `color-text-faint`'s claim (spec 07 §1 rule 9) is actually tested. The first run found two such failures, filed as #176 (colour contrast of the dimmed cards at 390) and #177 (the timeline's lanes scroll at 820 and 390 and cannot take focus); their regions carry `axeExpectedFail` (D-059).
 
 ### 5.5 Where each check runs
 
@@ -246,6 +247,7 @@ For each interaction a board names (spec 09 §7.2), started as section 4.1 says,
 | one board, `--board answer@1440` (8 regions, axe, waivers) | 10 | 3.8 s |
 | one region of every board, `--region drawer` (21 boards) | 63 | 48.9 s |
 | all 24 boards (5.1, 5.4 and the waivers) | 219 | 72.5 s |
+| all 24 boards, after the review of batch b-12 (D-059: twelve axe tests of their own) | 231 | 72.9 s |
 
 A board costs about 1.2 s to open and extract both sides and about 1.3 s for its axe run; `--region` saves little, because both pages are opened and settled whatever is compared. The whole of 5.1 and 5.4 is well inside the 5 minutes. 5.3 has no interaction to run yet and 5.2 is not built, so their rows are still the allocation. U-2's by-hand figure was about 2.5 s per board.
 
@@ -320,6 +322,7 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 | The code's tokens equal the design source, delays included | `pnpm design:tokens --check` | commit |
 | Each `enforced` region of a touched board matches its board | check 5.1, separate tests, run by the author and re-run at the batch review when a region flips | PR, batch |
 | Each `expected-fail` region is still failing | one test marked expected to fail; the run fails when it starts passing | PR |
+| Each axe failure an enforced region waits for (`axeExpectedFail`) is still failing, and nothing else of that region fails | its check 5.1 as a separate test that must pass, and one axe test over the region marked expected to fail; `tests/unit/design-extract.test.ts` for the plan (`planBoard`) | PR |
 | Every compared region's fonts loaded | `document.fonts.check` in the extractor | PR |
 | Motion matches the tokens, delays and staggers included, and animates no forbidden property | check 5.3 | PR |
 | Reduced motion ends in the same state with nothing animating | check 5.3's second run | PR |

@@ -10,7 +10,7 @@ Each heading is `D-NNN · date · status · who decided`.
 
 ## Index
 
-`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics), D-024 and D-034 by D-036 (Copilot on task pull requests).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics), D-024 and D-034 by D-036 (Copilot on task pull requests), D-057 and D-058 by D-059 (the review fixes of batch b-12).
 
 `docs/research/00-original-spec.md`, which the early entries cite as `spec §N`, was removed from the tree by D-033; it is in the history at commit `e371530`.
 
@@ -74,6 +74,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-056 | Where stage time lives: the pacer reports each wait through `onSchedule`; a stage store outside the run and UI stores (`src/lib/replay/stage-store.ts`) runs the clock and the typing in frame loops under `src/lib/`; the timeline is drawn at `atStage()`; typing uses `type-char` | spec 02 §4.2, §8 and §10.1, spec 03 §6, spec 07 §3.5, §3.6, §4.1 and §7.2 | — |
 | D-057 | The contact draft card and its approval (U-13): `approval-response` costs its call ticket; the form is validated with `/api/contact`'s schema; the mock sends nothing until S-5; the outcome line sits below the buttons | spec 01 §2, spec 02 §4.2, §9.2, §10.2, §11.2, spec 03 §1, §4, §8, §9 | — |
 | D-058 | The design suite and its extractor (#151): it collects what a region draws, `aria-hidden` decoration included; `hidden` and `textFromRun` are selectors per region; roles, not tags, are compared; a waiver carries a `match` the suite applies, and a stale one fails; animations are held before reading; the first run's findings | amends spec 08 §4.2, §4.3, §5.1, §5.4, §5.6 and §8; D-040, D-045, D-048 and D-051 to D-052's waivers (their `match`, three removed as stale) | — |
+| D-059 | Review fixes of batch b-12: a region whose axe run waits for an issue keeps check 5.1 enforced | amends D-058 item 9; spec 08 §4.2 and §5.4 | — |
 
 ---
 
@@ -1022,3 +1023,12 @@ Spec 08 §5.1 describes the extractor; building it against the 24 pinned boards 
 Why: rule 11 (a waiver the suite cannot check, or one that no longer applies, says something is verified that is not), and spec 08 §6 item 7 (no tolerance was widened: every difference the first run found is fixed in the matching, waived under a decision, or filed).
 
 Known limits: the extractor's accessible names are the simple computation (label, labelledby, content, title), not the full algorithm; the in-page half and its drawn rule are checked by the suite's runs, not by unit tests.
+
+## D-059 · 2026-12-04 · Accepted · Claude (delegated by the owner)
+
+**The fixes of batch b-12's review (pull request #173), under the orchestrating session's rulings. Amends D-058 item 9 and spec 08 §4.2 and §5.4.**
+
+1. **A built region whose axe run waits for an issue keeps check 5.1 enforced.** D-058 item 9 made the regions held for #176 and #177 `expected-fail`, which ran their layout, style and axe checks as one test marked expected to fail: any failure counted as the expected one, so a magenta tool title in `running@390` stayed green. Such a region is now `enforced` with `axeExpectedFail: <issue>` (`axeWaits` in `design/manifest.ts`): its check 5.1 is a separate test that must pass, the board's axe run leaves it out, and one axe test over that region alone is marked expected to fail. `expected-fail` keeps its meaning for a region not built yet (spec 08 §4.2). The tests a board runs are `planBoard` in `tests/design/board.ts`, which the unit tests cover. All twelve held regions pass check 5.1.
+
+Why: rule 11. A region marked as waiting for an accessibility fix must not stop being checked for anything else.
+
