@@ -25,7 +25,20 @@ import {
   type StyleProperty,
 } from "../../design/extract.ts";
 import { boards, type Board, type Region } from "../../design/manifest.ts";
-import { checkWaivers, compareBoardRegion, planBoard, waiversAt } from "../design/board.ts";
+import {
+  AXE_OUT_OF_VIEW,
+  axeFindings,
+  checkWaivers,
+  compareBoardRegion,
+  contrastWaivers,
+  messageKeyOf,
+  outOfViewStyle,
+  planBoard,
+  waiversAt,
+  type AxeNodeInfo,
+  type AxeNodeLite,
+  type AxeResultLite,
+} from "../design/board.ts";
 
 function style(over: Partial<Record<StyleProperty, string>> = {}): Record<StyleProperty, string> {
   const base = Object.fromEntries(STYLE_PROPERTIES.map((p) => [p, "0px"])) as Record<
@@ -601,5 +614,240 @@ describe("the helpers the in-page half is given (review of b-12, finding 6)", ()
       bottom: 26,
     });
     expect(kit.clipBox("auto", box)).toBeNull();
+  });
+});
+
+describe("axe measures contrast in the columns (#181, D-063)", () => {
+  const base = boards.find((b) => b.id === "idle@1440");
+  if (!base) throw new Error("idle@1440");
+  const tools = base.regions.find((r) => r.region === "tools");
+  const drawer = base.regions.find((r) => r.region === "drawer");
+  if (!tools || !drawer) throw new Error("idle@1440 regions");
+  const waiver = (region: Region["region"], selector: string, properties = ["color-contrast"]) => ({
+    region,
+    element: selector,
+    property: properties.join(),
+    reason: "r",
+    approvedBy: "a",
+    approvedOn: "d",
+    match: { selector, properties },
+  });
+  // A board with two contrast waivers (index 0 on the tools, 1 on the drawer) and one that is not.
+  const board: Board = {
+    ...base,
+    regions: [tools, drawer],
+    waived: [
+      waiver("tools", ".glyph"),
+      waiver("drawer", ".dtog"),
+      waiver("tools", ".x", ["height"]),
+    ],
+  };
+  const node = (target: string, messageKey?: string): AxeNodeLite => ({
+    target: [target],
+    any: messageKey === undefined ? [] : [{ data: { messageKey, fgColor: "#fff" } }],
+    all: [],
+    none: [],
+  });
+  const result = (over: Partial<AxeResultLite>): AxeResultLite => ({
+    passes: [],
+    violations: [],
+    incomplete: [],
+    ...over,
+  });
+  const at = (entries: Record<string, Partial<AxeNodeInfo>>): ReadonlyMap<string, AxeNodeInfo> =>
+    new Map(
+      Object.entries(entries).map(([t, i]) => [
+        t,
+        { region: null, waivers: [], coveredBy: null, ...i },
+      ]),
+    );
+
+  it("takes the wire layer and the tickets out of axe's view, each with its reason", () => {
+    const selectors = AXE_OUT_OF_VIEW.map((n) => n.selector);
+    expect(selectors).toEqual(expect.arrayContaining([".wires", ".tickets"]));
+    for (const n of AXE_OUT_OF_VIEW) expect(n.reason.length, n.selector).toBeGreaterThan(20);
+    const style = outOfViewStyle();
+    for (const selector of selectors) expect(style).toContain(selector);
+    expect(style).toMatch(/\{ display: none !important; \}$/);
+    expect(outOfViewStyle([])).toBe("");
+  });
+
+  it("fails an incomplete colour-contrast node, naming it and axe's messageKey", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({
+        incomplete: [{ id: "color-contrast", impact: "serious", nodes: [node(".t", "bgOverlap")] }],
+      }),
+      at({ ".t": { region: "tools" } }),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast incomplete (bgOverlap)  .t  in tools  axe measured no contrast",
+    ]);
+  });
+
+  it("fails one it cannot place in the page, and one with no messageKey", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({
+        incomplete: [
+          {
+            id: "color-contrast",
+            nodes: [{ ...node("iframe"), target: ["iframe", ".inner"] }, node(".u")],
+          },
+        ],
+      }),
+      new Map(),
+    );
+    expect(outcome.failures).toHaveLength(2);
+    expect(outcome.failures[0]).toContain("incomplete (unknown)  iframe .inner");
+    expect(outcome.failures[1]).toContain("incomplete (unknown)  .u  axe");
+  });
+
+  it("leaves other rules' incomplete results alone, and fails serious and critical violations only", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({
+        incomplete: [{ id: "label-content-name-mismatch", nodes: [node(".a")] }],
+        violations: [
+          { id: "color-contrast", impact: "serious", nodes: [node(".b")] },
+          { id: "region", impact: "moderate", nodes: [node(".c")] },
+          { id: "button-name", impact: "critical", nodes: [node(".d")] },
+        ],
+      }),
+      new Map(),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast (serious)  .b",
+      "idle@1440 · axe  button-name (critical)  .d",
+    ]);
+  });
+
+  it("does not fail text another region's opaque element covers, and counts it", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({ incomplete: [{ id: "color-contrast", nodes: [node(".t", "bgOverlap")] }] }),
+      at({ ".t": { region: "tools", coveredBy: "drawer" } }),
+    );
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.summary).toContain(
+      "1 incomplete (1 covered by another region, 0 waived, 0 failing)",
+    );
+  });
+
+  it("lets a contrast waiver of the node's own region absorb it, and records the use", () => {
+    expect(contrastWaivers(board, [tools, drawer]).map((w) => w.index)).toEqual([0, 1]);
+    const outcome = axeFindings(
+      board,
+      [tools, drawer],
+      result({
+        incomplete: [
+          {
+            id: "color-contrast",
+            nodes: [node(".glyph", "nonBmp"), node(".dtog", "nonBmp"), node(".other", "nonBmp")],
+          },
+        ],
+      }),
+      // `waivers` index the selectors given to the page: contrastWaivers' order, 0 tools, 1 drawer.
+      at({
+        ".glyph": { region: "tools", waivers: [0] },
+        // The drawer's waiver matches this node, but it lies in the tools: not absorbed.
+        ".other": { region: "tools", waivers: [1] },
+        ".dtog": { region: "drawer", waivers: [1] },
+      }),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast incomplete (nonBmp)  .other  in tools  axe measured no contrast",
+    ]);
+    expect([...outcome.absorbed]).toEqual([
+      [0, 1],
+      [1, 1],
+    ]);
+    expect(outcome.summary).toContain(
+      "3 incomplete (0 covered by another region, 2 waived, 1 failing)",
+    );
+  });
+
+  it("prints what axe measured of contrast, passes and violations counted by node", () => {
+    const outcome = axeFindings(
+      board,
+      [tools, drawer],
+      result({
+        passes: [
+          { id: "color-contrast", nodes: [node(".a"), node(".b")] },
+          { id: "region", nodes: [node(".c")] },
+        ],
+        violations: [{ id: "color-contrast", impact: "serious", nodes: [node(".d")] }],
+      }),
+      new Map(),
+    );
+    expect(outcome.summary).toBe(
+      "idle@1440 · axe  color-contrast over tools, drawer: 2 passed, 1 failed, 0 incomplete (0 covered by another region, 0 waived, 0 failing)",
+    );
+  });
+
+  it("reads the messageKey from any of a node's checks", () => {
+    expect(
+      messageKeyOf({
+        target: [".a"],
+        any: [],
+        all: [{ data: { messageKey: "pseudoContent" } }],
+        none: [],
+      }),
+    ).toBe("pseudoContent");
+    expect(messageKeyOf({ target: [".a"], any: [{ data: null }], all: [], none: [] })).toBe(
+      "unknown",
+    );
+  });
+
+  it("fails a contrast waiver that absorbs no incomplete node, as any unused waiver (D-059)", () => {
+    const elements = [root(), el({ waivers: [0, 1] })];
+    const reports = [tools, drawer].map((r) =>
+      compareBoardRegion(
+        { ...board, waived: board.waived.slice(0, 2) },
+        r,
+        { board: [region(elements)], page: [region(elements)] },
+        0,
+      ),
+    );
+    const used = checkWaivers(
+      { ...board, waived: board.waived.slice(0, 2) },
+      reports,
+      [],
+      new Map([
+        [0, 1],
+        [1, 2],
+      ]),
+    );
+    expect(used.failures).toEqual([]);
+    const unused = checkWaivers(
+      { ...board, waived: board.waived.slice(0, 2) },
+      reports,
+      [],
+      new Map([[0, 1]]),
+    );
+    expect(unused.failures).toHaveLength(1);
+    expect(unused.failures[0]).toContain("waiver 1 (.dtog, color-contrast)");
+    expect(unused.failures[0]).toContain("absorbs no difference");
+  });
+
+  it("holds exactly the columns of the boards behind the open drawer for #180 at 1440 and 820", () => {
+    const waiting = boards.flatMap((b) =>
+      b.regions
+        .filter((r) => r.status === "enforced" && r.axeExpectedFail === 180)
+        .map((r) => `${b.id} ${r.region}`),
+    );
+    const drawerOpen = ["welcome", "answer", "trace", "mcp", "colophon"];
+    for (const entry of waiting) {
+      const [id = "", name = ""] = entry.split(" ");
+      const [state = "", width = ""] = id.split("@");
+      expect(drawerOpen, entry).toContain(state);
+      expect(["1440", "820"], entry).toContain(width);
+      expect(["context", "ask", "gate", "agent", "timeline", "tools"], entry).toContain(name);
+    }
+    expect(waiting.length).toBeGreaterThan(0);
   });
 });
