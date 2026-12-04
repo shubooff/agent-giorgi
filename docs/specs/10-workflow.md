@@ -65,8 +65,8 @@ A task that changes anything under `.github/` skips the batch, because the revie
 **Hooks.** lefthook runs the commit level on staged files and `pnpm check:secrets` pre-push (spec 00 §1).
 
 - The hooks are installed by `package.json`'s `prepare` script, which runs on `corepack pnpm install`.
-- **Never run `pnpm install` from a temporary worktree.** Every worktree of a clone shares one `.git/hooks`, and the installed hooks record the path of the checkout that ran the install. When that worktree is removed, every commit in every worktree fails. Install from the main checkout only.
-- **Until B-2 lands on `main`,** `main` has no `package.json`, so no checkout branched from it can run the hooks. Commit with `LEFTHOOK=0` and say so in the pull request, under "How it was verified". Once B-2 is on `main`, run `corepack pnpm install` once in the main checkout to reinstall the hooks with a real path.
+- **Never run a plain `pnpm install` from a temporary worktree.** Every worktree of a clone shares one `.git/hooks`, and the installed hooks record the path of the checkout that ran the install. When that worktree is removed, every commit in every worktree fails. Only the main checkout runs a plain `corepack pnpm install`; a worktree runs `corepack pnpm install --ignore-scripts`, which skips `prepare`, **before its first commit or push**, because otherwise the hooks' `corepack pnpm` jobs start a plain install in it.
+- **A branch cut from a commit without `package.json`** (anything before B-2 reached `main`) cannot run the hooks. Commit there with `LEFTHOOK=0` and say so in the pull request, under "How it was verified".
 
 ## 3. What a pull request says
 
@@ -106,7 +106,7 @@ Shape:
 - `static` runs the four scripts `pnpm check` groups (spec 00 §2) as **separate steps**, and each of its pnpm steps carries `!cancelled()`, so one run reports every failure instead of stopping at the first. Without a `check:rules` script the last step prints that it was skipped.
 - `static` checks out the **whole history** (`fetch-depth: 0`) for `pnpm check:secrets` (rule 23). lefthook runs the same script pre-push.
 - `ruby .github/check-workflows.rb` runs **ungated**, before anything else, because it is what stops a later pull request quietly loosening `permissions`, unpinning an action or dropping `persist-credentials: false`. Ruby ships with the runner image.
-- Every job starts with the composite action `.github/actions/setup`, and every pnpm step is gated on its `app` output. With no `package.json` at the root the action reports `app=false`, every pnpm step skips, and the job is green with a notice. `main` is in that state until B-2's batch merges; the same jobs start doing work then with no edit here.
+- Every job starts with the composite action `.github/actions/setup`, and every pnpm step is gated on its `app` output. With no `package.json` at the root the action reports `app=false`, every pnpm step skips, and the job is green with a notice. `main` was in that state until B-2's batch merged; the same jobs have done real work since, with no edit here.
 - `test` includes the validation of `traces/` against the event schema (spec 00 rule 20), which is how D-005's promise — a contract change that breaks a recorded run fails the build — reaches CI. The full `pnpm check:content` is release only and is not a step.
 - `browser` is gated on `!github.event.repository.private`, which fails closed when the field is absent. The repository is public, so it runs on every push. `repository` is absent from a `workflow_dispatch` payload, so this job would skip on a manual run if that trigger is ever added. Its last step runs only when the Playwright install succeeded. `pnpm test:e2e` builds again with `NEXT_PUBLIC_E2E=1` (spec 00 §2), so the job builds twice.
 - **Not in CI yet**, and run by the author where spec 00 §7 says: `pnpm check:routes` (rule 19), `design:source --check` and `design:tokens --check` (run by the commit hook), the touched design boards, and the JavaScript byte budget (spec 09). Wiring them in is a `.github/` task (issue #73 for `check:routes`).
@@ -125,7 +125,7 @@ Shape:
 - **Which pull requests it reviews.** The job runs only when the pull request is not a draft, has no `skip-review` label, and its base is the default branch. So: a batch is reviewed when it is marked **ready** (it was opened as a draft, which the job skips); a `.github/` task is reviewed when it opens; a task pull request into a batch branch is never reviewed by it, and gets CI only.
 - One run per pull request; a newer run of the same pull request cancels the running one. Timeout 30 minutes.
 - Later pushes get **no** automatic review. For another one: mark the pull request a draft and ready again, or run `/code-review high --comment <n>` in a separate session.
-- **The reviewing session re-runs the design boards** of every region the batch moves to `enforced` (D-022, `pnpm test:design --board <id>`). The author's own report is not evidence for a region becoming enforced. Until B-6 pins the boards there is nothing to re-run.
+- **The reviewing session re-runs the design boards** of every region the batch moves to `enforced` (D-022, `pnpm test:design --board <id>`). The author's own report is not evidence for a region becoming enforced.
 - **It can only read and comment, and that is enforced by the disallow list and the permission mode, not by the allow list.** The job holds `contents: read`, `pull-requests: write` (posting comments is its whole output) and `id-token: write` (with no `github_token` input the action authenticates as its GitHub App through the workflow's OIDC token). It runs with `--permission-mode default`, under which anything no rule covers is denied. `Bash(git push:*)`, `Write`, `Edit`, `NotebookEdit`, `WebFetch`, `WebSearch` and the two tools that read pull-request-controlled job logs (`mcp__github_ci__download_job_log`, `mcp__github_ci__get_workflow_run_details`) are denied by name. The allow list adds only the inline-comment tool and `git diff`, `git log` and `git show`, because the action's own documentation says an allow list "is a list of common commands, not a sandbox".
 - **The secret.** The first step checks for `CLAUDE_CODE_OAUTH_TOKEN`. Without it the step posts a notice, the later steps skip, and the job ends having reviewed nothing: the fallback applies (section 5.3).
 - **Fork pull requests get no automatic review, and that is correct.** `on: pull_request` (not `pull_request_target`) means a fork's code never runs in a job holding the secret, and no step sets the action's `allow_fork_prs`. A fork pull request takes the fallback path. Do not "fix" that with `pull_request_target`.
@@ -174,7 +174,7 @@ Several sessions work on different issues at the same time, each in its own work
 - **`docs/STATUS.md` changes when the plan changes** — a batch starts, the order of work moves, or something waits on the owner. A task's own progress lives in its issue, its pull request and its log file.
 - **`docs/ROADMAP.md` and `docs/DECISIONS.md`** are edited by the task that owns the change. A new decision is a new entry that names what it supersedes; entries are never rewritten in place.
 - `tools/sync_roadmap_issues.py` runs only after `docs/ROADMAP.md` changes on `main`, by the session or the owner making that change. A task session does not run it.
-- A worktree never runs `pnpm install` (section 2).
+- A worktree never runs a plain `pnpm install`, only `--ignore-scripts` (section 2).
 
 ## 8. Deep review
 
@@ -182,15 +182,15 @@ Per batch the review is one pass at `high` over the batch's diff, plus `/securit
 
 ## 9. The project and the owner's steps
 
-**The project.** Every issue is in the project at <https://github.com/users/shubooff/projects/4>, with the fields of `tools/project.json` (Status, Kind, Area), set with `tools/project_item.py`.
+**The project.** Every issue is in the project at <https://github.com/users/shubooff/projects/4>, with the fields of `tools/project.json` (Status, Kind, Area, Origin), set with `tools/project_item.py`. Origin is `Roadmap` for a task of `docs/ROADMAP.md` (the sync tool sets it) and `Found` for an issue filed during the work; the views **Milestones** (`origin:Roadmap`) and **Bugs and found issues** (`origin:Found`) split the project by it, beside **All issues**.
 
 - A session sets `In progress` when it starts a task and `In review` when it opens the task's pull request.
-- **`Done` comes only from the project's own workflows, "Item closed" and "Pull request merged"**, which the owner switches on (B-7). Never set it by hand or from a script; `project_item.py` refuses it. Until the workflows are on, no item reaches `Done`, and that is the correct state.
-- A bug or gap found and not fixed: open an issue, add it to the project with its Kind and Area, and Status `Todo` when it belongs to the current milestone, otherwise `Backlog`.
+- **`Done` comes only from the project's own workflows, "Item closed" and "Pull request merged"**, which the owner switched on (B-7): closed issues reach `Done` within seconds of closing (read from the project on 2026-12-05). Never set it by hand or from a script; `project_item.py` refuses it.
+- A bug or gap found and not fixed: open an issue, add it to the project with its Kind, Area and Origin `Found`, and Status `Todo` when it belongs to the current milestone, otherwise `Backlog`.
 
 **The owner's steps.** These cannot be done from a session.
 
-1. **The project's workflows** (B-7). Switch on "Item closed → Done" and "Pull request merged → Done" at the project's Workflows page. They cannot be set through the API.
+1. **The project's workflows** (B-7). "Item closed → Done" and "Pull request merged → Done" at the project's Workflows page; they cannot be set through the API. Both are on.
 2. **The review secret.** Spec 06 owns the account steps. One detail belongs here: the token prints across two lines, so pasting it into the `gh secret set` prompt keeps only the first. Pipe it instead — `pbpaste | tr -d '[:space:]' | gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo shubooff/agent-giorgi` — and run `claude setup-token` in iTerm, not the desktop app's `!` prompt, which masks it.
 3. **Actions billing**, if a block ever recurs (section 6).
 4. **Copilot.** Confirm the plan includes automatic code review (section 5.2).
@@ -210,7 +210,7 @@ Per batch the review is one pass at `high` over the batch's diff, plus `/securit
 - **The spec against the files.** Each statement in sections 4 and 5.1 is a line in `ci.yml`, `claude-code-review.yml` or `.github/actions/setup/action.yml`, read on 2026-12-01 while writing this spec. A change to either side changes both.
 - **The workflow shape.** `ruby .github/check-workflows.rb` asserts, over the three files, that they parse and that their jobs, triggers, concurrency, permissions, timeouts, step guards, fork safety and action pins are what sections 4 and 5 say. It runs in `static` and needs nothing installed. It checks shape, not behaviour: only a real run proves a workflow does what it says.
 - **The action pins.** `ruby .github/check-workflows.rb --online` compares each pinned SHA with the tag in its comment. All four matched on 2026-11-28 (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `actions/cache` v6.1.0, `anthropics/claude-code-action` v1.0.290).
-- **CI on the public repository.** `static`, `test` and `browser` passed on `main` on 2026-11-28 (run 46157436641) with every application step skipped, because `main` has no `package.json`; only the workflow check did real work (`docs/STATUS.md`). CI doing real work is first proven by B-2's batch.
+- **CI on the public repository.** `static`, `test` and `browser` passed on `main` on 2026-11-28 (run 46157436641) with every application step skipped, because `main` had no `package.json`. Since B-2's batch they do real work: on `main` at `42ba0c1` (run 47435588366, 2026-12-04) all three passed with their application steps.
 - **The review job's permissions.** Reasoned from GitHub's permission model and the action's documentation at the pinned commit, not from a run. Not verified until a run posts a comment.
-- **The batch flow of D-034.** Not yet exercised: batch b-1 is its first use. That a draft batch is reviewed by the workflow when marked ready follows from the trigger list and the job's draft condition; that Copilot is requested at the same moment is not verified (section 5.2).
-- **The hooks note.** Read only: on 2026-12-01 this clone's `.git/hooks/pre-commit` called lefthook through a path in a removed scratchpad checkout. That `prepare` reinstalls them with a real path is first shown when B-2 reaches `main`.
+- **The batch flow of D-034.** Exercised by batches b-1 to b-16, each merged into `main` as one pull request. That a draft batch is reviewed by the workflow when marked ready follows from the trigger list and the job's draft condition; that Copilot is requested at the same moment is not verified (section 5.2).
+- **The hooks note.** On 2026-12-01 this clone's `.git/hooks/pre-commit` called lefthook through a path in a removed scratchpad checkout. Since B-2 the main checkout's install points them at a real path; in the week of 2026-12-01 a worktree's hooks twice started a plain install that re-pointed them, which is why a worktree installs with `--ignore-scripts` before its first commit.

@@ -203,7 +203,7 @@ Done when: a fixture for each failing check refuses its run, and the owner has a
 ### S-5 · Contact dispatch and the contact endpoint
 Kind: Task · Area: Agent · Spec: 04, 06 · After: S-1
 
-`dispatchContact()`, `POST /api/contact` with BotID, Zod caps and the fixed recipient, Resend's test sender or a labelled mock, ported from `archive/a-agent-runtime`; the board's contact card switches from the mock to the endpoint.
+`dispatchContact()`, `POST /api/contact` with BotID, Zod caps and the fixed recipient, Resend's test sender or a labelled mock, ported from `archive/a-agent-runtime`; the board's contact card switches from the mock to the endpoint by passing `contactTarget={CONTACT_PATH}` in `Board` (D-057, D-059 item 2).
 
 Done when: a local approve delivers to the owner's inbox, and nothing but `/api/contact` can reach the send function.
 

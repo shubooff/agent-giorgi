@@ -199,6 +199,7 @@ src/
     agent/                 tools, gate, live adapter, evaluator, dispatch, prompt
     run/                   reducer, store, selectors, lanes()
     replay/                player, pacer, fixture states
+    contact/               the approval module and the one browser sender, postContact (D-057)
     motion/                tokens (generated)
     version.ts             generated at build (D-035)
   components/
@@ -210,4 +211,5 @@ tests/
   fixtures/                hand-written traces for development and tests
   unit/                    reducer, lanes, gate, evaluator, schemas, adapter
   e2e/                     states, replay, approval, keyboard, reduced motion
+  design/                  the design suite against the pinned boards (spec 08, D-058)
 ```
