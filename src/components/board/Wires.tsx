@@ -402,6 +402,7 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
     settled(travel, () => land(flight, true));
   }
 
+  // A run-start or a run-error (D-055): every ticket, lit wire and trail fades out over `fast`.
   function clear(): void {
     for (const flight of flights) interrupt(flight);
     for (const element of lits.values()) {
@@ -564,12 +565,9 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
     events: (accepted, run, restarted) => {
       if (restarted) clear();
       for (const event of accepted) {
-        if (event.type === "run-error") {
-          for (const flight of flights) {
-            interrupt(flight);
-            trail(flight.lit, true);
-          }
-        }
+        // D-055, spec 02 section 11.2: a run-error, like a run-start, pauses every ticket where it
+        // is and fades it, every lit wire and every trail out; no signal colour outlives the run.
+        if (event.type === "run-error") clear();
         for (const spec of ticketsFor(event, run, deps.words, deps.contextKeys)) start(spec);
       }
     },

@@ -506,3 +506,36 @@ for (const [width, height] of [
     });
   });
 }
+
+// Review of batch b-11, finding 2: a run-error ends every ticket and fades every lit wire and trail
+// out (D-055, spec 02 section 11.2). No fixture ends in a run-error mid-run, so the `fit` chip's own
+// fixture is served cut after its first call, with a run-error after it.
+test.describe("a run-error mid-run at 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("fades every lit wire and trail out", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.route("**/e2e/fixtures/fit-run", async (route) => {
+      const response = await route.fetch();
+      const trace = (await response.json()) as { events: { seq: number; atMs: number }[] };
+      const cut = trace.events.slice(0, 6);
+      const last = cut.at(-1);
+      const error = {
+        type: "run-error",
+        seq: cut.length,
+        atMs: (last?.atMs ?? 0) + 200,
+        message: "the model stopped answering",
+      };
+      await route.fulfill({ response, json: { ...trace, events: [...cut, error] } });
+    });
+    await page.goto("/");
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    // The call's wire lights before the error lands, with the guard's and the context wires' trails.
+    await expect(page.locator('.wires [data-lit="tool-get_roles"]')).toHaveCount(1, {
+      timeout: 20_000,
+    });
+    await expect(page.locator(board)).toHaveAttribute("data-run", "error", { timeout: 30_000 });
+    await expect(page.locator(".wires [data-lit]")).toHaveCount(0);
+    await expect(page.locator(".tickets [data-part=ticket]")).toHaveCount(0);
+  });
+});
