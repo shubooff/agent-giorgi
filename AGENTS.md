@@ -112,7 +112,7 @@ The hooks (lefthook, spec 00 §1): **pre-commit** runs `format` and `lint` on th
 ## Environment notes for this machine
 
 - macOS on Apple Silicon, Node 24 through nvm. Homebrew `pnpm` is 11.x; if the project pins another version in `packageManager`, call it as `corepack pnpm`.
-- The global `agent-browser` is older than the project's pin. Always use `corepack pnpm exec agent-browser`. `ffmpeg` (9.1, Homebrew) is installed, so its `record` can run.
+- The global `agent-browser` is older than the project's pin. Always use the project's copy, `pnpm exec agent-browser` (the Homebrew pnpm switches itself to the pinned version, so `corepack pnpm exec` is the same), never the global one. `ffmpeg` (9.1, Homebrew) is installed, so its `record` can run.
 - **Git hooks.** lefthook installs the hooks from `package.json`'s `prepare` script, and `.git/hooks` is shared by every worktree of this clone, so the hooks record the path of whichever checkout ran `pnpm install` last. Only the main checkout runs a plain `corepack pnpm install`. **Worktrees and other sessions install with `corepack pnpm install --ignore-scripts`**, so they never re-point the shared hooks, and a worktree does it **before its first commit or push**: otherwise the hooks' `corepack pnpm` jobs start a plain install there, which re-points them (it happened twice in the week of 2026-12-01). If a commit fails with "Can't find lefthook in PATH", run `corepack pnpm install` again in the main checkout. A branch cut from a commit without `package.json` (anything before B-2 reaches it) cannot run the hooks; commit there with `LEFTHOOK=0` and say so in the pull request.
 
 <!-- BEGIN:nextjs-agent-rules -->
