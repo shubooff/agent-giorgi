@@ -458,3 +458,52 @@ test("the server's lanes are no tab stop: without JavaScript nothing scrolls and
   expect(figure).toBeDefined();
   expect(figure).not.toContain("tabindex");
 });
+
+// Review of batch b-13, finding 3 (D-061 item 2, spec 02 section 8): with no run the lanes hold
+// the empty sentence and never scroll, at any viewport, so they carry no tab stop. Short desktop
+// screens tighten the rows to 16 px, where four tracks of them were taller than the box.
+for (const viewport of [
+  { width: 1280, height: 640 },
+  { width: 1366, height: 650 },
+  { width: 1024, height: 640 },
+  { width: 1440, height: 900 },
+  { width: 820, height: 1180 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${viewport.width}×${viewport.height}, before a run, the lanes neither overflow nor take focus`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(meta(page)).toHaveText("no run yet");
+    // After the timeline island has hydrated and measured its box.
+    await page.waitForFunction(() => {
+      const figure = document.querySelector('[data-region="timeline"] .run__lanes');
+      return figure !== null && Object.keys(figure).some((key) => key.startsWith("__reactProps"));
+    });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+    const lanes = lanesFigure(page);
+    await expect(lanes).not.toHaveAttribute("tabindex");
+    expect(await lanes.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  });
+}
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  for (const viewport of [
+    { width: 1280, height: 640 },
+    { width: 1366, height: 650 },
+  ]) {
+    test(`at ${viewport.width}×${viewport.height} the empty lanes do not overflow`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto("/");
+      const lanes = lanesFigure(page);
+      await expect(lanes).not.toHaveAttribute("tabindex");
+      expect(await lanes.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(
+        0,
+      );
+    });
+  }
+});

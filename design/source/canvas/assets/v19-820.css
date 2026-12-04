@@ -95,7 +95,8 @@ button, input {font: inherit; color: inherit; }
 .tick[data-live] {background: var(--k); }
 .run__axis {display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 10px; font: 400 10px/12px var(--font-mono); color: var(--color-text-faint); }
 .run__axis div {display: flex; justify-content: space-between; border-top: 1px solid var(--color-border-subtle); padding-top: 4px; }
-.run__empty {grid-column: 1 / -1; grid-row: 1 / span 4; align-self: center; text-align: center; font: 400 12px/18px var(--font-sans); color: var(--color-text-faint); padding: 10px 12px; text-wrap: balance; }
+.run__lanes:has(> .run__empty) {grid-template-rows: minmax(auto, calc(4 * var(--rh) + 3 * var(--rg))); }
+.run__empty {grid-column: 1 / -1; grid-row: 1; align-self: center; text-align: center; font: 400 12px/18px var(--font-sans); color: var(--color-text-faint); padding: 10px 12px; text-wrap: balance; }
 .agent {grid-area: agent; --acc: var(--color-signal-agent); padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 14px; }
 .step {padding: 12px 12px !important; }
 .agent__h {display: flex; align-items: center; gap: 10px; }

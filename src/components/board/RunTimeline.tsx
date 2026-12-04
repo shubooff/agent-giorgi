@@ -34,7 +34,9 @@ export function RunTimeline(props: { readonly ui: AgentConfig["ui"]["timeline"] 
   useLayoutEffect(() => {
     const lanes = lanesRef.current;
     if (lanes === null) return undefined;
-    const measure = (): void => setFocusable(scrollsByKeyboard(scrollBoxOf(lanes)));
+    // With no run the lanes never scroll (the CSS sees to it); as a guard, the empty drawing is
+    // never a tab stop whatever the box measures.
+    const measure = (): void => setFocusable(rows > 0 && scrollsByKeyboard(scrollBoxOf(lanes)));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(lanes);

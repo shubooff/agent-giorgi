@@ -463,9 +463,18 @@
     overflow-x: hidden;
     overflow-y: auto;
   }
+  /* With no run the lanes hold only the empty sentence, in one row as tall as four run rows where
+     the box has the room and as tall as the box where it has not, never shorter than the sentence,
+     so the empty lanes never scroll (D-061 item 2, spec 02 section 8). The box is at least 59 px
+     (the card's 132 px floor) and the sentence at most two lines, 56 px, at the narrowest desktop
+     centre column. Spanning four fixed rows made them 76 px tall in a box of 59 on short desktop
+     screens (#179, finding 3). */
+  .run__lanes:has(> .run__empty) {
+    grid-template-rows: minmax(auto, calc(4 * var(--rh) + 3 * var(--rg)));
+  }
   .run__empty {
     grid-column: 1 / -1;
-    grid-row: 1 / span 4;
+    grid-row: 1;
     align-self: center;
     text-align: center;
     padding: 10px 12px;
