@@ -1,13 +1,12 @@
-# Shared setup for every job of ci.yml (roadmap F-4, spec 10 section 4): Node 24, pnpm through
-# Corepack at the version package.json pins in `packageManager`, the pnpm store cached by lockfile,
-# and a frozen install. Third-party actions are pinned to a full commit SHA with the version in a
-# comment.
+# Shared setup for every job of ci.yml (spec 10 section 4): Node 24, pnpm through Corepack at the
+# version package.json pins in `packageManager`, the pnpm store cached by lockfile, and a frozen
+# install. Third-party actions are pinned to a full commit SHA with the version in a comment.
 #
-# The application is not scaffolded yet (roadmap F-5), so there is no package.json at the
-# repository root. This action then sets its `app` output to "false" and does nothing else; the
-# jobs skip their pnpm steps and stay green. Nothing here changes when F-5 lands.
+# Without a package.json at the repository root (main before B-2's batch, or a branch cut from
+# such a commit) this action sets its `app` output to "false" and does nothing else; the jobs skip
+# their pnpm steps and stay green.
 name: Set up Node and pnpm
-description: Node 24, pnpm through Corepack, a cached store and a frozen install. A no-op until the application is scaffolded.
+description: Node 24, pnpm through Corepack, a cached store and a frozen install. A no-op without a package.json at the root.
 
 outputs:
   app:
@@ -24,7 +23,7 @@ runs:
           echo "app=true" >> "$GITHUB_OUTPUT"
         else
           echo "app=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=No application yet::No package.json at the repository root, so the pnpm steps are skipped (roadmap F-5 scaffolds the application)."
+          echo "::notice title=No application yet::No package.json at the repository root, so the pnpm steps are skipped."
         fi
 
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

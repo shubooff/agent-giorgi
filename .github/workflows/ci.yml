@@ -1,19 +1,15 @@
-# CI (roadmap F-4, spec 10 section 4, D-017). Per push — every push to a pull request and to main —
-# this runs the fast part of the pull request level (spec 09 section 1), in the two jobs meant to
-# become main's required checks:
-# - "static": lint, format, type-check, the secret scan, and the rule checks once that script
-#   exists. Every step runs even after an earlier one failed, so one run reports all of them.
+# CI (spec 10 section 4, D-023). Per push — every push to a pull request, to main and to a batch
+# branch — this runs the pull request level of spec 09 section 1, in three jobs:
+# - "static": the workflow rules, lint, format, type-check, the secret scan and the rule checks.
+#   Every step runs even after an earlier one failed, so one run reports all of them.
 # - "test": the unit tests.
-# The rest of the pull request level — the browser smoke — runs in the authoring session until the
-# repository is public, and the milestone level runs in the deep pass (roadmap P-8). Why: the
-# repository is private until launch (D-017), so Actions minutes are metered, and in the reference
-# project per-push heavy checks emptied them in three days.
+# - "browser": an unflagged build and rule 19's check over it (check:routes), then the flagged
+#   build with the browser smoke (test:e2e), then the design suite over every active board on that
+#   same flagged build (test:design).
+# `static` and `test` are main's required checks (spec 10 section 9).
 #
-# "browser" (build plus the browser smoke) runs only while the repository is public. Minutes on
-# standard runners stop being metered then, so the job switches itself on at launch (roadmap P-9).
-#
-# The application is not scaffolded yet (roadmap F-5): with no package.json at the repository root
-# the pnpm steps skip and both fast jobs pass. See .github/actions/setup.
+# The setup action reports whether the repository root has a package.json, and every pnpm step is
+# gated on it, so the jobs stay green on a commit without the application. See .github/actions/setup.
 name: CI
 
 on:
@@ -42,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The whole history, for the secret scan: check:secrets reads every commit (R22).
+          # The whole history, for the secret scan: check:secrets reads every commit (spec 00 rule 23).
           fetch-depth: 0
 
       # Not gated on the scaffold: this is the only thing that stops a later pull request quietly
@@ -57,7 +53,7 @@ jobs:
       - name: Nothing to check yet
         if: ${{ steps.setup.outputs.app != 'true' }}
         run: |
-          echo "No package.json at the repository root, so the static checks are skipped until roadmap F-5 scaffolds the application."
+          echo "No package.json at the repository root, so the static checks are skipped."
 
       # The four scripts that `pnpm check` groups (spec 00 section 2), run as separate steps so one
       # run reports every failure instead of stopping at the first.
@@ -73,21 +69,15 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
         run: pnpm typecheck
 
-      # Rule 10's only automated enforcement (R22). lefthook runs the same script pre-push.
+      # Rule 23's enforcement (spec 00 section 4). lefthook runs the same script pre-push.
       - name: Secret scan (pnpm check:secrets)
         if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
         run: pnpm check:secrets
 
-      # The rules script of spec 00 section 4. It arrives with the rules it can enforce, so until
-      # then this step reports that it is not there instead of failing.
-      - name: Rule checks (pnpm check:rules, when the script exists)
+      # The rules script of spec 00 section 4. Called directly: a removed script fails the step.
+      - name: Rule checks (pnpm check:rules)
         if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
-        run: |
-          if node -e 'const p=require("./package.json");process.exit(p.scripts&&p.scripts["check:rules"]?0:1)'; then
-            pnpm check:rules
-          else
-            echo "No check:rules script in package.json yet (spec 00 section 4 names it); skipped."
-          fi
+        run: pnpm check:rules
 
   test:
     name: test
@@ -106,7 +96,7 @@ jobs:
       - name: Nothing to test yet
         if: ${{ steps.setup.outputs.app != 'true' }}
         run: |
-          echo "No package.json at the repository root, so the unit tests are skipped until roadmap F-5 scaffolds the application."
+          echo "No package.json at the repository root, so the unit tests are skipped."
 
       # Includes traces-validate, which is how D-005's promise that a contract change breaks a
       # recorded trace reaches CI (spec 09 section 7.3).
@@ -114,11 +104,11 @@ jobs:
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm test
 
-  # The rest of the pull request level, per push, but only once the repository is public: a build
-  # and the browser smoke. Twenty minutes, not ten: a build, the browser download and the suite do
-  # not fit in ten. `!github.event.repository.private` fails closed on a payload that lacks the
-  # field; `repository` is absent from a workflow_dispatch payload, so if a manual trigger is ever
-  # added this job would skip on it.
+  # The rest of the pull request level, per push: two builds, rule 19's route check, the browser
+  # smoke and the design suite. The repository is public (D-023), so this runs on every push;
+  # `!github.event.repository.private` fails closed on a payload that lacks the field, and
+  # `repository` is absent from a workflow_dispatch payload, so if a manual trigger is ever added
+  # this job would skip on it. Twenty minutes: on the runner it takes about eight.
   browser:
     name: browser
     if: ${{ !github.event.repository.private }}
@@ -134,20 +124,35 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
 
+      # Unflagged: NEXT_PUBLIC_E2E is not set in this job.
       - name: Build (pnpm build)
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm build
 
-      - name: Browser for the smoke tests
-        id: browser
+      # Rule 19's build half (#73) over the build just made, so no --build: test:e2e below replaces
+      # .next with a flagged build, and this check only means something over an unflagged one. It
+      # starts `next start` on 3150, asks a few routes and greps .next/. It exits 2 if
+      # NEXT_PUBLIC_E2E is set, so it cannot measure the wrong build.
+      - name: Test-only routes (pnpm check:routes)
         if: ${{ steps.setup.outputs.app == 'true' }}
+        run: pnpm check:routes
+
+      # From here each step runs after an earlier failure, so one run reports every suite.
+      - name: Browser for the smoke tests and the design suite
+        id: browser
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' }}
         run: pnpm exec playwright install --with-deps chromium
 
+      # Builds again with NEXT_PUBLIC_E2E=1 and the site origin http://127.0.0.1:3100 (spec 00
+      # section 2), then runs the smoke against `next start` on 3100.
       - name: Browser smoke (pnpm test:e2e)
-        if: ${{ steps.setup.outputs.app == 'true' && steps.browser.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' && steps.browser.outcome == 'success' }}
         run: pnpm test:e2e
 
-      # Still to add here once the repository is public: the design boards whose regions the pull
-      # request touches (R19, `pnpm test:design --board <id>`). It needs spec 08's region-to-board
-      # manifest and a changed-files step, so it arrives with F-7, not before. Until then the
-      # authoring and reviewing sessions run those boards by hand (spec 10 sections 3 and 5).
+      # Every active board (spec 08 sections 5.1 and 5.4, #207) against the flagged build test:e2e
+      # left in .next, so no --build. On port 3100, the origin that build printed into the MCP tab,
+      # which is free again once test:e2e's server has stopped; the pinned boards on 4173. The suite
+      # asks /e2e/states first and stops if the build is not flagged (a failed test:e2e build).
+      - name: Design suite (pnpm test:design)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' && steps.browser.outcome == 'success' }}
+        run: pnpm test:design --port 3100

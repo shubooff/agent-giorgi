@@ -85,6 +85,36 @@ check("static runs lint, format:check, typecheck, check:secrets and check:rules,
   guarded = static.select { |s| wanted.any? { |w| s["run"].to_s.include?(w) } }
   guarded.length == wanted.length && guarded.all? { |s| s["if"].to_s.include?("!cancelled()") }
 end
+check("static calls pnpm check:rules directly, so a removed script fails the step (#73)") do
+  step = steps_of(jobs["static"]).find { |s| s["run"].to_s.include?("pnpm check:rules") }
+  step && step["run"].strip == "pnpm check:rules"
+end
+check("browser runs build, check:routes, the Chromium install, test:e2e and test:design, in that order") do
+  runs = steps_of(jobs["browser"]).map { |s| s["run"].to_s.strip }
+  order = ["pnpm build", "pnpm check:routes", "pnpm exec playwright install --with-deps chromium",
+           "pnpm test:e2e", "pnpm test:design"]
+  at = order.map { |w| runs.index { |r| r == w || r.start_with?("#{w} ") } }
+  at.none?(&:nil?) && at == at.sort && at.each_cons(2).all? { |a, b| b == a + 1 }
+end
+check("check:routes and test:design reuse the job's builds: no --build, and no NEXT_PUBLIC_E2E set") do
+  browser = jobs["browser"]
+  steps = steps_of(browser).select { |s| s["run"].to_s.match?(/pnpm (build|check:routes|test:design)/) }
+  steps.none? { |s| s["run"].include?("--build") } &&
+    [browser, *steps].none? { |x| (x["env"] || {}).key?("NEXT_PUBLIC_E2E") } &&
+    !(ci["env"] || {}).key?("NEXT_PUBLIC_E2E")
+end
+check("test:design serves test:e2e's flagged build on test:e2e's port, the origin built into it") do
+  e2e_port = read("playwright.config.ts")[/^const port = (\d+);/, 1]
+  step = steps_of(jobs["browser"]).find { |s| s["run"].to_s.start_with?("pnpm test:design") }
+  e2e_port && step && step["run"].strip == "pnpm test:design --port #{e2e_port}"
+end
+check("after check:routes each browser step runs after a failure; the suites need the Chromium install") do
+  steps = steps_of(jobs["browser"])
+  from = steps.index { |s| s["id"] == "browser" }
+  suites = steps.select { |s| s["run"].to_s.match?(/\Apnpm test:(e2e|design)/) }
+  from && steps[from..].all? { |s| s["if"].to_s.include?("!cancelled()") } &&
+    suites.length == 2 && suites.all? { |s| s["if"].to_s.include?("steps.browser.outcome == 'success'") }
+end
 check("static runs this script, ungated, so a later change cannot loosen the rules quietly") do
   step = steps_of(jobs["static"]).find { |s| s["run"].to_s.include?("check-workflows.rb") }
   step && !step.key?("if")
