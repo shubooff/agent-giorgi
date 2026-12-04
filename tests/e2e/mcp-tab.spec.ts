@@ -12,6 +12,7 @@ import config from "../../agent.config";
 const drawerSel = '[data-region="drawer"]';
 const board = 'main[data-region="board"]';
 const panel = "#panel-mcp";
+const region = '[data-part="live-region"]';
 const words = config.ui.mcp;
 
 // `pnpm test:e2e` builds with this origin unless the environment names one (spec 00 section 2).
@@ -73,7 +74,7 @@ test("the tab shows the config's head, the install command and one row per tool"
   expect(axe.violations).toEqual([]);
 });
 
-test("Copy writes the command and says Copied, then goes back to Copy", async ({
+test("Copy writes the command, says Copied and announces it, then goes back to Copy", async ({
   page,
   context,
 }) => {
@@ -83,8 +84,12 @@ test("Copy writes the command and says Copied, then goes back to Copy", async ({
   await openTab(page);
   const button = page.locator(`${panel} .snip button`);
   await expect(button).toHaveText(words.copy);
+  await expect(page.locator(`${region} p`)).toHaveCount(0);
   await button.click();
   await expect(button).toHaveText(words.copied);
+  // The page's one live region says it, once the write resolved (spec 03 section 5.4): a change
+  // to the focused button's own name is not a status message a screen reader has to read.
+  await expect(page.locator(`${region} p`)).toHaveText([words.copied]);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(snippet);
   await expect(button).toHaveText(words.copy);
   expect(errors).toEqual([]);
@@ -116,6 +121,7 @@ for (const [name, script] of [
     // A copy that happened would say so at once; give a failed one the same moment.
     await page.waitForTimeout(300);
     await expect(button).toHaveText(words.copy);
+    await expect(page.locator(`${region} p`)).toHaveCount(0);
     // The command stays selectable text, so it can be copied by hand.
     await expect(page.locator(`${panel} .snip code`)).toHaveText(snippet);
     expect(errors).toEqual([]);

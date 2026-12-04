@@ -30,8 +30,8 @@ export type DrawerRequest = {
   readonly anchor: string | null;
 };
 
-// A sentence for the page's one live region that no run produced: the ask box's live-off hint
-// (spec 03 section 7.2). The region adds one paragraph per new `n`, so a sentence asked for once is
+// A sentence for the page's one live region that no run produced: the ask box's live-off hint, or
+// `Copied` after the MCP tab's Copy (spec 03 sections 5.4 and 7.2). The region adds one paragraph per new `n`, so a sentence asked for once is
 // announced once; the region clears it when a run starts.
 export type Announcement = {
   readonly n: number;
