@@ -78,7 +78,8 @@
     box-shadow: var(--shadow-inset-top);
     transition:
       border-color var(--duration-status) var(--ease-standard),
-      opacity var(--duration-dim) var(--ease-standard);
+      background-color var(--duration-dim) var(--ease-standard),
+      color var(--duration-dim) var(--ease-standard);
   }
   /* A card's live border is its accent over transparent (active) or over the hairline (done); a
      card the run has not used is quiet (spec 07 sections 3 and 4.1). */
@@ -88,8 +89,52 @@
   .node[data-s="done"] {
     border-color: color-mix(in srgb, var(--acc) 30%, var(--color-border-subtle));
   }
+  /* Quiet dims the frame, never the words (D-060): the background and border take `opacity-quiet`
+     as alpha and every word goes to `color-text-faint`, the floor of readable text (spec 07 section
+     1 rules 3 and 9). An opacity on the card took its title to 3.3:1 and its lines to 1.9:1 (#176). */
+  /* Entering quiet, the frame's three colours run over `dim`; leaving it, the background and the
+     words fade back over `dim` (the base rule above) while the border takes its live state's
+     accent over `status` (spec 07 section 4.1, tool-call 2a and 2b). */
   .node[data-s="quiet"] {
-    opacity: var(--opacity-quiet);
+    transition:
+      border-color var(--duration-dim) var(--ease-standard),
+      background-color var(--duration-dim) var(--ease-standard),
+      color var(--duration-dim) var(--ease-standard);
+    background-color: color-mix(
+      in srgb,
+      var(--color-bg-surface) calc(var(--opacity-quiet) * 100%),
+      transparent
+    );
+    border-color: color-mix(
+      in srgb,
+      var(--color-border-subtle) calc(var(--opacity-quiet) * 100%),
+      transparent
+    );
+    /* The top highlight and the MCP tag's hairline recede with the frame, as far as v19's opacity
+       took them (D-060). A shadow never animates: the highlight switches with the state. */
+    box-shadow: var(--shadow-inset-top-quiet);
+  }
+  .node[data-s="quiet"] .mcp-tag {
+    border-color: color-mix(
+      in srgb,
+      var(--color-border-subtle) calc(var(--opacity-quiet) * 100%),
+      transparent
+    );
+  }
+  .node[data-s="quiet"],
+  .node[data-s="quiet"] * {
+    color: var(--color-text-faint);
+  }
+  /* Every word of a card that can go quiet fades with its frame, over `dim` (spec 07 section 4.1,
+     run-start 1b and tool-call 2a): a word with no transition of its own takes `color` over `dim`.
+     `:where()` gives the rule no specificity, so a word's own transition still wins outside quiet.
+     The gate's checks and verdict keep `status` for their live colours; entering quiet, they fade
+     over `dim` like the rest. */
+  :where(.gate, .cx, .tool) * {
+    transition: color var(--duration-dim) var(--ease-standard);
+  }
+  .gate[data-s="quiet"] :is(.gate__checks li, .gate__v) {
+    transition: color var(--duration-dim) var(--ease-standard);
   }
   /* The triangle of a refusal or an error (spec 07 section 3.13), in the colour of its words. */
   .ico {
@@ -428,9 +473,18 @@
     overflow-x: hidden;
     overflow-y: auto;
   }
+  /* With no run the lanes hold only the empty sentence, in one row as tall as four run rows where
+     the box has the room and as tall as the box where it has not, never shorter than the sentence,
+     so the empty lanes never scroll (D-061 item 2, spec 02 section 8). The box is at least 59 px
+     (the card's 132 px floor) and the sentence at most two lines, 56 px, at the narrowest desktop
+     centre column. Spanning four fixed rows made them 76 px tall in a box of 59 on short desktop
+     screens (#179, finding 3). */
+  .run__lanes:has(> .run__empty) {
+    grid-template-rows: minmax(auto, calc(4 * var(--rh) + 3 * var(--rg)));
+  }
   .run__empty {
     grid-column: 1 / -1;
-    grid-row: 1 / span 4;
+    grid-row: 1;
     align-self: center;
     text-align: center;
     padding: 10px 12px;
@@ -506,6 +560,9 @@
     border: var(--border-hairline) solid var(--color-border-subtle);
     border-radius: var(--radius-badge);
     padding: 1px 4px;
+    transition:
+      color var(--duration-dim) var(--ease-standard),
+      border-color var(--duration-dim) var(--ease-standard);
   }
   /* Tool statuses (spec 07 section 3.7). */
   .tool[data-s="active"] .tool__h i {
@@ -539,6 +596,7 @@
   .tool[data-s="denied"] b,
   .tool[data-s="denied"] code {
     color: var(--color-text-faint);
+    transition: color var(--duration-status) var(--ease-standard);
   }
   /* A status's line (the error's message, "sending", "denied") takes the caption's place, and the
      skeleton takes it while a call runs. The caption leaves the view only: it stays in the card's

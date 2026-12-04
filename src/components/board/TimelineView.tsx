@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import type { TimelineDrawing } from "@/lib/run/timeline";
 import type { AgentConfig } from "@/lib/schema";
 
@@ -8,6 +8,11 @@ import type { AgentConfig } from "@/lib/schema";
 // position is a percentage of the axis from the drawing, so nothing is measured; the look of each
 // segment kind, an open segment and an error is CSS (timeline.css), keyed on `data-seg`,
 // `data-open` and `data-error`.
+//
+// Where the lanes scroll inside their card they are a tab stop, so a keyboard can scroll them
+// (#177, D-061): the island measures that and passes `focusable` and `lanesRef`. Without them, as
+// the server and `/e2e/states` render it, the figure takes no focus. Its one role is the figure and
+// its one name the meta line; the section around it already carries the timeline's title.
 
 function at(fraction: number): CSSProperties {
   return { "--f": fraction } as CSSProperties;
@@ -22,6 +27,8 @@ function bar(left: number, width: number): CSSProperties {
 export function TimelineView(props: {
   readonly ui: AgentConfig["ui"]["timeline"];
   readonly view: TimelineDrawing;
+  readonly focusable?: boolean;
+  readonly lanesRef?: Ref<HTMLElement>;
 }): ReactNode {
   const { ui, view } = props;
   return (
@@ -33,7 +40,12 @@ export function TimelineView(props: {
         </span>
       </div>
       <figure
+        ref={props.lanesRef}
         className="run__lanes"
+        // A scroll container a keyboard must reach is a non-interactive tab stop the rule does not
+        // foresee (WCAG 2.1.1; axe's scrollable-region-focusable), and it is one only while it scrolls.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={props.focusable === true ? 0 : undefined}
         aria-label={view.empty ? undefined : view.meta}
         data-open={view.live ? "" : undefined}
       >

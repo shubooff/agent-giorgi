@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "./helpers/boot-seen";
 import { type AgentEvent, type Trace, TraceSchema } from "@/lib/schema";
 
@@ -315,4 +316,226 @@ test("the events row ticks the answer channel's text-delta and block events", as
   expect(await ticks(page)).toEqual(
     FIT.events.slice(0, 15).map((event) => `${event.atMs} ms · ${event.type}`),
   );
+});
+
+// #177 (D-061, spec 07 section 5): the lanes scroll inside their card when the run has more rows
+// than fit, which the running, answer and trace boards do at 820 and 390 (down; never sideways, as
+// `overflow-x` is hidden). There they are a tab stop after the ask box and before the tool cards,
+// with the page's focus ring, and the arrow keys scroll them; where they fit, as at 1440, they take
+// no focus. Chromium makes a scroller with nothing focusable inside reachable by Tab on its own, so
+// the checks that fail without the fix are the `tabindex` the page sets (what other browsers and
+// axe go by) and axe's `scrollable-region-focusable` over the region.
+
+const ask = '[data-region="ask"]';
+const firstTool = '[data-region="tools"] [data-tool]';
+
+// Tabs from the ask box until focus leaves it.
+async function tabPastAsk(page: Page): Promise<void> {
+  await page.locator(`${ask} input`).focus();
+  for (let i = 0; i < 30; i += 1) {
+    await page.keyboard.press("Tab");
+    const inAsk = await page.evaluate(
+      (selector) => document.activeElement?.closest(selector) !== null,
+      ask,
+    );
+    if (!inAsk) return;
+  }
+  throw new Error("Tab never left the ask box");
+}
+
+function hexToRgb(hex: string): string {
+  const value = hex.trim().replace("#", "");
+  const [r, g, b] = [0, 2, 4].map((at) => Number.parseInt(value.slice(at, at + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+for (const viewport of [
+  { width: 820, height: 1180 },
+  { width: 390, height: 844 },
+]) {
+  for (const state of ["running", "answer", "trace"] as const) {
+    test(`at ${viewport.width}, ${state}: Tab reaches the scrolling lanes, ringed, and the arrows scroll them`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/?state=${state}`);
+      const lanes = lanesFigure(page);
+      await expect(lanes).toHaveAttribute("tabindex", "0");
+      expect(
+        await lanes.evaluate((el) => el.scrollHeight - el.clientHeight),
+        "the lanes scroll down here",
+      ).toBeGreaterThan(1);
+
+      await tabPastAsk(page);
+      await expect(lanes).toBeFocused();
+      const ring = await lanes.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          visible: el.matches(":focus-visible"),
+          style: style.outlineStyle,
+          width: style.outlineWidth,
+          offset: style.outlineOffset,
+          color: style.outlineColor,
+          token: getComputedStyle(document.documentElement).getPropertyValue("--color-focus-ring"),
+        };
+      });
+      expect(ring).toMatchObject({ visible: true, style: "solid", width: "2px", offset: "2px" });
+      expect(ring.color).toBe(hexToRgb(ring.token));
+
+      expect(await lanes.evaluate((el) => el.scrollTop)).toBe(0);
+      await page.keyboard.press("ArrowDown");
+      await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press("End");
+      await expect
+        .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+        .toBeLessThanOrEqual(1);
+      await page.keyboard.press("ArrowUp");
+      await expect
+        .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+        .toBeGreaterThan(1);
+      await page.keyboard.press("Home");
+      await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBe(0);
+
+      // The next stop is the first tool card: the lanes sit between the ask box and the tools.
+      await page.keyboard.press("Tab");
+      await expect(page.locator(firstTool).first()).toBeFocused();
+
+      const axe = await new AxeBuilder({ page })
+        .include('[data-region="timeline"]')
+        .withRules(["scrollable-region-focusable"])
+        .analyze();
+      expect(axe.violations).toEqual([]);
+    });
+  }
+}
+
+test("at 1440 the lanes fit and take no focus: Tab goes from the ask box to the tool cards", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=answer");
+  await expect(meta(page)).toHaveText(/ calls · /);
+  const lanes = lanesFigure(page);
+  expect(await lanes.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(lanes).not.toHaveAttribute("tabindex");
+  await tabPastAsk(page);
+  await expect(page.locator(firstTool).first()).toBeFocused();
+});
+
+test("the lanes' tab stop follows a resize: on at 820, off again at 1440", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=answer");
+  const lanes = lanesFigure(page);
+  await expect(meta(page)).toHaveText(/ calls · /);
+  await expect(lanes).not.toHaveAttribute("tabindex");
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(lanes).toHaveAttribute("tabindex", "0");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(lanes).not.toHaveAttribute("tabindex");
+});
+
+test("the lanes' tab stop follows the run: none at rest, one once the rows outgrow the card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto("/");
+  const lanes = lanesFigure(page);
+  await expect(meta(page)).toHaveText("no run yet");
+  await expect(lanes).not.toHaveAttribute("tabindex");
+  // A suggestion chip plays fit-run, whose tool lanes outgrow the 250 px card at 820.
+  await page.locator(`${ask} [data-chip-id]`).first().click();
+  await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "finished", {
+    timeout: 30_000,
+  });
+  await expect(lanes).toHaveAttribute("tabindex", "0");
+});
+
+test("the server's lanes are no tab stop: without JavaScript nothing scrolls and nothing is focusable", async ({
+  request,
+}) => {
+  const html = await (await request.get("/")).text();
+  const figure = /<figure[^>]*class="run__lanes"[^>]*>/.exec(html)?.[0];
+  expect(figure).toBeDefined();
+  expect(figure).not.toContain("tabindex");
+});
+
+// Review of batch b-13, finding 3 (D-061 item 2, spec 02 section 8): with no run the lanes hold
+// the empty sentence and never scroll, at any viewport, so they carry no tab stop. Short desktop
+// screens tighten the rows to 16 px, where four tracks of them were taller than the box.
+for (const viewport of [
+  { width: 1280, height: 640 },
+  { width: 1366, height: 650 },
+  { width: 1024, height: 640 },
+  { width: 1440, height: 900 },
+  { width: 820, height: 1180 },
+  { width: 390, height: 844 },
+]) {
+  test(`at ${viewport.width}×${viewport.height}, before a run, the lanes neither overflow nor take focus`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(meta(page)).toHaveText("no run yet");
+    // After the timeline island has hydrated and measured its box.
+    await page.waitForFunction(() => {
+      const figure = document.querySelector('[data-region="timeline"] .run__lanes');
+      return figure !== null && Object.keys(figure).some((key) => key.startsWith("__reactProps"));
+    });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+    const lanes = lanesFigure(page);
+    await expect(lanes).not.toHaveAttribute("tabindex");
+    expect(await lanes.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  });
+}
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  for (const viewport of [
+    { width: 1280, height: 640 },
+    { width: 1366, height: 650 },
+  ]) {
+    test(`at ${viewport.width}×${viewport.height} the empty lanes do not overflow`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto("/");
+      const lanes = lanesFigure(page);
+      await expect(lanes).not.toHaveAttribute("tabindex");
+      expect(await lanes.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(
+        0,
+      );
+    });
+  }
+});
+
+// Review of batch b-13, finding 4 (D-061 item 1): lanes that stop scrolling while they hold focus
+// keep their tab stop, so focus never drops to the body; they give it up when focus leaves.
+test("the focused lanes keep focus when a resize stops them scrolling, and lose the stop on blur", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto("/?state=answer");
+  const lanes = lanesFigure(page);
+  await expect(lanes).toHaveAttribute("tabindex", "0");
+  await tabPastAsk(page);
+  await expect(lanes).toBeFocused();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect
+    .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeLessThanOrEqual(1);
+  // Give the observer a frame to measure, then focus is still on the lanes.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(null))));
+  await expect(lanes).toBeFocused();
+  await expect(lanes).toHaveAttribute("tabindex", "0");
+
+  // Tab away: the stop goes, and Shift+Tab back from the first tool card skips the lanes.
+  await page.keyboard.press("Tab");
+  await expect(page.locator(firstTool).first()).toBeFocused();
+  await expect(lanes).not.toHaveAttribute("tabindex");
+  await page.keyboard.press("Shift+Tab");
+  await expect(lanes).not.toBeFocused();
+  expect(
+    await page.evaluate((selector) => document.activeElement?.closest(selector) !== null, ask),
+  ).toBe(true);
 });

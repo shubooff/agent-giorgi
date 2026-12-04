@@ -566,3 +566,174 @@ test.describe("a run after the state route at 1440", () => {
     });
   });
 });
+
+// Review of batch b-13, findings 1 and 2 (D-060, spec 07 section 4.1, run-start 1b and tool-call
+// 2a): a card going quiet fades its frame and every word in it over `duration-dim`, none of them
+// jumping, and a card leaving quiet on its first call fades its background and words back over
+// `duration-dim` while its border takes its live accent over `duration-status`. The transitions
+// are read from the page the moment `data-s` changes (`getAnimations()`), and one word's colour
+// is sampled part-way through the fade.
+
+type QuietSeen = {
+  readonly to: string;
+  readonly transitions: readonly { part: string; property: string; duration: number }[];
+  readonly words: readonly string[];
+  readonly mid: readonly { part: string; colour: string }[];
+};
+
+// The card's parts by name: the card, its name, title and caption, and the `MCP` tag.
+const QUIET_PARTS: Record<string, string> = {
+  name: "code",
+  title: "b",
+  caption: ".tool__line",
+  tag: ".mcp-tag",
+};
+
+async function watchQuiet(page: Page, tool: string, midMs: number): Promise<void> {
+  await page.addInitScript(
+    ({ tool, parts, midMs }) => {
+      const seen: QuietSeen[] = [];
+      Object.assign(window, { __quiet: seen });
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const card = record.target;
+          if (!(card instanceof HTMLElement) || card.dataset.tool !== tool) continue;
+          const to = card.dataset.s ?? "";
+          if ((record.oldValue === "quiet") === (to === "quiet")) continue;
+          const named: [string, Element][] = [["card", card]];
+          for (const [part, selector] of Object.entries(parts)) {
+            const element = card.querySelector(selector);
+            if (element !== null) named.push([part, element]);
+          }
+          const transitions = named.flatMap(([part, element]) =>
+            element
+              .getAnimations()
+              .filter((animation): animation is CSSTransition => animation instanceof CSSTransition)
+              .map((animation) => ({
+                part,
+                property: animation.transitionProperty,
+                duration: Number(animation.effect?.getTiming().duration),
+              })),
+          );
+          const entry = {
+            to,
+            transitions,
+            words: named.map(([part]) => part).filter((part) => part !== "card"),
+            mid: [] as { part: string; colour: string }[],
+          };
+          seen.push(entry);
+          setTimeout(() => {
+            for (const [part, element] of named) {
+              if (part !== "card")
+                entry.mid.push({ part, colour: getComputedStyle(element).color });
+            }
+          }, midMs);
+        }
+      }).observe(document, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["data-s"],
+        attributeOldValue: true,
+      });
+    },
+    { tool, parts: QUIET_PARTS, midMs },
+  );
+}
+
+function quietSeen(page: Page): Promise<QuietSeen[]> {
+  return page.evaluate(() => (window as unknown as { __quiet: QuietSeen[] }).__quiet);
+}
+
+// A transition of `border-color` is four, one per side; the top one stands for them.
+function durationOf(seen: QuietSeen, part: string, property: string): number | undefined {
+  const longhand = property === "border-color" ? "border-top-color" : property;
+  return seen.transitions.find((t) => t.part === part && t.property === longhand)?.duration;
+}
+
+test.describe("the quiet fade at 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a card going quiet fades its frame and every word over dim; no word jumps", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // get_about is never called by fit-run, so it goes quiet on run-start and stays quiet.
+    await watchQuiet(page, "get_about", tokens.duration.dim / 4);
+    await page.goto("/");
+    const faint = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-text-faint)";
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    });
+    // The words whose colour at rest is not text-faint are the ones that must fade (the tag is
+    // text-faint in every state, so it has nothing to fade).
+    const card = page.locator('.tool[data-tool="get_about"]');
+    const moving: string[] = [];
+    for (const [part, selector] of Object.entries(QUIET_PARTS)) {
+      const colour = await card.locator(selector).evaluate((el) => getComputedStyle(el).color);
+      if (colour !== faint) moving.push(part);
+    }
+    expect(moving.sort()).toEqual(["caption", "name", "title"]);
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    await expect(card).toHaveAttribute("data-s", "quiet");
+    await expect.poll(async () => (await quietSeen(page))[0]?.mid.length ?? 0).toBeGreaterThan(0);
+    const [quiet] = await quietSeen(page);
+    if (quiet === undefined) throw new Error("get_about never went quiet");
+    expect(quiet.to).toBe("quiet");
+    expect([...quiet.words].sort()).toEqual(Object.keys(QUIET_PARTS).sort());
+    // Finding 1: every word fades with the frame. A quarter of the way in, each is still on its
+    // way to text-faint.
+    for (const part of moving) {
+      expect(durationOf(quiet, part, "color"), `${part} color`).toBe(tokens.duration.dim);
+    }
+    const mid = quiet.mid.filter((m) => moving.includes(m.part));
+    expect(mid.map((m) => m.part).sort()).toEqual(moving);
+    for (const { part, colour } of mid) expect(colour, part).not.toBe(faint);
+    // Finding 2: entering quiet, the frame's three properties all run over dim.
+    for (const property of ["background-color", "border-color", "color"]) {
+      expect(durationOf(quiet, "card", property), `card ${property}`).toBe(tokens.duration.dim);
+    }
+    // Finding 5: the MCP tag's hairline recedes with the frame, over dim.
+    expect(durationOf(quiet, "tag", "border-color")).toBe(tokens.duration.dim);
+  });
+
+  test("a card leaving quiet on its first call fades back over dim; its live border over status", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // get_projects goes quiet on run-start and leaves quiet on its first call.
+    await watchQuiet(page, "get_projects", tokens.duration.dim / 4);
+    await page.goto("/");
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    await expect
+      .poll(async () => (await quietSeen(page)).filter((s) => s.mid.length > 0).length, {
+        timeout: 30_000,
+      })
+      .toBeGreaterThanOrEqual(2);
+    const left = (await quietSeen(page))[1];
+    if (left === undefined) throw new Error("get_projects never left quiet");
+    expect(left.to).toBe("active");
+    // Finding 1: every word whose colour changes fades back over dim. The tag is text-faint in
+    // every state, so its colour has nothing to fade; the title, the name and the caption do, and
+    // the tag's hairline comes back with the frame (finding 5).
+    const words = left.transitions.filter((t) => t.part !== "card");
+    expect([...new Set(words.map((t) => t.part))].sort()).toEqual([
+      "caption",
+      "name",
+      "tag",
+      "title",
+    ]);
+    expect(words.filter((t) => t.part === "tag").map((t) => t.property)).not.toContain("color");
+    for (const word of words) {
+      expect(word.duration, `${word.part} ${word.property}`).toBe(tokens.duration.dim);
+    }
+    // Finding 2: the frame's background and colour fade back over dim; the border is the live
+    // change to active's accent, over status.
+    expect(durationOf(left, "card", "background-color")).toBe(tokens.duration.dim);
+    expect(durationOf(left, "card", "color")).toBe(tokens.duration.dim);
+    expect(durationOf(left, "card", "border-color")).toBe(tokens.duration.status);
+  });
+});

@@ -90,11 +90,16 @@
 // gate's checks were drawn by neither side, so their waivers are gone (the checks are a `hidden`
 // entry). `hidden` and `textFromRun` are kept per region name below. The run found two
 // accessibility failures, filed as #176 and #177; the regions they touch are enforced for check 5.1
-// and only their axe run is expected to fail with them (`axeWaits`, D-059). Three new waivers
+// and only their axe run is expected to fail with them (`axeExpectedFail`, D-059). Three new waivers
 // (D-058) name what earlier comparisons did not. The review of batch b-12 made a waiver that
 // absorbs nothing fail like a stale one (D-059): the held boot frame's opacity waiver is gone, since
 // animations are held at their start, the trace totals' waiver holds at 390 only, and the phone
 // answer and trace boards' `#4` bar waives its padding only.
+//
+// #177 (D-061): the timeline's lanes take focus wherever they scroll, which is at 820 and 390 on the
+// running, answer and trace boards, so their axe run passes there and the region no longer waits.
+// #176 (D-060): a quiet card dims its frame and keeps its words at `color-text-faint`, so the tools,
+// and on the MCP run the context and the gate, pass axe at 390 and no longer wait either.
 
 export type BoardState =
   | "boot"
@@ -378,15 +383,6 @@ const HIDDEN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
     },
   ],
 };
-
-/**
- * A region that matches its board, so check 5.1 is enforced, but whose axe run fails until an
- * issue is fixed: the board's axe run leaves it out, and the suite runs axe over it as one test
- * marked expected to fail (spec 08 section 5.4, D-059).
- */
-function axeWaits(name: RegionName, issue: number): Region {
-  return { ...enforced(name), axeExpectedFail: issue };
-}
 
 function enforced(name: RegionName): Extract<Region, { status: "enforced" }> {
   const textFromRun = TEXT_FROM_RUN[name];
@@ -1097,7 +1093,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       enforced("agent"), // U-7 compared it (D-045)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       enforced("tools"), // U-5
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -1129,7 +1125,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -1159,7 +1155,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
@@ -1290,8 +1286,8 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
@@ -1322,8 +1318,8 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
@@ -1353,8 +1349,8 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
@@ -1379,12 +1375,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 176), // axe, #176; 5.1 enforced
+      enforced("context"), // D-060: quiet cards keep their words at text-faint
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("gate", 176), // axe, #176; 5.1 enforced
+      enforced("gate"), // D-060: a quiet gate keeps its words at text-faint
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],

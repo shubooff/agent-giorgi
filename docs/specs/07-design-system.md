@@ -1,7 +1,7 @@
 # 07 — Design system and motion
 
 > Roadmap tasks: B-6 (pin the v18 design system, with the rulings of section 7), U-1 (tokens and global styles), and every task that draws a region: U-2, U-5 to U-13.
-> Decisions: **D-027** (the agent-v18 layout; no graph, no camera), **D-010** as amended by D-027 (choreography in CSS or the Web Animations API, with no exception left), **D-028** (statuses, the loop and the timeline are derived from events), **D-029** (six tools, `get_lab` later), **D-030** (the gate's four checks), **D-031** (slash commands only while live mode is off), **D-016** (`SAMPLE` tag), **D-018** with D-029 (contact is draft, then approve), **D-035** (the version tag).
+> Decisions: **D-027** (the agent-v18 layout; no graph, no camera), **D-010** as amended by D-027 (choreography in CSS or the Web Animations API, with no exception left), **D-028** (statuses, the loop and the timeline are derived from events), **D-029** (six tools, `get_lab` later), **D-030** (the gate's four checks), **D-031** (slash commands only while live mode is off), **D-016** (`SAMPLE` tag), **D-018** with D-029 (contact is draft, then approve), **D-035** (the version tag), **D-061** (the timeline's lanes take focus where they scroll).
 > Lessons carried from the graph build's rulings: a status never changes a size (R13); focus and `Esc` while an approval is pending (R14); coral is one signal with two states (R15); animations are read by a collector installed before the action (R21).
 > Assumes spec 01 (the event union and the answer cards), spec 02 (the regions, the derived statuses, the attributes tests may read, the islands and the pacer), spec 03 (the drawer, the ask box, replay, contact and the fixture states), spec 08 (pinning and comparison), spec 09 (the check levels).
 
@@ -17,13 +17,13 @@ Rules that bind every component here:
 
 1. **Colour, duration and easing come from tokens.** Type, space and radius come from tokens wherever one exists (section 2); a page-specific length such as a column width lives in the layout CSS of spec 02, never in a component.
 2. **Only `transform`, `opacity`, the colour properties, `offset-distance` and `stroke-dashoffset` animate.** `stroke-dashoffset` is a paint property, cheap, and readable through `getAnimations()`, so the wires' draw-in and the lit-wire fill keep v18's technique. Never `width`, `height`, `top`, `left`, `filter`, `backdrop-filter`, `box-shadow` or `clip-path`. v18 animates two of those; section 7 corrects each.
-3. **Dimming is opacity.** Desaturation comes from a `-dim` token colour, never from a filter.
+3. **Dimming is opacity, and never takes words below `color-text-faint`.** Desaturation comes from a `-dim` token colour, never from a filter. A quiet card dims its frame, not its words: its background and border take `opacity-quiet` as alpha and its text turns `text-faint`, so it stays at 4.5:1 (D-060, which amends this rule; until #176 the whole card took `opacity-quiet`, which put its text at 1.66–3.22:1). The board behind the open drawer is still dimmed as a group by `opacity-behind-drawer`, and its text falls under 4.5:1 there (#180).
 4. **Every state is drawn.** A region with five states has five drawn states, on a board or on `/e2e/states`.
 5. **A signal colour marks a state of the run, never decoration.** It appears only under a `data-s` value spec 02 derives from events. A content level, a JSON key, a card's tool id and the brand mark are not states (section 7).
 6. **A hover never overrides a live status colour.** Hover rules are scoped to the resting state (`[data-s="idle"]:hover`), so a pointer cannot hide what the run is saying.
 7. **A status never changes a size.** A card that goes busy, done, awaiting approval or denied keeps its box. The drawer's open height is the one size that changes, and it changes without animation (section 3.10).
 8. **An interrupted animation fades, it never snaps.** A ticket cancelled by a new run goes to `opacity: 0` over `fast` with `ease-exit`.
-9. **`color-text-faint` is readable text.** v18 raised it from the design system's `#5a626e` to `#7d8590` because the page uses it for labels, and its own note says this gives 4.5:1 or better on every surface. That claim is v18's and was not measured here; spec 08's axe check is what confirms it.
+9. **`color-text-faint` is readable text, and the floor for any word on the board.** v18 raised it from the design system's `#5a626e` to `#7d8590` because the page uses it for labels. Measured by D-060 from the token values with WCAG 2's relative luminance: 4.62:1 on `bg-elevated`, 4.98 on `bg-surface`, 5.17 on `bg-sunken`, 5.31 on `bg-canvas`, and 5.21 on a quiet card's frame (`bg-surface` at `opacity-quiet` over `bg-canvas`). Nothing on the board dims a word below it, except the board behind the open drawer (#180). Spec 08's axe check confirms it at 390 only: at 1440 and 820 the wire layer hides the columns from axe (#181), so `tests/e2e/contrast.spec.ts` measures the quiet cards at all three widths itself.
 
 ---
 
@@ -113,6 +113,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 | Token | v18 value |
 |---|---|
 | `shadow-inset-top` | `inset 0 1px 0 rgba(255,255,255,0.05)` — every card |
+| `shadow-inset-top-quiet` | `inset 0 1px 0 rgba(255,255,255,0.019)` — a quiet card: `shadow-inset-top`'s alpha times `opacity-quiet` (D-060); it switches with the state |
 | `shadow-drawer` | `0 -18px 40px rgba(0,0,0,0.45)` |
 | `shadow-drawer-open` | `0 -24px 60px rgba(0,0,0,0.6)` |
 | `shadow-popover` | `0 12px 28px rgba(0,0,0,0.5)` — the tool tooltip |
@@ -128,8 +129,8 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 |---|---|---|
 | `duration-fast` | 120 ms | hover, press, focus ring, tab colours, a line appearing |
 | `duration-tip` | 140 ms | the tool tooltip's fade (B-6 may fold it into `fast`) |
-| `duration-status` | 300 ms | a status style changing: border, background, text and dot colour; quieting and un-quieting a card; the drawer toggle's turn |
-| `duration-dim` | 400 ms | dimming and undimming: cards going quiet on `run-start`, the board behind the open drawer (v18's board dim; v18 quiets cards over 300 ms, B-6 settles one) |
+| `duration-status` | 300 ms | a status style changing: border, background, text and dot colour, including the live border a card takes as it leaves quiet (section 4.1, `tool-call` 2b); the drawer toggle's turn |
+| `duration-dim` | 400 ms | dimming and undimming: a card entering quiet on `run-start` (its background, border and every word) and leaving it on its first call (its background and every word; D-060), the board behind the open drawer (v18's board dim; v18 quiets cards over 300 ms, and B-6 settled 400 ms for every dimming) |
 | `duration-drawer` | 520 ms | the drawer opening and closing |
 | `duration-assemble` | 520 ms | one element of the board assembling after the boot |
 | `duration-assemble-stagger` | 55 ms | the step between two assembling elements, in DOM order |
@@ -173,7 +174,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 
 | Token | v18 value | Use |
 |---|---|---|
-| `opacity-quiet` | 0.38 | a card the run has not used (`data-s="quiet"`) |
+| `opacity-quiet` | 0.38 | the alpha of the frame (background, border, the `MCP` tag's hairline and, through `shadow-inset-top-quiet`, the top highlight) of a card the run has not used (`data-s="quiet"`); never the card's `opacity`, so its words stay at `text-faint` (D-060) |
 | `opacity-behind-drawer` | 0.5 | the board's columns behind the open drawer |
 | `opacity-trail` | 0.35 | a lit wire after its ticket arrives |
 | `opacity-heartbeat` | 0.35, the pinned token's value (v18: 0.35 wire, 0.6 dot) | a heartbeat ghost: its wire segment and its dot both take 0.35 (rule 8; section 3.8, D-055). The token's own description in the design source (`design/source/design-system/tokens.json`) still says its dot is at 0.6; no token holds 0.6, so the description is wrong, not the app, and the design source is not edited here (review of batch b-11, finding 7) |
@@ -258,7 +259,7 @@ Seven cards (`data-context`), in this order: `who`, `profile`, `question`, `rule
 | `idle` | `border-subtle` |
 | `active` | border `signal-context` at 60 % |
 | `done` | border `signal-context` at 30 % of `border-subtle` |
-| `quiet` | `opacity-quiet` (an MCP run, which has no context; section 4) |
+| `quiet` | background `bg-surface` and border `border-subtle` at `opacity-quiet` alpha, the top highlight `shadow-inset-top-quiet`, every word `text-faint` (an MCP run, which has no context; section 4; D-060) |
 
 Each card's line and status are spec 02 §7.5's: every number comes from `context-ready`, the last `step-start`, a `step-finish` or the config, and the profile card says `cached` only once a `step-finish` reported cached input tokens above 0. That word is `text-muted` like the rest of the line (v18 paints "cache hit" cyan; section 7).
 
@@ -290,7 +291,7 @@ A 40 px bar (44 px on a phone) docked under the ask box: `radius-card`, padding 
 | `active` | `signal-eval` | "screening" | boxes unchanged; nothing moves until the event |
 | `pass` | `signal-eval` | "pass · 4 checks", `signal-eval` | each box filled `signal-eval`, name `text-muted` |
 | `refuse` | `signal-hitl` | "refused · <check>", `signal-hitl`, error icon | passing boxes `signal-eval`; the failing box filled `signal-hitl` (no ✗, as the boards draw it; D-042), its name `text-primary` |
-| `quiet` | `opacity-quiet` | unchanged | unchanged |
+| `quiet` | frame at `opacity-quiet` alpha with `shadow-inset-top-quiet`, posts `text-faint` (D-060) | `text-faint` | boxes unchanged, names `text-faint` |
 
 `listen` is UI state from the ask box (typing), not a run state, so it takes no signal colour (v18 paints it cyan; section 7). An MCP run has no gate (spec 01): the gate is `quiet` for its whole length, and v18's "checking the call / tool allowed" is not carried.
 
@@ -333,7 +334,7 @@ Which step is active is spec 02 §7.1's derived loop phase (D-028). An MCP run u
 A card (padding 12/14/10, minimum 132 px high; 250 px fixed below 1024 px) with a head — "Run timeline" in `mono-badge` and the meta line (`data-part="run-meta"`, `text-faint`) — the lanes, and an axis.
 
 - **Lanes** are spec 02's `lanes(events)`: `gate`, `context` (not on an MCP run), `agent` (plan, read and compose segments), one lane per concurrent tool call, and an `events` row of ticks. A label column of 64 px in mono 400 10px, `text-faint`; a track per lane, `bg-sunken`, 4 px radius.
-- **Rows are a fixed height in CSS**: 22 px with 8 px between (v18), and 16 px with 4 px in a compact variant at short heights. v18 computes the row height in script from the space left; the app does not, and the lanes scroll inside the card when there are more rows than fit.
+- **Rows are a fixed height in CSS**: 22 px with 8 px between (v18), and 16 px with 4 px in a compact variant at short heights. v18 computes the row height in script from the space left; the app does not, and the lanes scroll inside the card when there are more rows than fit. While they scroll they are a tab stop with the focus ring of section 5, so the keyboard scrolls them; where they fit they take no focus (spec 02 §8, D-061).
 - **A segment** is placed by `left` and `width` in percent of the axis, set when its event arrives (not animated; only its colours change, over `duration-status` with `ease-standard`). `radius` 3 px, 3 px from the track's top and bottom, a 3 px minimum width, its text in mono 500 10px, clipped by CSS with an ellipsis. Its padding is 6 px a side, never more than half its width, so a short bar is exactly as wide as its duration (D-044; v19's padding widened any bar under 12 px). Closed: background the lane kind's `-dim`, text `text-primary`. Open (call sent, no result yet): background the full signal colour, text `bg-canvas`. Kinds: gate `signal-eval`, context `signal-context`, agent `signal-agent`, tool `signal-tool`, `draft_contact` and errors (`data-error`: closed by a `tool-error`, or with no result when the run ended) `signal-hitl`. Each segment's accessible name is its label, its measured duration and its offsets.
 - **Ticks** are 2 × 50 % marks on the events row (a transparent track under a dashed `border-subtle` line), one per event at its `atMs`, the answer channel's included (D-044), in the kind's `-dim` (the latest, while open, in the full colour). The kind is v18's: `run-start` and `gate-result` eval, `context-ready` context, `tool-call` and `tool-result` tool, everything else agent; `tool-error`, `approval-request` and `run-error` hitl.
 - **The axis** is measured run time (rule 3, D-028): 0, half and the end, in ms below a second and s above. While the run is live its end follows the shown time (`max(1500, t × 1.12)`), and once it is done it is the run's total with v18's 1000 ms floor (spec 02 §8). The shown time is the last released event's `atMs`, or, in a paced run, the **stage clock** between it and the next event (D-053 item 2, D-056): it moves linearly from one `atMs` to the next over the pacer's wait and never passes the next, so the now line, the axis, the open segments and the meta line move between events and never show a time no event has reached. There is no clock under reduced motion, in a fixture state or after the run; the timeline is then drawn at the last event's `atMs`. The now line is a 1 px `signal-agent` rule at the shown time, at 0.8 opacity while the run is live and hidden after it. Three grid lines at 25, 50 and 75 %, 1 px `border-subtle` at 0.6. Both span the tracks only.
@@ -346,7 +347,7 @@ Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles
 | Tool `data-s` | Look |
 |---|---|
 | `idle` | dot `text-faint`; hover `border-active` |
-| `quiet` | `opacity-quiet` (a run is playing and has not called this tool) |
+| `quiet` | background `bg-surface`, border `border-subtle` and the `MCP` tag's hairline at `opacity-quiet` alpha, the top highlight `shadow-inset-top-quiet`; every word (name, title, caption, `MCP` tag) `text-faint`; the dot as at rest (a run is playing and has not called this tool; D-060). What tells it from `later` is `later`'s dashed border and its "after launch" caption: both keep their caption, but a quiet card's is the tool's own, and its frame is solid and recedes. During a run `later` keeps its full frame and its `text-muted` caption, so it reads brighter than the quiet cards; whether it should recede too is open (#179, finding 6) |
 | `active` | border accent at 60 %, dot accent and blinking, skeleton shown and pulsing, a 1 px accent line scanning down the card |
 | `done` | border accent at 30 %, dot accent, steady; the caption returns |
 | `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the caption with the error icon |
@@ -445,7 +446,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | Event | Order | Delay | Element | Property | Duration | Easing | Reduced motion |
 |---|---|---|---|---|---|---|---|
 | `run-start` | 1a | none | top-bar state → `busy` | `color` | `status` | `standard` | set at once |
-| | 1b | none | every tool card → `quiet`; on an MCP run, every context card and the gate too (spec 02 §7.4). **A run does not know in advance which tools it will call**, so all quiet and each returns when a call names it (v18 dims only the tools its script will use) | `opacity` → `opacity-quiet` | `dim` | `standard` | set at once |
+| | 1b | none | every tool card → `quiet`; on an MCP run, every context card and the gate too (spec 02 §7.4). **A run does not know in advance which tools it will call**, so all quiet and each returns when a call names it (v18 dims only the tools its script will use) | `background-color` and `border-color` → `opacity-quiet` alpha, `color` → `text-faint`, the card's and every word's, together (D-060) | `dim` | `standard` | set at once |
 | | 1c | none | gate → `active` ("screening") | `color` | `status` | `standard` | set at once |
 | | 1d | none | an open drawer closes; the Answer pane shows the composing skeleton | `transform` | `drawer` | `standard` | set at once |
 | | 1e | — | a running heartbeat is cancelled (rule 8 of section 1); a heartbeat never starts while a run plays. Every ticket in flight is paused where it is and every lit wire and trail fades out (D-055) | `opacity` → 0 | `fast` | `exit` | never ran |
@@ -462,7 +463,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | 1b | none | the step counter and the limits card's detail take the step number; the limits card → `active` | text; `border-color` | `status` | `standard` | set at once |
 | `tool-call` | 1 | none | a call ticket, agent → tool, with its lit wire | `offset-distance` | `ticket-call` | `packet` | no ticket |
 | | 1b | none | a new open segment on its lane | none: placed at once | — | — | the same |
-| | 2a | after-ticket-call | the card un-quiets | `opacity` → 1 | `status` | `standard` | set at once |
+| | 2a | after-ticket-call | the card un-quiets: its frame's background and every word fade back together; its border is 2b's | `background-color`, `color` (the card's and every word's) back to the state's own | `dim` | `standard` | set at once |
 | | 2b | after-ticket-call | the card → `active`: border, dot blinking, skeleton pulsing, scan line | `border-color`, `background-color`; `opacity`; `transform` of the line | `status`; `blink`, `pulse`, `tool-scan`, infinite | `standard`; `blink`, `pulse`, `linear` | colour only, nothing loops |
 | `tool-result` | 1a | none | the card → `done`; loops stop | `border-color`, `background-color` | `status` | `standard` | set at once |
 | | 1b | none | a result ticket, tool → agent | `offset-distance` 100 → 0 % | `ticket-result` | `packet` | no ticket |
@@ -540,13 +541,14 @@ No row depends on whether the run is replayed or live. The only element that kno
 ARCHITECTURE §12 is the source; this section adds the look.
 
 - **Focus ring:** `outline: 2px solid var(--color-focus-ring)`, `outline-offset: 2px`, on `:focus-visible`, the same on every focusable element, changing no box.
-- **Tab order follows the DOM:** brand, version tag, repository link; the ask input, submit and chips; the tool cards (the `later` card is `aria-disabled` and stays in order so its tooltip can be read); the drawer's selected tab, the toggle, then the panel's controls — on desktop and tablet only while the drawer is open, because the closed drawer's panels are hidden (spec 03 §5.1, D-041).
+- **Tab order follows the DOM:** brand, version tag, repository link; the ask input, submit and chips; the run timeline's lanes, only while they scroll (at 820 and 390 on the running, answer and trace boards; spec 02 §8, D-061); the tool cards (the `later` card is `aria-disabled` and stays in order so its tooltip can be read); the drawer's selected tab, the toggle, then the panel's controls — on desktop and tablet only while the drawer is open, because the closed drawer's panels are hidden (spec 03 §5.1, D-041).
 - **`/`** outside a text field focuses the ask box **and the slash is typed into it**, so the command chips appear (v18 swallows it).
 - **`Esc`** leaves the ask box; with focus elsewhere it closes the drawer on desktop and tablet (on a phone there is nothing to close) — **except while an approval is pending, when it neither closes nor denies** (R14). **Deny** is the way out.
 - **When an approval is pending**, focus moves to the draft's first empty or invalid field, or to **Approve and send** when the draft arrives valid (spec 03 §8.2).
 - **The drawer never traps focus** at any width, and nothing outside it is made inert (spec 03 §5.1). Closed, its own panels are hidden, which takes their controls out of the tab order.
 - **The drawer's tabs** are a `tablist` with `aria-controls` and panels: left and right arrows move, `Home` and `End` jump, and only the selected tab is in tab order. The Trace tab's Events / Raw JSON switch is two buttons with `aria-pressed`.
 - **A tool card** is a `button`: `Enter` or `Space` plays its recorded run, and focus shows its contract tooltip.
+- **The run timeline's lanes**, while they scroll, scroll by `ArrowUp`, `ArrowDown`, `Home` and `End`, as any focused scroll container does; they are named by the meta line and have no other control.
 - **The boot** is skipped by any key or click and never takes focus.
 - **Touch targets** are at least 24 × 24 px; v18 makes the phone's chips 36 px, tabs 40 px and the ask input 52 px, and gives the version tag and repository link 36 px hit areas.
 
@@ -607,7 +609,7 @@ Levels are spec 09's. Design board checks at the pull request level are the boar
 | Reduced motion ends in the same state with nothing animated, tickets included | spec 09 check 3 | PR |
 | A status never changes a size | the card boxes read on the `running` and `answer` boards and on `/e2e/states` are equal across states | PR |
 | Each region's states look as drawn | spec 08 §5.1 against the boards and `/e2e/states` | PR (touched), milestone |
-| The keyboard rules of section 5 hold | `tests/e2e/keyboard.spec.ts`: `/` types into the box, chip to run, tabs by arrows, approval focus, `Esc` refused while pending, **Deny** | PR |
+| The keyboard rules of section 5 hold | `tests/e2e/keyboard.spec.ts`: `/` types into the box, chip to run, tabs by arrows, approval focus, `Esc` refused while pending, **Deny**; the timeline's lanes as a tab stop where they scroll, in `tests/e2e/timeline.spec.ts` (D-061) | PR |
 | One live region; no other `aria-live` or `role="status"` | a unit test over the server-rendered page, and axe per board state (spec 08 §5.4) | PR |
 | Section 7's corrections were made before pinning | B-6's pull request lists each row and the boards show it; the owner looks at the corrected boards (roadmap B-6) | once, at B-6 |
 | Whether the motion reads well | the owner, from the milestone clips (spec 09 check 4) | milestone |
