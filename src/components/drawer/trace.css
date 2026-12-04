@@ -46,7 +46,9 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .json {
+  /* Scoped to the Trace panel: the MCP tab's recorded call is also a `pre.json`, styled in
+     mcp-colophon.css, and neither file restyles the other's. */
+  #panel-trace .json {
     margin: 0;
     padding: 12px 14px;
     border-radius: var(--radius-card);
@@ -59,11 +61,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .json .k,
-  .json .n {
+  #panel-trace .json .k,
+  #panel-trace .json .n {
     color: var(--color-text-muted);
   }
-  .json .s {
+  #panel-trace .json .s {
     color: var(--color-text-primary);
   }
   /* The board draws the five names in a row and their values under them; here each name is a <dt>

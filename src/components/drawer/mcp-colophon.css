@@ -37,8 +37,9 @@
     max-width: 72ch;
     color: var(--color-text-muted);
   }
-  /* The recorded call: preformatted JSON with no signal colour (spec 03 section 5.4). */
-  .json {
+  /* The recorded call: preformatted JSON with no signal colour (spec 03 section 5.4). Scoped to the
+     MCP panel, as trace.css scopes the Trace tab's `pre.json`, so neither restyles the other's. */
+  #panel-mcp .json {
     margin: 0;
     padding: 12px 14px;
     border-radius: var(--radius-card);
@@ -47,7 +48,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .json[hidden] {
+  #panel-mcp .json[hidden] {
     display: none;
   }
 
