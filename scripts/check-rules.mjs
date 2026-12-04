@@ -316,6 +316,7 @@ const CLIENT_FILES = new Set([
   "src/components/replay/RunPlayer.tsx",
   "src/components/replay/FixtureRunner.tsx",
   "src/components/shell/trace-meta.ts",
+  "src/lib/replay/stage-store.ts",
 ]);
 const USE_CLIENT = /^\s*["']use client["']/m;
 {

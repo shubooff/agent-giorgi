@@ -10,12 +10,17 @@ import type { Release } from "@/lib/release";
 // The one sessionStorage key: the boot has played in this tab.
 export const BOOT_KEY = "ag-boot";
 
+// The board part a line names, whose signal its value takes (D-054): the agent's amber, the
+// context's cyan, the tools' violet, the gate's evaluator green. `null` keeps `text-primary`.
+export type BootSignal = "agent" | "context" | "tool" | "eval";
+
 // One row of the overlay. A labelled row is `› label ........ value`; a continuation row (the
 // tool names under `tools`) is indented and has no value.
 export type BootLine = {
   readonly label: string;
   readonly value: string;
   readonly indent: boolean;
+  readonly signal: BootSignal | null;
 };
 
 const SEP = " · ";
@@ -30,7 +35,9 @@ export function claims(text: string): readonly string[] {
 }
 
 // The lines, in spec 02 section 12's order. Every value is a count or a name known at build time:
-// from the config, the registry or the version module (rule 3).
+// from the config, the registry or the version module (rule 3). Each takes the signal of the board
+// part it names (D-054); the colour previews the part that lights a moment later, and stands for no
+// verdict (spec 02 section 13.6).
 export function bootLines(registry: Registry, release: Release): readonly BootLine[] {
   const { config } = registry;
   const words = config.ui.boot;
@@ -38,20 +45,27 @@ export function bootLines(registry: Registry, release: Release): readonly BootLi
   const samples = registry.items.filter((item) => item.sample).length;
   const names = config.tools.map((tool) => tool.name);
   const half = Math.ceil(names.length / 2);
-  const row = (label: string, value: string): BootLine => ({ label, value, indent: false });
-  const more = (label: string): BootLine => ({ label, value: "", indent: true });
+  const row = (label: string, value: string, signal: BootSignal | null): BootLine => ({
+    label,
+    value,
+    indent: false,
+    signal,
+  });
+  // The tool names stay muted (D-054 item 1): only a value takes a signal.
+  const more = (label: string): BootLine => ({ label, value: "", indent: true, signal: null });
   return [
-    row(words.identity, config.identity.uri),
+    row(words.identity, config.identity.uri, "agent"),
     row(
       words.content,
       `${count(registry.items.length)} ${words.items}${SEP}${count(samples)} ${words.sample}`,
+      "context",
     ),
-    row(words.tools, count(names.length)),
+    row(words.tools, count(names.length), "tool"),
     more(names.slice(0, half).join(SEP)),
     more(names.slice(half).join(SEP)),
-    row(words.gate, `${count(config.gate.checks.length)} ${words.checks}`),
-    row(words.mcp, `${count(registry.mcpTools.length)} ${words.exposed}`),
-    row(words.model, config.model.id),
+    row(words.gate, `${count(config.gate.checks.length)} ${words.checks}`, "eval"),
+    row(words.mcp, `${count(registry.mcpTools.length)} ${words.exposed}`, "tool"),
+    row(words.model, config.model.id, "agent"),
     row(
       words.limits,
       [
@@ -59,8 +73,9 @@ export function bootLines(registry: Registry, release: Release): readonly BootLi
         `${count(config.model.maxSteps)} ${words.steps}`,
         `${count(config.model.maxOutputTokens)} ${words.tokens}`,
       ].join(SEP),
+      "agent",
     ),
-    row(words.release, release.tag ?? config.ui.top.untagged),
+    row(words.release, release.tag ?? config.ui.top.untagged, null),
   ];
 }
 

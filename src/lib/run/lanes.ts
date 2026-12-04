@@ -45,6 +45,12 @@ const LIVE_AXIS_MIN_MS = 1500;
 const LIVE_AXIS_HEADROOM = 1.12;
 const DONE_AXIS_MIN_MS = 1000;
 
+// The live axis's end for a time on it: the last event's `atMs` in `lanes()`, and the stage clock's
+// display time while it runs between two released events (D-053, `atStage` in timeline.ts).
+export function liveAxisMs(nowMs: number): number {
+  return Math.max(LIVE_AXIS_MIN_MS, nowMs * LIVE_AXIS_HEADROOM);
+}
+
 function isTerminal(event: AgentEvent): boolean {
   return event.type === "run-finish" || event.type === "run-error";
 }
@@ -227,9 +233,7 @@ export function lanes(all: readonly AgentEvent[]): Timeline {
   const live = events.length > 0 && !events.some(isTerminal);
   const nowMs = events.at(-1)?.atMs ?? 0;
   const totalMs = finish?.type === "run-finish" ? finish.totalMs : null;
-  const axisMs = live
-    ? Math.max(LIVE_AXIS_MIN_MS, nowMs * LIVE_AXIS_HEADROOM)
-    : Math.max(DONE_AXIS_MIN_MS, totalMs ?? nowMs);
+  const axisMs = live ? liveAxisMs(nowMs) : Math.max(DONE_AXIS_MIN_MS, totalMs ?? nowMs);
 
   const rows: Row[] = [];
   const gate = gateRow(events);

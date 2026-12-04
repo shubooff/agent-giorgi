@@ -2,6 +2,7 @@
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { tokens } from "@/lib/motion/tokens";
+import { useStageSnapshot, useTyped } from "@/lib/replay/stage-store";
 import { useAnswerPane } from "@/lib/run/store";
 import { CARD_LAND, CARD_LAND_TIMING, landTimes } from "@/lib/ui/land";
 import { AnswerPaneBody, type AnswerWords, type ChipView } from "./answer-views";
@@ -9,7 +10,8 @@ import { AnswerPaneBody, type AnswerWords, type ChipView } from "./answer-views"
 // Spec 03 section 6: the Answer tab's island. Before any run it shows the server's welcome pane,
 // passed through as `welcome`; from a run's start it shows that run's answer, built from the run
 // store and the answer accumulator (spec 02 section 9.3). Its only state is which cards it has
-// already landed, and when (D-046): never the run's.
+// already landed, and when (D-046): never the run's. In a paced run its answer line is typed out as
+// the model's text arrives (D-053 item 4); reduced motion and the fixture states show it whole.
 export function AnswerPane(props: {
   readonly welcome: ReactNode;
   readonly words: AnswerWords;
@@ -18,6 +20,8 @@ export function AnswerPane(props: {
   readonly followUps: Readonly<Record<string, readonly ChipView[]>>;
 }): ReactNode {
   const view = useAnswerPane();
+  const typing = useStageSnapshot().typing;
+  const lineShown = useTyped(view.kind === "answer" ? view.line : "", typing);
   const cardsRef = useRef<HTMLDivElement>(null);
   const landed = useRef(new WeakSet<Element>());
   // Each card list's mount times, in mount order: a new run renders a new list.
@@ -57,6 +61,7 @@ export function AnswerPane(props: {
       suggestions={props.suggestions}
       followUps={(queryId) => props.followUps[queryId] ?? []}
       cardsRef={cardsRef}
+      lineShown={lineShown}
     />
   );
 }

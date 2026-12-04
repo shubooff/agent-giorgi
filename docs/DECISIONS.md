@@ -70,6 +70,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-052 | U-12's MCP and Colophon tabs: the version module records the installed majors and whether the MCP route exists; a package not installed drops its row; the install command needs the build's origin and says when the server is not deployed; `exposed` comes from the served list; the recorded call prints the call's fields only; the house rules carry spec 00's numbers under `h3#rules`; Copy confirms in its own label | amends D-035 and D-048 (the version module), spec 00 §2, spec 01 §1.3, spec 02 §4.2 and §9.1, spec 03 §4, §5.4, §5.5 and §10, spec 05 §6 and §7, spec 06 §1 | — |
 | D-053 | Stage time: a run plays at presentation speed, every number stays measured | rule 3's wording, spec 02 §8 and §10.1, §13 items 4 and 10 | — |
 | D-054 | The boot's values take the signal of the board part they name; the mark is amber | rule 7 for the boot only, spec 02 §12 and §13 item 13, spec 07 §7.1 | — |
+| D-056 | Where stage time lives: the pacer reports each wait through `onSchedule`; a stage store outside the run and UI stores (`src/lib/replay/stage-store.ts`) runs the clock and the typing in frame loops under `src/lib/`; the timeline is drawn at `atStage()`; typing uses `type-char` | spec 02 §4.2, §8 and §10.1, spec 03 §6, spec 07 §3.5, §3.6, §4.1 and §7.2 | — |
 
 ---
 
@@ -942,3 +943,20 @@ The owner, 2026-12-04, asked why v19's boot lost v18's colours. v18 coloured eve
 - Tried in the prototype first: `docs/design/concepts/agent-v19.html` (`BOOT`'s third field, `.boot li .r[data-k]`, the mark's colour), seen in the built-in browser on 2026-12-04 at phone width while the sequence played. Contrast of the four signals on `bg-canvas` was not measured here; spec 07 already holds them as text colours on the board's live states.
 
 Why: the owner's call, for a page that should look alive; the honesty half of rule 7 (a colour never stands for a result nothing checked) is kept.
+
+## D-056 · 2026-12-04 · Accepted · Claude (delegated by the owner)
+
+**Where D-053's stage time lives in the app (U-15, #169). Amends spec 02 §4.2, §8 and §10.1, spec 03 §6, and spec 07 §3.5, §3.6, §4.1 and §7.2.**
+
+D-053 says what the stage clock and the typing show; it does not say which module owns them. Three constraints decide it: the run store changes only through the reducer (rule 2), the UI store holds no timing of a run (spec 02 §9.2), and `check:rules` forbids `requestAnimationFrame` under `src/components/` (rule 8).
+
+1. **The pacer reports each wait.** `createPacer({ onSchedule })` calls `onSchedule({ fromMs, toMs, waitMs })` as it decides the wait before an event: the last event's `atMs`, the next one's, and the wait. The pacer stays the one place a wait is decided; the clock never re-derives one. `createPlayer({ onSchedule })` passes it to the default pacer.
+2. **A stage, outside both stores.** `src/lib/replay/stage-store.ts` (a client module, added to `CLIENT_FILES`) holds the stage clock and the typing switch, one per page in `StageProvider`, read with `useStageSnapshot()` through `useSyncExternalStore` (the server snapshot is quiet, so hydration matches the prerender). `RunPlayer` calls `stage.begin(animate)` when it starts a paced run (`animate` is false under reduced motion) and passes `stage.schedule` as `onSchedule`; a failed load clears it. `FixtureRunner` never tells the stage anything, so the fixture states have no clock and no typing.
+3. **The arithmetic is pure and tested.** `src/lib/replay/stage.ts`: the clock's two kinds, `toward` (replay: linear from `fromMs` to `toMs` over `waitMs`, capped at `toMs`) and `follow` (live: elapsed time from the last released event, capped at the `atMs` of an event received and not released; the live adapter, S-1, will schedule it through `stage.run`); `displayMs()`, which ignores a stale clock; and the typing's `retarget()` and `advance()`, which only ever show a beginning of the text.
+4. **The frame loops live in `src/lib/`.** They advance a number (the clock's shown milliseconds, floored, and each typed line's character count) and move no element: the timeline's positions stay percentages React sets from the drawing, so rule 8's choreography (CSS and the Web Animations API) is untouched. A loop runs only while a clock has not reached its next event or a line has characters left.
+5. **The timeline is drawn at the stage time.** `lanes()` is unchanged; `atStage(timeline, ms)` in `src/lib/run/timeline.ts` moves only `nowMs` and `axisMs` (`liveAxisMs()`, exported from `lanes.ts`) of a live timeline, and only forward. Rows and ticks are the model's.
+6. **Typing uses the `type-char` token** (14 ms, about 71 characters a second), because durations come from the motion tokens (rule 8) and spec 07 §2.7 already names it for the agent's text line. D-053 says "about 90 characters a second"; matching it means retuning the token in the design source, which this task does not do.
+7. **The accessible text is whole.** `TypedText` renders the shown part `aria-hidden` and the whole text in an `sr-only` span, so nothing is announced per keystroke; once the whole text shows it renders the plain text.
+
+Why: it keeps rule 2 (nothing enters the reducer), the UI store's promise and rule 8's script as they are, and gives the live adapter a seam (`stage.run` with a `follow` clock) without a second pacer.
+

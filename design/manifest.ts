@@ -306,6 +306,34 @@ const BOOT_MARK_STILL: Waiver = {
   ...U11_WAIVER,
 };
 
+/**
+ * U-15's waivers (D-054). The boot boards were drawn before the owner brought colour back to the
+ * boot: on them every value is text-primary and the mark is the text colour. The page colours each
+ * value by the board part its line names (the agent's amber for identity, model and limits, the
+ * context cyan for content, the tool violet for tools and mcp, the evaluator green for the input
+ * gate; release stays text-primary) and draws the mark in the agent's amber. D-054 item 4 lets the
+ * task waive the colour until the canvas is re-pinned; this task does not re-pin it.
+ */
+const BOOT_COLOURS: readonly Waiver[] = [
+  {
+    region: "boot",
+    element: ".boot li .r[data-k]",
+    property: "color",
+    reason:
+      "each value takes the signal of the board part its line names (D-054 item 1); the boards draw every value in text-primary",
+    approvedBy: "the owner, D-054",
+    approvedOn: "2026-12-04",
+  },
+  {
+    region: "boot",
+    element: ".boot__id .mark",
+    property: "color",
+    reason: "the mark is the agent's amber (D-054 item 2); the boards draw it in the text colour",
+    approvedBy: "the owner, D-054",
+    approvedOn: "2026-12-04",
+  },
+];
+
 const GATE_PHONE_CHECKS: Waiver = {
   region: "gate",
   element: "ol.gate__checks and its items, at 390",
@@ -503,7 +531,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL],
+    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
   },
   {
     id: "idle@1440",
@@ -690,7 +718,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL],
+    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
   },
   {
     id: "idle@820",
@@ -883,7 +911,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL],
+    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
   },
   {
     id: "idle@390",

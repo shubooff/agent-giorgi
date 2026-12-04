@@ -1,6 +1,7 @@
 /* The boot overlay and the board's assembly (spec 02 section 12, spec 07 sections 3.12 and 4.1),
-   ported from the pinned v19 boards. Every colour, duration and easing is a token (rules 7 and 8);
-   lengths are v19's layout values.
+   ported from the pinned v19 boards, with the values' and the mark's colours of D-054 from
+   agent-v19.html. Every colour, duration and easing is a token (rules 7 and 8); lengths are v19's
+   layout values.
 
    `data-boot` on <html> is the whole protocol. The inline head script sets it to "" before the
    first paint (or "hold" for the state route's `boot`); the island (BootOverlay) moves it to
@@ -34,10 +35,12 @@
     font: 500 14px/18px var(--font-mono);
     color: var(--color-text-primary);
   }
+  /* The mark is the agent's amber in every phase, the held frame and reduced motion included
+     (D-054 item 2); it blinks only while the lines play. */
   .boot__id .mark {
     width: 16px;
     height: 16px;
-    color: var(--color-text-primary);
+    color: var(--color-signal-agent);
   }
   .boot ol {
     list-style: none;
@@ -64,8 +67,23 @@
     overflow: hidden;
     color: var(--color-text-faint);
   }
+  /* A value is a count or a name, never a claim (spec 02 section 12). Each takes the signal of the
+     board part its line names (D-054): the boot previews the colours the board then lights in, and
+     no colour stands for a verdict. `release` names no part and stays text-primary. */
   .boot li .r {
     color: var(--color-text-primary);
+  }
+  .boot li .r[data-k="agent"] {
+    color: var(--color-signal-agent);
+  }
+  .boot li .r[data-k="context"] {
+    color: var(--color-signal-context);
+  }
+  .boot li .r[data-k="tool"] {
+    color: var(--color-signal-tool);
+  }
+  .boot li .r[data-k="eval"] {
+    color: var(--color-signal-eval);
   }
   .boot__bar {
     height: 2px;
