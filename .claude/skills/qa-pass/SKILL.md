@@ -138,7 +138,7 @@ Read focus with `$AB eval` on `document.activeElement` after each `$AB press <Ke
 - At 390: the drawer sits at the end of the page, always expanded, with no toggle and no focus trap; its tabs still switch panels by arrow keys. At no width does the drawer trap focus. (`data-drawer` may read `closed` at 390: the attribute is the desktop state, and the layout ignores it there.)
 - The REPLAY badge is visible at 1440, 820 and 390 (rule 4).
 
-A screen-reader pass is a separate human step (spec 09 §7.6). If it has not happened since the last pass, say so rather than implying it.
+Then the screen-reader pass of a replay. Spec 09 §7.6 gives it to **a session, by hand, recorded in `docs/log/`**, at U-8 and then at **each milestone pass**: it is this step's, not the owner's. Play a replay with the platform's screen reader (VoiceOver with Safari on macOS) and record what is announced: the run's progress, the gate and loop states, the drawer's tabs and the answer, the REPLAY badge, the contact approval. If it cannot be done in this pass, it is a cut step: name it in the report as cut, with the reason, and file it as an issue in the milestone.
 
 ## Step 3 — Performance — 7 minutes
 
@@ -255,7 +255,7 @@ Findings:
 
 - Cut or skipped: <step or board> — <why>. Nothing else was cut.
 - Feel (check 4): clips recorded at `qa/<milestone>/videos/`, awaiting the owner.
-- Screen reader: <when it last ran, or that it has not>.
+- Screen reader: <ran in step 2, recorded above, or cut: why, and the issue that carries it>.
 - Lighthouse: <ran with the pinned dependency, or skipped and why>.
 - BotID in production: not verifiable from here (spec 06).
 ```
