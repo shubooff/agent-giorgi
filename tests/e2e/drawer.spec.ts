@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./helpers/boot-seen";
 import config from "../../agent.config";
+import { tokens } from "@/lib/motion/tokens";
 
 // Spec 03 section 5.1 (review of batch b-6, finding 1): on desktop and tablet the closed drawer is
 // its tab bar alone, so nothing in its panels takes focus. Tabbing through the page from the top
@@ -78,6 +79,137 @@ async function settled(page: Page): Promise<void> {
         .map((animation) => animation.finished) ?? [],
     ),
   );
+}
+
+const COLUMNS = ".board > :is(.ctx, .mid, .tools)";
+
+/** Waits until no transition runs inside the three columns, the drawer's `--behind` included. */
+async function columnsSettled(page: Page): Promise<void> {
+  await page.evaluate(async (sel) => {
+    const cols = [...document.querySelectorAll(sel)];
+    for (;;) {
+      const running = document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a instanceof CSSTransition &&
+            cols.some((c) => c.contains((a.effect as KeyframeEffect | null)?.target ?? null)),
+        );
+      if (running.length === 0) return;
+      await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+    }
+  }, COLUMNS);
+}
+
+/** Every colour the columns paint: each element's text colour and text fill, and each element's
+ * and drawn pseudo-element's background and border colours, in document order. */
+function painted(page: Page): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const out: string[] = [];
+    let index = 0;
+    for (const column of document.querySelectorAll(sel)) {
+      for (const element of [column, ...column.querySelectorAll("*")]) {
+        index += 1;
+        for (const pseudo of [null, "::before", "::after"]) {
+          const style = getComputedStyle(element, pseudo);
+          if (pseudo !== null && style.content === "none") continue;
+          const at = `${index} ${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""}${pseudo ?? ""}`;
+          for (const property of [
+            "color",
+            "-webkit-text-fill-color",
+            "background-color",
+            "border-top-color",
+            "border-right-color",
+            "border-bottom-color",
+            "border-left-color",
+          ])
+            out.push(`${at} ${property} ${style.getPropertyValue(property)}`);
+        }
+      }
+    }
+    return out;
+  }, COLUMNS);
+}
+
+type Move = { started: number; late: string[]; landed: string[]; final: string[] };
+
+/** Runs `act`, which opens or closes the drawer, and watches the columns from the frame its
+ * attribute changes: how many transitions inside start then, any that starts later (a colour
+ * chasing another), the colours `dim` and two frames later, and the colours once all is still. */
+async function watchMove(page: Page, act: () => Promise<void>): Promise<Move> {
+  await page.evaluate(
+    ({ sel, dim }) => {
+      const cols = [...document.querySelectorAll(sel)];
+      const drawer = document.querySelector('[data-region="drawer"]');
+      if (drawer === null) throw new Error("no drawer");
+      const inside = (a: Animation): boolean =>
+        a instanceof CSSTransition &&
+        cols.some((c) => c.contains((a.effect as KeyframeEffect | null)?.target ?? null));
+      const paint = (): string[] => {
+        const out: string[] = [];
+        let index = 0;
+        for (const column of cols) {
+          for (const element of [column, ...column.querySelectorAll("*")]) {
+            index += 1;
+            for (const pseudo of [null, "::before", "::after"]) {
+              const style = getComputedStyle(element, pseudo);
+              if (pseudo !== null && style.content === "none") continue;
+              const at = `${index} ${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""}${pseudo ?? ""}`;
+              for (const property of [
+                "color",
+                "-webkit-text-fill-color",
+                "background-color",
+                "border-top-color",
+                "border-right-color",
+                "border-bottom-color",
+                "border-left-color",
+              ])
+                out.push(`${at} ${property} ${style.getPropertyValue(property)}`);
+            }
+          }
+        }
+        return out;
+      };
+      const result = new Promise<{ started: number; late: string[]; landed: string[] }>(
+        (resolve) => {
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            const first = new Set(document.getAnimations().filter(inside));
+            const late = new Set<string>();
+            // Timed from the frame the transitions start in, on the clock they run by: a loaded
+            // test machine can stall frames, which is not the page's doing.
+            let t0: number | null = null;
+            const frame = (now: number): void => {
+              t0 ??= now;
+              for (const a of document.getAnimations()) {
+                if (!inside(a) || first.has(a)) continue;
+                const target = (a.effect as KeyframeEffect | null)?.target;
+                late.add(
+                  `${target?.getAttribute("class") ?? ""} ${(a as CSSTransition).transitionProperty}`,
+                );
+              }
+              // Two frames of slack at 60 Hz.
+              if (now - t0 >= dim + 34) {
+                resolve({ started: first.size, late: [...late], landed: paint() });
+                return;
+              }
+              requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+          });
+          observer.observe(drawer, { attributeFilter: ["data-drawer"] });
+        },
+      );
+      Reflect.set(window, "__move", result);
+    },
+    { sel: COLUMNS, dim: tokens.duration.dim },
+  );
+  await act();
+  const watched = await page.evaluate(
+    () => Reflect.get(window, "__move") as Promise<Omit<Move, "final">>,
+  );
+  await columnsSettled(page);
+  return { ...watched, final: await painted(page) };
 }
 
 test.describe("the drawer's tablist", () => {
@@ -225,18 +357,221 @@ for (const viewport of [DESKTOP, { width: 820, height: 1180 }]) {
       expect(errors).toEqual([]);
     });
 
-    test("dims the three columns while open, over the dim token", async ({ page }) => {
-      await page.goto("/");
-      expect(await effectiveOpacity(page, '[data-region="context"]')).toBe(1);
-      await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
-      await page.waitForFunction(() => {
-        const ctx = document.querySelector("section.ctx");
-        return ctx !== null && getComputedStyle(ctx).opacity === "0.5";
+    // D-062 (#180): behind the open drawer the columns recede by their frames, never by an opacity,
+    // so every word in them keeps 4.5:1 (tests/e2e/contrast.spec.ts measures the words and the
+    // frames). `--behind` moves from 0 to 1 over `dim` on the three columns alone, and every colour
+    // that has no transition of its own follows it; a colour that has one runs it once, from the
+    // same frame, on its own token, so a status change in the same render runs with it (review of
+    // batch b-14, finding 2).
+    test.describe("the board behind it", () => {
+      test.use({ reducedMotion: "no-preference" });
+
+      test("recedes over the dim token, and nothing in it is made transparent", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        await columnsSettled(page);
+        await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+        const moving = await page.evaluate((sel) => {
+          const cols = [...document.querySelectorAll(sel)];
+          return document
+            .getAnimations()
+            .filter(
+              (a): a is CSSTransition =>
+                a instanceof CSSTransition && a.transitionProperty === "--behind",
+            )
+            .map((a) => ({
+              column: cols.indexOf((a.effect as KeyframeEffect | null)?.target as Element),
+              duration: a.effect?.getTiming().duration,
+              easing: a.effect?.getTiming().easing,
+            }));
+        }, COLUMNS);
+        expect(moving.map((m) => m.column).sort()).toEqual([0, 1, 2]);
+        for (const m of moving) {
+          expect(m.duration).toBe(tokens.duration.dim);
+          expect(m.easing).toBe(tokens.easing.standard);
+        }
+
+        await columnsSettled(page);
+        const behind = await page.evaluate(
+          (sel) =>
+            [...document.querySelectorAll(sel)].map((c) =>
+              getComputedStyle(c).getPropertyValue("--behind"),
+            ),
+          COLUMNS,
+        );
+        expect(behind).toEqual(["1", "1", "1"]);
+        for (const region of ["context", "ask", "gate", "agent", "timeline", "tools"]) {
+          expect(await effectiveOpacity(page, `[data-region="${region}"]`)).toBe(1);
+        }
+        expect(await effectiveOpacity(page, drawerSel)).toBe(1);
       });
-      for (const region of ["context", "ask", "gate", "agent", "timeline", "tools"]) {
-        expect(await effectiveOpacity(page, `[data-region="${region}"]`)).toBe(0.5);
+
+      // Review of batch b-14, finding 2: no colour chases `--behind`. Every transition inside the
+      // columns starts in the frame the drawer's attribute changes, none starts later, and every
+      // colour has landed by `dim` and two frames, both ways.
+      for (const way of ["opens", "closes"] as const) {
+        test(`as it ${way}, every colour inside starts at once and lands within dim`, async ({
+          page,
+        }) => {
+          await page.goto("/");
+          const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+          if (way === "closes") {
+            await toggle.click();
+            await expect(page.locator(drawerSel)).toHaveAttribute("data-drawer", "open");
+          }
+          // Keyboard, with the pointer out of the board: a card's hover is not the drawer's doing.
+          await page.mouse.move(0, 0);
+          await columnsSettled(page);
+          const move = await watchMove(page, () => toggle.press("Enter"));
+          expect(move.late).toEqual([]);
+          expect(move.started).toBeGreaterThan(0);
+          expect(move.landed.length).toBeGreaterThan(100);
+          expect(move.landed).toEqual(move.final);
+        });
       }
-      expect(await effectiveOpacity(page, drawerSel)).toBe(1);
+
+      // Review of batch b-14, finding 2: a run asked from the open drawer closes it in the same
+      // render that sets the run's tool cards quiet (spec 07 section 4.1, run-start 1b). The cards
+      // fade into quiet on their own tokens from that frame, while the board comes forward.
+      test("a follow-up asked from the open drawer starts its cards' quiet fade at once", async ({
+        page,
+      }) => {
+        await page.goto("/?state=answer");
+        await expect(page.locator(drawerSel)).toHaveAttribute("data-drawer", "open");
+        await columnsSettled(page);
+        const fade = await page.evaluate(async () => {
+          const tools = document.querySelector(".board > .tools");
+          const chip = document.querySelector<HTMLElement>(
+            '#panel-answer .follow [data-chip-id="contact"]',
+          );
+          if (tools === null || chip === null) throw new Error("no tool column or follow-up chip");
+          const before = new Map(
+            [...tools.querySelectorAll(".tool")].map((card) => [card, card.getAttribute("data-s")]),
+          );
+          return new Promise<{ card: string; property: string; duration: unknown }[]>((resolve) => {
+            const observer = new MutationObserver(() => {
+              const quiet = [...before].filter(
+                ([card, s]) => s !== "quiet" && card.getAttribute("data-s") === "quiet",
+              );
+              if (quiet.length === 0) return;
+              observer.disconnect();
+              // Read in the same task the attribute changed: the transitions a style change
+              // starts exist as soon as the style is computed.
+              const running = document
+                .getAnimations()
+                .filter((a): a is CSSTransition => a instanceof CSSTransition);
+              resolve(
+                quiet.flatMap(([card]) =>
+                  running
+                    .filter((a) => (a.effect as KeyframeEffect | null)?.target === card)
+                    .map((a) => ({
+                      card: card.getAttribute("data-tool") ?? "",
+                      property: a.transitionProperty,
+                      duration: a.effect?.getTiming().duration,
+                    })),
+                ),
+              );
+            });
+            observer.observe(tools, { subtree: true, attributeFilter: ["data-s"] });
+            chip.click();
+          });
+        });
+        expect(await page.locator(drawerSel).getAttribute("data-drawer")).toBe("closed");
+        const cards = [...new Set(fade.map((f) => f.card))];
+        expect(cards.length).toBeGreaterThan(0);
+        for (const card of cards) {
+          for (const property of ["background-color", "border-top-color"]) {
+            expect(
+              fade.find((f) => f.card === card && f.property === property)?.duration,
+              `${card} ${property}`,
+            ).toBe(tokens.duration.dim);
+          }
+        }
+      });
+
+      // Review of batch b-14, finding 2: the approval pulse keeps its `status` period while the
+      // drawer moves; it is never restarted or held.
+      test("the approval pulse keeps its period while the drawer moves", async ({ page }) => {
+        await page.goto("/?state=answer&fixture=contact-run");
+        const drawer = page.locator(drawerSel);
+        await expect(page.locator('.tool[data-s="awaiting"]')).toHaveCount(1);
+        if ((await drawer.getAttribute("data-drawer")) !== "open") {
+          await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+        }
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+        await columnsSettled(page);
+        const durations = await page.evaluate(async (sel) => {
+          const cols = [...document.querySelectorAll(sel)];
+          const card = document.querySelector('.tool[data-s="awaiting"]');
+          const toggle = document.querySelector<HTMLElement>(".dtog");
+          if (card === null || toggle === null) throw new Error("no awaiting card or toggle");
+          toggle.click();
+          const seen: string[] = [];
+          const start = performance.now();
+          while (performance.now() - start < 500) {
+            await new Promise((r) => requestAnimationFrame(r));
+            const pulses = document.getAnimations().filter((a): a is CSSAnimation => {
+              const target = (a.effect as KeyframeEffect | null)?.target ?? null;
+              return (
+                a instanceof CSSAnimation &&
+                a.animationName.startsWith("await") &&
+                cols.some((c) => c.contains(target))
+              );
+            });
+            // A pulse whose duration computes to 0 is not an animation at all: it is gone.
+            if (pulses.length === 0) seen.push("no pulse");
+            for (const a of pulses)
+              seen.push(`${a.animationName} ${a.playState} ${a.effect?.getTiming().duration}`);
+          }
+          return [...new Set(seen)];
+        }, COLUMNS);
+        expect(durations.length).toBeGreaterThan(0);
+        for (const d of durations)
+          expect(d).toMatch(new RegExp(`^await\\S* running ${tokens.duration.status}$`));
+      });
+
+      // Review of batch b-14, finding 1: an engine without `@property` (Firefox before 128, an old
+      // webview) takes `--behind` as an ordinary custom property, which never transitions. The
+      // columns declare it 0, so closed they draw exactly as with it, and open they reach the same
+      // colours.
+      test("draws the same without @property, closed and open", async ({ page }) => {
+        await page.goto("/");
+        const drawer = page.locator(drawerSel);
+        const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+        await columnsSettled(page);
+        const front = await painted(page);
+        await toggle.click();
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+        await columnsSettled(page);
+        const behind = await painted(page);
+        await toggle.click();
+        await expect(drawer).toHaveAttribute("data-drawer", "closed");
+        await columnsSettled(page);
+
+        const removed = await page.evaluate(() => {
+          let count = 0;
+          for (const sheet of document.styleSheets) {
+            for (let i = sheet.cssRules.length - 1; i >= 0; i -= 1) {
+              const rule = sheet.cssRules[i];
+              if (rule instanceof CSSPropertyRule && rule.name === "--behind") {
+                sheet.deleteRule(i);
+                count += 1;
+              }
+            }
+          }
+          return count;
+        });
+        expect(removed).toBe(1);
+        // The pointer is left where the toggle was, which over a closed drawer is a tool card's hover.
+        await page.mouse.move(0, 0);
+        await columnsSettled(page);
+        expect(await painted(page)).toEqual(front);
+        await toggle.click();
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+        await columnsSettled(page);
+        expect(await painted(page)).toEqual(behind);
+      });
     });
 
     test("is not a focus trap: Tab leaves it", async ({ page }) => {

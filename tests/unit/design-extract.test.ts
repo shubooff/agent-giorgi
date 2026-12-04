@@ -1,7 +1,7 @@
 // The design suite's pure half (spec 08 section 5.1, D-058): normalisation, colour distance,
 // matching, the comparison of a pair, waivers and the stale-waiver check. The in-page half runs
 // in Playwright (`pnpm test:design`).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COLOUR_TOLERANCE,
   STYLE_PROPERTIES,
@@ -25,7 +25,21 @@ import {
   type StyleProperty,
 } from "../../design/extract.ts";
 import { boards, type Board, type Region } from "../../design/manifest.ts";
-import { checkWaivers, compareBoardRegion, planBoard, waiversAt } from "../design/board.ts";
+import {
+  AXE_OUT_OF_VIEW,
+  axeFindings,
+  checkWaivers,
+  compareBoardRegion,
+  contrastWaivers,
+  describeAxeNodes,
+  messageKeyOf,
+  outOfViewStyle,
+  planBoard,
+  waiversAt,
+  type AxeNodeInfo,
+  type AxeNodeLite,
+  type AxeResultLite,
+} from "../design/board.ts";
 
 function style(over: Partial<Record<StyleProperty, string>> = {}): Record<StyleProperty, string> {
   const base = Object.fromEntries(STYLE_PROPERTIES.map((p) => [p, "0px"])) as Record<
@@ -283,6 +297,24 @@ describe("comparing a pair", () => {
       style: style({ borderTopColor: "rgb(0, 0, 255)" }),
     });
     expect(compareElements(b, p)).toEqual([]);
+  });
+
+  it("compares a word's painted fill as a colour, apart from its colour (review of b-14, finding 2)", () => {
+    // Behind the open drawer a word keeps its colour and recedes by its fill (D-062).
+    const b = el({
+      style: style({ color: "rgb(243, 244, 246)", webkitTextFillColor: "rgb(125, 133, 144)" }),
+    });
+    const same = el({
+      style: style({
+        color: "rgb(243, 244, 246)",
+        webkitTextFillColor: "color(srgb 0.490196 0.521569 0.564706)",
+      }),
+    });
+    expect(compareElements(b, same)).toEqual([]);
+    const p = el({
+      style: style({ color: "rgb(243, 244, 246)", webkitTextFillColor: "rgb(243, 244, 246)" }),
+    });
+    expect(compareElements(b, p).map((x) => x.property)).toEqual(["webkitTextFillColor"]);
   });
 
   it("holds boxes to one pixel and compares effective opacity", () => {
@@ -601,5 +633,434 @@ describe("the helpers the in-page half is given (review of b-12, finding 6)", ()
       bottom: 26,
     });
     expect(kit.clipBox("auto", box)).toBeNull();
+  });
+});
+
+describe("axe measures contrast in the columns (#181, D-063)", () => {
+  const base = boards.find((b) => b.id === "idle@1440");
+  if (!base) throw new Error("idle@1440");
+  const tools = base.regions.find((r) => r.region === "tools");
+  const drawer = base.regions.find((r) => r.region === "drawer");
+  if (!tools || !drawer) throw new Error("idle@1440 regions");
+  const waiver = (
+    region: Region["region"],
+    selector: string,
+    properties = ["color-contrast"],
+    messageKeys: readonly string[] | undefined = properties.includes("color-contrast")
+      ? ["nonBmp"]
+      : undefined,
+  ) => ({
+    region,
+    element: selector,
+    property: properties.join(),
+    reason: "r",
+    approvedBy: "a",
+    approvedOn: "d",
+    match: { selector, properties, ...(messageKeys === undefined ? {} : { messageKeys }) },
+  });
+  // A board with two contrast waivers (index 0 on the tools, 1 on the drawer) and one that is not.
+  const board: Board = {
+    ...base,
+    regions: [tools, drawer],
+    waived: [
+      waiver("tools", ".glyph"),
+      waiver("drawer", ".dtog"),
+      waiver("tools", ".x", ["height"]),
+    ],
+  };
+  const node = (target: string, messageKey?: string): AxeNodeLite => ({
+    target: [target],
+    any: messageKey === undefined ? [] : [{ data: { messageKey, fgColor: "#fff" } }],
+    all: [],
+    none: [],
+  });
+  const result = (over: Partial<AxeResultLite>): AxeResultLite => ({
+    passes: [],
+    violations: [],
+    incomplete: [],
+    ...over,
+  });
+  const at = (entries: Record<string, Partial<AxeNodeInfo>>): ReadonlyMap<string, AxeNodeInfo> =>
+    new Map(
+      Object.entries(entries).map(([t, i]) => [
+        t,
+        { region: null, waivers: [], coveredBy: null, ...i },
+      ]),
+    );
+
+  it("takes the wire layer and the tickets out of axe's view, each with its reason", () => {
+    const selectors = AXE_OUT_OF_VIEW.map((n) => n.selector);
+    expect(selectors).toEqual(expect.arrayContaining([".wires", ".tickets"]));
+    for (const n of AXE_OUT_OF_VIEW) expect(n.reason.length, n.selector).toBeGreaterThan(20);
+    const style = outOfViewStyle();
+    for (const selector of selectors) expect(style).toContain(selector);
+    expect(style).toMatch(/\{ display: none !important; \}$/);
+    expect(outOfViewStyle([])).toBe("");
+  });
+
+  it("fails an incomplete colour-contrast node, naming it and axe's messageKey", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({
+        incomplete: [{ id: "color-contrast", impact: "serious", nodes: [node(".t", "bgOverlap")] }],
+      }),
+      at({ ".t": { region: "tools" } }),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast incomplete (bgOverlap)  .t  in tools  axe measured no contrast",
+    ]);
+  });
+
+  it("fails one it cannot place in the page, and one with no messageKey", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({
+        incomplete: [
+          {
+            id: "color-contrast",
+            nodes: [{ ...node("iframe"), target: ["iframe", ".inner"] }, node(".u")],
+          },
+        ],
+      }),
+      new Map(),
+    );
+    expect(outcome.failures).toHaveLength(2);
+    expect(outcome.failures[0]).toContain("incomplete (unknown)  iframe .inner");
+    expect(outcome.failures[1]).toContain("incomplete (unknown)  .u  axe");
+  });
+
+  it("leaves other rules' incomplete results alone, and fails serious and critical violations only", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({
+        incomplete: [{ id: "label-content-name-mismatch", nodes: [node(".a")] }],
+        violations: [
+          { id: "color-contrast", impact: "serious", nodes: [node(".b")] },
+          { id: "region", impact: "moderate", nodes: [node(".c")] },
+          { id: "button-name", impact: "critical", nodes: [node(".d")] },
+        ],
+      }),
+      new Map(),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast (serious)  .b",
+      "idle@1440 · axe  button-name (critical)  .d",
+    ]);
+  });
+
+  it("does not fail text another region's opaque element covers, and counts it", () => {
+    const outcome = axeFindings(
+      board,
+      [tools],
+      result({ incomplete: [{ id: "color-contrast", nodes: [node(".t", "bgOverlap")] }] }),
+      at({ ".t": { region: "tools", coveredBy: "drawer" } }),
+    );
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.summary).toContain(
+      "1 incomplete (1 covered by another region, 0 waived, 0 failing)",
+    );
+  });
+
+  it("lets a contrast waiver of the node's own region absorb it, and records the use", () => {
+    expect(contrastWaivers(board, [tools, drawer]).map((w) => w.index)).toEqual([0, 1]);
+    const outcome = axeFindings(
+      board,
+      [tools, drawer],
+      result({
+        incomplete: [
+          {
+            id: "color-contrast",
+            nodes: [node(".glyph", "nonBmp"), node(".dtog", "nonBmp"), node(".other", "nonBmp")],
+          },
+        ],
+      }),
+      // `waivers` index the selectors given to the page: contrastWaivers' order, 0 tools, 1 drawer.
+      at({
+        ".glyph": { region: "tools", waivers: [0] },
+        // The drawer's waiver matches this node, but it lies in the tools: not absorbed.
+        ".other": { region: "tools", waivers: [1] },
+        ".dtog": { region: "drawer", waivers: [1] },
+      }),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast incomplete (nonBmp)  .other  in tools  axe measured no contrast",
+    ]);
+    expect([...outcome.absorbed]).toEqual([
+      [0, 1],
+      [1, 1],
+    ]);
+    expect(outcome.summary).toContain(
+      "3 incomplete (0 covered by another region, 2 waived, 1 failing)",
+    );
+  });
+
+  it("lets a contrast waiver absorb only the messageKeys it names (review of b-14, finding 4)", () => {
+    const outcome = axeFindings(
+      board,
+      [tools, drawer],
+      result({
+        incomplete: [
+          {
+            id: "color-contrast",
+            nodes: [node(".glyph", "nonBmp"), node(".glyph2", "bgOverlap"), node(".glyph3")],
+          },
+        ],
+      }),
+      at({
+        ".glyph": { region: "tools", waivers: [0] },
+        ".glyph2": { region: "tools", waivers: [0] },
+        ".glyph3": { region: "tools", waivers: [0] },
+      }),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast incomplete (bgOverlap)  .glyph2  in tools  axe measured no contrast",
+      "idle@1440 · axe  color-contrast incomplete (unknown)  .glyph3  in tools  axe measured no contrast",
+    ]);
+    expect([...outcome.absorbed]).toEqual([[0, 1]]);
+  });
+
+  it("fails a contrast waiver that names no messageKey (review of b-14, finding 4)", () => {
+    const loose: Board = {
+      ...board,
+      waived: [waiver("tools", ".glyph", ["color-contrast"], []), board.waived[1]!],
+    };
+    const elements = [root(), el({ waivers: [0, 1] })];
+    const reports = [tools, drawer].map((r) =>
+      compareBoardRegion(loose, r, { board: [region(elements)], page: [region(elements)] }, 0),
+    );
+    const outcome = checkWaivers(
+      loose,
+      reports,
+      [],
+      new Map([
+        [0, 1],
+        [1, 1],
+      ]),
+    );
+    expect(outcome.failures).toHaveLength(1);
+    expect(outcome.failures[0]).toContain("waiver 0 (.glyph, color-contrast)");
+    expect(outcome.failures[0]).toContain("names no messageKey");
+  });
+
+  it("the manifest's contrast waivers each name their reasons, the open pane's elmPartiallyObscuring alone", () => {
+    const contrast = boards.flatMap((b) =>
+      b.waived.filter((w) => w.match?.properties.includes("color-contrast")),
+    );
+    expect(contrast.length).toBeGreaterThan(0);
+    for (const w of contrast) expect(w.match?.messageKeys?.length, w.element).toBeGreaterThan(0);
+    const pane = contrast.find((w) => w.match?.selector === '[role="tabpanel"] :is(p, h3)');
+    expect(pane?.match?.messageKeys).toEqual(["elmPartiallyObscuring"]);
+    const toggle = contrast.find((w) => w.match?.selector === ".dtog");
+    expect(toggle?.match?.messageKeys).toEqual(["nonBmp"]);
+  });
+
+  it("prints what axe measured of contrast, passes and violations counted by node", () => {
+    const outcome = axeFindings(
+      board,
+      [tools, drawer],
+      result({
+        passes: [
+          { id: "color-contrast", nodes: [node(".a"), node(".b")] },
+          { id: "region", nodes: [node(".c")] },
+        ],
+        violations: [{ id: "color-contrast", impact: "serious", nodes: [node(".d")] }],
+      }),
+      new Map(),
+    );
+    expect(outcome.summary).toBe(
+      "idle@1440 · axe  color-contrast over tools, drawer: 2 passed, 1 failed, 0 incomplete (0 covered by another region, 0 waived, 0 failing)",
+    );
+  });
+
+  it("reads the messageKey from any of a node's checks", () => {
+    expect(
+      messageKeyOf({
+        target: [".a"],
+        any: [],
+        all: [{ data: { messageKey: "pseudoContent" } }],
+        none: [],
+      }),
+    ).toBe("pseudoContent");
+    expect(messageKeyOf({ target: [".a"], any: [{ data: null }], all: [], none: [] })).toBe(
+      "unknown",
+    );
+  });
+
+  it("fails a contrast waiver that absorbs no incomplete node, as any unused waiver (D-059)", () => {
+    const elements = [root(), el({ waivers: [0, 1] })];
+    const reports = [tools, drawer].map((r) =>
+      compareBoardRegion(
+        { ...board, waived: board.waived.slice(0, 2) },
+        r,
+        { board: [region(elements)], page: [region(elements)] },
+        0,
+      ),
+    );
+    const used = checkWaivers(
+      { ...board, waived: board.waived.slice(0, 2) },
+      reports,
+      [],
+      new Map([
+        [0, 1],
+        [1, 2],
+      ]),
+    );
+    expect(used.failures).toEqual([]);
+    const unused = checkWaivers(
+      { ...board, waived: board.waived.slice(0, 2) },
+      reports,
+      [],
+      new Map([[0, 1]]),
+    );
+    expect(unused.failures).toHaveLength(1);
+    expect(unused.failures[0]).toContain("waiver 1 (.dtog, color-contrast)");
+    expect(unused.failures[0]).toContain("absorbs no difference");
+  });
+
+  it("waits for nothing behind the open drawer at 1440 and 820 since #180: every column is in the board's axe run", () => {
+    const drawerOpen = ["welcome", "answer", "trace", "mcp", "colophon"];
+    const columns = ["context", "ask", "gate", "agent", "timeline", "tools"];
+    const behind = boards.filter((b) => {
+      const [state = "", width = ""] = b.id.split("@");
+      return drawerOpen.includes(state) && (width === "1440" || width === "820");
+    });
+    expect(behind).toHaveLength(10);
+    for (const b of behind) {
+      expect(
+        b.regions.filter((r) => r.status === "enforced" && r.axeExpectedFail !== undefined),
+        b.id,
+      ).toEqual([]);
+      const measured = planBoard(b.regions)
+        .filter((t) => t.kind === "axe" && t.expectFail === null)
+        .flatMap((t) => (t.kind === "axe" ? t.regions.map((r) => r.region) : []));
+      for (const name of columns) {
+        if (b.regions.some((r) => r.region === name && r.status === "enforced"))
+          expect(measured, `${b.id} ${name}`).toContain(name);
+      }
+    }
+  });
+});
+
+// `describeAxeNodes` runs in the page; here it runs against a few stand-in elements, enough for the
+// cover test: a word in the tools under the open drawer, its line box from (10, 10) to (110, 30).
+describe("what counts as covered (review of b-14, finding 5)", () => {
+  type Rect = { left: number; top: number; right: number; bottom: number };
+  class Fake {
+    parentElement: Fake | null = null;
+    style = { opacity: "1", backgroundColor: "rgba(0, 0, 0, 0)" };
+    rect: Rect = { left: 0, top: 0, right: 1000, bottom: 1000 };
+    lines: Rect[] = [];
+    constructor(
+      readonly selectors: readonly string[],
+      parent: Fake | null = null,
+    ) {
+      this.parentElement = parent;
+    }
+    contains(other: Fake | null): boolean {
+      for (let e = other; e !== null; e = e.parentElement) if (e === this) return true;
+      return false;
+    }
+    matches(selector: string): boolean {
+      return this.selectors.includes(selector);
+    }
+    closest(selector: string): Fake | null {
+      return this.matches(selector) ? this : (this.parentElement?.closest(selector) ?? null);
+    }
+    getBoundingClientRect(): Rect {
+      return this.rect;
+    }
+  }
+  const page = () => {
+    const html = new Fake(["html"]);
+    const board = new Fake([".board"], html);
+    const tools = new Fake(['[data-region="tools"]'], board);
+    const word = new Fake([".word"], tools);
+    word.lines = [{ left: 10, top: 10, right: 110, bottom: 30 }];
+    const drawer = new Fake(['[data-region="drawer"]'], board);
+    drawer.style.backgroundColor = "rgb(17, 19, 23)";
+    drawer.rect = { left: 0, top: 0, right: 1000, bottom: 1000 };
+    const pane = new Fake([".pane"], drawer);
+    pane.rect = { left: 0, top: 0, right: 1000, bottom: 1000 };
+    return { html, board, tools, word, drawer, pane };
+  };
+  const run = (dom: ReturnType<typeof page>, top: Fake) => {
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+    vi.stubGlobal("getComputedStyle", (e: Fake) => e.style);
+    vi.stubGlobal("document", {
+      querySelector: (target: string) => (target === ".word" ? dom.word : null),
+      elementFromPoint: () => top,
+      createRange: () => {
+        let of: Fake | null = null;
+        return {
+          selectNodeContents: (e: Fake) => {
+            of = e;
+          },
+          getClientRects: () =>
+            (of?.lines ?? []).map((r) => ({
+              ...r,
+              width: r.right - r.left,
+              height: r.bottom - r.top,
+            })),
+        };
+      },
+    });
+    return describeAxeNodes({
+      targets: [".word"],
+      regions: [
+        { name: "tools", selector: '[data-region="tools"]' },
+        { name: "drawer", selector: '[data-region="drawer"]' },
+      ],
+      waivers: [],
+    })[0]?.coveredBy;
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("covers a word under the drawer's opaque background", () => {
+    const dom = page();
+    expect(run(dom, dom.pane)).toBe("drawer");
+  });
+
+  it("needs the opaque background's box to hold the point", () => {
+    const dom = page();
+    // The pane sticks out of the drawer, whose background ends above the word.
+    dom.drawer.rect = { left: 0, top: 200, right: 1000, bottom: 1000 };
+    expect(run(dom, dom.pane)).toBeNull();
+  });
+
+  it("checks opacity up to the document, past the covering region", () => {
+    const dom = page();
+    dom.board.style.opacity = "0.5";
+    expect(run(dom, dom.pane)).toBeNull();
+  });
+
+  it("throws on a background whose alpha it cannot read, rather than taking it as opaque", () => {
+    const dom = page();
+    dom.drawer.style.backgroundColor = "paint(checker)";
+    expect(() => run(dom, dom.pane)).toThrow(
+      /cannot read the alpha of the background "paint\(checker\)"/,
+    );
+    dom.drawer.style.backgroundColor = "rgba(17, 19, 23, abc)";
+    expect(() => run(dom, dom.pane)).toThrow(/cannot read the alpha/);
+  });
+
+  it("reads the alpha of every form Chromium computes", () => {
+    const dom = page();
+    for (const [colour, covered] of [
+      ["rgb(17, 19, 23)", "drawer"],
+      ["rgba(17, 19, 23, 0.5)", null],
+      ["color(srgb 0.07 0.07 0.09)", "drawer"],
+      ["color(srgb 0.07 0.07 0.09 / 0.5)", null],
+      ["oklab(0.19 -0.001 -0.009 / 50%)", null],
+      ["transparent", null],
+    ] as const) {
+      dom.drawer.style.backgroundColor = colour;
+      expect(run(dom, dom.pane), colour).toBe(covered);
+    }
   });
 });

@@ -43,6 +43,7 @@ Each line names the ruling it applies. Layout, content placeholders and behaviou
 - `signal-hitl-dim` is a literal (`#672432`); `signal-memory` is renamed `signal-context`.
 - No dot grid (it was a `radial-gradient`).
 - A quiet card dims its frame, not its words: its background and border take `opacity-quiet` as alpha and its text goes to `color-text-faint`. v18 dimmed the whole card by `opacity`, which left its title at 3.3:1 and its lines at 1.9:1 (D-060, #176).
+- The board behind the open drawer (768 px and wider) recedes the same way: its columns stay opaque, every ground, border, hairline and signal fill in them takes `opacity-behind-drawer` as alpha, and its words go to `color-text-faint`, except a live signal's word and a timeline segment's, which keep their colour. One registered number, `--behind`, runs from 0 to 1 over `duration-dim` on the columns and weights every one of those colours. v18 dimmed the columns by `opacity`, which took every word in them to 2.07–2.60:1 (D-062, #180).
 - The four large shadows are kept as tokens (`shadow-drawer`, `shadow-drawer-open`, `shadow-popover`, `shadow-ticket`), black only, never animated; the drawer's two switch with `data-open`.
 - Every colour, radius, shadow and duration in the stylesheet is a token of the v19 design system; v18's 7 px ticket and 5 px tag radii map to `radius-chip` and `radius-badge`, its 16 px phone drawer corners to `radius-input`, its five blink durations to one `duration-blink` (700 ms).
 

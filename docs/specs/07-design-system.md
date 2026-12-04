@@ -16,14 +16,14 @@ Dark only. Matte graphite surfaces, 1 px hairlines, monospace for anything measu
 Rules that bind every component here:
 
 1. **Colour, duration and easing come from tokens.** Type, space and radius come from tokens wherever one exists (section 2); a page-specific length such as a column width lives in the layout CSS of spec 02, never in a component.
-2. **Only `transform`, `opacity`, the colour properties, `offset-distance` and `stroke-dashoffset` animate.** `stroke-dashoffset` is a paint property, cheap, and readable through `getAnimations()`, so the wires' draw-in and the lit-wire fill keep v18's technique. Never `width`, `height`, `top`, `left`, `filter`, `backdrop-filter`, `box-shadow` or `clip-path`. v18 animates two of those; section 7 corrects each.
-3. **Dimming is opacity, and never takes words below `color-text-faint`.** Desaturation comes from a `-dim` token colour, never from a filter. A quiet card dims its frame, not its words: its background and border take `opacity-quiet` as alpha and its text turns `text-faint`, so it stays at 4.5:1 (D-060, which amends this rule; until #176 the whole card took `opacity-quiet`, which put its text at 1.66–3.22:1). The board behind the open drawer is still dimmed as a group by `opacity-behind-drawer`, and its text falls under 4.5:1 there (#180).
+2. **Only `transform`, `opacity`, the colour properties, `offset-distance`, `stroke-dashoffset` and the registered number `--behind` animate.** `stroke-dashoffset` is a paint property, cheap, and readable through `getAnimations()`, so the wires' draw-in and the lit-wire fill keep v18's technique. Never `width`, `height`, `top`, `left`, `filter`, `backdrop-filter`, `box-shadow` or `clip-path`. v18 animates two of those; section 7 corrects each. `--behind` (D-062) is a registered `<number>` on the board's three columns that only weights colours: it moves from 0 to 1 when the drawer opens and back when it closes, A colour inside with no transition of its own follows it frame by frame; one that has a transition changes once, in the frame the drawer moves, and runs it on its own token (`fast`, `status` or `dim`, none longer than `dim`), so it never chases `--behind`, and a status change in the same frame runs with it (review of batch b-14, finding 2). The words recede by their painted fill (`-webkit-text-fill-color`), which has no transition, so their `color` keeps its own.
+3. **Dimming is opacity, and never takes words below `color-text-faint`.** Desaturation comes from a `-dim` token colour, never from a filter. A quiet card dims its frame, not its words: its background and border take `opacity-quiet` as alpha and its text turns `text-faint`, so it stays at 4.5:1 (D-060, which amends this rule; until #176 the whole card took `opacity-quiet`, which put its text at 1.66–3.22:1). The board behind the open drawer recedes the same way (D-062, #180): its columns stay opaque, their frames and signal fills take `opacity-behind-drawer` as alpha and their words' painted fill turns `text-faint`, their `color` unchanged; until #180 the columns took `opacity-behind-drawer` as a group, which put every word in them at 2.07–3.67:1.
 4. **Every state is drawn.** A region with five states has five drawn states, on a board or on `/e2e/states`.
 5. **A signal colour marks a state of the run, never decoration.** It appears only under a `data-s` value spec 02 derives from events. A content level, a JSON key, a card's tool id and the brand mark are not states (section 7).
 6. **A hover never overrides a live status colour.** Hover rules are scoped to the resting state (`[data-s="idle"]:hover`), so a pointer cannot hide what the run is saying.
 7. **A status never changes a size.** A card that goes busy, done, awaiting approval or denied keeps its box. The drawer's open height is the one size that changes, and it changes without animation (section 3.10).
 8. **An interrupted animation fades, it never snaps.** A ticket cancelled by a new run goes to `opacity: 0` over `fast` with `ease-exit`.
-9. **`color-text-faint` is readable text, and the floor for any word on the board.** v18 raised it from the design system's `#5a626e` to `#7d8590` because the page uses it for labels. Measured by D-060 from the token values with WCAG 2's relative luminance: 4.62:1 on `bg-elevated`, 4.98 on `bg-surface`, 5.17 on `bg-sunken`, 5.31 on `bg-canvas`, and 5.21 on a quiet card's frame (`bg-surface` at `opacity-quiet` over `bg-canvas`). Nothing on the board dims a word below it, except the board behind the open drawer (#180). Spec 08's axe check confirms it at 390 only: at 1440 and 820 the wire layer hides the columns from axe (#181), so `tests/e2e/contrast.spec.ts` measures the quiet cards at all three widths itself.
+9. **`color-text-faint` is readable text, and the floor for any word on the board.** v18 raised it from the design system's `#5a626e` to `#7d8590` because the page uses it for labels. Measured by D-060 from the token values with WCAG 2's relative luminance: 4.62:1 on `bg-elevated`, 4.98 on `bg-surface`, 5.17 on `bg-sunken`, 5.31 on `bg-canvas`, and 5.21 on a quiet card's frame (`bg-surface` at `opacity-quiet` over `bg-canvas`). Nothing on the board dims a word below it, behind the open drawer included (D-062). Spec 08's axe check confirms it at every width since #181 (D-063), and `tests/e2e/contrast.spec.ts` measures the quiet cards at all three widths and the columns behind the open drawer at 1440 and 820 itself.
 
 ---
 
@@ -114,6 +114,8 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 |---|---|
 | `shadow-inset-top` | `inset 0 1px 0 rgba(255,255,255,0.05)` — every card |
 | `shadow-inset-top-quiet` | `inset 0 1px 0 rgba(255,255,255,0.019)` — a quiet card: `shadow-inset-top`'s alpha times `opacity-quiet` (D-060); it switches with the state |
+| `shadow-inset-top-behind` | `inset 0 1px 0 rgba(255,255,255,0.025)` — a card behind the open drawer: `shadow-inset-top`'s alpha times `opacity-behind-drawer` (D-062); it switches with the drawer |
+| `shadow-inset-top-quiet-behind` | `inset 0 1px 0 rgba(255,255,255,0.0095)` — a quiet card behind the open drawer: `shadow-inset-top-quiet`'s alpha times `opacity-behind-drawer` (D-062) |
 | `shadow-drawer` | `0 -18px 40px rgba(0,0,0,0.45)` |
 | `shadow-drawer-open` | `0 -24px 60px rgba(0,0,0,0.6)` |
 | `shadow-popover` | `0 12px 28px rgba(0,0,0,0.5)` — the tool tooltip |
@@ -175,7 +177,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 | Token | v18 value | Use |
 |---|---|---|
 | `opacity-quiet` | 0.38 | the alpha of the frame (background, border, the `MCP` tag's hairline and, through `shadow-inset-top-quiet`, the top highlight) of a card the run has not used (`data-s="quiet"`); never the card's `opacity`, so its words stay at `text-faint` (D-060) |
-| `opacity-behind-drawer` | 0.5 | the board's columns behind the open drawer |
+| `opacity-behind-drawer` | 0.5 | the alpha of the frames (grounds, borders, hairlines, signal fills and, through `shadow-inset-top-behind`, the top highlight) of the board's columns behind the open drawer at 768 px and wider; never the columns' `opacity`, so their words stay at `text-faint` or above (D-062) |
 | `opacity-trail` | 0.35 | a lit wire after its ticket arrives |
 | `opacity-heartbeat` | 0.35, the pinned token's value (v18: 0.35 wire, 0.6 dot) | a heartbeat ghost: its wire segment and its dot both take 0.35 (rule 8; section 3.8, D-055). The token's own description in the design source (`design/source/design-system/tokens.json`) still says its dot is at 0.6; no token holds 0.6, so the description is wrong, not the app, and the design source is not edited here (review of batch b-11, finding 7) |
 | `value-ticket-dot-r` | 4.5 (3 for context tickets) | a ticket's dot radius |
@@ -388,7 +390,7 @@ A full-width panel at the bottom of the board (16 px from each side, honouring s
 | Drawer `data-drawer` | Desktop and tablet |
 |---|---|
 | `closed` | only the bar shows: the drawer is translated down by its height less `size-bar-h` |
-| `open` | its height fits the selected panel, at least 260 px and at most 64 % of the board (v18's numbers; spec 03 §5.1 measures it), and it is translated to 0; a change of content while open resizes it without animation. The board's three columns go to `opacity-behind-drawer`; a click on the board outside the drawer closes it |
+| `open` | its height fits the selected panel, at least 260 px and at most 64 % of the board (v18's numbers; spec 03 §5.1 measures it), and it is translated to 0; a change of content while open resizes it without animation. The board's three columns recede: their frames take `opacity-behind-drawer` as alpha and their words' painted fill `text-faint`, while a live signal's word, a timeline segment's word and an open timeline bar (its fill and its `bg-canvas` word) keep their colour (D-062); a click on the board outside the drawer closes it |
 
 **Below 768 px the drawer is in the page flow** at the end of the column, full width and **always expanded** (spec 02 §13.24, spec 03 §5.1, v18): no open or close, no toggle, no close button, no focus trap, nothing inert, nothing dims. Its tabs still switch panels, and its body does not scroll on its own: the page scrolls. Which tab is selected, and on desktop and tablet whether the drawer is open, are UI state (rule 2).
 
@@ -425,7 +427,7 @@ It runs once per tab, never by itself under reduced motion (`/replay` then shows
 
 `signal-hitl` means **a human must look**: an approval is pending, the gate refused the question, or something failed. The states are told apart by three things, never by hue alone:
 
-- **Motion.** Awaiting approval pulses (`opacity` 1 ↔ 0.6, `status`, alternating, infinite). A refusal and an error are steady.
+- **Motion.** Awaiting approval pulses (`status`, alternating, infinite): the `draft_contact` card by its frame, its border and background to 0.6 of their alpha and back, never its words, which stay at 4.5:1 at the trough, in front of the drawer and behind it; the agent's core, a mark with no words, by `opacity` 1 ↔ 0.6 (D-062; review of batch b-14, finding 3: an `opacity` on the card took its words to 3.91:1, and 3.4:1 behind the drawer). A refusal and an error are steady.
 - **Words.** "awaiting approval", "refused · <check>", or the event's message.
 - **An icon** beside the words: a hand for approval, a triangle for a refusal or an error, 12 px, in the token colour, `aria-hidden` (the words carry the meaning).
 
@@ -472,7 +474,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | 1b | none | the segment closes at `durationMs` in `signal-hitl-dim` | `background-color` | `status` | `standard` | set at once |
 | | — | — | no ticket returns | — | — | — | — |
 | `step-finish` | — | — | no motion of its own; it may change the loop phase (section 4.2) | — | — | — | — |
-| `approval-request` | 1a | none | `draft_contact` → `awaiting`, pulsing; the top bar's words become "awaiting approval" | `border-color`, `color`; `opacity` 1 ↔ 0.6 | `status`; `status`, alternate, infinite | `standard` | colour only, **`animation: none`** |
+| `approval-request` | 1a | none | `draft_contact` → `awaiting`, its frame pulsing (section 3.13); the top bar's words become "awaiting approval" | `border-color`, `color`; the card's `border-color` and `background-color` to 0.6 of their alpha and back, the core's `opacity` 1 ↔ 0.6 | `status`; `status`, alternate, infinite | `standard` | colour only, **`animation: none`** |
 | | — | — | the draft card shows at `run-finish`, which opens the drawer (spec 03 §8.2) | — | — | — | — |
 | `approval-response` | 1 | none | the pulse ends; the card → `sending` (approved) or `denied` | `border-color`, `color` | `status` | `standard` | set at once |
 | | 2 | after-status | approved: a call ticket, agent → `draft_contact`, in `signal-hitl`, with its lit wire (spec 02 §11.2, D-055) | `offset-distance`; the lit wire's `stroke-dashoffset` 1 → 0 with it | `ticket-call` | `packet` | no ticket |
@@ -492,6 +494,8 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | 1c | none | every ticket in flight is paused where it is and fades, and every lit wire and trail fades out, as on `run-start` (D-055, spec 02 §11.2): no signal colour outlives the run | `opacity` → 0 | `fast` | `exit` | none were in flight or lit |
 
 The contact run's order is spec 03's (draft, then approve, D-018): `tool-call` on `draft_contact`, `approval-request`, the answer, `eval-result`, `run-finish` with the run `awaiting-approval`, then — after the human — `approval-response`, and `tool-result` or `tool-error` with the duration the browser measured, after which the top bar moves to `done` or `error` over `status`. These rows do not change; only their order does. **Deny** ends the run `finished` with the card `denied`, never awaiting approval (spec 02 §6).
+
+**The drawer never drops these.** A row of this table that lands while the drawer opens or closes runs on its own token from its own frame. The board's recede (section 4.3, drawer 1b) changes each colour that has a transition once, in the same frame, so the two compose; it never shortens or skips a status's transition, and the approval pulse keeps its period (D-062; review of batch b-14, finding 2).
 
 ### 4.2 The loop's phase changes
 
@@ -517,7 +521,7 @@ On an MCP run only Call ever becomes active.
 | Wires draw in | 1 | after the last assemble step | each wire, the nth after `n × wire-stagger` (`pathLength="1"`, as v18 and spec 02 §11.1) | `stroke-dashoffset` 1 → 0 | `wire-draw` | `standard` | drawn static, no draw-in |
 | Heartbeat | 1 | every `heartbeat-interval` while idle | a ghost ticket along a random context wire, at `opacity-heartbeat` | `offset-distance` | `heartbeat` | `packet` | **never starts**; nor on tablet or phone, nor while the tab is hidden |
 | Drawer (desktop and tablet) | 1a | none | the drawer opens or closes | `transform: translateY()` (v18 animates `height`; section 7) | `drawer` | `standard` | set at once |
-| | 1b | none | the board's columns dim or return | `opacity` → `opacity-behind-drawer` or 1 | `dim` | `standard` | set at once |
+| | 1b | none | the board's columns recede or return (D-062): a colour inside with no transition of its own follows it; one with a transition runs it once, from this frame, on its own token; the words recede by their fill; an open timeline bar does not recede | `--behind` 0 → 1 or 1 → 0 on the three columns | `dim` | `standard` | set at once |
 | | 1c | none | the toggle turns | `transform: rotate()` | `status` | `standard` | set at once |
 | Tabs | 1 | none | the selected tab's colours; the panel swaps at once | `color`, `background-color`, `border-color` | `fast` | `standard` | set at once |
 | Hover, press, focus | 1 | none | chips, buttons, links, tabs, idle cards | `color`, `border-color`, `background-color`; the focus ring's `outline-color` | `fast` | `standard` | set at once |

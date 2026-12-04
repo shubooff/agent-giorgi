@@ -579,9 +579,12 @@
   .tool[data-s="awaiting"] .tool__h i {
     background: var(--color-signal-hitl);
   }
+  /* The card pulses its frame, never its words (spec 07 section 3.13, as D-060 dims a quiet card):
+     an opacity on the card took its words under 4.5:1 at the trough (review of batch b-14,
+     finding 3). */
   .tool[data-s="awaiting"] {
     border-color: var(--color-signal-hitl);
-    animation: await var(--duration-status) var(--ease-standard) alternate infinite;
+    animation: await-frame var(--duration-status) var(--ease-standard) alternate infinite;
   }
   .tool[data-s="sending"] {
     border-color: color-mix(in srgb, var(--color-signal-hitl) 60%, transparent);
@@ -879,10 +882,19 @@
     opacity: 0.35;
   }
 }
-/* Approval pending: opacity 1 to 0.6, alternating (spec 07 section 3.13). */
+/* Approval pending: the agent's core, a mark with no words, from opacity 1 to 0.6, alternating
+   (spec 07 section 3.13). */
 @keyframes await {
   to {
     opacity: 0.6;
+  }
+}
+/* Approval pending on the card: its border and background to 0.6 of their alpha, alternating; its
+   words stay as they are. */
+@keyframes await-frame {
+  to {
+    border-color: color-mix(in srgb, var(--color-signal-hitl) 60%, transparent);
+    background-color: color-mix(in srgb, var(--color-bg-surface) 60%, transparent);
   }
 }
 @keyframes sweep {

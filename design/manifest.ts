@@ -100,6 +100,18 @@
 // running, answer and trace boards, so their axe run passes there and the region no longer waits.
 // #176 (D-060): a quiet card dims its frame and keeps its words at `color-text-faint`, so the tools,
 // and on the MCP run the context and the gate, pass axe at 390 and no longer wait either.
+//
+// #181 (D-063): an axe run takes the decoration drawn over the columns out of axe's view and fails
+// on an `incomplete` contrast node, so axe now measures the columns at 1440 and 820. It found the
+// board behind the open drawer under 4.5:1 on the welcome, answer, trace, MCP and Colophon boards at
+// both widths; those regions wait for #180 (`axeWaits(…, 180)`), every one of which fails on
+// contrast alone. Two contrast waivers name what axe still cannot measure: the drawer toggle's
+// glyph, and at 1440 the open pane's text over the board's seams under the drawer.
+//
+// #180 (D-062): behind the open drawer the columns recede by their frames, not by an opacity, and
+// every word in them stays at `color-text-faint` or above, so those regions pass axe at 1440 and 820
+// and no longer wait. Nothing waits for an issue now, so the `axeWaits` helper is gone; a region
+// can still carry `axeExpectedFail` (D-059).
 
 export type BoardState =
   | "boot"
@@ -162,6 +174,12 @@ export type WaiverMatch = {
   selector: string;
   properties: readonly string[];
   widths?: readonly BoardWidth[];
+  /**
+   * A `color-contrast` waiver's reasons: the axe `messageKey`s of the incomplete nodes it absorbs,
+   * and no other. The suite fails a contrast waiver that names none (review of batch b-14,
+   * finding 4).
+   */
+  messageKeys?: readonly string[];
 };
 
 export type Waiver = {
@@ -548,7 +566,9 @@ const UNTAGGED: readonly Waiver[] = [
  * value by the board part its line names (the agent's amber for identity, model and limits, the
  * context cyan for content, the tool violet for tools and mcp, the evaluator green for the input
  * gate; release stays text-primary) and draws the mark in the agent's amber. D-054 item 4 lets the
- * task waive the colour until the canvas is re-pinned; this task does not re-pin it.
+ * task waive the colour until the canvas is re-pinned; this task does not re-pin it. The painted
+ * fill follows the colour, so each waives both since the suite compares the fill (review of batch
+ * b-14, finding 2).
  */
 const BOOT_COLOURS: readonly Waiver[] = [
   {
@@ -557,7 +577,7 @@ const BOOT_COLOURS: readonly Waiver[] = [
     property: "color",
     reason:
       "each value takes the signal of the board part its line names (D-054 item 1); the boards draw every value in text-primary",
-    match: { selector: ".boot li .r[data-k]", properties: ["color"] },
+    match: { selector: ".boot li .r[data-k]", properties: ["color", "webkitTextFillColor"] },
     approvedBy: "the owner, D-054",
     approvedOn: "2026-12-04",
   },
@@ -566,7 +586,7 @@ const BOOT_COLOURS: readonly Waiver[] = [
     element: ".boot__id .mark",
     property: "color",
     reason: "the mark is the agent's amber (D-054 item 2); the boards draw it in the text colour",
-    match: { selector: ".boot__id .mark", properties: ["color"] },
+    match: { selector: ".boot__id .mark", properties: ["color", "webkitTextFillColor"] },
     approvedBy: "the owner, D-054",
     approvedOn: "2026-12-04",
   },
@@ -828,6 +848,42 @@ const COLOPHON_SOURCE_LINK: Waiver = {
   ...D058_WAIVER,
 };
 
+/**
+ * #181 (D-063): what axe still cannot measure once the decoration over the columns is out of its
+ * view. Each covers `incomplete` colour-contrast nodes only, never a violation, and only for the
+ * reasons (axe's `messageKey`s) it names; it fails the run where it absorbs none (D-059). The ratios are composited by the suite's author on a flagged local
+ * production build, each colour over its ancestors' backgrounds as `tests/e2e/contrast.spec.ts`
+ * does.
+ */
+const D063_WAIVER = {
+  approvedBy: "Claude under D-063 (delegated by the owner, D-037)",
+  approvedOn: "2026-12-04",
+} as const;
+
+const DRAWER_TOGGLE_GLYPH: Waiver = {
+  region: "drawer",
+  element: 'button "▴" (the drawer toggle)',
+  property: "color-contrast",
+  reason:
+    "axe leaves the toggle's ▴ incomplete as a symbol it does not measure (nonBmp); it is the control's icon, a graphical object (SC 1.4.11, 3:1), measured at 6.05:1 on the drawer's head",
+  match: { selector: ".dtog", properties: ["color-contrast"], messageKeys: ["nonBmp"] },
+  ...D063_WAIVER,
+};
+
+const DRAWER_TEXT_OVER_COLUMNS: Waiver = {
+  region: "drawer",
+  element: "the open pane's paragraphs and card titles at 1440",
+  property: "color-contrast",
+  reason:
+    "a word whose line boxes lie over different elements of the board under the opaque drawer is left incomplete (elmPartiallyObscuring): axe compares whole stacks, below the drawer's background too; measured at 5.61:1 (card text) and 15.67 to 16.90:1 (answer line, card title) on the drawer",
+  match: {
+    selector: '[role="tabpanel"] :is(p, h3)',
+    properties: ["color-contrast"],
+    messageKeys: ["elmPartiallyObscuring"],
+  },
+  ...D063_WAIVER,
+};
+
 export const boards: readonly Board[] = [
   {
     id: "boot@1440",
@@ -866,7 +922,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
   },
   {
     id: "welcome@1440",
@@ -889,7 +945,13 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      DRAWER_TEXT_OVER_COLUMNS,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+    ],
   },
   {
     id: "running@1440",
@@ -913,6 +975,7 @@ export const boards: readonly Board[] = [
     ],
     interactions: [],
     waived: [
+      DRAWER_TOGGLE_GLYPH,
       ...U2_WAIVERS,
       DRAWER_CLOSED_HEIGHT,
       ...shortBars([
@@ -944,7 +1007,14 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [ANSWER_RUN_TEXT_X, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      DRAWER_TEXT_OVER_COLUMNS,
+      ANSWER_RUN_TEXT_X,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+    ],
   },
   {
     id: "trace@1440",
@@ -967,7 +1037,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
   },
   {
     id: "mcp@1440",
@@ -990,7 +1060,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
   },
   {
     id: "colophon@1440",
@@ -1013,7 +1083,13 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      ...UNTAGGED,
+      ...COLOPHON_TAB,
+      COLOPHON_SOURCE_LINK,
+    ],
   },
   {
     id: "boot@820",
@@ -1052,7 +1128,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
   },
   {
     id: "welcome@820",
@@ -1075,7 +1151,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
   },
   {
     id: "running@820",
@@ -1099,6 +1175,7 @@ export const boards: readonly Board[] = [
     ],
     interactions: [],
     waived: [
+      DRAWER_TOGGLE_GLYPH,
       ...U2_WAIVERS,
       DRAWER_CLOSED_HEIGHT,
       ...shortBars([
@@ -1131,6 +1208,7 @@ export const boards: readonly Board[] = [
     ],
     interactions: [],
     waived: [
+      DRAWER_TOGGLE_GLYPH,
       ANSWER_RUN_TEXT_X,
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
@@ -1160,7 +1238,13 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...TRACE_RUN_TEXT, ...UNTAGGED],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...TRACE_RUN_TEXT,
+      ...UNTAGGED,
+    ],
   },
   {
     id: "mcp@820",
@@ -1183,7 +1267,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
   },
   {
     id: "colophon@820",
@@ -1206,7 +1290,14 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+      ...COLOPHON_TAB,
+      COLOPHON_SOURCE_LINK,
+    ],
   },
   {
     id: "boot@390",
