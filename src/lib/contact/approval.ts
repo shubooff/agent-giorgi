@@ -162,9 +162,9 @@ export type ApprovalResult = "sent" | "failed" | "denied" | "ignored";
 // outcome is applied only if the run on the board is still the one approved: a chip clicked during
 // the send started another run, which the answer must not reach.
 //
-// It never rejects (#191). A `post` that rejects instead of answering is a failure like a network
+// It never rejects (#191). A `post` that rejects or throws instead of answering is a failure like a network
 // error, in the error's words or the config's line, measured when it rejected, so the card leaves
-// `sending` for `Not sent`. A `wait` that rejects only ends the hold: the answer is applied at once
+// `sending` for `Not sent`. A `wait` that rejects or throws only ends the hold: the answer is applied at once
 // and unchanged, because the hold decides when it is shown, never what it says (D-057 item 1).
 export async function approve(deps: ApprovalDeps, form: ContactForm): Promise<ApprovalResult> {
   const pending = pendingApproval(deps.getRun());
@@ -174,12 +174,23 @@ export async function approve(deps: ApprovalDeps, form: ContactForm): Promise<Ap
   const decidedAt = deps.now();
   deps.apply(approvalResponseEvent(pending, true, decidedAt - deps.shownAt));
   if (deps.getRun().approval?.state !== "sending") return "ignored";
-  const outcome = await deps
-    .post(request)
-    .catch((error: unknown) => failureOf(error, deps.noReason));
+  // `await` inside `try` turns a throw before the promise exists and a rejection of it into the same
+  // outcome (review of batch b-16, finding 2).
+  let outcome: ContactOutcome;
+  try {
+    outcome = await deps.post(request);
+  } catch (error: unknown) {
+    outcome = failureOf(error, deps.noReason);
+  }
   const answeredAt = deps.now();
   const releaseAt = decidedAt + deps.holdMs;
-  if (answeredAt < releaseAt) await deps.wait(releaseAt - answeredAt).catch(() => {});
+  if (answeredAt < releaseAt) {
+    try {
+      await deps.wait(releaseAt - answeredAt);
+    } catch {
+      // The hold only decides when the answer shows.
+    }
+  }
   if (deps.getRun().runId !== pending.runId) return "ignored";
   deps.apply(outcomeEvent(pending, outcome, answeredAt - deps.shownAt, answeredAt - decidedAt));
   return outcome.sent ? "sent" : "failed";

@@ -268,6 +268,45 @@ describe("approve", () => {
     expect(draftView(refused.store.getState().run)).toMatchObject({ state: "failed" });
   });
 
+  // Review of batch b-16, finding 2: a `post` or a `wait` that throws before it returns a promise is
+  // the same outcome as one that rejects, so approve still never rejects and the card leaves
+  // `sending`.
+  it("treats a post that throws synchronously like one that rejects", async () => {
+    const { store, deps, waited, advance } = harness({ sent: true, message: "unused" });
+    const throwing: ApprovalDeps = {
+      ...deps,
+      post: () => {
+        advance(300);
+        throw new TypeError("Load failed");
+      },
+    };
+    await expect(approve(throwing, VALID)).resolves.toBe("failed");
+    expect(waited).toEqual([950]);
+    const { run } = store.getState();
+    expect(run.events.at(-1)).toMatchObject({
+      type: "tool-error",
+      durationMs: 300,
+      message: "Load failed",
+    });
+    expect(draftView(run)).toMatchObject({ state: "failed", message: "Load failed" });
+  });
+
+  it("treats a wait that throws synchronously like one that rejects", async () => {
+    const { store, deps } = harness({ sent: true, message: "Sent. He replies." });
+    const throwing: ApprovalDeps = {
+      ...deps,
+      wait: () => {
+        throw new Error("timer gone");
+      },
+    };
+    await expect(approve(throwing, VALID)).resolves.toBe("sent");
+    expect(store.getState().run.events.at(-1)).toMatchObject({
+      type: "tool-result",
+      summary: "Sent. He replies.",
+      durationMs: 200,
+    });
+  });
+
   it("leaves a run that replaced the approved one alone", async () => {
     const { store, deps } = harness({ sent: true, message: "Sent." });
     const sending = approve(
