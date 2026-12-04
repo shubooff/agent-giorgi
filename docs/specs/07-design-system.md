@@ -347,7 +347,7 @@ Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles
 | Tool `data-s` | Look |
 |---|---|
 | `idle` | dot `text-faint`; hover `border-active` |
-| `quiet` | background `bg-surface`, border `border-subtle` and the `MCP` tag's hairline at `opacity-quiet` alpha, the top highlight `shadow-inset-top-quiet`; every word (name, title, caption, `MCP` tag) `text-faint`; the dot as at rest (a run is playing and has not called this tool; D-060). It differs from `later` by the solid border and the caption it keeps |
+| `quiet` | background `bg-surface`, border `border-subtle` and the `MCP` tag's hairline at `opacity-quiet` alpha, the top highlight `shadow-inset-top-quiet`; every word (name, title, caption, `MCP` tag) `text-faint`; the dot as at rest (a run is playing and has not called this tool; D-060). What tells it from `later` is `later`'s dashed border and its "after launch" caption: both keep their caption, but a quiet card's is the tool's own, and its frame is solid and recedes. During a run `later` keeps its full frame and its `text-muted` caption, so it reads brighter than the quiet cards; whether it should recede too is open (#179, finding 6) |
 | `active` | border accent at 60 %, dot accent and blinking, skeleton shown and pulsing, a 1 px accent line scanning down the card |
 | `done` | border accent at 30 %, dot accent, steady; the caption returns |
 | `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the caption with the error icon |
