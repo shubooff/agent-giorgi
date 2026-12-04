@@ -58,6 +58,13 @@ function clip(text: string, fallback: string): string {
   return trimmed.length === 0 ? fallback : trimmed.slice(0, MESSAGE_MAX);
 }
 
+// A send that threw rather than answered: not sent, in the error's own words, or the config's line
+// when the error has none (#191). Nothing is guessed about why (rule 3).
+export function failureOf(error: unknown, noReason: string): ContactOutcome {
+  const reason = error instanceof Error ? error.message : "";
+  return { sent: false, message: clip(reason, noReason) };
+}
+
 export async function postContact(
   request: ContactRequest,
   options: PostOptions,
@@ -73,8 +80,7 @@ export async function postContact(
       body: JSON.stringify(request),
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "";
-    return { sent: false, message: clip(reason, words.noReason) };
+    return failureOf(error, words.noReason);
   }
   const body: unknown = await response.json().catch(() => null);
   const parsed = ContactResponseSchema.safeParse(body);
