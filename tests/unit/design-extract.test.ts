@@ -834,20 +834,26 @@ describe("axe measures contrast in the columns (#181, D-063)", () => {
     expect(unused.failures[0]).toContain("absorbs no difference");
   });
 
-  it("holds exactly the columns of the boards behind the open drawer for #180 at 1440 and 820", () => {
-    const waiting = boards.flatMap((b) =>
-      b.regions
-        .filter((r) => r.status === "enforced" && r.axeExpectedFail === 180)
-        .map((r) => `${b.id} ${r.region}`),
-    );
+  it("waits for nothing behind the open drawer at 1440 and 820 since #180: every column is in the board's axe run", () => {
     const drawerOpen = ["welcome", "answer", "trace", "mcp", "colophon"];
-    for (const entry of waiting) {
-      const [id = "", name = ""] = entry.split(" ");
-      const [state = "", width = ""] = id.split("@");
-      expect(drawerOpen, entry).toContain(state);
-      expect(["1440", "820"], entry).toContain(width);
-      expect(["context", "ask", "gate", "agent", "timeline", "tools"], entry).toContain(name);
+    const columns = ["context", "ask", "gate", "agent", "timeline", "tools"];
+    const behind = boards.filter((b) => {
+      const [state = "", width = ""] = b.id.split("@");
+      return drawerOpen.includes(state) && (width === "1440" || width === "820");
+    });
+    expect(behind).toHaveLength(10);
+    for (const b of behind) {
+      expect(
+        b.regions.filter((r) => r.status === "enforced" && r.axeExpectedFail !== undefined),
+        b.id,
+      ).toEqual([]);
+      const measured = planBoard(b.regions)
+        .filter((t) => t.kind === "axe" && t.expectFail === null)
+        .flatMap((t) => (t.kind === "axe" ? t.regions.map((r) => r.region) : []));
+      for (const name of columns) {
+        if (b.regions.some((r) => r.region === name && r.status === "enforced"))
+          expect(measured, `${b.id} ${name}`).toContain(name);
+      }
     }
-    expect(waiting.length).toBeGreaterThan(0);
   });
 });
