@@ -485,7 +485,15 @@ describe("the manifest's waivers", () => {
 describe("the tests a board runs", () => {
   const board = boards.find((b) => b.id === "running@390");
   if (!board) throw new Error("running@390");
-  const plan = planBoard(board.regions);
+  // Two regions made to wait on issues of their own, so the plan is tested whichever issues are
+  // still open: #176 and #177, which these first stood for, are fixed (D-060).
+  const waits: Readonly<Record<string, number>> = { timeline: 901, tools: 902 };
+  const plan = planBoard(
+    board.regions.map((r) => {
+      const issue = waits[r.region];
+      return r.status === "enforced" && issue !== undefined ? { ...r, axeExpectedFail: issue } : r;
+    }),
+  );
 
   it("enforces check 5.1 on a region whose axe run waits for an issue (review of b-12, finding 1)", () => {
     for (const name of ["timeline", "tools"]) {
@@ -499,8 +507,8 @@ describe("the tests a board runs", () => {
     expect(
       waiting.map((t) => (t.kind === "axe" ? [t.regions.map((r) => r.region), t.expectFail] : [])),
     ).toEqual([
-      [["timeline"], 177],
-      [["tools"], 176],
+      [["timeline"], 901],
+      [["tools"], 902],
     ]);
     const boardAxe = plan.find((t) => t.kind === "axe" && t.expectFail === null);
     expect(boardAxe?.kind === "axe" ? boardAxe.regions.map((r) => r.region) : []).toEqual([

@@ -90,7 +90,9 @@
 // gate's checks were drawn by neither side, so their waivers are gone (the checks are a `hidden`
 // entry). `hidden` and `textFromRun` are kept per region name below. The run found two
 // accessibility failures, filed as #176 and #177; the regions they touch are enforced for check 5.1
-// and only their axe run is expected to fail with them (`axeWaits`, D-059). Three new waivers
+// and only their axe run is expected to fail with them (`axeWaits`, D-059). #176 is fixed in the
+// design (D-060): a quiet card dims its frame and keeps its words at `color-text-faint`, so its
+// regions are enforced again with no axe wait. Three new waivers
 // (D-058) name what earlier comparisons did not. The review of batch b-12 made a waiver that
 // absorbs nothing fail like a stale one (D-059): the held boot frame's opacity waiver is gone, since
 // animations are held at their start, the trace totals' waiver holds at 390 only, and the phone
@@ -1291,7 +1293,7 @@ export const boards: readonly Board[] = [
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       axeWaits("timeline", 177), // axe, #177; 5.1 enforced
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
@@ -1323,7 +1325,7 @@ export const boards: readonly Board[] = [
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       axeWaits("timeline", 177), // axe, #177; 5.1 enforced
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
@@ -1354,7 +1356,7 @@ export const boards: readonly Board[] = [
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       axeWaits("timeline", 177), // axe, #177; 5.1 enforced
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
@@ -1379,12 +1381,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 176), // axe, #176; 5.1 enforced
+      enforced("context"), // D-060: quiet cards keep their words at text-faint
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("gate", 176), // axe, #176; 5.1 enforced
+      enforced("gate"), // D-060: a quiet gate keeps its words at text-faint
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("timeline"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("tools", 176), // axe, #176; 5.1 enforced
+      enforced("tools"), // D-060: quiet cards keep their words at text-faint
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],

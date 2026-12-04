@@ -78,7 +78,8 @@
     box-shadow: var(--shadow-inset-top);
     transition:
       border-color var(--duration-status) var(--ease-standard),
-      opacity var(--duration-dim) var(--ease-standard);
+      background-color var(--duration-dim) var(--ease-standard),
+      color var(--duration-dim) var(--ease-standard);
   }
   /* A card's live border is its accent over transparent (active) or over the hairline (done); a
      card the run has not used is quiet (spec 07 sections 3 and 4.1). */
@@ -88,8 +89,24 @@
   .node[data-s="done"] {
     border-color: color-mix(in srgb, var(--acc) 30%, var(--color-border-subtle));
   }
+  /* Quiet dims the frame, never the words (D-060): the background and border take `opacity-quiet`
+     as alpha and every word goes to `color-text-faint`, the floor of readable text (spec 07 section
+     1 rules 3 and 9). An opacity on the card took its title to 3.3:1 and its lines to 1.9:1 (#176). */
   .node[data-s="quiet"] {
-    opacity: var(--opacity-quiet);
+    background-color: color-mix(
+      in srgb,
+      var(--color-bg-surface) calc(var(--opacity-quiet) * 100%),
+      transparent
+    );
+    border-color: color-mix(
+      in srgb,
+      var(--color-border-subtle) calc(var(--opacity-quiet) * 100%),
+      transparent
+    );
+  }
+  .node[data-s="quiet"],
+  .node[data-s="quiet"] * {
+    color: var(--color-text-faint);
   }
   /* The triangle of a refusal or an error (spec 07 section 3.13), in the colour of its words. */
   .ico {
