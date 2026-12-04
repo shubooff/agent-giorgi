@@ -157,6 +157,20 @@ describe("the Colophon's config refinements", () => {
     expect(AgentConfigSchema.safeParse(orphan).success).toBe(false);
   });
 
+  it("refuses two stack rows with one label, which keys the row on the page", () => {
+    const twice = withColophon({
+      stack: [
+        { label: "motion", package: null, text: "CSS" },
+        { label: "motion", package: null, text: "Web Animations" },
+      ],
+    });
+    const result = AgentConfigSchema.safeParse(twice);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.message)).toContain(
+      "stack row 'motion' is listed twice",
+    );
+  });
+
   it("refuses a rule number given twice, and a package the build does not know", () => {
     const twice = withColophon({
       rules: [

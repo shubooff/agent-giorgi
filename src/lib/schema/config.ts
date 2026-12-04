@@ -490,9 +490,17 @@ export const AgentConfigSchema = z
       });
     }
 
-    // 9. The Colophon: a stack row names each package at most once and shows its major version
-    // exactly when it names one; each house rule is a different rule (D-052).
+    // 9. The Colophon: each stack row has its own label, which keys it on the page; a row names
+    // each package at most once and shows its major version exactly when it names one; each house
+    // rule is a different rule (D-052).
     const { stack, rules } = config.ui.colophon;
+    for (const label of duplicates(stack.map((row) => row.label))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ui", "colophon", "stack"],
+        message: `stack row '${label}' is listed twice`,
+      });
+    }
     const packages = stack.flatMap((row) => (row.package === null ? [] : [row.package]));
     for (const name of duplicates(packages)) {
       ctx.addIssue({

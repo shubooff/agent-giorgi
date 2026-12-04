@@ -194,7 +194,7 @@ Cross-field checks, as `.superRefine` on `AgentConfigSchema`:
 6. `model.maxPromptChars` ≤ 300 and `model.maxSteps` ≤ 4 (D-007). The schema caps are the contract's; the config may lower them, never raise them. This one is a `.max()` on each field rather than a `.superRefine`; it fails the same way.
 7. Every gate phrase and keyword is lower case, trimmed and unique within its list.
 8. `gate.checks`, `ui.agent.loop` and `ui.drawer.tabs` each name every check, loop step and tab exactly once, and every id in `ui.ask.chips` and `ui.welcome.start` names a featured query (U-2).
-9. The Colophon's `stack` names each package at most once, a row's `text` holds `{major}` exactly when it names a package, and `rules` gives each rule number once (U-12, D-052). `StackPackage` is the enum of `src/lib/stack-packages.mjs` (`next`, `ai`, `mcp-handler`, `zod`, `zustand`), the packages whose installed major the build writes into the version module (spec 00 §3).
+9. The Colophon's `stack` gives each row its own `label` (the page keys the row by it), names each package at most once, a row's `text` holds `{major}` exactly when it names a package, and `rules` gives each rule number once (U-12, D-052). `StackPackage` is the enum of `src/lib/stack-packages.mjs` (`next`, `ai`, `mcp-handler`, `zod`, `zustand`), the packages whose installed major the build writes into the version module (spec 00 §3).
 
 An MCP query's `input` is re-parsed by that tool's input schema when the registry is built (section 2), so a query that the tool would refuse fails the build rather than the recording.
 
