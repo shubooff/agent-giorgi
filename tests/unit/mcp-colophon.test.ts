@@ -13,6 +13,7 @@ import { mcpCall } from "@/lib/run/selectors";
 import { initialState } from "@/lib/run/state";
 import { AgentConfigSchema, type AgentConfig } from "@/lib/schema";
 import { STACK_PACKAGES } from "@/lib/stack-packages.mjs";
+import { DEFAULT_E2E_ORIGIN, e2eOrigin } from "../e2e/helpers/origin";
 import { fixture } from "./helpers/runs";
 import * as valid from "./helpers/schema-fixtures";
 
@@ -229,5 +230,17 @@ describe("the build facts (D-052)", () => {
     expect(() => buildFactsOf({ ...stack, react: 19 }, false)).toThrow();
     expect(() => buildFactsOf({ ...stack, next: 16.4 }, false)).toThrow();
     expect(() => buildFactsOf(stack, "yes")).toThrow();
+  });
+});
+
+describe("the origin the MCP e2e spec expects", () => {
+  // `test:e2e` builds with `${NEXT_PUBLIC_SITE_ORIGIN:-default}`: an empty value is the default.
+  it("is the build's default when the variable is unset or empty, as the script's `:-` reads it", () => {
+    expect(e2eOrigin(undefined)).toBe(DEFAULT_E2E_ORIGIN);
+    expect(e2eOrigin("")).toBe(DEFAULT_E2E_ORIGIN);
+  });
+
+  it("is the variable when it names one", () => {
+    expect(e2eOrigin("http://127.0.0.1:3381")).toBe("http://127.0.0.1:3381");
   });
 });

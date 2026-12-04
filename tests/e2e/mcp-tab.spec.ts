@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./helpers/boot-seen";
+import { e2eOrigin } from "./helpers/origin";
 import config from "../../agent.config";
 
 // U-12 (spec 03 section 5.4, spec 05 sections 6 and 7, D-052): the MCP tab against a local
@@ -16,7 +17,7 @@ const region = '[data-part="live-region"]';
 const words = config.ui.mcp;
 
 // `pnpm test:e2e` builds with this origin unless the environment names one (spec 00 section 2).
-const origin = process.env.NEXT_PUBLIC_SITE_ORIGIN ?? "http://127.0.0.1:3100";
+const origin = e2eOrigin(process.env.NEXT_PUBLIC_SITE_ORIGIN);
 const snippet = `claude mcp add --transport http ${config.mcp.name} ${new URL(origin).origin}/api/mcp`;
 
 type Fixture = {
