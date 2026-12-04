@@ -289,6 +289,8 @@ Design first, always.
 7. **Mark what now fails** as `expected-fail` with the issue from step 6, so the run is green and the state is honest.
 8. **Commit steps 2 to 4 and 7 as one design pull request**, so the source, the tokens and the manifest never diverge. The code follows in the issues' own pull requests, each flipping its regions back to `enforced`.
 
+**When the pin leads its artifacts.** A change made in the repository's pinned source and re-pinned with `pnpm design:source --record`, instead of pulled in step 2, leaves the two claude.ai artifacts behind the pin. It is recorded in the decision that makes it and in an owner issue to publish the same change back (`needs-owner`, Kind Owner, Area Design). Until that issue closes, step 2 must not pull over the pin, because a pull would undo the change. Batch b-13 is the one case so far: D-060's quiet cards, the review's quiet transitions and empty lanes, and D-061's focus rule in the prototype, all in #184.
+
 ---
 
 ## 8. Commands
