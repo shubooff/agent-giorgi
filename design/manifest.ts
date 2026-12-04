@@ -100,6 +100,13 @@
 // running, answer and trace boards, so their axe run passes there and the region no longer waits.
 // #176 (D-060): a quiet card dims its frame and keeps its words at `color-text-faint`, so the tools,
 // and on the MCP run the context and the gate, pass axe at 390 and no longer wait either.
+//
+// #181 (D-063): an axe run takes the decoration drawn over the columns out of axe's view and fails
+// on an `incomplete` contrast node, so axe now measures the columns at 1440 and 820. It found the
+// board behind the open drawer under 4.5:1 on the welcome, answer, trace, MCP and Colophon boards at
+// both widths; those regions wait for #180 (`axeWaits(…, 180)`), every one of which fails on
+// contrast alone. Two contrast waivers name what axe still cannot measure: the drawer toggle's
+// glyph, and at 1440 the open pane's text over the board's seams under the drawer.
 
 export type BoardState =
   | "boot"
@@ -383,6 +390,14 @@ const HIDDEN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
     },
   ],
 };
+
+/**
+ * An enforced region whose axe run waits for an issue (spec 08 section 5.4, D-059): check 5.1 stays
+ * enforced, and only the axe run over this region is one test expected to fail.
+ */
+function axeWaits(name: RegionName, issue: number): Region {
+  return { ...enforced(name), axeExpectedFail: issue };
+}
 
 function enforced(name: RegionName): Extract<Region, { status: "enforced" }> {
   const textFromRun = TEXT_FROM_RUN[name];
@@ -828,6 +843,38 @@ const COLOPHON_SOURCE_LINK: Waiver = {
   ...D058_WAIVER,
 };
 
+/**
+ * #181 (D-063): what axe still cannot measure once the decoration over the columns is out of its
+ * view. Each covers `incomplete` colour-contrast nodes only, never a violation, and fails the run
+ * where it absorbs none (D-059). The ratios are composited by the suite's author on a flagged local
+ * production build, each colour over its ancestors' backgrounds as `tests/e2e/contrast.spec.ts`
+ * does.
+ */
+const D063_WAIVER = {
+  approvedBy: "Claude under D-063 (delegated by the owner, D-037)",
+  approvedOn: "2026-12-04",
+} as const;
+
+const DRAWER_TOGGLE_GLYPH: Waiver = {
+  region: "drawer",
+  element: 'button "▴" (the drawer toggle)',
+  property: "color-contrast",
+  reason:
+    "axe leaves the toggle's ▴ incomplete as a symbol it does not measure (nonBmp); it is the control's icon, a graphical object (SC 1.4.11, 3:1), measured at 6.05:1 on the drawer's head",
+  match: { selector: ".dtog", properties: ["color-contrast"] },
+  ...D063_WAIVER,
+};
+
+const DRAWER_TEXT_OVER_COLUMNS: Waiver = {
+  region: "drawer",
+  element: "the open pane's paragraphs and card titles at 1440",
+  property: "color-contrast",
+  reason:
+    "a word whose line boxes lie over different elements of the board under the opaque drawer is left incomplete (elmPartiallyObscuring): axe compares whole stacks, below the drawer's background too; measured at 5.61:1 (card text) and 15.67 to 16.90:1 (answer line, card title) on the drawer",
+  match: { selector: '[role="tabpanel"] :is(p, h3)', properties: ["color-contrast"] },
+  ...D063_WAIVER,
+};
+
 export const boards: readonly Board[] = [
   {
     id: "boot@1440",
@@ -866,7 +913,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
   },
   {
     id: "welcome@1440",
@@ -880,16 +927,22 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-7 compared it (D-045)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
+      axeWaits("timeline", 180), // U-7 compared it (D-045)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      DRAWER_TEXT_OVER_COLUMNS,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+    ],
   },
   {
     id: "running@1440",
@@ -913,6 +966,7 @@ export const boards: readonly Board[] = [
     ],
     interactions: [],
     waived: [
+      DRAWER_TOGGLE_GLYPH,
       ...U2_WAIVERS,
       DRAWER_CLOSED_HEIGHT,
       ...shortBars([
@@ -935,16 +989,23 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [ANSWER_RUN_TEXT_X, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      DRAWER_TEXT_OVER_COLUMNS,
+      ANSWER_RUN_TEXT_X,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+    ],
   },
   {
     id: "trace@1440",
@@ -958,16 +1019,16 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
   },
   {
     id: "mcp@1440",
@@ -981,16 +1042,16 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
   },
   {
     id: "colophon@1440",
@@ -1004,16 +1065,22 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-12 compared it (D-052)
-      enforced("ask"), // U-9 compared it (D-047)
-      enforced("gate"), // U-12 compared it (D-052)
-      enforced("agent"), // U-12 compared it (D-052)
+      axeWaits("context", 180), // U-12 compared it (D-052)
+      axeWaits("ask", 180), // U-9 compared it (D-047)
+      axeWaits("gate", 180), // U-12 compared it (D-052)
+      axeWaits("agent", 180), // U-12 compared it (D-052)
       enforced("timeline"), // U-12 compared it (D-052)
-      enforced("tools"), // U-12 compared it (D-052)
+      axeWaits("tools", 180), // U-12 compared it (D-052)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      ...UNTAGGED,
+      ...COLOPHON_TAB,
+      COLOPHON_SOURCE_LINK,
+    ],
   },
   {
     id: "boot@820",
@@ -1052,7 +1119,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
   },
   {
     id: "welcome@820",
@@ -1066,16 +1133,16 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-7 compared it (D-045)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
+      axeWaits("timeline", 180), // U-7 compared it (D-045)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
   },
   {
     id: "running@820",
@@ -1099,6 +1166,7 @@ export const boards: readonly Board[] = [
     ],
     interactions: [],
     waived: [
+      DRAWER_TOGGLE_GLYPH,
       ...U2_WAIVERS,
       DRAWER_CLOSED_HEIGHT,
       ...shortBars([
@@ -1121,16 +1189,17 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
+      axeWaits("timeline", 180), // U-6; its lanes take focus where they scroll (#177, D-061)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
     waived: [
+      DRAWER_TOGGLE_GLYPH,
       ANSWER_RUN_TEXT_X,
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
@@ -1151,16 +1220,22 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
+      axeWaits("timeline", 180), // U-6; its lanes take focus where they scroll (#177, D-061)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...TRACE_RUN_TEXT, ...UNTAGGED],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...TRACE_RUN_TEXT,
+      ...UNTAGGED,
+    ],
   },
   {
     id: "mcp@820",
@@ -1174,16 +1249,16 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-7 compared it (D-045)
-      enforced("ask"), // U-7 compared it (D-045)
-      enforced("gate"), // U-7 compared it (D-045)
-      enforced("agent"), // U-7 compared it (D-045)
-      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      enforced("tools"), // U-7 compared it (D-045)
+      axeWaits("context", 180), // U-7 compared it (D-045)
+      axeWaits("ask", 180), // U-7 compared it (D-045)
+      axeWaits("gate", 180), // U-7 compared it (D-045)
+      axeWaits("agent", 180), // U-7 compared it (D-045)
+      axeWaits("timeline", 180), // U-7 compared it with the answer channel's ticks (#157, D-045)
+      axeWaits("tools", 180), // U-7 compared it (D-045)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
   },
   {
     id: "colophon@820",
@@ -1197,16 +1272,23 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      enforced("context"), // U-12 compared it (D-052)
-      enforced("ask"), // U-9 compared it (D-047)
-      enforced("gate"), // U-12 compared it (D-052)
-      enforced("agent"), // U-12 compared it (D-052)
-      enforced("timeline"), // U-12 compared it (D-052)
-      enforced("tools"), // U-12 compared it (D-052)
+      axeWaits("context", 180), // U-12 compared it (D-052)
+      axeWaits("ask", 180), // U-9 compared it (D-047)
+      axeWaits("gate", 180), // U-12 compared it (D-052)
+      axeWaits("agent", 180), // U-12 compared it (D-052)
+      axeWaits("timeline", 180), // U-12 compared it (D-052)
+      axeWaits("tools", 180), // U-12 compared it (D-052)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+      ...COLOPHON_TAB,
+      COLOPHON_SOURCE_LINK,
+    ],
   },
   {
     id: "boot@390",

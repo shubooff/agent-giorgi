@@ -7,16 +7,27 @@
 // (the same checks plus an axe run over that region: it fails the run as soon as everything passes),
 // one axe run over the board state's enforced regions (check 5.4), one axe test expected to fail per
 // enforced region whose axe run waits for an issue (`axeExpectedFail`, D-059), and the waiver check
-// of section 4.3. Checks 5.2 and 5.3 are not built (#151's pull request says why).
+// of section 4.3. An axe run takes the decoration drawn over the regions' text out of axe's view
+// first, and an `incomplete` colour-contrast result fails it like a violation (D-063). Checks 5.2
+// and 5.3 are not built (#151's pull request says why).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser } from "@playwright/test";
 import { boards, type Board, type Region } from "../../design/manifest.ts";
 import {
+  AXE_OUT_OF_VIEW,
+  CONTRAST_RULE,
+  axeFindings,
+  axeTarget,
   checkWaivers,
   compareBoardRegion,
+  contrastWaivers,
+  describeAxeNodes,
   extractBoard,
+  outOfViewProblems,
+  outOfViewStyle,
   planBoard,
   settle,
+  type AxeOutcome,
   type BoardExtract,
   type Origins,
   type RegionReport,
@@ -53,30 +64,78 @@ async function reportsOf(browser: Browser, board: Board, baseURL: string): Promi
   return regionsOf(board).map((region, i) => compareBoardRegion(board, region, extract, i));
 }
 
-/** Serious and critical axe violations, one line each (section 5.4). */
+/**
+ * One axe run over some regions of a board state (section 5.4, D-063): the page settled, the
+ * decoration of `AXE_OUT_OF_VIEW` taken out of axe's view, then every serious or critical
+ * violation and every `incomplete` contrast node not covered or waived is a failure. Each run is
+ * made once per board and region set: the waiver test reads the same runs' uses.
+ */
+async function runAxe(
+  browser: Browser,
+  board: Board,
+  baseURL: string,
+  regions: readonly Region[],
+): Promise<AxeOutcome> {
+  if (regions.length === 0) return { failures: [], absorbed: new Map(), summary: "" };
+  const context = await browser.newContext({ viewport: board.viewport, colorScheme: "dark" });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
+    await settle(page);
+    const hiding = AXE_OUT_OF_VIEW.map((n) => n.selector);
+    const problems = await page.evaluate(outOfViewProblems, hiding);
+    await page.addStyleTag({ content: outOfViewStyle() });
+    let builder = new AxeBuilder({ page });
+    for (const r of regions) builder = builder.include(r.pageSelector);
+    const result = await builder.analyze();
+    const targets = result.incomplete
+      .filter((rule) => rule.id === CONTRAST_RULE)
+      .flatMap((rule) => rule.nodes.map(axeTarget))
+      .filter((t): t is string => t !== null);
+    const described = await page.evaluate(describeAxeNodes, {
+      targets,
+      // Every region of the board, whatever is selected: a cover may be one not compared here.
+      regions: board.regions.map((r) => ({ name: r.region, selector: r.pageSelector })),
+      waivers: contrastWaivers(board, regions).map(({ waiver }) => waiver.match?.selector ?? ""),
+    });
+    const info = new Map(targets.map((t, i) => [t, described[i] ?? noInfo]));
+    const outcome = axeFindings(board, regions, result, info);
+    outcome.failures.unshift(...problems.map((p) => `${board.id} · axe  out of view: ${p}`));
+    return outcome;
+  } finally {
+    await context.close();
+  }
+}
+
+const noInfo = { region: null, waivers: [], coveredBy: null };
+
+const axeRuns = new Map<string, Promise<AxeOutcome>>();
+
+function axeOnce(
+  browser: Browser,
+  board: Board,
+  baseURL: string,
+  regions: readonly Region[],
+): Promise<AxeOutcome> {
+  const key = `${board.id}|${regions.map((r) => r.region).join(",")}`;
+  let pending = axeRuns.get(key);
+  if (!pending) {
+    pending = runAxe(browser, board, baseURL, regions);
+    axeRuns.set(key, pending);
+  }
+  return pending;
+}
+
+/** Runs axe over the regions and prints what it measured of contrast; returns the failures. */
 async function axe(
   browser: Browser,
   board: Board,
   baseURL: string,
   regions: readonly Region[],
 ): Promise<string[]> {
-  if (regions.length === 0) return [];
-  const context = await browser.newContext({ viewport: board.viewport, colorScheme: "dark" });
-  try {
-    const page = await context.newPage();
-    await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
-    await settle(page);
-    let builder = new AxeBuilder({ page });
-    for (const r of regions) builder = builder.include(r.pageSelector);
-    const result = await builder.analyze();
-    return result.violations
-      .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .flatMap((v) =>
-        v.nodes.map((n) => `${board.id} · axe  ${v.id} (${v.impact})  ${n.target.join(" ")}`),
-      );
-  } finally {
-    await context.close();
-  }
+  const outcome = await axeOnce(browser, board, baseURL, regions);
+  if (outcome.summary !== "") console.log(outcome.summary);
+  return outcome.failures;
 }
 
 test.beforeAll(async ({ baseURL }) => {
@@ -116,7 +175,22 @@ for (const board of selected) {
       } else {
         test(planned.title, async ({ browser, baseURL }) => {
           const reports = await reportsOf(browser, board, baseURL ?? "");
-          const { failures } = checkWaivers(board, reports);
+          // The contrast waivers' uses come from the board's axe runs, the same runs its axe tests
+          // made (they are made once and shared).
+          const absorbed = new Map<number, number>();
+          for (const other of planBoard(regionsOf(board))) {
+            const regions =
+              other.kind === "axe"
+                ? other.regions
+                : other.kind === "region" && other.withAxe
+                  ? [other.region]
+                  : [];
+            if (regions.length === 0) continue;
+            const outcome = await axeOnce(browser, board, baseURL ?? "", regions);
+            for (const [index, n] of outcome.absorbed)
+              absorbed.set(index, (absorbed.get(index) ?? 0) + n);
+          }
+          const { failures } = checkWaivers(board, reports, undefined, absorbed);
           expect(failures, failures.join("\n")).toEqual([]);
         });
       }
