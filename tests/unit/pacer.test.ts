@@ -6,6 +6,8 @@ import {
   createInstantPacer,
   createPacer,
   GAP_CAP_MS,
+  HOLDS,
+  type Release,
   ZERO_COSTS,
 } from "@/lib/replay/pacer";
 import { AgentEventSchema, ContextCardIdSchema, type AgentEvent } from "@/lib/schema";
@@ -13,7 +15,7 @@ import { fitRun, indexOf } from "./helpers/runs";
 
 // Spec 02 section 10. Every expected cost is a sum of the motion tokens, read here from the same
 // token object the pacer reads, so a retuned token never needs a test edit and a cost that drifts
-// from the table fails.
+// from the table fails. The holds and the cap are D-053's.
 
 const d = tokens.duration;
 const CONTEXT_WIRES = ContextCardIdSchema.options.length;
@@ -31,6 +33,16 @@ function textDelta(atMs: number): AgentEvent {
   return AgentEventSchema.parse({ type: "text-delta", seq: 0, atMs, text: "x" });
 }
 
+// A step-finish, whose cost is one status change and which holds nothing.
+function finish(atMs: number): AgentEvent {
+  const recorded = fitRun().find((event) => event.type === "step-finish");
+  return AgentEventSchema.parse({ ...recorded, atMs });
+}
+
+function holdOf(type: AgentEvent["type"]): number {
+  return (HOLDS as Readonly<Partial<Record<AgentEvent["type"], number>>>)[type] ?? 0;
+}
+
 describe("the cost table (spec 02 section 10.2)", () => {
   it("covers every event type of the union", () => {
     expect(Object.keys(COSTS).toSorted()).toEqual(
@@ -39,7 +51,7 @@ describe("the cost table (spec 02 section 10.2)", () => {
   });
 
   it("on a desktop, each cost is the sum of its tokens", () => {
-    expect(desktop["run-start"]).toEqual({ first: d.dim, later: d.dim });
+    expect(desktop["run-start"]).toEqual({ first: d.dim, later: d.dim, hold: holdOf("run-start") });
     expect(desktop["gate-result"].first).toBe(d["gate-scan"] + d["ticket-short"]);
     expect(desktop["context-ready"].first).toBe(
       d["ticket-short"] + (CONTEXT_WIRES - 1) * d.stagger,
@@ -55,12 +67,13 @@ describe("the cost table (spec 02 section 10.2)", () => {
       "eval-result",
       "run-error",
     ] as const) {
-      expect(desktop[type], type).toEqual({ first: d.status, later: d.status });
+      expect(desktop[type], type).toEqual({ first: d.status, later: d.status, hold: holdOf(type) });
     }
-    expect(desktop["text-delta"]).toEqual({ first: 0, later: 0 });
+    expect(desktop["text-delta"]).toEqual({ first: 0, later: 0, hold: 0 });
     expect(desktop.block).toEqual({
       first: d["ticket-answer"] + d["card-land"],
       later: d.stagger,
+      hold: 0,
     });
     expect(desktop["run-finish"].first).toBe(d.drawer);
   });
@@ -81,10 +94,21 @@ describe("the cost table (spec 02 section 10.2)", () => {
     expect(phone["run-finish"]).toEqual(desktop["run-finish"]);
   });
 
-  it("under reduced motion every cost is zero, at every width", () => {
+  it("the holds are D-053's: run-start 600, step-start 1000, eval-result 400, nothing else", () => {
+    expect(HOLDS).toEqual({ "run-start": 600, "step-start": 1000, "eval-result": 400 });
+    for (const layout of ["desktop", "tablet", "phone"] as const) {
+      const table = costTable({ layout, reducedMotion: false });
+      for (const [type, entry] of Object.entries(table)) {
+        expect(entry.hold, `${layout} ${type}`).toBe(holdOf(type as AgentEvent["type"]));
+      }
+    }
+  });
+
+  it("under reduced motion every cost and every hold is zero, at every width", () => {
     for (const layout of ["desktop", "tablet", "phone"] as const) {
       const table = costTable({ layout, reducedMotion: true });
-      for (const cost of Object.values(table)) expect(cost).toEqual({ first: 0, later: 0 });
+      for (const cost of Object.values(table))
+        expect(cost).toEqual({ first: 0, later: 0, hold: 0 });
     }
     expect(ZERO_COSTS).toEqual(costTable({ layout: "phone", reducedMotion: true }));
   });
@@ -101,14 +125,24 @@ describe("the pacer (spec 02 section 10.1)", () => {
     expect(pacer.next(at(700))).toBe(700);
   });
 
-  it("the previous event's cost wins when it is longer than the recorded gap", () => {
+  it("the previous event's cost wins when it is longer than the recorded gap and its hold", () => {
     const pacer = createPacer({ costs: desktop });
-    pacer.next(at(0));
+    pacer.next(finish(0));
     expect(pacer.next(at(10))).toBe(d.status);
   });
 
-  it("the gap is capped (D-005), and the cap is 1.2 s", () => {
-    expect(GAP_CAP_MS).toBe(1200);
+  it("the previous event's hold wins when it is longer than its cost and the recorded gap", () => {
+    const pacer = createPacer({ costs: desktop });
+    pacer.next(at(0));
+    expect(pacer.next(finish(700))).toBe(HOLDS["step-start"]);
+    // A recorded gap longer than the hold wins over it.
+    pacer.reset();
+    pacer.next(at(0));
+    expect(pacer.next(finish(1300))).toBe(1300);
+  });
+
+  it("the gap is capped (D-005), and the cap is 1.6 s (D-053)", () => {
+    expect(GAP_CAP_MS).toBe(1600);
     const pacer = createPacer({ costs: ZERO_COSTS });
     pacer.next(at(0));
     expect(pacer.next(at(4000))).toBe(GAP_CAP_MS);
@@ -120,12 +154,29 @@ describe("the pacer (spec 02 section 10.1)", () => {
     expect(pacer.next(at(100))).toBe(0);
   });
 
-  it("speed divides the whole wait and never the trace", () => {
+  it("speed divides the whole wait, the hold included, and never the trace", () => {
     const pacer = createPacer({ costs: desktop, speed: 2 });
-    const event = at(0);
+    const event = finish(0);
     pacer.next(event);
     expect(pacer.next(at(900))).toBe(450);
     expect(event.atMs).toBe(0);
+    expect(pacer.next(finish(910))).toBe(HOLDS["step-start"] / 2);
+  });
+
+  it("tells its listener each wait as it decides it, from the last event to the next", () => {
+    const releases: Release[] = [];
+    const pacer = createPacer({ costs: desktop, onSchedule: (release) => releases.push(release) });
+    const run = fitRun();
+    const waits = run.map((event) => pacer.next(event));
+    // The first event waits nothing and is not a release between two events.
+    expect(releases).toHaveLength(run.length - 1);
+    releases.forEach((release, index) => {
+      expect(release).toEqual({
+        fromMs: run[index]?.atMs,
+        toMs: run[index + 1]?.atMs,
+        waitMs: waits[index + 1],
+      });
+    });
   });
 
   it("refuses a speed or a cap it cannot use", () => {
@@ -151,11 +202,12 @@ describe("the pacer (spec 02 section 10.1)", () => {
     expect(pacer.next(run[0] as AgentEvent)).toBe(0);
   });
 
-  it("over the main run, every wait is the longer of the cost and the capped gap", () => {
+  it("over the main run, every wait is the longest of the cost, the capped gap and the hold", () => {
     const run = fitRun();
     const pacer = createPacer({ costs: desktop });
     const seen = new Set<AgentEvent["type"]>();
     let previousCost = 0;
+    let previousHold = 0;
     run.forEach((event, index) => {
       const wait = pacer.next(event);
       const previous = run[index - 1];
@@ -163,11 +215,23 @@ describe("the pacer (spec 02 section 10.1)", () => {
         expect(wait).toBe(0);
       } else {
         const gap = Math.min(event.atMs - previous.atMs, GAP_CAP_MS);
-        expect(wait, `event ${index}`).toBe(Math.max(previousCost, gap));
+        expect(wait, `event ${index}`).toBe(Math.max(previousCost, gap, previousHold));
       }
       const entry = desktop[event.type];
       previousCost = seen.has(event.type) ? entry.later : entry.first;
+      previousHold = holdOf(event.type);
       seen.add(event.type);
+    });
+  });
+
+  it("under reduced motion a wait is the capped gap alone, with no cost and no hold", () => {
+    const run = fitRun();
+    const pacer = createPacer({ costs: costTable({ layout: "desktop", reducedMotion: true }) });
+    run.forEach((event, index) => {
+      const previous = run[index - 1];
+      const wait = pacer.next(event);
+      const gap = previous === undefined ? 0 : Math.min(event.atMs - previous.atMs, GAP_CAP_MS);
+      expect(wait, `event ${index}`).toBe(gap);
     });
   });
 

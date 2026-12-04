@@ -250,7 +250,9 @@ export function BootOverlay(props: {
               <li key={line.label}>
                 <span>› {line.label}</span>
                 <span className="dots">{leader}</span>
-                <span className="r">{line.value}</span>
+                <span className="r" data-k={line.signal ?? undefined}>
+                  {line.value}
+                </span>
               </li>
             ),
           )}

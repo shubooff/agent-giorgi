@@ -35,6 +35,16 @@ vi.mock("@/lib/run/store", () => ({
   useApply: () => (event: unknown) => applied.push(event),
 }));
 
+// The stage of D-053 and D-056: what the player tells it is recorded, so a test can read it.
+const staged = vi.hoisted(() => [] as unknown[]);
+vi.mock("@/lib/replay/stage-store", () => ({
+  useStage: () => ({
+    begin: (animate: boolean) => staged.push({ begin: animate }),
+    schedule: (release: unknown) => staged.push({ schedule: release }),
+    clear: () => staged.push("clear"),
+  }),
+}));
+
 vi.mock("@/components/shell/trace-meta", () => ({
   useSetTraceMeta: () => () => {},
   traceMetaOf: () => ({ kind: "sample" }),
@@ -60,6 +70,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   react.effects.length = 0;
   applied.length = 0;
+  staged.length = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -126,6 +137,36 @@ describe("RunPlayer", () => {
     await vi.runAllTimersAsync();
     expect(outcome).toBe("cancelled");
     expect(applied).toHaveLength(1);
+  });
+});
+
+describe("RunPlayer and the stage (D-053, D-056)", () => {
+  it("begins the stage, then tells it each wait the pacer decides, from one event to the next", async () => {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    const trace = slowTrace();
+    void element.props.value.play(trace, { kind: "sample" });
+    await vi.runAllTimersAsync();
+    expect(applied).toHaveLength(trace.events.length);
+    const [begin, ...schedules] = staged;
+    // Outside a browser there is no motion preference, so the run types its text.
+    expect(begin).toEqual({ begin: true });
+    expect(schedules).toHaveLength(trace.events.length - 1);
+    schedules.forEach((entry, index) => {
+      const from = trace.events[index];
+      const to = trace.events[index + 1];
+      expect(entry).toMatchObject({ schedule: { fromMs: from?.atMs, toMs: to?.atMs } });
+    });
+  });
+
+  it("a query that fails to load stops the clock", async () => {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    element.props.value.playQuery("about");
+    await vi.runAllTimersAsync();
+    expect(staged).toEqual(["clear"]);
   });
 });
 

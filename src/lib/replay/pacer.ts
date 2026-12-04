@@ -5,15 +5,27 @@ import { ContextCardIdSchema, type AgentEvent, type AgentEventType } from "@/lib
 // **when** an event is applied, never what it says: every `atMs`, duration and count on screen stays
 // the recorded one (rule 3).
 //
-//   wait before event n = max(cost(event n−1), min(atMs[n] − atMs[n−1], gapCapMs)) / speed
+//   wait before event n = max(cost(event n−1), min(atMs[n] − atMs[n−1], gapCapMs), hold(event n−1))
+//                         / speed
 //
 // The cost is a property of the event just applied: the choreography it starts must finish before
 // the next event lands, so a run reads as a sequence of finished movements. The recorded gap is the
-// other bound, capped (D-005), so a run never goes faster than it reads and never slower than it
-// was recorded beyond the cap. Ported from `archive/batch-m1` `src/lib/replay/pacer.ts`, with the
-// graph's packet and camera costs replaced by v18's tickets.
+// other bound, capped (D-005, D-053), so a run never goes faster than it reads and never slower than
+// it was recorded beyond the cap. The hold is the least time an event stays on stage where the
+// model's work could be too quick to see (D-053 item 3). Ported from `archive/batch-m1`
+// `src/lib/replay/pacer.ts`, with the graph's packet and camera costs replaced by v18's tickets.
 
-export const GAP_CAP_MS = 1200;
+// D-053 item 3 (was 1200, D-005).
+export const GAP_CAP_MS = 1600;
+
+// D-053 item 3: the least time each of these events stays on stage before the next one is
+// released. Every other event holds nothing, because a hold over a tiny recorded gap only freezes
+// the stage clock. Pacing values, like the cap, not choreography: nothing animates over them.
+export const HOLDS = {
+  "run-start": 600,
+  "step-start": 1000,
+  "eval-result": 400,
+} as const satisfies Readonly<Partial<Record<AgentEventType, number>>>;
 
 type Duration = keyof typeof tokens.duration;
 
@@ -76,7 +88,10 @@ const WIRES: Readonly<Record<Layout, readonly Wire[]>> = {
 // against (exactly one card per id), not typed.
 const CONTEXT_WIRES = ContextCardIdSchema.options.length;
 
-export type CostTable = Readonly<Record<AgentEventType, { first: number; later: number }>>;
+// Each event type's cost, the first time and later in one run, and its hold (D-053).
+export type CostTable = Readonly<
+  Record<AgentEventType, { first: number; later: number; hold: number }>
+>;
 
 function sum(durations: readonly Duration[]): number {
   return durations.reduce((total, name) => total + tokens.duration[name], 0);
@@ -94,19 +109,35 @@ function costOf(cost: Cost, layout: Layout): number {
   return sum(cost.motion) + travels;
 }
 
+function holdOf(type: string): number {
+  return (HOLDS as Readonly<Record<string, number>>)[type] ?? 0;
+}
+
 // The table is chosen when a run starts, from the width and the motion preference; a change of
-// width during a run does not change it. Under reduced motion every cost is 0 and a run takes its
-// recorded time with capped gaps.
+// width during a run does not change it. Under reduced motion every cost and every hold is 0 and a
+// run takes its recorded time with capped gaps.
 export function costTable(options: { layout: Layout; reducedMotion: boolean }): CostTable {
   const entries = Object.entries(COSTS).map(([type, cost]: [string, Cost]) => {
-    if (options.reducedMotion) return [type, { first: 0, later: 0 }];
+    if (options.reducedMotion) return [type, { first: 0, later: 0, hold: 0 }];
     const first = costOf(cost, options.layout);
-    return [type, { first, later: cost.later === undefined ? first : sum(cost.later) }];
+    return [
+      type,
+      { first, later: cost.later === undefined ? first : sum(cost.later), hold: holdOf(type) },
+    ];
   });
   return Object.fromEntries(entries) as CostTable;
 }
 
 export const ZERO_COSTS: CostTable = costTable({ layout: "desktop", reducedMotion: true });
+
+// One scheduled release (D-056): the last released event's `atMs`, the next event's, and the real
+// milliseconds the pacer waits between them. The stage clock runs the timeline from one to the
+// other over the wait, and never past the next (D-053 item 2).
+export type Release = {
+  readonly fromMs: number;
+  readonly toMs: number;
+  readonly waitMs: number;
+};
 
 export type PacerOptions = {
   readonly costs?: CostTable;
@@ -114,6 +145,9 @@ export type PacerOptions = {
   // A factor on the whole wait, never on the trace: 2 plays twice as fast and every number on
   // screen stays the recorded one.
   readonly speed?: number;
+  // Told of every wait the pacer decides, the first event's excepted, as it decides it: before the
+  // wait starts, with the event before it already applied.
+  readonly onSchedule?: (release: Release) => void;
 };
 
 export type Pacer = {
@@ -134,7 +168,7 @@ export function createPacer(options: PacerOptions = {}): Pacer {
     throw new RangeError(`createPacer: gapCapMs must not be negative, got ${String(gapCapMs)}`);
   }
 
-  let previous: { event: AgentEvent; cost: number } | null = null;
+  let previous: { event: AgentEvent; cost: number; hold: number } | null = null;
   const seen = new Set<AgentEventType>();
 
   return {
@@ -146,10 +180,12 @@ export function createPacer(options: PacerOptions = {}): Pacer {
       const cost = seen.has(event.type) ? entry.later : entry.first;
       seen.add(event.type);
       const last = previous;
-      previous = { event, cost };
+      previous = { event, cost, hold: entry.hold };
       if (last === null) return 0;
       const recorded = Math.max(0, Math.min(event.atMs - last.event.atMs, gapCapMs));
-      return Math.max(last.cost, recorded) / speed;
+      const wait = Math.max(last.cost, recorded, last.hold) / speed;
+      options.onSchedule?.({ fromMs: last.event.atMs, toMs: event.atMs, waitMs: wait });
+      return wait;
     },
     reset: (): void => {
       previous = null;
@@ -158,8 +194,8 @@ export function createPacer(options: PacerOptions = {}): Pacer {
   };
 }
 
-// The state route's pacing (spec 03 section 9.2): no costs and no gaps, so a state is reached in
-// milliseconds and renders the same every time.
+// The state route's pacing (spec 03 section 9.2): no costs, no holds and no gaps, so a state is
+// reached in milliseconds and renders the same every time.
 export function createInstantPacer(): Pacer {
   return createPacer({ costs: ZERO_COSTS, gapCapMs: 0 });
 }

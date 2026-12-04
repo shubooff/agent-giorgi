@@ -290,3 +290,74 @@ test.describe("without JavaScript", () => {
     await expect(page.locator('[data-region="tools"]')).toBeVisible();
   });
 });
+
+// D-054: each value takes the signal colour of the board part its line names, `release` stays
+// text-primary, the labels and the tool names stay muted, and the mark is the agent's amber, while
+// the boot plays and in the held frame alike. Colours are compared as the browser resolves them,
+// against the tokens resolved the same way.
+async function resolved(page: Page, token: string): Promise<string> {
+  return page.evaluate((name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${name})`;
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }, token);
+}
+
+const SIGNALS = [
+  ["agent", "--color-signal-agent"],
+  ["context", "--color-signal-context"],
+  ["tool", "--color-signal-tool"],
+  ["eval", "--color-signal-eval"],
+] as const;
+
+async function valueColours(page: Page): Promise<readonly (readonly [string | null, string])[]> {
+  return lines(page).evaluateAll((items) =>
+    items.flatMap((item) => {
+      const value = item.querySelector(".r");
+      if (value === null || (value.textContent ?? "") === "") return [];
+      return [[value.getAttribute("data-k"), getComputedStyle(value).color] as const];
+    }),
+  );
+}
+
+test("the boot's values carry the colours of the parts they name, and the mark is amber", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(lines(page)).toHaveCount(ROWS);
+  const tokenOf = new Map<string | null, string>([
+    [null, await resolved(page, "--color-text-primary")],
+  ]);
+  for (const [signal, token] of SIGNALS) tokenOf.set(signal, await resolved(page, token));
+  const colours = await valueColours(page);
+  // identity, content, tools, input gate, mcp, model, limits, release: eight values.
+  expect(colours.map(([signal]) => signal)).toEqual([
+    "agent",
+    "context",
+    "tool",
+    "eval",
+    "tool",
+    "agent",
+    "agent",
+    null,
+  ]);
+  for (const [signal, colour] of colours) expect(colour, String(signal)).toBe(tokenOf.get(signal));
+  await expect(overlay(page).locator(".boot__id .mark")).toHaveCSS(
+    "color",
+    tokenOf.get("agent") ?? "",
+  );
+
+  // The held frame draws the same colours.
+  await page.goto("/?state=boot");
+  await expect(overlay(page)).toHaveAttribute("data-phase", "hold");
+  const held = await valueColours(page);
+  expect(held.map(([signal]) => signal)).toEqual(["agent", "context", "tool", "eval"]);
+  for (const [signal, colour] of held) expect(colour, String(signal)).toBe(tokenOf.get(signal));
+  await expect(overlay(page).locator(".boot__id .mark")).toHaveCSS(
+    "color",
+    tokenOf.get("agent") ?? "",
+  );
+});
