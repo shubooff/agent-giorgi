@@ -11,7 +11,7 @@ import {
   type FormField,
   invalidFields,
 } from "@/lib/contact/approval";
-import { postContact } from "@/lib/contact/endpoint";
+import { type ContactTarget, sendTo } from "@/lib/contact/endpoint";
 import { costTable, viewportPacing } from "@/lib/replay/pacer";
 import type { DraftView } from "@/lib/run/selectors";
 import { useApply, useRunSnapshot } from "@/lib/run/store";
@@ -29,18 +29,12 @@ import { type ContactWords, DraftCardView } from "./draft-views";
 // the buttons while sending and after a send, and to `Start again` after a failure or a denial, so a
 // button that turns disabled under focus never drops it to the page.
 
-// `?contact=endpoint` in a build made with `NEXT_PUBLIC_E2E=1`: the browser tests' way to send to
-// an intercepted `/api/contact` (D-057). Read at the press, never in render (rule 9).
-function endpointFor(path: string | null): string | null {
-  if (path === null) return null;
-  return new URLSearchParams(window.location.search).get("contact") === "endpoint" ? path : null;
-}
-
 export function DraftCard(props: {
   readonly view: DraftView;
   readonly words: ContactWords;
-  // `/api/contact` in a flagged build, null otherwise: the mock (spec 03 section 8.4).
-  readonly endpoint: string | null;
+  // Where it sends (spec 03 section 8.4): a path is posted to on every approval; the flagged
+  // build's test target only under `?contact=endpoint`; null is the mock (D-059 item 2).
+  readonly target: ContactTarget;
 }): ReactNode {
   const { view, words } = props;
   const apply = useApply();
@@ -102,7 +96,7 @@ export function DraftCard(props: {
     getRun,
     now: () => performance.now(),
     shownAt: shownAt.current ?? performance.now(),
-    post: (request) => postContact(request, { endpoint: endpointFor(props.endpoint), words }),
+    post: sendTo(props.target, { words, search: () => window.location.search }),
     holdMs: costTable(viewportPacing())["approval-response"].first,
     wait: (ms) =>
       new Promise((resolve) => {

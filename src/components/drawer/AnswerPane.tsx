@@ -2,6 +2,7 @@
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { tokens } from "@/lib/motion/tokens";
+import type { ContactTarget } from "@/lib/contact/endpoint";
 import { useStageTyping, useTyped } from "@/lib/replay/stage-store";
 import { useAnswerPane } from "@/lib/run/store";
 import { CARD_LAND, CARD_LAND_TIMING, landTimes } from "@/lib/ui/land";
@@ -20,9 +21,10 @@ export function AnswerPane(props: {
   readonly suggestions: readonly ChipView[];
   // Each featured query's follow-up chips, by query id.
   readonly followUps: Readonly<Record<string, readonly ChipView[]>>;
-  // The draft card's words, and where it sends: `/api/contact` in a flagged build, else the mock.
+  // The draft card's words, and where it sends (`ContactTarget`): the browser tests' switch in a
+  // flagged build, else the mock until S-5 passes the path.
   readonly contact: ContactWords;
-  readonly contactEndpoint: string | null;
+  readonly contactTarget: ContactTarget;
 }): ReactNode {
   const view = useAnswerPane();
   const typing = useStageTyping();
@@ -70,7 +72,7 @@ export function AnswerPane(props: {
       draft={{
         kicker: props.contact.kicker,
         render: (draft) => (
-          <DraftCard view={draft} words={props.contact} endpoint={props.contactEndpoint} />
+          <DraftCard view={draft} words={props.contact} target={props.contactTarget} />
         ),
       }}
     />

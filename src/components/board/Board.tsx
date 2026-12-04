@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AskRegion } from "@/components/ask/AskRegion";
 import { Drawer } from "@/components/drawer/Drawer";
-import { CONTACT_PATH } from "@/lib/contact/endpoint";
+import { TEST_CONTACT_TARGET } from "@/lib/contact/endpoint";
 import { registry } from "@/lib/content/registry";
 import { loopWords } from "@/lib/run/announce";
 import { AgentCard } from "./AgentCard";
@@ -38,9 +38,10 @@ export function Board(props: { stateRoute: boolean }): ReactNode {
         <TimelineCard />
       </div>
       <ToolColumn />
-      {/* Until S-5 the draft card sends to the mock; a flagged build may post to an intercepted
-        `/api/contact` for the browser tests (spec 03 section 8.4, D-057). */}
-      <Drawer contactEndpoint={props.stateRoute ? CONTACT_PATH : null} />
+      {/* Until S-5 the draft card sends to the mock; a flagged build passes the browser tests'
+        target, which posts to an intercepted `/api/contact` only under `?contact=endpoint` (spec 03
+        section 8.4, D-057, D-059 item 2). S-5 passes `CONTACT_PATH` here in every build. */}
+      <Drawer contactTarget={props.stateRoute ? TEST_CONTACT_TARGET : null} />
       <LiveRegion words={{ loop: loopWords(ui.agent.loop), approval: ui.live.approval }} />
     </RunAttributes>
   );
