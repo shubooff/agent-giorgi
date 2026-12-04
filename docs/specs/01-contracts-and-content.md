@@ -166,6 +166,7 @@ UiSchema = z.strictObject({                // every word the page shows that is 
   agent:    { label, name, idle, loop: [{ step: LoopStep, name, caption }] × 4 },
   timeline: { title, idle, empty },
   tools:    { label, title, note },
+  tickets:  { question, answer, call, result },  // the tickets' words (spec 02 §11.2): the question and answer labels, the CALL and RESULT tags (U-10, D-055)
   drawer:   { label, tabsLabel, tabs: [{ tab: DrawerTab, label }] × 4, status, toggle },
   welcome:  { kicker, title, line, cards: [{ kicker, title, text }] ≤ 3, startLabel, start: QueryId[≤ 3] },
   answer:   { kicker, composing, refused, error, sources, next, sample, proof, present },

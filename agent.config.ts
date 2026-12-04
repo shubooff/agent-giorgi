@@ -317,6 +317,7 @@ const agentConfig: AgentConfig = parseOrThrow(
         empty:
           "Ask something and the run draws here on one clock: the gate, context, the agent’s steps and every tool call.",
       },
+      tickets: { question: "question", answer: "answer", call: "CALL", result: "RESULT" },
       tools: { label: "Tools: the portfolio", title: "Tools", note: "also over MCP" },
       drawer: {
         label: "Answer, trace, MCP and colophon",

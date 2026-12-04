@@ -73,6 +73,16 @@
 //
 // With U-8 and U-12 both in the batch no region is `expected-fail` any more, so the `region()`
 // helper that wrote one is gone; the type keeps the status for a region a later change breaks.
+//
+// U-10 (#110) built the wires and the tickets and compared them by hand on the running boards at
+// 1440, 820 and 390 and on `answer@820`, against a flagged local production build (D-055). No board
+// has a wires or tickets region, so nothing here flips. On the running boards the same wires are
+// drawn and lit (the guard's trail and the three open calls' wires), and the three call labels sit
+// in the same order and lanes, within 1 px across and 2 to 11 px down: the boards' baked `d` values
+// meet the agent card about 15 px lower than its rendered box, and the app's wires end on the
+// rendered edges (`tests/e2e/motion.spec.ts`). The second label's input is the fixture's call, not
+// the board's sample. At 390 neither draws a wire. The answer boards draw no trails; the app keeps
+// the run's trails at `opacity-trail` until the next run starts.
 
 export type BoardState =
   | "boot"
