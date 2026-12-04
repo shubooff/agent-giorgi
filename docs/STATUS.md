@@ -8,7 +8,7 @@ The plan, not the progress. What is done lives in the GitHub issues of `shubooff
 
 Milestone **B — Base** is done except B-7 (the owner's) and #73. Milestone **U — The board on replay** is under way.
 
-Batches `batch/b-2` to `batch/b-15` are in `main` (b-15, the milestone U deep QA pass U-14, as 34c7f3c). **The current batch is `batch/b-16`**: five of the pass's findings, #190 (Start again's form carry fills a later draft), #191 (`approve()` leaves the card in sending when the send rejects), #192 (the boot overlay can leave `data-boot` on `<html>`), #193 (a whitespace-only `NEXT_PUBLIC_SITE_ORIGIN` fails the build; ruled: it reads as absent, a real non-URL still throws) and #194 (`check:routes` can fail on a mention of a server variable's name). #190 and #191 both touch the contact approval, built side by side; the second to merge brings the batch into its branch first. The owner chose to fix the pass's findings (2026-12-05). Left for a later batch: #195 (a design-suite axe test hung past its timeout) with #187, and #197 (the milestone's screen-reader pass). Waiting on the owner: the pass's proposed severities, its clips, the `u-done` tag, #184 and B-7 (#100); #73 changes `.github/` and goes to `main` alone.
+Batches `batch/b-2` to `batch/b-16` are in `main` (b-16, five findings of the milestone U QA pass, as 42ba0c1). **The current batch is `batch/b-17`**: #204, housekeeping after milestone U (docs, roadmap, status, and the project's new Origin field and views), which the owner asked for (2026-12-05). Milestone U's open issues after it: #195 and #187 (flaky browser tests), #197 (the screen-reader pass) and #184 (the owner's).
 
 The orchestrating session merges a batch into `main` itself when D-038's conditions hold.
 
