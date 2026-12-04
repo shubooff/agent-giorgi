@@ -54,7 +54,7 @@ export function DraftCard(props: {
   const shownAt = useRef<number | null>(null);
   const focused = useRef<DraftView["state"] | null>(null);
 
-  // The carry is taken once, by the card that started from it.
+  // The carry is taken once, by the card its replay reached: any other start has dropped it (#190).
   useEffect(() => {
     if (getUi().contactCarry !== null) setUi({ contactCarry: null });
   }, [getUi, setUi]);
@@ -102,6 +102,7 @@ export function DraftCard(props: {
       new Promise((resolve) => {
         window.setTimeout(resolve, ms);
       }),
+    noReason: words.noReason,
   });
 
   return (
@@ -124,9 +125,9 @@ export function DraftCard(props: {
           deny(deps());
         },
         onAgain: () => {
-          setUi({ contactCarry: form });
+          // The carry goes with the start it is made for, and is dropped by any other (#190).
           const queryId = getRun().queryId;
-          if (queryId !== null) playQuery(queryId);
+          if (queryId !== null) playQuery(queryId, { carry: form });
         },
       }}
       refs={{

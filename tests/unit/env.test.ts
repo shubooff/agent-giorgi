@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { e2e, env, parsePublicEnv, parseServerEnv, publicEnv } from "../../src/env";
+import {
+  e2e,
+  env,
+  parsePublicEnv,
+  parseServerEnv,
+  parseSiteOrigin,
+  publicEnv,
+} from "../../src/env";
 
 describe("src/env.ts", () => {
   it("parses the real environment on the first read of a key", () => {
@@ -79,5 +86,23 @@ describe("src/env.ts", () => {
 
   it("reads the test-route flag on its own, off unless it is exactly 1", () => {
     expect(e2e).toBe(false);
+  });
+
+  // #193: a whitespace-only origin (a paste artefact in a hosting dashboard) is absent, like a blank
+  // row, so the build prints no install command instead of failing; a set value that is still not
+  // a URL once trimmed fails the build, as before.
+  it.each([" ", "\n", "\t "])(
+    "reads a whitespace-only site origin %j as absent (#193)",
+    (value) => {
+      expect(parseSiteOrigin(value)).toBeNull();
+    },
+  );
+
+  it("returns the origin of a URL padded with whitespace (#193)", () => {
+    expect(parseSiteOrigin(" https://example.dev\n")).toBe("https://example.dev");
+  });
+
+  it("still fails on a set value that is not a URL once trimmed (#193)", () => {
+    expect(() => parseSiteOrigin(" not-a-url ")).toThrowError(/NEXT_PUBLIC_SITE_ORIGIN/);
   });
 });

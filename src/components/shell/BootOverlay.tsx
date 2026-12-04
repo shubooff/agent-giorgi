@@ -1,20 +1,10 @@
 "use client";
 
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import {
-  ASSEMBLY_ELEMENTS,
-  BOOT_FRAME,
-  BOOT_KEY,
-  type BootLine,
-  assemblyMs,
-  barScale,
-  holdEndsAt,
-  lineAt,
-} from "@/lib/boot";
-import { tokens } from "@/lib/motion/tokens";
-import type { RunState } from "@/lib/run/state";
+import { BOOT_FRAME, type BootLine, barScale } from "@/lib/boot";
 import { useRunSnapshot } from "@/lib/run/store";
-import { type UiFields, useBootRequests, useSetUi, useUiSnapshot } from "@/lib/ui/store";
+import { useBootRequests, useSetUi, useUiSnapshot } from "@/lib/ui/store";
+import { OFF, createSequence } from "./boot-sequence";
 import { Mark } from "./Mark";
 
 // The boot overlay of spec 02 section 12. The server renders it `hidden` and empty; the inline head
@@ -34,155 +24,6 @@ import { Mark } from "./Mark";
 //
 // A replay comes from the UI store's `bootRequest` (the top bar's mark and `/replay`, U-9), and is
 // refused while a run is in progress: `running`, or a draft waiting for its approval.
-
-type Phase = "off" | "play" | "fade" | "hold" | "still";
-
-type View = { readonly phase: Phase; readonly shown: number };
-
-const OFF: View = { phase: "off", shown: 0 };
-
-// Whether a key is set never decides a replay, and a refused storage only means the boot plays
-// again next time: cosmetic, never an error (spec 02 section 12).
-function markSeen(): void {
-  try {
-    sessionStorage.setItem(BOOT_KEY, "1");
-  } catch {
-    // Storage refused.
-  }
-}
-
-function reducedMotion(): boolean {
-  return matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function setBoot(value: string | null): void {
-  const root = document.documentElement;
-  if (value === null) root.removeAttribute("data-boot");
-  else root.setAttribute("data-boot", value);
-}
-
-type Deps = {
-  readonly lines: number;
-  readonly setUi: (fields: Partial<UiFields>) => void;
-  readonly getUi: () => UiFields;
-  readonly getRun: () => RunState;
-};
-
-// The sequence, outside React: its phase, its timers and the <html> attribute. The island renders
-// its view through `useSyncExternalStore`, whose server snapshot is `off`, so the hydrated page
-// matches the server's HTML and the effects below only start, replay or skip it.
-function createSequence(deps: Deps): {
-  readonly subscribe: (listener: () => void) => () => void;
-  readonly view: () => View;
-  readonly mount: () => () => void;
-  readonly replay: () => void;
-  readonly skip: (event: Event) => void;
-} {
-  let view: View = OFF;
-  let timers: number[] = [];
-  // When the sequence started, so the click or key that asked for a replay never also skips it.
-  let startedAt = 0;
-  const listeners = new Set<() => void>();
-
-  const show = (next: View): void => {
-    view = next;
-    for (const listener of listeners) listener();
-  };
-  const clear = (): void => {
-    for (const id of timers) window.clearTimeout(id);
-    timers = [];
-  };
-  const after = (ms: number, fn: () => void): void => {
-    timers.push(window.setTimeout(fn, ms));
-  };
-
-  // After the assembly, on desktop and tablet, the drawer opens on the Answer tab's welcome pane
-  // (spec 02 section 12), unless it is already open or a run has started meanwhile.
-  const welcome = (): void => {
-    if (!matchMedia("(min-width: 768px)").matches) return;
-    if (deps.getUi().drawerOpen || deps.getRun().status !== "idle") return;
-    deps.setUi({ drawerOpen: true, tab: "answer" });
-  };
-
-  const finish = (): void => {
-    if (view.phase !== "play") return;
-    clear();
-    markSeen();
-    deps.setUi({ bootSeen: true });
-    show({ phase: "fade", shown: deps.lines });
-    setBoot("assemble");
-    after(tokens.duration["boot-fade"], () => {
-      show(OFF);
-    });
-    after(assemblyMs(ASSEMBLY_ELEMENTS), () => {
-      setBoot(null);
-      welcome();
-    });
-  };
-
-  const play = (): void => {
-    clear();
-    startedAt = performance.now();
-    deps.setUi({ bootSeen: false });
-    setBoot("play");
-    show({ phase: "play", shown: 0 });
-    for (let index = 0; index < deps.lines; index += 1) {
-      after(lineAt(index), () => {
-        show({ phase: "play", shown: index + 1 });
-      });
-    }
-    after(holdEndsAt(deps.lines), finish);
-  };
-
-  const still = (): void => {
-    clear();
-    startedAt = performance.now();
-    deps.setUi({ bootSeen: false });
-    show({ phase: "still", shown: deps.lines });
-  };
-
-  return {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    view: () => view,
-    // The page as the head script left it. `play` too: a development build's Strict Mode mounts
-    // twice, and the first mount has already moved "" to "play".
-    mount: () => {
-      const state = document.documentElement.getAttribute("data-boot");
-      if (state === "hold") show({ phase: "hold", shown: BOOT_FRAME.lines });
-      else if (state === "" || state === "play") play();
-      else deps.setUi({ bootSeen: true });
-      return clear;
-    },
-    // The mark or `/replay`. Ignored while a sequence shows, and while a run is in progress (spec
-    // 02 section 12). A played replay closes the drawer, as the board assembles from nothing; the
-    // still list under reduced motion leaves the board, the drawer included, as it was (review of
-    // batch b-9, finding 3).
-    replay: () => {
-      if (view.phase !== "off") return;
-      const status = deps.getRun().status;
-      if (status === "running" || status === "awaiting-approval") return;
-      if (reducedMotion()) {
-        still();
-        return;
-      }
-      deps.setUi({ drawerOpen: false });
-      play();
-    },
-    skip: (event) => {
-      if (event.timeStamp < startedAt) return;
-      if (view.phase === "play") finish();
-      else if (view.phase === "still") {
-        deps.setUi({ bootSeen: true });
-        show(OFF);
-      }
-    },
-  };
-}
 
 export function BootOverlay(props: {
   readonly uri: string;
