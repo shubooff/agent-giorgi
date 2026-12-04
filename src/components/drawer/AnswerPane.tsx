@@ -2,7 +2,7 @@
 
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { tokens } from "@/lib/motion/tokens";
-import { useStageSnapshot, useTyped } from "@/lib/replay/stage-store";
+import { useStageTyping, useTyped } from "@/lib/replay/stage-store";
 import { useAnswerPane } from "@/lib/run/store";
 import { CARD_LAND, CARD_LAND_TIMING, landTimes } from "@/lib/ui/land";
 import { AnswerPaneBody, type AnswerWords, type ChipView } from "./answer-views";
@@ -20,7 +20,7 @@ export function AnswerPane(props: {
   readonly followUps: Readonly<Record<string, readonly ChipView[]>>;
 }): ReactNode {
   const view = useAnswerPane();
-  const typing = useStageSnapshot().typing;
+  const typing = useStageTyping();
   const lineShown = useTyped(view.kind === "answer" ? view.line : "", typing);
   const cardsRef = useRef<HTMLDivElement>(null);
   const landed = useRef(new WeakSet<Element>());

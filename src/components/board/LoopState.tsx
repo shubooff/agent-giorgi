@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { AgentConfig } from "@/lib/schema";
-import { useStageSnapshot, useTyped } from "@/lib/replay/stage-store";
+import { useStageTyping, useTyped } from "@/lib/replay/stage-store";
 import { useLoop, useMeter, useRunStatus, useStepCounter, useThinkLine } from "@/lib/run/store";
 import { AgentCardView } from "./card-views";
 
@@ -21,9 +21,9 @@ export function LoopState(props: {
   const round = useStepCounter();
   const meter = useMeter();
   const think = useThinkLine(props.ui.idle);
-  const stage = useStageSnapshot();
+  const typing = useStageTyping();
   const status = useRunStatus();
-  const thinkShown = useTyped(think, stage.typing && status === "running");
+  const thinkShown = useTyped(think, typing && status === "running");
   return (
     <AgentCardView
       ui={props.ui}

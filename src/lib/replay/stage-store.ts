@@ -148,10 +148,22 @@ function quiet(): StageSnapshot {
 }
 
 // The clock and the typing switch. The server's snapshot is quiet, so a hydrated page matches the
-// prerendered one.
+// prerendered one. The snapshot changes on every frame of a running clock: only the timeline, which
+// draws the clock, reads it whole.
 export function useStageSnapshot(): StageSnapshot {
   const stage = useStage();
   return useSyncExternalStore(stage.subscribe, stage.snapshot, quiet);
+}
+
+function notTyping(): boolean {
+  return false;
+}
+
+// The typing switch alone, for the think line and the Answer tab's line: a boolean, so the clock's
+// frames do not re-render them (review of batch b-11, finding 4).
+export function useStageTyping(): boolean {
+  const stage = useStage();
+  return useSyncExternalStore(stage.subscribe, () => stage.snapshot().typing, notTyping);
 }
 
 type Typer = {
