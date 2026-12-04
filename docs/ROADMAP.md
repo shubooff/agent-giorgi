@@ -154,8 +154,15 @@ The contact run's draft card with the visitor's form, `APPROVE` and `DENY`, the 
 
 Done when: approve and deny both end in the states spec 03 gives, by keyboard, and `Esc` does nothing while an approval is pending.
 
+### U-15 · Stage time and the boot's colours
+Kind: Task · Area: App · Spec: 02, 07 · After: U-6, U-11
+
+D-053 and D-054 in the app, as `docs/design/concepts/agent-v19.html` shows them. The pacer gains a hold per event and `gapCapMs` 1600; the run timeline runs on a stage clock between released events, toward the next event's `atMs` and never past it; the think line and the Answer tab's line type out the model's own text; the boot's values take the signal of the board part they name, and the mark is amber. Every number shown stays the recorded one; reduced motion and the fixture states show no clock and no typing.
+
+Done when: the timeline's meta line and now line move between two events of a paced replay and never pass the next event's `atMs`; a test reads the pacer's waits and they equal the rule with the hold; typing reveals only the recorded text; the boot boards match, re-pinned or waived; and under reduced motion every timing and text is shown at once.
+
 ### U-14 · Milestone QA pass: the board on replay
-Kind: Task · Area: Docs · Spec: 09 · After: U-1, U-2, U-3, U-4, U-5, U-6, U-7, U-8, U-9, U-10, U-11, U-12, U-13
+Kind: Task · Area: Docs · Spec: 09 · After: U-1, U-2, U-3, U-4, U-5, U-6, U-7, U-8, U-9, U-10, U-11, U-12, U-13, U-15
 
 The deep pass of spec 09 over the milestone: every board, keyboard, reduced motion and accessibility on the local test build, and performance and an exploratory session on a preview deployment. Every finding is an issue.
 
