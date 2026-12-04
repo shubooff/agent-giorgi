@@ -83,6 +83,10 @@ button, input { font: inherit; color: inherit; }
 .board[data-run] .node[data-quiet] { background-color: color-mix(in srgb, var(--color-bg-surface) calc(var(--opacity-quiet) * 100%), transparent);
   border-color: color-mix(in srgb, var(--color-border-subtle) calc(var(--opacity-quiet) * 100%), transparent); }
 .board[data-run] .node[data-quiet], .board[data-run] .node[data-quiet] * { color: var(--color-text-faint); }
+/* every word of a card that can go quiet fades with its frame, over dim; :where() leaves a word's own transition in
+   charge outside quiet (the gate's checks and verdict keep status for their live colours) */
+:where(.gate, .cx, .tool) * { transition: color var(--duration-dim) var(--ease-standard); }
+.board[data-run] .gate[data-quiet] :is(.gate__checks li, .gate__v) { transition: color var(--duration-dim) var(--ease-standard); }
 
 /* context */
 .ctx { grid-area: ctx; display: flex; flex-direction: column; gap: 10px; align-self: stretch; justify-content: space-between; }   /* desktop: spread over the same height as the tools */
@@ -186,7 +190,7 @@ button, input { font: inherit; color: inherit; }
 .tool[data-s="error"] { border-color: var(--color-signal-hitl); } .tool[data-s="error"] .tool__h i { background: var(--color-signal-hitl); }
 .tool[data-s="awaiting"] { border-color: var(--color-signal-hitl); animation: await var(--duration-status) var(--ease-standard) alternate infinite; } .tool[data-s="awaiting"] .tool__h i { background: var(--color-signal-hitl); }
 .tool[data-s="sending"] .tool__h i { background: var(--color-signal-hitl); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
-.tool[data-s="denied"] { border-color: var(--color-border-active); } .tool[data-s="denied"] b, .tool[data-s="denied"] code { color: var(--color-text-faint); }
+.tool[data-s="denied"] { border-color: var(--color-border-active); } .tool[data-s="denied"] b, .tool[data-s="denied"] code { color: var(--color-text-faint); transition: color var(--duration-status) var(--ease-standard); }
 .tool__note { display: none; font: 400 12px/16px var(--font-sans); color: var(--color-text-muted); }
 .tool[data-note] > span:not(.tool__note) { display: none; } .tool[data-note] .tool__note { display: block; }
 @keyframes await { to { opacity: 0.6; } }

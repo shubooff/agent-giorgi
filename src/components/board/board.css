@@ -108,6 +108,17 @@
   .node[data-s="quiet"] * {
     color: var(--color-text-faint);
   }
+  /* Every word of a card that can go quiet fades with its frame, over `dim` (spec 07 section 4.1,
+     run-start 1b and tool-call 2a): a word with no transition of its own takes `color` over `dim`.
+     `:where()` gives the rule no specificity, so a word's own transition still wins outside quiet.
+     The gate's checks and verdict keep `status` for their live colours; entering quiet, they fade
+     over `dim` like the rest. */
+  :where(.gate, .cx, .tool) * {
+    transition: color var(--duration-dim) var(--ease-standard);
+  }
+  .gate[data-s="quiet"] :is(.gate__checks li, .gate__v) {
+    transition: color var(--duration-dim) var(--ease-standard);
+  }
   /* The triangle of a refusal or an error (spec 07 section 3.13), in the colour of its words. */
   .ico {
     flex: none;
@@ -556,6 +567,7 @@
   .tool[data-s="denied"] b,
   .tool[data-s="denied"] code {
     color: var(--color-text-faint);
+    transition: color var(--duration-status) var(--ease-standard);
   }
   /* A status's line (the error's message, "sending", "denied") takes the caption's place, and the
      skeleton takes it while a call runs. The caption leaves the view only: it stays in the card's
