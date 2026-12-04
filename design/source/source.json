@@ -44,19 +44,19 @@
     "canvas/Tablet-welcome.dc.html": "b2382b69fe8a8d1dcf98e7d6b3c68874c9aaf804c07feb3beafc0c2c5faad804",
     "canvas/_blob/516bbaa09d7c426e9f4987348339d61f": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
     "canvas/_blob/a16b10aea273d876db796de84427137e": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
-    "canvas/assets/v19-1440.css": "09ab6eebf190247abe3e58962eb8e519857b9705779f035264a5cefa50d029c0",
-    "canvas/assets/v19-390.css": "573079d3cb691275e02ce49b03d2af42040745026ef8482fcf27cdad31551e80",
-    "canvas/assets/v19-820.css": "46fc74a17a2b75124176421494bfa40a9ad9add2e6887c0d0c1714805230cffc",
+    "canvas/assets/v19-1440.css": "58375a3424e2792b716449c4bf1d7837e391e809b75b73e66af518b752caa771",
+    "canvas/assets/v19-390.css": "0dd6cfdb19d18b3bb18ba4b13494cd850172a7c397f541f92c6084ba21af542d",
+    "canvas/assets/v19-820.css": "d93342f6818bf030d15ae261cf4ebe72cab3ad636b99620c5f310cdfdae4d287",
     "canvas/canvas.json": "2ad03aa848ba604084f27869bbbbe4bb79410bd175707d6959c459583e4f78c1",
-    "canvas/ds/agent-giorgi-v19/tokens.json": "0a1ffec7fdec52bc2f9f5f600718a91f4601a092eb7eac5ff88e8ba7d64de865",
+    "canvas/ds/agent-giorgi-v19/tokens.json": "f9557629b40d0a6637e3607728ab9578baf5683a252d66c8b624de02653b488a",
     "canvas/support.js": "7b8f5628bd01794c11723b327302ac3fbb59b225ec44a6eb1e18b5c9c167f519",
-    "design-system/README.md": "6d988e1f973cc0f42a07285ef7905ad82fbcbe3064af2602d194a4b21f30f435",
+    "design-system/README.md": "872e435714ac50451a91bbd71393fc43ba46448e653003a2ccce4d9a80b32e7d",
     "design-system/components/Cover/preview.html": "f0dfa360af47f1329e4db46e54869c059871cc8aff0168702e7792e1692b7867",
     "design-system/design-system.json": "240979aabbe7842c27a52da47457e1d64d31caf29c35bab27a91e5b4ab5f6cec",
     "design-system/fonts/Geist-Variable.woff2": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
     "design-system/fonts/GeistMono-Variable.woff2": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
     "design-system/fonts/OFL.txt": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
-    "design-system/motion.md": "952f94c1112fdd6d5df3513227d3c6f6cd37e9d2b3030ed48bd217e1ee6eda79",
-    "design-system/tokens.json": "0a1ffec7fdec52bc2f9f5f600718a91f4601a092eb7eac5ff88e8ba7d64de865"
+    "design-system/motion.md": "c87c9c6f4a7d131fd1733d58456983dce8006434d5c29e5c494d87bf6cebe780",
+    "design-system/tokens.json": "f9557629b40d0a6637e3607728ab9578baf5683a252d66c8b624de02653b488a"
   }
 }
