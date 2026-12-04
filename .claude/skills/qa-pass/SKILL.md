@@ -205,7 +205,7 @@ Interactive check 4, feel (spec 09 §4), on the local test build. One clip per f
 - **`mcp-skills`** has no chip either: it plays only from the MCP tab's **Replay an MCP call** (`McpReplay`). Open the tab (`#tab-mcp`), then press `#panel-mcp .btns button`. That clip *is* the MCP replay clip: record it once per width, not again as a separate clip.
 
 ```bash
-# not run in U-14 (no ffmpeg on PATH); the syntax is the pinned agent-browser's documentation
+# not run yet (U-14 had no ffmpeg on PATH); the syntax is the pinned agent-browser's documentation
 $AB set viewport 1440 900
 $AB open "$LOCAL/?state=idle"
 $AB record start "$OUT/videos/<query>-1440.webm" --fps 60 --cursor
@@ -216,7 +216,7 @@ $AB record stop
 
 Also one clip of the boot (open `$LOCAL/` in a fresh session; the boot runs once per tab). `record start` captures the page already open, so open it first. 60 fps because this is motion work.
 
-`agent-browser record` needs `ffmpeg` on `PATH`; `corepack pnpm exec agent-browser doctor` says whether it is there. It was not on this machine in U-14, and nothing is installed for the pass. What U-14 used instead: a short Node script with Playwright's own `recordVideo` (`browser.newContext({ recordVideo: { dir, size } })`, then `page.video().path()` after `context.close()`), which uses the ffmpeg Playwright already keeps in `~/Library/Caches/ms-playwright/ffmpeg-*`. Its frame rate is Playwright's fixed rate (about 25 fps), not 60: say so beside the clips.
+`agent-browser record` needs `ffmpeg` on `PATH`; `corepack pnpm exec agent-browser doctor` says whether it is there. It was not on this machine in U-14, and nothing is installed for the pass. Since 2026-12-05 it is: `doctor` reports ffmpeg 9.1 at `/opt/homebrew/bin/ffmpeg` with the `.webm` and `.mp4` encoders, so the commands above should now run at 60 fps; no clip has been recorded with them yet, so the first pass that does fixes what is wrong here. If `doctor` says it is missing, use what U-14 used instead: a short Node script with Playwright's own `recordVideo` (`browser.newContext({ recordVideo: { dir, size } })`, then `page.video().path()` after `context.close()`), which uses the ffmpeg Playwright already keeps in `~/Library/Caches/ms-playwright/ffmpeg-*`. Its frame rate is Playwright's fixed rate (about 25 fps), not 60: say so beside the clips.
 
 Clips are evidence, not a verdict: "recorded, awaiting the owner" until the owner answers.
 
@@ -225,11 +225,11 @@ Clips are evidence, not a verdict: "recorded, awaiting the owner" until the owne
 `/code-review high` over the milestone's whole diff. The base is the **previous milestone tag**:
 
 ```bash
-git tag --list '*-done'                  # the owner creates these after each accepted pass
-git log --oneline <previous>-done..HEAD  # confirm the range is this milestone
+git tag --list 'milestone/*'                     # the owner creates these after each accepted pass (spec 10 §8)
+git log --oneline milestone/<previous>..HEAD     # confirm the range is this milestone
 ```
 
-Then `/code-review high <previous>-done..HEAD`. High, not max or ultra: those cost much more and the owner has not asked for them. If no tag exists yet — the first pass — the base is the **parent of the milestone's first commit** (`git rev-parse <first>^`), so the range starts with that commit; say in the report which range was reviewed. Find the first commit from the batch merges: `git log --first-parent --oneline origin/main`, then each batch pull request's `Closes #<n>` lines (`gh pr view <n> --json body`) name the tasks it carried. Where that batch also carried another milestone's task, its own commits may be left out with `^<sha>`, and the report says so. For U: the first commit is U-1's `5f80e8c`, its parent `ff9bc12`, so the range is `ff9bc12..2d7554b`. U-14 reviewed `ef8f872..2d7554b`, which is that range less `ef8f872`, B-5's commit, carried in the same batch b-4 (`ff9bc12..2d7554b ^ef8f872`).
+Then `/code-review high milestone/<previous>..HEAD`. High, not max or ultra: those cost much more and the owner has not asked for them. If no tag exists yet — the first pass — the base is the **parent of the milestone's first commit** (`git rev-parse <first>^`), so the range starts with that commit; say in the report which range was reviewed. Find the first commit from the batch merges: `git log --first-parent --oneline origin/main`, then each batch pull request's `Closes #<n>` lines (`gh pr view <n> --json body`) name the tasks it carried. Where that batch also carried another milestone's task, its own commits may be left out with `^<sha>`, and the report says so. For U: the first commit is U-1's `5f80e8c`, its parent `ff9bc12`, so the range is `ff9bc12..2d7554b`. U-14 reviewed `ef8f872..2d7554b`, which is that range less `ef8f872`, B-5's commit, carried in the same batch b-4 (`ff9bc12..2d7554b ^ef8f872`).
 
 The review comes back with its findings unverified. Before filing, read each in the code and reproduce what can be reproduced in the browser; the issue says which were reproduced and which are read only.
 
@@ -254,7 +254,7 @@ Commit <sha> · local test build `NEXT_PUBLIC_E2E=1` · preview <url> (or the su
 
 The milestone-level pass of `docs/specs/09-quality-and-testing.md` §8: all 24 boards and
 `/e2e/states`, their interactions, accessibility and the keyboard, performance, an exploratory
-session, clips, and `/code-review high` over `<previous>-done..HEAD`. <n> findings, each filed.
+session, clips, and `/code-review high` over `milestone/<previous>..HEAD`. <n> findings, each filed.
 
 **How it was verified**
 

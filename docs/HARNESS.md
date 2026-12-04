@@ -9,15 +9,15 @@ The harness has one job: a session that opens this repository cold should be abl
 | Component | What it is for | How it is wired | Status |
 |---|---|---|---|
 | `AGENTS.md` (+ `CLAUDE.md` importing it) | Session start and end routine, the never-broken rules, the "newer than training data" table | Repository root. Kept under about 100 lines; detail lives in `docs/` | Drafted |
-| Next.js bundled docs | Version-exact Next.js 16 documentation | `node_modules/next/dist/docs/`; `next dev` adds its own block to `AGENTS.md` | After scaffold |
+| Next.js bundled docs | Version-exact Next.js 16 documentation | `node_modules/next/dist/docs/`; `next dev` adds its own block to `AGENTS.md` | In use |
 | Context7 | Current docs for AI SDK 7, `mcp-handler`, `motion`, Zod, Tailwind, Zustand | `.mcp.json`, hosted endpoint, no key needed for light use | Drafted |
 | next-devtools MCP | Build errors, runtime errors, routes and logs from the running dev server | `.mcp.json`, `next-devtools-mcp` pinned to 0.4.0 | Drafted |
-| agent-browser | Drive the app: snapshot, click, screenshot, `diff url`, `diff screenshot`, `set media reduced-motion`, `record`, `react renders`, `vitals`, `a11y` | Dev dependency, called as `pnpm exec agent-browser`. Its skills ship inside the CLI (`skills get core --full`, `skills get dogfood`) | After scaffold |
+| agent-browser | Drive the app: snapshot, click, screenshot, `diff url`, `diff screenshot`, `set media reduced-motion`, `record`, `react renders`, `vitals`, `a11y` | Dev dependency, called as `corepack pnpm exec agent-browser`. Its skills ship inside the CLI (`skills get core --full`, `skills get dogfood`). `record` needs `ffmpeg`: 9.1 from Homebrew is installed (its `doctor` passes, 2026-12-05) | In use |
 | Preview pane | The owner watches the same dev server the session uses | `.claude/launch.json` | Drafted |
 | Vercel skills | React and Next.js performance rules, composition patterns, web interface guidelines, BotID, CDN caching | Vendored into `.claude/skills/`, pinned in `skills-lock.json`, provenance in `.claude/skills/SOURCES.md` (section 3) | Done |
-| Vercel platform | Deployments, logs, environment variables | Vercel CLI as `pnpm dlx vercel` after the owner's `vercel login`; the GitHub integration builds previews | Waiting on owner |
-| Project skills | `design-check` (compare a region with its board), `qa-pass` (the milestone deep pass) | `.claude/skills/`. Both were written for the graph design and are being rewritten for v18: `design-check` in B-6, with the 24 boards, and `qa-pass` in W-7. Until then neither is followed as written | Being rewritten |
-| Git hooks | Format and lint staged files on commit; type-check and secret scan on push (spec 00 §1) | `lefthook.yml`, installed by `prepare`; never install from a temporary worktree (spec 10 §2) | After B-2 |
+| Vercel platform | Deployments, logs, environment variables | Vercel CLI as `pnpm dlx vercel` after the owner's `vercel login`; the GitHub integration builds previews | The integration deploys (its `Vercel` status is on every commit of `main`); the CLI waits on the owner |
+| Project skills | `design-check` (compare a region with its board), `qa-pass` (the milestone deep pass) | `.claude/skills/`. Both were rewritten for v18: `design-check` in B-6, with the 24 boards (its `agent-browser` commands are not yet run against a v19 page, and it says so), and `qa-pass`, run and corrected by U-14; W-7 brings it in line with the final board | In use |
+| Git hooks | Format and lint staged files on commit; type-check and secret scan on push (spec 00 §1) | `lefthook.yml`, installed by `prepare` from the main checkout; a worktree installs with `--ignore-scripts` before its first commit (spec 10 §2) | In use |
 | `.claude/settings.json` | Deny rules only: sessions cannot read `.env`, `.env.local`, `.env.*.local` | Repository | Drafted |
 
 ## 2. Which tool answers which question
@@ -25,7 +25,7 @@ The harness has one job: a session that opens this repository cold should be abl
 - "What is the current API for X?" Next.js: the bundled docs. Everything else: Context7 with the installed major as `version`. If Context7 has no index for that major, read the package's own `README`, `CHANGELOG` and types.
 - "Why is the dev server failing?" next-devtools MCP first, then the terminal.
 - "Does it look and behave right?" agent-browser against `pnpm dev` for a quick look; the Playwright suites for anything that must stay true (step 6).
-- "Does it match the design?" The `design-check` skill (step 5).
+- "Does it match the design?" `pnpm test:design --board <id>` (the suite, spec 08), and the `design-check` skill for what the suite does not read (step 5).
 - "Is it deployed and healthy?" Vercel CLI.
 
 ## 3. Vendored skills
