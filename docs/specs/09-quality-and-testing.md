@@ -31,7 +31,7 @@ lefthook (spec 00 §1) runs `format` and `lint` on staged files and the two desi
 | `static`: workflow rules, lint, format check, type-check, secrets, `check:rules` | CI, every push, required | about 1 min |
 | `test`: `pnpm test` — unit and contract tests, the rule fixtures, trace validation | CI, every push, required | about 1 min |
 | `browser`: `pnpm build`, then the browser smoke (`pnpm test:e2e`) and the byte budget read from that build | CI, every push | at most 3 min |
-| the touched design boards, `pnpm test:design --board <id>` | local, the author; CI's `browser` job once spec 08 §5.6's timing exists | at most 2 min a board |
+| the touched design boards, `pnpm test:design --board <id>` | local, the author; CI's `browser` job once a `.github/` task wires it in (#207; spec 08 §5.6's timing exists since #151) | at most 2 min a board |
 | job overhead: checkout, Node, `pnpm install --frozen-lockfile`, the build, the Chromium download | CI | not counted: paid per job, and no cap on it would be honest |
 
 **"About a minute" is the owner's preference and an allocation, not a measurement.** No job has run against application code since the restart. B-2 records the first real figures in its session log and here; if `static` or `test` grows past about two minutes, the cut is named in spec 10, not made silently.
@@ -275,14 +275,14 @@ The playbook is `.claude/skills/qa-pass/SKILL.md`. In outline: preconditions and
 
 Entering it needs the owner's go-ahead, the milestone's issues closed, and a preview deployment URL.
 
-The split is fixed: **state checks run against the local production build with `NEXT_PUBLIC_E2E=1`**, because the state route does not exist on a deployment. **The preview deployment is for performance, real response headers, the MCP endpoint and exploratory testing only.** U-14 follows the same split: its board checks run on the local test build, its performance and exploratory session on a preview deployment.
+The split is fixed: **state checks run against the local production build with `NEXT_PUBLIC_E2E=1`**, because the state route does not exist on a deployment. **The preview deployment is for performance, real response headers, the MCP endpoint and exploratory testing only.** U-14 follows the same split: its board checks run on the local test build, its performance and exploratory session on a preview deployment. (The preview was behind Vercel Authentication, so U-14 ran those on the production alias by a decision for that pass only; its log, `docs/log/2026-12-04-qa-u.md`, says why that was safe in milestone U.)
 
 Artefacts go in the git-ignored `qa/` folder and are never committed; the `docs/log/` entry carries the summary, the measured numbers and the evidence paths.
 
 ## How this is verified
 
-- **The pull request budget** governs check time: `static` and `test` about a minute each, the smoke at most 3 minutes inside `browser`, the touched boards at most 2 minutes a board. Setup is listed in section 1 and is outside the budget. All of these are allocations: no job has run against application code since the restart, and B-2 records the first measured figures.
+- **The pull request budget** governs check time: `static` and `test` about a minute each, the smoke at most 3 minutes inside `browser`, the touched boards at most 2 minutes a board. Setup is listed in section 1 and is outside the budget. All of these are allocations. One measurement: on `main` at `42ba0c1` (run 47435588366, 2026-12-04) `static` took 19 s and `test` 18 s, and the whole `browser` job 6 min 39 s, its two builds and the browser install included.
 - **No level below the milestone needs a deployment.** The pull request level runs against a build made with `NEXT_PUBLIC_E2E=1` and reads boards from `design/`. Only section 8 names a preview URL, and says which four things it is for.
 - **Coverage is complete by construction.** Section 7.1 has a row for each of rules 1 to 11 and 24 and points to spec 00 for 12 to 23; section 7.2 covers the 8 states at 3 widths, 24 boards, and names `/e2e/states`'s extra states; section 7.3 has a row for each member of the event union and three checks over all of it; section 7.4 covers every derived value; section 7.5 has one fixture per failing check. Every check named is a script spec 00 defines, a row of `check:rules`, a file under `tests/`, or a person in section 7.6.
 - **Renumbering.** The interactive checks are 1 wiring, 2 timing, 3 reduced motion, 4 feel. Spec 07, spec 08 and both skills use these numbers.
-- **Not yet verified.** No check in this spec has run against the v18 application: it does not exist. The collector is carried from the graph build's design, which was written against MDN's description of `getAnimations()`; whether WAAPI tickets on `offset-path` report their timing through it as expected is unverified until U-10.
+- **Run against the v18 application.** The unit and browser suites in CI on every push, the design suite locally (spec 08 §5.6), and the milestone U deep pass (U-14, `docs/log/2026-12-04-qa-u.md`). The collector reads the WAAPI tickets on `offset-path` and their timing in Chromium (`tests/e2e/motion.spec.ts`, U-10); Safari and Firefox have run none of it.

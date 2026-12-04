@@ -307,7 +307,7 @@ dispatchContact(request: ContactRequest, meta: { requestId: string }): Promise<C
 2. Parse the body with `ContactRequestSchema`; a failure is a 400 with the field.
 3. Call `dispatchContact` and answer `ContactResponseSchema`: 200 for `sent` and `mocked`, 400 for a validation `refused`, 502 for a provider `refused`, 503 for "contact is not configured".
 
-The form submits with `fetch`, not a plain `<form action>`, because BotID needs a `fetch` or XHR request (spec 03). In development `checkBotId()` always returns not-a-bot; that is the only local behaviour Vercel documents, so tests that need the handler's logic mock the module.
+The form submits with `fetch`, not a plain `<form action>`, because BotID needs a `fetch` or XHR request (spec 03). The board's card leaves its mock with one change, in `Board`: `contactTarget={CONTACT_PATH}` in every build (spec 03 §8.4, D-057, D-059 item 2); `postContact` is already the only sender in the browser. In development `checkBotId()` always returns not-a-bot; that is the only local behaviour Vercel documents, so tests that need the handler's logic mock the module.
 
 S-5's "done when": a local approve delivers to the owner's inbox; a body with a `to` field is rejected by the strict schema; and nothing but `/api/contact` can reach `dispatchContact` (section 11, finding R2).
 

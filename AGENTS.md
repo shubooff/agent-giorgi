@@ -21,11 +21,11 @@ The work spans many sessions. **`docs/` is the source of truth for what to build
 
 ## Issues and the project
 
-Every issue is in the user-owned GitHub Project at <https://github.com/users/shubooff/projects/4>. The field values live in `tools/project.json`, which both tools read, and that file is the one source: **Status** (Backlog, Todo, In progress, In review, Done), **Kind** (Task, Design, Owner, Chore, Bug), **Area** (App, Agent, Design, Content, Docs, CI, Hosting). `docs/ROADMAP.md` lists the same Kind and Area values, and `Bug` is among them (it is the kind a finding filed outside the roadmap takes). The milestone is the phase. The labels in use are `needs-owner`, `bug` and `skip-review`.
+Every issue is in the user-owned GitHub Project at <https://github.com/users/shubooff/projects/4>. The field values live in `tools/project.json`, which both tools read, and that file is the one source: **Status** (Backlog, Todo, In progress, In review, Done), **Kind** (Task, Design, Owner, Chore, Bug), **Area** (App, Agent, Design, Content, Docs, CI, Hosting), **Origin** (`Roadmap`: a task of `docs/ROADMAP.md`, titled `<ID> · <title>`, set by the sync tool; `Found`: filed during the work — a bug, a review or QA finding, a follow-up). `docs/ROADMAP.md` lists the same Kind and Area values, and `Bug` is among them (it is the kind a finding filed outside the roadmap takes). The milestone is the phase. The labels in use are `needs-owner`, `bug` and `skip-review`. The project has three views: **All issues**; **Milestones**, filtered `origin:Roadmap` and grouped by milestone; **Bugs and found issues**, filtered `origin:Found`.
 
 - Starting a task: set its issue to **In progress**. Opening its pull request: **In review**.
-- **Done** is set by the project's workflows ("Item closed", "Pull request merged") when the issue closes or the pull request merges. Never set it by hand or from a script. The owner switches those workflows on (B-7).
-- A bug or gap found and not fixed in this session: open the issue, then add it to the project with its Kind and Area, and Status **Todo** when it belongs to the current milestone, otherwise **Backlog**.
+- **Done** is set by the project's workflows ("Item closed", "Pull request merged") when the issue closes or the pull request merges. Never set it by hand or from a script. Both workflows are on: closed issues reach Done by themselves.
+- A bug or gap found and not fixed in this session: open the issue, then add it to the project with its Kind, its Area and `--origin Found`, and Status **Todo** when it belongs to the current milestone, otherwise **Backlog**.
 - New roadmap tasks: change `docs/ROADMAP.md`, then run the sync tool below. A task session does not run it. Task IDs use the letters B, U, S, W and Y only: the sync tool matches issues by ID in any state, and the old plan's letters belong to closed issues (D-033).
 - Code from the old graph build lives only under the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). A port task copies a module from a tag, adapts it to the current spec and brings its tests; nothing is merged from a tag as a whole.
 
@@ -105,15 +105,15 @@ The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On t
 
 The hooks (lefthook, spec 00 §1): **pre-commit** runs `format` and `lint` on the staged files plus `design:source --check` and `design:tokens --check`; **pre-push** runs `typecheck` and `check:secrets`.
 
-- `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
+- `python3 tools/project_item.py <issue> --status "In progress" [--kind Task] [--area CI] [--origin Found]` — add an issue to the project and set its fields. `Done` is refused on purpose. `gh` needs the `project` scope.
 - `python3 tools/sync_roadmap_issues.py` — create issues for new roadmap tasks and update changed ones from `docs/ROADMAP.md`. It never closes or reopens an issue. Run it only when the roadmap itself changed.
 - `ruby .github/check-workflows.rb` — check the CI and review workflows against `docs/specs/10-workflow.md`. Needs nothing installed; CI runs it too. `--online` also checks each pinned action SHA against its tag.
 
 ## Environment notes for this machine
 
 - macOS on Apple Silicon, Node 24 through nvm. Homebrew `pnpm` is 11.x; if the project pins another version in `packageManager`, call it as `corepack pnpm`.
-- The global `agent-browser` is older than the project's pin. Always use `pnpm exec agent-browser`.
-- **Git hooks.** lefthook installs the hooks from `package.json`'s `prepare` script, and `.git/hooks` is shared by every worktree of this clone, so the hooks record the path of whichever checkout ran `pnpm install` last. Only the main checkout runs a plain `corepack pnpm install`. **Worktrees and other sessions install with `corepack pnpm install --ignore-scripts`**, so they never re-point the shared hooks. If a commit fails with "Can't find lefthook in PATH", run `corepack pnpm install` again in the main checkout. A branch cut from a commit without `package.json` (anything before B-2 reaches it) cannot run the hooks; commit there with `LEFTHOOK=0` and say so in the pull request.
+- The global `agent-browser` is older than the project's pin. Always use the project's copy, `pnpm exec agent-browser` (the Homebrew pnpm switches itself to the pinned version, so `corepack pnpm exec` is the same), never the global one. `ffmpeg` (9.1, Homebrew) is installed, so its `record` can run.
+- **Git hooks.** lefthook installs the hooks from `package.json`'s `prepare` script, and `.git/hooks` is shared by every worktree of this clone, so the hooks record the path of whichever checkout ran `pnpm install` last. Only the main checkout runs a plain `corepack pnpm install`. **Worktrees and other sessions install with `corepack pnpm install --ignore-scripts`**, so they never re-point the shared hooks, and a worktree does it **before its first commit or push**: the hooks were re-pointed twice in the week of 2026-12-01 by worktrees that had not, reportedly by the hooks' `corepack pnpm` jobs starting a plain install there (reported, not reproduced). If a commit fails with "Can't find lefthook in PATH", run `corepack pnpm install` again in the main checkout. A branch cut from a commit without `package.json` (anything before B-2 reaches it) cannot run the hooks; commit there with `LEFTHOOK=0` and say so in the pull request.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
