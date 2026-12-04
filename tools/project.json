@@ -11,7 +11,8 @@
   "fields": {
     "Status": ["Backlog", "Todo", "In progress", "In review", "Done"],
     "Kind": ["Task", "Design", "Owner", "Chore", "Bug"],
-    "Area": ["App", "Agent", "Design", "Content", "Docs", "CI", "Hosting"]
+    "Area": ["App", "Agent", "Design", "Content", "Docs", "CI", "Hosting"],
+    "Origin": ["Roadmap", "Found"]
   },
   "never_set_status": ["Done"],
   "kind_labels": {

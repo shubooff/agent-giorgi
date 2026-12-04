@@ -7,8 +7,9 @@ it creates the issues that are missing and updates title, body, milestone and th
 label when the roadmap changed.
 
 Each issue is also added to the GitHub Project (see tools/project.json) with its Kind and Area
-set from the roadmap. Status is only written when the item has none yet — Todo for the tasks of
-the first milestone (`M0 — Foundations`), Backlog for the rest — so a status moved by hand or by
+set from the roadmap and its Origin set to `Roadmap` (issues filed during the work carry `Found`,
+set by tools/project_item.py). Status is only written when the item has none yet — Todo for the
+tasks of the roadmap's first milestone, Backlog for the rest — so a status moved by hand or by
 a session is never reset. Status is never set to Done: in a project with the auto-close workflow
 on, Done closes the issue.
 
@@ -34,6 +35,7 @@ OWNER, NAME = REPO.split("/")
 PROJECT = CONFIG["project"]
 NEVER_STATUS = set(CONFIG.get("never_set_status", ["Done"]))
 KIND_LABELS = CONFIG.get("kind_labels", {})
+ROADMAP_ORIGIN = "Roadmap"                # the Origin option of a roadmap task's item
 DASH = "—"
 SEP = " · "
 
@@ -171,7 +173,7 @@ def project_fields():
 
 
 def project_items(project_id):
-    """{issue number: {"item": item id, "Status": name|None, "Kind": …, "Area": …}}."""
+    """{issue number: {"item": item id, "Status": name|None, "Kind": …, "Area": …, "Origin": …}}."""
     items, cursor = {}, None
     while True:
         d = gql("""query($p: ID!, $after: String) { node(id: $p) { ... on ProjectV2 {
@@ -182,6 +184,8 @@ def project_items(project_id):
               Kind: fieldValueByName(name: "Kind") {
                 ... on ProjectV2ItemFieldSingleSelectValue { name } }
               Area: fieldValueByName(name: "Area") {
+                ... on ProjectV2ItemFieldSingleSelectValue { name } }
+              Origin: fieldValueByName(name: "Origin") {
                 ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } }""",
                 **({"p": project_id, "after": cursor} if cursor else {"p": project_id}))
         page = ((d or {}).get("node") or {}).get("items")
@@ -191,7 +195,8 @@ def project_items(project_id):
             num = ((n.get("content") or {}) or {}).get("number")
             if num:
                 items[num] = {"item": n["id"],
-                              **{f: (n.get(f) or {}).get("name") for f in ("Status", "Kind", "Area")}}
+                              **{f: (n.get(f) or {}).get("name")
+                                 for f in ("Status", "Kind", "Area", "Origin")}}
         if not page["pageInfo"]["hasNextPage"]:
             return items
         cursor = page["pageInfo"]["endCursor"]
@@ -220,7 +225,7 @@ def set_field(project_id, item_id, field, value, number):
 
 
 def sync_project(tasks, issues, first_milestone):
-    """Add every task's issue to the project and set Kind, Area and (when unset) Status.
+    """Add every task's issue to the project and set Kind, Area, Origin and (when unset) Status.
 
     Returns the number of project changes made (or that would be made under --dry).
     """
@@ -228,7 +233,7 @@ def sync_project(tasks, issues, first_milestone):
     if not state:
         return 0
     project_id, fields = state
-    missing = [f for f in ("Status", "Kind", "Area") if f not in fields]
+    missing = [f for f in ("Status", "Kind", "Area", "Origin") if f not in fields]
     if missing:
         print(f"warning: the project has no single-select field(s) {', '.join(missing)}")
     items = project_items(project_id)
@@ -245,6 +250,8 @@ def sync_project(tasks, issues, first_milestone):
             want["Kind"] = task["kind"]
         if "Area" in fields and task["areas"]:
             want["Area"] = task["areas"][0]      # the single-select takes the first area
+        if "Origin" in fields:
+            want["Origin"] = ROADMAP_ORIGIN       # every task of the roadmap is Roadmap
         status = wanted_status(task, first_milestone)
         if status in NEVER_STATUS:
             print(f"  refusing to set Status {status!r} on #{number}")
@@ -263,7 +270,8 @@ def sync_project(tasks, issues, first_milestone):
             if not item_id:
                 print(f"  warning: #{number} could not be added to the project")
                 continue
-            item = {"item": item_id, "Status": None, "Kind": None, "Area": None}
+            item = {"item": item_id, "Status": None, "Kind": None, "Area": None,
+                    "Origin": None}
             items[number] = item
             for name, value in plan.items():
                 if set_field(project_id, item_id, fields[name], value, number):
@@ -282,7 +290,8 @@ def sync_project(tasks, issues, first_milestone):
             time.sleep(0.4)
             continue
 
-        # Already in the project: keep Kind and Area in step, set Status only when it has none.
+        # Already in the project: keep Kind, Area and Origin in step, set Status only when it
+        # has none.
         todo = {k: v for k, v in want.items() if item.get(k) != v}
         if status and "Status" in fields and not item.get("Status"):
             todo["Status"] = status

@@ -5,7 +5,7 @@ Adds the issue to the project when it is not there yet (adding twice is harmless
 only the fields given, by option name.
 
 Usage:  python3 tools/project_item.py 12 --status "In review"
-        python3 tools/project_item.py 13 --status Todo --kind Bug --area App
+        python3 tools/project_item.py 13 --status Todo --kind Bug --area App --origin Found
         python3 tools/project_item.py 14 --area App,Agent     # the first area is used
 """
 import argparse
@@ -28,6 +28,9 @@ parser.add_argument("--status", choices=STATUS_CHOICES,
 parser.add_argument("--kind", choices=FIELDS["Kind"])
 parser.add_argument("--area", help="comma-separated; the single-select takes the first: "
                                    + ", ".join(FIELDS["Area"]))
+parser.add_argument("--origin", choices=FIELDS["Origin"],
+                    help="Roadmap: a task of the roadmap (the sync tool sets it); "
+                         "Found: filed during the work (a bug, a finding, a follow-up)")
 a = parser.parse_args()
 
 wanted = {}
@@ -39,6 +42,8 @@ if a.area:
     areas = [x.strip() for x in a.area.split(",") if x.strip()]
     if areas:
         wanted["Area"] = areas[0]
+if a.origin:
+    wanted["Origin"] = a.origin
 
 if wanted.get("Status") in NEVER_STATUS:
     sys.exit(f"refusing to set Status {wanted['Status']!r}")
