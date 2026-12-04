@@ -160,17 +160,17 @@ export function compareBoardRegion(
 
 /**
  * The waiver check of spec 08 section 4.3 over the regions that ran: a waiver the suite cannot
- * read (no `match`) fails, and so does a stale one, whose selector matched no drawn element of
- * its region on either side. A waiver that matched elements but absorbed no difference is a note.
- * The roles the page adds that hold on the board are checked too (D-059).
+ * read (no `match`) fails, so does a stale one, whose selector matched no drawn element of its
+ * region on either side, and so does an unused one, which matched elements but absorbed no
+ * difference: it would stand ready to absorb a regression in the property it names (D-059). The
+ * roles the page adds that hold on the board are checked the same way.
  */
 export function checkWaivers(
   board: Board,
   reports: readonly RegionReport[],
   table: readonly AddedRole[] = ROLES_THE_PAGE_ADDS,
-): { failures: string[]; notes: string[] } {
+): { failures: string[] } {
   const failures: string[] = [];
-  const notes: string[] = [];
   const ran = new Map(reports.map((r) => [r.region.region, r]));
   for (const { waiver, index } of waiversAt(board)) {
     const report = ran.get(waiver.region);
@@ -186,7 +186,7 @@ export function checkWaivers(
     if (count === 0)
       failures.push(`${label}  is stale: "${waiver.match.selector}" matches no drawn element`);
     else if (absorbed === 0)
-      notes.push(`${label}  matches ${count} elements and absorbs no difference`);
+      failures.push(`${label}  matches ${count} elements and absorbs no difference`);
   }
   // The roles the page adds are checked the same way (D-059): an entry that holds on this board and
   // matches no drawn page element of its region is stale, and one that excuses no pair is unused.
@@ -201,7 +201,7 @@ export function checkWaivers(
     else if (uses === 0)
       failures.push(`${label}  matches ${count} elements and excuses no role on this board`);
   }
-  return { failures, notes };
+  return { failures };
 }
 
 /**

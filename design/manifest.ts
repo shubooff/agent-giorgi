@@ -91,7 +91,10 @@
 // entry). `hidden` and `textFromRun` are kept per region name below. The run found two
 // accessibility failures, filed as #176 and #177; the regions they touch are enforced for check 5.1
 // and only their axe run is expected to fail with them (`axeWaits`, D-059). Three new waivers
-// (D-058) name what earlier comparisons did not.
+// (D-058) name what earlier comparisons did not. The review of batch b-12 made a waiver that
+// absorbs nothing fail like a stale one (D-059): the held boot frame's opacity waiver is gone, since
+// animations are held at their start, the trace totals' waiver holds at 390 only, and the phone
+// answer and trace boards' `#4` bar waives its padding only.
 
 export type BoardState =
   | "boot"
@@ -543,16 +546,6 @@ const UNTAGGED: readonly Waiver[] = [
   },
 ];
 
-const BOOT_MARK_STILL: Waiver = {
-  region: "boot",
-  element: ".boot__id .mark",
-  property: "opacity",
-  reason:
-    "the board was captured mid-blink (0.3); the held frame runs no animation (spec 03 section 9.2), so the mark is at 1",
-  match: { selector: ".boot__id .mark", properties: ["opacity"] },
-  ...U11_WAIVER,
-};
-
 /**
  * U-15's waivers (D-054). The boot boards were drawn before the owner brought colour back to the
  * boot: on them every value is text-primary and the mark is the text colour. The page colours each
@@ -649,13 +642,14 @@ const TRACE_RUN_TEXT: readonly Waiver[] = [
   },
   {
     region: "drawer",
-    element: "#panel-trace .totals and its cells; at 390 section.drawer and .drawer__b",
-    property: "y; at 390 height",
+    element: "#panel-trace .totals and its cells, section.drawer and .drawer__b, at 390",
+    property: "y, height and presence",
     reason:
-      "the totals follow the taller JSON, and at 390 the drawer in the page flow grows with its panel and pushes the totals below the board's height",
+      "at 390 the drawer in the page flow grows with the taller JSON and pushes the totals below the board's height; at 1440 and 820 nothing it names differs, so it holds at 390 only (D-059)",
     match: {
       selector: "#panel-trace .totals, #panel-trace .totals *, .drawer, .drawer__b",
       properties: ["y", "height", "presence"],
+      widths: [390],
     },
     approvedBy: "Claude under D-051 (delegated by the owner, D-037)",
     approvedOn: "2026-12-04",
@@ -667,9 +661,12 @@ const TRACE_RUN_TEXT: readonly Waiver[] = [
  * the board's 12 px of padding is drawn narrower than the board draws it (v18's padding widens it).
  * Each such bar of a board is waived for its width and its padding; the choice is meant to last.
  */
-function shortBars(names: readonly string[]): readonly Waiver[] {
+function shortBars(
+  names: readonly string[],
+  properties: readonly ("width" | "padding")[] = ["width", "padding"],
+): readonly Waiver[] {
   return names.flatMap((name) =>
-    (["width", "padding"] as const).map((property) => ({
+    properties.map((property) => ({
       region: "timeline" as const,
       element: `img "${name}"`,
       property,
@@ -850,7 +847,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
+    waived: [...BOOT_COLOURS],
   },
   {
     id: "idle@1440",
@@ -1036,7 +1033,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
+    waived: [...BOOT_COLOURS],
   },
   {
     id: "idle@820",
@@ -1229,7 +1226,7 @@ export const boards: readonly Board[] = [
       enforced("boot"), // U-11 compared it (D-048)
     ],
     interactions: [],
-    waived: [BOOT_MARK_STILL, ...BOOT_COLOURS],
+    waived: [...BOOT_COLOURS],
   },
   {
     id: "idle@390",
@@ -1333,7 +1330,8 @@ export const boards: readonly Board[] = [
     waived: [
       PHONE_PLACEHOLDER,
       ...U2_WAIVERS,
-      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"]),
+      // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
+      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
       ANSWER_CARD_TEXT_HEIGHT_390,
       ANSWER_CARD_TEXT_Y_390,
@@ -1363,7 +1361,8 @@ export const boards: readonly Board[] = [
     waived: [
       PHONE_PLACEHOLDER,
       ...U2_WAIVERS,
-      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"]),
+      // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
+      ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
       ...TRACE_RUN_TEXT,
     ],

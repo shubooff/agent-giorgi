@@ -116,11 +116,7 @@ for (const board of selected) {
       } else {
         test(planned.title, async ({ browser, baseURL }) => {
           const reports = await reportsOf(browser, board, baseURL ?? "");
-          const { failures, notes } = checkWaivers(board, reports);
-          for (const note of notes) {
-            test.info().annotations.push({ type: "note", description: note });
-            console.log(`note: ${note}`);
-          }
+          const { failures } = checkWaivers(board, reports);
           expect(failures, failures.join("\n")).toEqual([]);
         });
       }

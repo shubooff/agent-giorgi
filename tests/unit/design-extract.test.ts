@@ -357,7 +357,7 @@ describe("the manifest's waivers", () => {
     expect(who(at("idle@820"))).toBe(false);
   });
 
-  it("fails a stale waiver and one without a match, and notes one that absorbs nothing", () => {
+  it("fails a stale waiver, one without a match, and one that absorbs nothing (review of b-12, ruling a)", () => {
     const base = boards.find((b) => b.id === "answer@1440");
     if (!base) throw new Error("answer@1440");
     const drawer = base.regions.find((r) => r.region === "drawer");
@@ -401,11 +401,11 @@ describe("the manifest's waivers", () => {
       { board: [region(elements)], page: [region(elements)] },
       0,
     );
-    const { failures, notes } = checkWaivers(board, [report]);
-    expect(failures).toHaveLength(2);
+    const { failures } = checkWaivers(board, [report]);
+    expect(failures).toHaveLength(3);
     expect(failures[0]).toContain("is stale");
-    expect(failures[1]).toContain("has no match");
-    expect(notes).toHaveLength(1);
+    expect(failures[1]).toContain("matches 2 elements and absorbs no difference");
+    expect(failures[2]).toContain("has no match");
   });
 
   it("fails an added role that matches nothing on a board, or excuses nothing there", () => {
