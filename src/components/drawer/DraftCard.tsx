@@ -102,6 +102,7 @@ export function DraftCard(props: {
       new Promise((resolve) => {
         window.setTimeout(resolve, ms);
       }),
+    noReason: words.noReason,
   });
 
   return (

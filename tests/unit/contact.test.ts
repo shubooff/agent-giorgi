@@ -63,6 +63,7 @@ function harness(outcome: ContactOutcome, options: { sendMs?: number; holdMs?: n
       return outcome;
     },
     holdMs: options.holdMs ?? 1250,
+    noReason: words.noReason,
     wait: async (ms) => {
       waited.push(ms);
       clock += ms;
@@ -204,6 +205,67 @@ describe("approve", () => {
     await first;
     expect(posted).toHaveLength(1);
     expect(store.getState().run.dropped).toBe(0);
+  });
+
+  // #191: a send that rejects, rather than answering a failure, still ends the run. The card leaves
+  // `sending` on a tool-error that says why, measured like any answer, and approve never rejects,
+  // so the card's `void approve(...)` leaves no unhandled rejection.
+  it("turns a post that rejects into a tool-error with the error's message, after the hold", async () => {
+    const { store, deps, waited, advance } = harness({ sent: true, message: "unused" });
+    const rejecting: ApprovalDeps = {
+      ...deps,
+      post: async () => {
+        advance(300);
+        throw new TypeError("Load failed");
+      },
+    };
+    await expect(approve(rejecting, VALID)).resolves.toBe("failed");
+    expect(waited).toEqual([950]);
+    const { run } = store.getState();
+    expect(run.events.at(-1)).toMatchObject({
+      type: "tool-error",
+      seq: 10,
+      atMs: 2804,
+      durationMs: 300,
+      message: "Load failed",
+    });
+    expect(run.status).toBe("finished");
+    expect(draftView(run)).toMatchObject({ state: "failed", message: "Load failed" });
+  });
+
+  it("names no reason it was not given: a rejection without a message says the config's line", async () => {
+    for (const reason of [undefined, "boom", new Error("   ")]) {
+      const { store, deps } = harness({ sent: true, message: "unused" });
+      const rejecting: ApprovalDeps = {
+        ...deps,
+        post: () => Promise.reject(reason),
+      };
+      await expect(approve(rejecting, VALID)).resolves.toBe("failed");
+      expect(store.getState().run.events.at(-1)).toMatchObject({
+        type: "tool-error",
+        message: words.noReason,
+      });
+    }
+  });
+
+  it("a hold that rejects shows the answer at once and changes nothing in it", async () => {
+    const failing = async (): Promise<void> => {
+      throw new Error("timer gone");
+    };
+    const sent = harness({ sent: true, message: "Sent. He replies." });
+    await expect(approve({ ...sent.deps, wait: failing }, VALID)).resolves.toBe("sent");
+    expect(sent.store.getState().run.events.at(-1)).toMatchObject({
+      type: "tool-result",
+      summary: "Sent. He replies.",
+      durationMs: 200,
+    });
+    const refused = harness({ sent: false, message: "Refused." });
+    await expect(approve({ ...refused.deps, wait: failing }, VALID)).resolves.toBe("failed");
+    expect(refused.store.getState().run.events.at(-1)).toMatchObject({
+      type: "tool-error",
+      message: "Refused.",
+    });
+    expect(draftView(refused.store.getState().run)).toMatchObject({ state: "failed" });
   });
 
   it("leaves a run that replaced the approved one alone", async () => {
