@@ -63,6 +63,33 @@ async function typeForm(page: Page): Promise<void> {
   await page.keyboard.press("Tab");
 }
 
+const EMPTY: Record<keyof typeof FORM, string> = { name: "", email: "", message: "" };
+const fitChip = '[data-region="ask"] [data-chip-id="fit"]';
+
+async function expectForm(page: Page, values: Record<keyof typeof FORM, string>): Promise<void> {
+  for (const name of ["name", "email", "message"] as const) {
+    await expect(field(page, name)).toHaveValue(values[name]);
+  }
+}
+
+// From Approve and send, focused on a valid form: Tab to Deny, deny, then Start again by keyboard,
+// which replays the contact query.
+async function denyAndStartAgain(page: Page): Promise<void> {
+  await expect(page.getByRole("button", { name: words.approve })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: words.deny })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(card)).toHaveAttribute("data-approval", "denied");
+  await expect(page.getByRole("button", { name: words.again })).toBeFocused();
+  await page.keyboard.press("Enter");
+}
+
+// A chip of the ask region, by keyboard.
+async function startChip(page: Page, chip: string): Promise<void> {
+  await page.locator(chip).focus();
+  await page.keyboard.press("Enter");
+}
+
 async function intercept(page: Page, status: number, body: object): Promise<void> {
   await page.route("**/api/contact", (route) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
@@ -209,6 +236,58 @@ test.describe("the contact draft", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator(drawer)).toHaveAttribute("data-drawer", "closed");
     expect(sent).toEqual([]);
+  });
+
+  // #190: Start again's carry belongs to the replay it was made for. When that replay reaches its
+  // draft, the draft opens with the carried form; when another chip starts first, or the replay's
+  // trace fails to load, the carry is dropped, and the next contact run opens with the agent's
+  // draft (empty on the replay path), focus on the first field.
+  test("Start again's carry fills its own replay's draft, and no later one (#190)", async ({
+    page,
+  }) => {
+    // Three contact runs and fit's, each paced as a visitor sees it.
+    test.setTimeout(120_000);
+    const sent = await contactRun(page);
+    await typeForm(page);
+    await denyAndStartAgain(page);
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expectForm(page, FORM);
+    await expect(page.getByRole("button", { name: words.approve })).toBeFocused();
+
+    // Again, and this time another chip starts before the replay reaches its draft.
+    await denyAndStartAgain(page);
+    await startChip(page, fitChip);
+    // The denied run stays on the board until fit's trace has loaded and its run starts.
+    await expect(page.locator(board)).toHaveAttribute("data-run", "running");
+    await expect(page.locator(label)).toHaveText("answered", { timeout: 30_000 });
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
+    await startChip(page, contactChip);
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expectForm(page, EMPTY);
+    await expect(field(page, "name")).toBeFocused();
+    expect(sent).toEqual([]);
+  });
+
+  test("a Start again whose trace fails to load drops the carry (#190)", async ({ page }) => {
+    test.setTimeout(60_000);
+    await contactRun(page);
+    await typeForm(page);
+    await page.route("**/e2e/fixtures/contact-run", (route) =>
+      route.fulfill({ status: 500, body: "" }),
+    );
+    await denyAndStartAgain(page);
+    await expect(page.locator(board)).toHaveAttribute("data-run", "error");
+    await page.unroute("**/e2e/fixtures/contact-run");
+    await startChip(page, contactChip);
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expectForm(page, EMPTY);
+    await expect(field(page, "name")).toBeFocused();
   });
 
   test("without the test endpoint the mock answers Not sent and no request is made", async ({

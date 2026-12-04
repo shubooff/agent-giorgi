@@ -45,6 +45,15 @@ vi.mock("@/lib/replay/stage-store", () => ({
   }),
 }));
 
+// The UI store's one field the player writes: Start again's carry (#190).
+const ui = vi.hoisted(() => ({ contactCarry: null as unknown }));
+vi.mock("@/lib/ui/store", () => ({
+  useSetUi: () => (fields: { contactCarry?: unknown }) => {
+    if ("contactCarry" in fields) ui.contactCarry = fields.contactCarry;
+  },
+  useUiSnapshot: () => () => ui,
+}));
+
 vi.mock("@/components/shell/trace-meta", () => ({
   useSetTraceMeta: () => () => {},
   traceMetaOf: () => ({ kind: "sample" }),
@@ -53,7 +62,11 @@ vi.mock("@/components/shell/trace-meta", () => ({
 const { RunPlayer } = await import("@/components/replay/RunPlayer");
 
 type Play = (trace: Trace, meta: { kind: "sample" }) => Promise<string>;
-type PlayerValue = { play: Play; playQuery: (queryId: string) => void };
+type Carry = { name: string; email: string; message: string };
+type PlayerValue = {
+  play: Play;
+  playQuery: (queryId: string, options?: { carry: Carry }) => void;
+};
 
 // One long recorded gap after the first event, so a run is in a wait when it is cancelled.
 function slowTrace(): Trace {
@@ -71,6 +84,7 @@ beforeEach(() => {
   react.effects.length = 0;
   applied.length = 0;
   staged.length = 0;
+  ui.contactCarry = null;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -236,5 +250,54 @@ describe("RunPlayer.playQuery", () => {
     // Only the trace's first event: the failed load of the earlier query applied no run-error.
     expect(applied).toHaveLength(1);
     expect(applied[0]).toMatchObject({ type: "run-start" });
+  });
+});
+
+// #190: a carry belongs to the replay it was made for. Start again hands it to the start it makes;
+// every other start, and a load that fails, drops it, so no later contact run opens with it.
+describe("RunPlayer and Start again's carry (#190)", () => {
+  const carry: Carry = { name: "Carry Person", email: "carry@example.com", message: "CARRIED" };
+
+  // The store as Start again leaves it: holding the carry when its start is made.
+  function startAgain(value: PlayerValue): void {
+    ui.contactCarry = carry;
+    value.playQuery("contact", { carry });
+  }
+
+  function player(): PlayerValue {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    return element.props.value;
+  }
+
+  it("the start Start again makes writes its carry as it starts", () => {
+    player().playQuery("contact", { carry });
+    expect(ui.contactCarry).toEqual(carry);
+  });
+
+  it("another query started before the replay reaches its draft drops the carry", async () => {
+    const value = player();
+    startAgain(value);
+    value.playQuery("fit");
+    expect(ui.contactCarry).toBeNull();
+    await vi.runAllTimersAsync();
+    expect(ui.contactCarry).toBeNull();
+  });
+
+  it("a trace played in hand drops the carry, and the replay's stale load does not bring it back", async () => {
+    const value = player();
+    startAgain(value);
+    void value.play(slowTrace(), { kind: "sample" });
+    expect(ui.contactCarry).toBeNull();
+    await vi.runAllTimersAsync();
+    expect(ui.contactCarry).toBeNull();
+  });
+
+  it("a replay whose trace fails to load drops its carry with the run-error", async () => {
+    startAgain(player());
+    await vi.runAllTimersAsync();
+    expect(applied[0]).toMatchObject({ type: "run-error" });
+    expect(ui.contactCarry).toBeNull();
   });
 });

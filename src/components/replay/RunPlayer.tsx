@@ -14,6 +14,7 @@ import { viewportPacing } from "@/lib/replay/pacer";
 import { useStage } from "@/lib/replay/stage-store";
 import { type QueryFixtures, querySource } from "@/lib/replay/query-source";
 import { useApply } from "@/lib/run/store";
+import { type ContactCarry, useSetUi, useUiSnapshot } from "@/lib/ui/store";
 import { type TraceMeta, traceMetaOf, useSetTraceMeta } from "@/components/shell/trace-meta";
 import type { Trace } from "@/lib/schema";
 
@@ -23,8 +24,14 @@ import type { Trace } from "@/lib/schema";
 // writes the badge's envelope before the run starts. The controls that start runs reach it through
 // `usePlayQuery()` (the chips, the tool cards and `/whoami`, U-9) or `usePlayTrace()` (a trace in
 // hand, such as the MCP tab's recorded call).
+//
+// Every start also settles `Start again`'s carry (spec 03 section 8.3, #190): the carry belongs to
+// the replay it was made for. `playQuery(queryId, { carry })` writes it as that replay starts;
+// every other start writes null, and so does that replay's own load when it fails, so the only
+// draft card that can take it is the one its replay reaches. It is the visitor's text, kept in the
+// UI store and never in the run (rule 2).
 type Play = (trace: Trace, meta: TraceMeta) => ReturnType<Player["play"]>;
-type PlayQuery = (queryId: string) => void;
+type PlayQuery = (queryId: string, options?: { readonly carry?: ContactCarry }) => void;
 
 type RunPlayerValue = { readonly play: Play; readonly playQuery: PlayQuery };
 
@@ -38,6 +45,8 @@ export function RunPlayer(props: {
 }): ReactNode {
   const apply = useApply();
   const setMeta = useSetTraceMeta();
+  const setUi = useSetUi();
+  const getUi = useUiSnapshot();
   // The stage clock and the typing follow this player's runs only (D-053, D-056): the state route's
   // own player is instant and tells the stage nothing, so a fixture state shows no clock.
   const stage = useStage();
@@ -57,17 +66,26 @@ export function RunPlayer(props: {
     return player.play(trace);
   };
 
+  // Written only when it changes, so a start with no carry to drop writes nothing.
+  const carry = (value: ContactCarry | null): void => {
+    if (getUi().contactCarry !== value) setUi({ contactCarry: value });
+  };
+
   const play: Play = (trace, meta) => {
     tickets.take();
+    carry(null);
     setMeta(meta);
     return begin(trace);
   };
 
-  const playQuery: PlayQuery = (queryId) => {
+  const playQuery: PlayQuery = (queryId, options) => {
     const ticket = tickets.take();
+    carry(options?.carry ?? null);
     void loadTrace(queryId, querySource(props.queryFixtures)).then((loaded) => {
       if (!tickets.isLatest(ticket)) return;
       if (!loaded.ok) {
+        // The replay a carry was made for never reaches a draft.
+        carry(null);
         // Nothing plays in the query's place (D-031): the run in progress stops, and the board
         // shows the loader's message as a run of its own, with a runId from the play count, so the
         // reducer takes it after a finished run too (spec 03 section 2, D-049).
