@@ -43,7 +43,7 @@ These eighteen are the whole set, the same eighteen as before the restart. CI, t
 | `test:design` | the design suite (spec 08). `--board <id>` runs one board (`answer@1440`), `--region <name>` one region |
 | `check` | `lint` + `format:check` + `typecheck` + `test`, in that order |
 | `check:rules` | the rules script of section 4, over `src/`, `agent.config.ts`, `content/`, `docs/log/` |
-| `check:routes` | rule 19's build half: `scripts/check-no-test-routes.mjs` over a build made **without** `NEXT_PUBLIC_E2E`. `--build` makes that build first, the version module included; without it the existing `.next` is used. `--port <n>` moves the server it starts (default 3150) |
+| `check:routes` | rule 19's build half: `scripts/check-no-test-routes.mjs` over a build made **without** `NEXT_PUBLIC_E2E`. `--build` makes that build first, the version module included; without it the existing `.next` is used. `--port <n>` or `--port=<n>` moves the server it starts (default 3150); an unknown argument or a malformed port exits 2 |
 | `check:content` | validates `content/`, `agent.config.ts` and `traces/` against the schemas, and fails on any `sample: true` item (D-016). Release only (W-8), never per push |
 | `check:secrets` | gitleaks, pinned by checksum. Pre-push, and in CI's `static` job over the full history (rule 23) |
 | `design:source` | `--record` pins the approved v18 design system and boards into `design/`; `--check` fails when `design/` differs from what the manifest records (spec 08) |
@@ -69,6 +69,7 @@ scripts/
   check-content.mjs        content, config and trace validation
   check-no-test-routes.mjs check:routes (rule 19)
   server-name-leaks.mjs    what check:routes counts as a server variable leak (#194)
+  check-routes-args.mjs    check:routes' arguments
   check-secrets.mjs        gitleaks, pinned by checksum
   design-source.mjs        design:source
   design-tokens.mjs        design:tokens

@@ -23,9 +23,10 @@
 //    client module that imported it shipped the whole file, schema and `process.env` reads
 //    included (review of batch b-7, finding 9). The names come from the file's own reads, minus
 //    the `NEXT_PUBLIC_*` ones, which are public by definition. A leak, not a mention (#194): a
-//    name fails where it is code (a member or bracket read, an object or destructuring key) or
-//    where the env module's own error text is, never as words inside a string, and source maps
-//    are skipped. The shapes, measured on a real leak, are in `scripts/server-name-leaks.mjs`.
+//    name fails where it is code (a member or bracket read, an object, shorthand or destructuring
+//    key) or where the env module's own error text is, and source maps are skipped. Words inside a
+//    string pass, but for the few shapes the leak module's header names, which fail on the
+//    stricter side. The shapes, measured on a real leak, are in `scripts/server-name-leaks.mjs`.
 // 5. The built server answers 404 for each route, and `/?state=answer` serves the same page as
 //    `/`: the state route is inert without the flag. The behaviour, not the artefact.
 //
@@ -37,27 +38,27 @@
 // `--build` runs `next build` first, with the variable removed from the child's environment.
 // Without it the existing `.next` is used, which is how it runs after a build step that already
 // happened: in CI's `browser` job the unflagged `pnpm build` is already there, so this costs a
-// server start and a few requests rather than a second build. `--port <n>` moves the server it
-// starts (default 3150), for a machine where another session holds that port.
+// server start and a few requests rather than a second build. `--port <n>` or `--port=<n>` moves
+// the server it starts (default 3150), for a machine where another session holds that port. Any
+// other argument, or a malformed port, exits 2 (scripts/check-routes-args.mjs).
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { parseRouteArgs } from "./check-routes-args.mjs";
 import { ENV_MODULE_MARKER, serverNameLeaksIn, walk } from "./server-name-leaks.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const next = path.join(repoRoot, "node_modules", ".bin", "next");
 const nextDir = path.join(repoRoot, ".next");
-const build = process.argv.includes("--build");
-const portAt = process.argv.indexOf("--port");
-const port = portAt === -1 ? 3150 : Number(process.argv[portAt + 1]);
-if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-  console.error(
-    `check:routes: --port needs a port number, not ${JSON.stringify(process.argv[portAt + 1])}`,
-  );
+const parsed = parseRouteArgs(process.argv.slice(2));
+if (!parsed.ok) {
+  console.error(parsed.error);
+  console.error("usage: check:routes [--build] [--port <n> | --port=<n>]");
   process.exit(2);
 }
+const { build, port } = parsed;
 
 // Text that exists only to be looked for: a string from a test-only page that no other page holds,
 // and the folder the fixtures live in.
