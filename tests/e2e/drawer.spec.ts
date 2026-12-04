@@ -81,6 +81,56 @@ async function settled(page: Page): Promise<void> {
   );
 }
 
+const COLUMNS = ".board > :is(.ctx, .mid, .tools)";
+
+/** Waits until no transition runs inside the three columns, the drawer's `--behind` included. */
+async function columnsSettled(page: Page): Promise<void> {
+  await page.evaluate(async (sel) => {
+    const cols = [...document.querySelectorAll(sel)];
+    for (;;) {
+      const running = document
+        .getAnimations()
+        .filter(
+          (a) =>
+            a instanceof CSSTransition &&
+            cols.some((c) => c.contains((a.effect as KeyframeEffect | null)?.target ?? null)),
+        );
+      if (running.length === 0) return;
+      await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+    }
+  }, COLUMNS);
+}
+
+/** Every colour the columns paint: each element's text colour and text fill, and each element's
+ * and drawn pseudo-element's background and border colours, in document order. */
+function painted(page: Page): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const out: string[] = [];
+    let index = 0;
+    for (const column of document.querySelectorAll(sel)) {
+      for (const element of [column, ...column.querySelectorAll("*")]) {
+        index += 1;
+        for (const pseudo of [null, "::before", "::after"]) {
+          const style = getComputedStyle(element, pseudo);
+          if (pseudo !== null && style.content === "none") continue;
+          const at = `${index} ${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""}${pseudo ?? ""}`;
+          for (const property of [
+            "color",
+            "-webkit-text-fill-color",
+            "background-color",
+            "border-top-color",
+            "border-right-color",
+            "border-bottom-color",
+            "border-left-color",
+          ])
+            out.push(`${at} ${property} ${style.getPropertyValue(property)}`);
+        }
+      }
+    }
+    return out;
+  }, COLUMNS);
+}
+
 test.describe("the drawer's tablist", () => {
   test.use({ viewport: DESKTOP });
 
@@ -322,6 +372,48 @@ for (const viewport of [DESKTOP, { width: 820, height: 1180 }]) {
           expect(await effectiveOpacity(page, `[data-region="${region}"]`)).toBe(1);
         }
         expect(await effectiveOpacity(page, drawerSel)).toBe(1);
+      });
+
+      // Review of batch b-14, finding 1: an engine without `@property` (Firefox before 128, an old
+      // webview) takes `--behind` as an ordinary custom property, which never transitions. The
+      // columns declare it 0, so closed they draw exactly as with it, and open they reach the same
+      // colours.
+      test("draws the same without @property, closed and open", async ({ page }) => {
+        await page.goto("/");
+        const drawer = page.locator(drawerSel);
+        const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+        await columnsSettled(page);
+        const front = await painted(page);
+        await toggle.click();
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+        await columnsSettled(page);
+        const behind = await painted(page);
+        await toggle.click();
+        await expect(drawer).toHaveAttribute("data-drawer", "closed");
+        await columnsSettled(page);
+
+        const removed = await page.evaluate(() => {
+          let count = 0;
+          for (const sheet of document.styleSheets) {
+            for (let i = sheet.cssRules.length - 1; i >= 0; i -= 1) {
+              const rule = sheet.cssRules[i];
+              if (rule instanceof CSSPropertyRule && rule.name === "--behind") {
+                sheet.deleteRule(i);
+                count += 1;
+              }
+            }
+          }
+          return count;
+        });
+        expect(removed).toBe(1);
+        // The pointer is left where the toggle was, which over a closed drawer is a tool card's hover.
+        await page.mouse.move(0, 0);
+        await columnsSettled(page);
+        expect(await painted(page)).toEqual(front);
+        await toggle.click();
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+        await columnsSettled(page);
+        expect(await painted(page)).toEqual(behind);
       });
     });
 

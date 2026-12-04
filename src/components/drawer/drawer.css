@@ -154,7 +154,11 @@
        colour follows it exactly instead of chasing it and finishing up to a transition later; at
        rest they keep their own durations. A status that changes during those `dim` milliseconds
        switches at once. */
+    /* `--behind` is declared 0 here, not only registered so: an engine without `@property` takes
+       it as an ordinary custom property, which never transitions, and the columns then draw exactly
+       as in front while the drawer is closed (review of batch b-14, finding 1). */
     .board > :is(.ctx, .mid, .tools) {
+      --behind: 0;
       --moving: clamp(0, var(--behind) * (1 - var(--behind)) * 1e9, 1);
       --duration-fast: calc(var(--front-duration-fast) * (1 - var(--moving)));
       --duration-status: calc(var(--front-duration-status) * (1 - var(--moving)));

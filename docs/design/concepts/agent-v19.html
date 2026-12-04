@@ -260,7 +260,7 @@ button, input { font: inherit; color: inherit; }
     --front-duration-fast: var(--duration-fast); --front-duration-status: var(--duration-status); --front-duration-dim: var(--duration-dim); }
   /* while --behind is between 0 and 1 the transitions inside take no time, so each colour follows --behind exactly
      instead of chasing it and finishing a transition later; at rest they keep their own */
-  .board > .ctx, .board > .tools, .board > .mid {
+  .board > .ctx, .board > .tools, .board > .mid { --behind: 0;   /* declared, so an engine without @property draws the closed board as in front */
     --moving: clamp(0, var(--behind) * (1 - var(--behind)) * 1e9, 1);
     --duration-fast: calc(var(--front-duration-fast) * (1 - var(--moving)));
     --duration-status: calc(var(--front-duration-status) * (1 - var(--moving)));
