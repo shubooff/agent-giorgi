@@ -9,7 +9,7 @@ import {
   type ToolErrorEvent,
   type ToolResultEvent,
 } from "@/lib/schema";
-import type { ContactOutcome } from "./endpoint";
+import { type ContactOutcome, failureOf } from "./endpoint";
 
 // Spec 03 section 8.3: the one module that emits the events after `run-finish`. The draft card
 // calls `approve` and `deny`; nothing else answers an approval. Ported from
@@ -151,6 +151,8 @@ export type ApprovalDeps = {
   // call's ticket flies for this long, so the outcome is held until it has landed (D-057).
   readonly holdMs: number;
   readonly wait: (ms: number) => Promise<void>;
+  // The config's `ui.contact.noReason`: what a send that rejected without a message of its own says.
+  readonly noReason: string;
 };
 
 export type ApprovalResult = "sent" | "failed" | "denied" | "ignored";
@@ -159,6 +161,11 @@ export type ApprovalResult = "sent" | "failed" | "denied" | "ignored";
 // form; a second press while a send is in flight finds the approval sending and does nothing. The
 // outcome is applied only if the run on the board is still the one approved: a chip clicked during
 // the send started another run, which the answer must not reach.
+//
+// It never rejects (#191). A `post` that rejects instead of answering is a failure like a network
+// error, in the error's words or the config's line, measured when it rejected, so the card leaves
+// `sending` for `Not sent`. A `wait` that rejects only ends the hold: the answer is applied at once
+// and unchanged, because the hold decides when it is shown, never what it says (D-057 item 1).
 export async function approve(deps: ApprovalDeps, form: ContactForm): Promise<ApprovalResult> {
   const pending = pendingApproval(deps.getRun());
   if (pending === null) return "ignored";
@@ -167,10 +174,12 @@ export async function approve(deps: ApprovalDeps, form: ContactForm): Promise<Ap
   const decidedAt = deps.now();
   deps.apply(approvalResponseEvent(pending, true, decidedAt - deps.shownAt));
   if (deps.getRun().approval?.state !== "sending") return "ignored";
-  const outcome = await deps.post(request);
+  const outcome = await deps
+    .post(request)
+    .catch((error: unknown) => failureOf(error, deps.noReason));
   const answeredAt = deps.now();
   const releaseAt = decidedAt + deps.holdMs;
-  if (answeredAt < releaseAt) await deps.wait(releaseAt - answeredAt);
+  if (answeredAt < releaseAt) await deps.wait(releaseAt - answeredAt).catch(() => {});
   if (deps.getRun().runId !== pending.runId) return "ignored";
   deps.apply(outcomeEvent(pending, outcome, answeredAt - deps.shownAt, answeredAt - decidedAt));
   return outcome.sent ? "sent" : "failed";

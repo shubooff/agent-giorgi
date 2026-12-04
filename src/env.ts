@@ -104,13 +104,15 @@ function onFirstRead<T extends object>(keys: readonly (keyof T)[], parse: () => 
 export const e2e: boolean = process.env.NEXT_PUBLIC_E2E === "1";
 
 // The site's origin for the MCP tab's install command (D-052), read without demanding it: a build
-// takes no environment (above), and the prerendered page must not fail on it. Absent or blank, it
+// takes no environment (above), and the prerendered page must not fail on it. The value is trimmed
+// first. Absent, blank or whitespace only (a paste artefact in a hosting dashboard, #193), it
 // answers null and the tab prints no command, rather than a made-up host (rule 3; spec 06 section
-// 1: a wrong origin in a copyable snippet is worse than none). Set but not a URL, it throws, as
-// `publicEnv` does: a misconfigured deployment fails its build rather than printing it.
+// 1: a wrong origin in a copyable snippet is worse than none). Set but not a URL once trimmed, it
+// throws, as `publicEnv` does: a misconfigured deployment fails its build rather than printing it.
 export function parseSiteOrigin(value: string | undefined): string | null {
-  if (value === undefined || value === "") return null;
-  const url = new URL(parsePublicEnv({ NEXT_PUBLIC_SITE_ORIGIN: value }).NEXT_PUBLIC_SITE_ORIGIN);
+  const trimmed = value?.trim();
+  if (trimmed === undefined || trimmed === "") return null;
+  const url = new URL(parsePublicEnv({ NEXT_PUBLIC_SITE_ORIGIN: trimmed }).NEXT_PUBLIC_SITE_ORIGIN);
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error("Invalid public environment: NEXT_PUBLIC_SITE_ORIGIN must be an http(s) URL");
   }
