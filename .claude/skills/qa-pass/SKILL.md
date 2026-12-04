@@ -51,7 +51,13 @@ PORT=3311                               # not 3000 (the preview pane), 3210 or 4
 NEXT_PUBLIC_E2E=1 NEXT_PUBLIC_SITE_ORIGIN=http://127.0.0.1:$PORT corepack pnpm build
 NEXT_PUBLIC_E2E=1 node_modules/.bin/next start -p $PORT &   # run it in the background
 LOCAL=http://127.0.0.1:$PORT
-curl -s -o /dev/null -w '%{http_code}\n' "$LOCAL/e2e/states"   # 200, or it is not a flagged build
+# wait for the server to answer at all, at most 60 s: 000 means "not up yet", never "not flagged"
+for i in $(seq 60); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$LOCAL/")
+  [ "$code" != 000 ] && break; sleep 1
+done
+[ "$code" = 000 ] && echo "the server did not come up in 60 s: read its output before going on"
+curl -s -o /dev/null -w '%{http_code}\n' "$LOCAL/e2e/states"   # 200 is a flagged build; 404 is not
 ```
 
 In a worktree, install with `corepack pnpm install --ignore-scripts` (`AGENTS.md`). The build took under a minute in U-14. Stop only the server you started.
