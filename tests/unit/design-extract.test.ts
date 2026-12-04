@@ -24,7 +24,7 @@ import {
   type RegionExtract,
   type StyleProperty,
 } from "../../design/extract.ts";
-import { boards, type Board } from "../../design/manifest.ts";
+import { boards, type Board, type Region } from "../../design/manifest.ts";
 import { checkWaivers, compareBoardRegion, planBoard, waiversAt } from "../design/board.ts";
 
 function style(over: Partial<Record<StyleProperty, string>> = {}): Record<StyleProperty, string> {
@@ -485,7 +485,16 @@ describe("the manifest's waivers", () => {
 describe("the tests a board runs", () => {
   const board = boards.find((b) => b.id === "running@390");
   if (!board) throw new Error("running@390");
-  const plan = planBoard(board.regions);
+  // Two of the board's regions made to wait for made-up issues, so the plan is tested whatever the
+  // manifest waits for today (#176 and #177 each removed their own).
+  const WAITS: Partial<Record<Region["region"], number>> = { timeline: 901, tools: 902 };
+  const regions = board.regions.map((region): Region => {
+    const issue = WAITS[region.region];
+    if (issue === undefined) return region;
+    if (region.status !== "enforced") throw new Error(`${region.region} is not enforced`);
+    return { ...region, axeExpectedFail: issue };
+  });
+  const plan = planBoard(regions);
 
   it("enforces check 5.1 on a region whose axe run waits for an issue (review of b-12, finding 1)", () => {
     for (const name of ["timeline", "tools"]) {
@@ -499,8 +508,8 @@ describe("the tests a board runs", () => {
     expect(
       waiting.map((t) => (t.kind === "axe" ? [t.regions.map((r) => r.region), t.expectFail] : [])),
     ).toEqual([
-      [["timeline"], 177],
-      [["tools"], 176],
+      [["timeline"], 901],
+      [["tools"], 902],
     ]);
     const boardAxe = plan.find((t) => t.kind === "axe" && t.expectFail === null);
     expect(boardAxe?.kind === "axe" ? boardAxe.regions.map((r) => r.region) : []).toEqual([
@@ -511,6 +520,16 @@ describe("the tests a board runs", () => {
       "agent",
       "drawer",
     ]);
+  });
+
+  it("puts a region that waits for nothing in the board's one axe run", () => {
+    const [timeline] = planBoard(board.regions.filter((r) => r.region === "timeline"));
+    expect(timeline).toMatchObject({ kind: "region", expectFail: null });
+    expect(
+      planBoard(board.regions)
+        .filter((t) => t.kind === "axe" && t.expectFail === null)
+        .flatMap((t) => (t.kind === "axe" ? t.regions.map((r) => r.region) : [])),
+    ).toContain("timeline");
   });
 
   it("keeps an unbuilt region's checks in one test expected to fail (spec 08 section 4.2)", () => {

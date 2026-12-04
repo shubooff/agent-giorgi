@@ -475,7 +475,7 @@ html[data-boot] .enter.from-l:not(.on) { transform: translateX(-16px); } html[da
 
   <section class="node run enter" id="run" aria-label="Run timeline">
     <div class="run__h"><b class="mono-badge">Run timeline</b><span class="mono-badge" id="run-meta">no run yet</span></div>
-    <div class="run__lanes" id="run-lanes"></div>
+    <div class="run__lanes" id="run-lanes" role="figure"></div>   <!-- a figure named by the meta line; a tab stop while it scrolls (#177, D-061) -->
     <div class="run__axis" aria-hidden="true"><span></span><div><span id="ax-0">0 ms</span><span id="ax-1"></span><span id="ax-2"></span></div></div>
   </section>
   </div>
@@ -1004,7 +1004,7 @@ function renderRun() {
   el.textContent = '';
   if (!M) {
     el.appendChild(h('div', 'run__empty', 'Ask something and the run draws here on one clock: the gate, context, the agent’s steps and every tool call.'));
-    $('run-meta').textContent = 'no run yet'; $('ax-0').textContent = '0 ms'; $('ax-1').textContent = ''; $('ax-2').textContent = ''; run.removeAttribute('data-live'); RUNV = null; return;
+    $('run-meta').textContent = 'no run yet'; $('ax-0').textContent = '0 ms'; $('ax-1').textContent = ''; $('ax-2').textContent = ''; run.removeAttribute('data-live'); RUNV = null; lanesFocus(); return;
   }
   var segs = [];
   M.rows.forEach(function (row) {
@@ -1031,7 +1031,17 @@ function renderRun() {
   RUNV = { M: M, segs: segs, ticks: ticks, now: now, rh: parseFloat(getComputedStyle(el).getPropertyValue('--rh')) || 22, trackW: Math.max(1, el.clientWidth - 74) };
   retime(stageNow());
   if (M.live) run.setAttribute('data-live', ''); else run.removeAttribute('data-live');
+  lanesFocus();
 }
+/* The lanes scroll inside their card when a run has more rows than fit (at 820 and 390 on the boards). Only then
+   are they a tab stop, so a keyboard can scroll them and no stop elsewhere does nothing (#177, D-061). They are
+   named by the meta line while a run is drawn; the empty sentence speaks for itself. */
+function lanesFocus() {
+  var el = $('run-lanes'); if (!el) return;
+  if (el.scrollHeight - el.clientHeight > 1) el.tabIndex = 0; else el.removeAttribute('tabindex');
+  if (RUNV) el.setAttribute('aria-labelledby', 'run-meta'); else el.removeAttribute('aria-labelledby');
+}
+new ResizeObserver(lanesFocus).observe($('run-lanes'));
 /* Places the timeline on a clock. With no stage clock it is the last event's atMs (spec 02 §8); while the stage
    clock runs it eases toward the next event's atMs and never past it (D-053). Every label is a measured time. */
 var RUNV = null;

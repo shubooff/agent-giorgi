@@ -95,6 +95,9 @@
 // absorbs nothing fail like a stale one (D-059): the held boot frame's opacity waiver is gone, since
 // animations are held at their start, the trace totals' waiver holds at 390 only, and the phone
 // answer and trace boards' `#4` bar waives its padding only.
+//
+// #177 (D-061): the timeline's lanes take focus wherever they scroll, which is at 820 and 390 on the
+// running, answer and trace boards, so their axe run passes there and the region no longer waits.
 
 export type BoardState =
   | "boot"
@@ -1097,7 +1100,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-2
       enforced("gate"), // U-5
       enforced("agent"), // U-7 compared it (D-045)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       enforced("tools"), // U-5
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -1129,7 +1132,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
@@ -1159,7 +1162,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-7 compared it (D-045)
       enforced("gate"), // U-7 compared it (D-045)
       enforced("agent"), // U-7 compared it (D-045)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
@@ -1290,7 +1293,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
@@ -1322,7 +1325,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
@@ -1353,7 +1356,7 @@ export const boards: readonly Board[] = [
       enforced("ask"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("gate"), // U-11 compared it: no longer 8 px high (D-048)
       enforced("agent"), // U-11 compared it: no longer 8 px high (D-048)
-      axeWaits("timeline", 177), // axe, #177; 5.1 enforced
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
       axeWaits("tools", 176), // axe, #176; 5.1 enforced
       enforced("drawer"), // U-8 compared it (D-051)
     ],

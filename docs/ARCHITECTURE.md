@@ -142,7 +142,7 @@ The drawer's status line shows the verdict. "Grounded" appears only when the gro
 
 - The Trace tab's event list is the accessible run log, present for screen readers at every width. One `aria-live="polite"` region announces phase changes, the answer and an approval request.
 - The drawer's tabs are a proper tablist (`aria-controls`, panels, arrow keys).
-- Keyboard: `/` focuses the ask box without swallowing the character; `Esc` leaves the ask box, then closes the drawer; chips, tool cards, tabs, `APPROVE` and `DENY` are buttons in tab order; tool contracts shown on hover are also shown on focus.
+- Keyboard: `/` focuses the ask box without swallowing the character; `Esc` leaves the ask box, then closes the drawer; chips, tool cards, tabs, `APPROVE` and `DENY` are buttons in tab order; tool contracts shown on hover are also shown on focus. The run timeline's lanes, where a run outgrows their card and they scroll, are a tab stop between the ask box and the tool cards, so the keyboard can scroll them (D-061).
 - While an approval is pending, focus moves to the first empty field of the draft, or to `APPROVE` when the draft is valid; `Esc` neither closes nor denies. The drawer never traps focus: on desktop and tablet it overlays the board's bottom, and on phones it is part of the page flow.
 
 ## 13. Abuse, cost and privacy
