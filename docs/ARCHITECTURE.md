@@ -11,7 +11,7 @@ One screen, two audiences.
 
 Three principles decide most questions below.
 
-1. **Nothing on screen is invented.** If a card lights up, an event caused it. If a number is shown, something measured it, and a timing is measured run time, never animation time. A recorded run is labelled as recorded.
+1. **Nothing on screen is invented.** If a card lights up, an event caused it. If a number is shown, something measured it, and a timing shown is measured run time, never animation time; only how fast a run plays is presentation (D-053). A recorded run is labelled as recorded.
 2. **One content source.** The tools, the cards, the MCP server, `/llms.txt`, the Markdown view and the plain résumé page all read the same validated content.
 3. **One event contract.** A recorded run and a live run produce the same events, and the interface cannot tell them apart. Only the REPLAY badge knows which one is playing.
 

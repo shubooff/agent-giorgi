@@ -68,6 +68,8 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-050 | Review fixes of batch b-9 to the version script: one release-tag rule (pattern and 64 characters) for the script and the schema; the latest *valid* `v…` tag past malformed nearer ones; a shallow build asks the remote before it unshallows | amends D-048 items 1 and 3; spec 00 §2 | — |
 | D-051 | The Trace tab and the live region: rows and JSON from `src/lib/run/trace.ts`, a passing check as its name and a tick; announcements folded from the accepted events by `src/lib/run/announce.ts`, one keyed paragraph each, a phase announced on every change; the live-off hint through a UI-store request; the totals as a description list; the trace boards' run text waived | amends spec 01 §2 (`UiSchema`), spec 02 §1, §4.2, §9.1 and §9.2, spec 03 §7 and §10, spec 07 §3.11 and §6 | — |
 | D-052 | U-12's MCP and Colophon tabs: the version module records the installed majors and whether the MCP route exists; a package not installed drops its row; the install command needs the build's origin and says when the server is not deployed; `exposed` comes from the served list; the recorded call prints the call's fields only; the house rules carry spec 00's numbers under `h3#rules`; Copy confirms in its own label | amends D-035 and D-048 (the version module), spec 00 §2, spec 01 §1.3, spec 02 §4.2 and §9.1, spec 03 §4, §5.4, §5.5 and §10, spec 05 §6 and §7, spec 06 §1 | — |
+| D-053 | Stage time: a run plays at presentation speed, every number stays measured | rule 3's wording, spec 02 §8 and §10.1, §13 items 4 and 10 | — |
+| D-054 | The boot's values take the signal of the board part they name; the mark is amber | rule 7 for the boot only, spec 02 §12 and §13 item 13, spec 07 §7.1 | — |
 
 ---
 
@@ -908,3 +910,35 @@ Known limits: no screen reader ran. "Heard once" is proven from the region's DOM
 Why: rule 3 (nothing on screen is invented: no version not installed, no host not configured, no envelope not recorded, no server claimed before it exists), rule 9 (both tabs are server-rendered and complete without JavaScript; only Copy and the recorded call are islands) and rule 10 (the origin is read in `src/env.ts` alone).
 
 Known limits: the command's flag spelling is still v18's and not verified against Claude Code (W-1). The stack rows read the majors installed in the tree that ran the build; a build in a tree with a different install prints that install's majors, which is the point.
+## D-053 · 2026-12-04 · Accepted · the owner
+
+**Stage time: how fast and how smoothly a run plays is presentation; every number on screen stays the recorded one. Amends rule 3's wording (`AGENTS.md`, spec 00), spec 02 §8 (the axis and `nowMs`), §10.1 (the pacer rule) and §13 items 4 and 10. D-051 and D-052 are taken by batch b-10.**
+
+The owner, 2026-12-04, on v19 next to v18: the board looked static, the timeline stepped from event to event, and a portfolio page should look alive. "We don't invent calls, but we can modify the timings." v19 had removed three of v18's motions under rule 3 (the timeline growing on the wall clock, the canned think typewriter, the gate ticking on a timer). This decision brings the motion back without inventing anything.
+
+1. **Rule 3 is reworded.** "Every number, label and state shown as telemetry comes from a field of an event; timings shown are measured run time. How fast a run plays is presentation: it may be slowed, held and eased, never reordered, and never shown past an event that has not been released. A replay says `REPLAY`."
+2. **The stage clock.** Between two released events the timeline runs on a clock that eases from the last event's `atMs` to the next one's over the pacer's wait, and never passes it: open segments grow, the now line and the axis move, and the meta line counts (`running · 1.4 s`). The clock is linear in measured time. On replay the next `atMs` is known. Live, it follows the real elapsed run time since `run-start` and never passes it; when the next event lands the clock continues from it. With no clock (reduced motion, a fixture state, a finished run) the timeline is drawn at the last event's `atMs`, as spec 02 §8 has it.
+3. **The pacer gains a hold and a speed.** `wait before event n = max(cost(n−1), min(gap, gapCapMs), hold(n−1)) / speed`. `gapCapMs` becomes 1600 (was 1200, D-005). `hold` is the least time an event stays on stage where the model's work could be too quick to see: `run-start` 600, `step-start` 1000, `eval-result` 400; every other event holds nothing, because a hold over a tiny recorded gap only freezes the clock. `speed` stays one knob over the whole run. The costs are unchanged (spec 02 §10.2). Under reduced motion every cost and hold is 0, as before.
+4. **The model's own text is typed out.** The think line and the Answer tab's line reveal the step's real text at about 90 characters a second; a longer text that extends the shown one continues where it was. Nothing is typed that the model did not write (spec 02 §13.4 stands: no canned lines). Under reduced motion, and in fixture states, the text is shown whole. The accessible text is the whole text at once: the live region announces phases, not keystrokes.
+5. **What does not change.** Every `atMs`, duration, count, segment width and label is the recorded one; the Trace tab lists the events as recorded; the gate still changes only on `gate-result` (§13.3); the timeline's segment model, `lanes()`, is unchanged and still pure. The boards are fixture states, so no board changes.
+
+- Tried in the prototype first: `docs/design/concepts/agent-v19.html` has the stage clock, the hold, `?speed=` and the typing (`STAGE`, `stageNow`, `retime`, `typed`). Checked in the built-in browser on 2026-12-04 by playing `projects` and `fit`: the meta line counted up between events (`298 ms`, `837 ms`, … `3.7 s`), the plan bar grew to the now line, and the think line and the answer line typed the run's recorded text. Nothing of the app was built or run.
+
+Why: the owner's call; rule 3's point (nothing invented, every timing real) holds, because only when a value is shown changes, never what it is.
+
+Known limits: the app's pacer, timeline and think line change in a task of their own beside U-10 (wires and tickets), which owns the costs' choreography. While the clock waits on a long choreography over a tiny recorded gap (a context ticket over 20 ms), the counter barely moves; that is the honest picture.
+
+## D-054 · 2026-12-04 · Accepted · the owner
+
+**The boot's values are coloured by the board part each one names. An exception to rule 7 for the boot overlay only. Amends spec 02 §12 (the lines), §13 item 13, and spec 07 §7.1.**
+
+The owner, 2026-12-04, asked why v19's boot lost v18's colours. v18 coloured every result green (`ok`, `6 ok`) and `armed` amber, with an amber mark; v19 made them plain text, because a green `ok` claimed a check that never ran (§13.6) and signal colours mark live states only (rule 7, §13.13). The owner chose to bring colour back, keyed to what each line names, not to a verdict.
+
+1. **Each value takes the signal of the board part its line names:** `identity`, `model` and `limits` the agent's amber; `content` the context cyan; `tools` and `mcp /api/mcp` the tool violet; `input gate` the evaluator green; `release` stays `text-primary`. The labels, the dots and the two lines of tool names stay muted, as now.
+2. **The mark is the agent's amber** while the boot plays, and blinks as before.
+3. **What the colour means.** The boot is the board coming up: each colour previews the part that will light in it a moment later, when the board assembles. No line says `ok`, `ready` or any verdict, and no colour stands for one (§13.6 stands). Rule 7 otherwise holds: static text on the board itself keeps the text tokens.
+4. **Reduced motion and the held frame** (`data-boot="hold"`, the `boot` state) use the same colours. The boot boards (`Desktop-boot`, `Phone-boot` and the tablet one) change with them, so the task that builds this re-pins the canvas or waives the value colour on those boards until it is.
+
+- Tried in the prototype first: `docs/design/concepts/agent-v19.html` (`BOOT`'s third field, `.boot li .r[data-k]`, the mark's colour), seen in the built-in browser on 2026-12-04 at phone width while the sequence played. Contrast of the four signals on `bg-canvas` was not measured here; spec 07 already holds them as text colours on the board's live states.
+
+Why: the owner's call, for a page that should look alive; the honesty half of rule 7 (a colour never stands for a result nothing checked) is kept.

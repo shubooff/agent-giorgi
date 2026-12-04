@@ -69,7 +69,7 @@ The full table, with what enforces each rule, is `docs/specs/00-conventions.md`.
 
 1. **Zero `any`.** Every boundary is Zod-validated: config, tool input and output, events, answer cards, request bodies.
 2. **Run state changes only through the reducer, from `AgentEvent`s.** Streaming text never enters it. UI state (drawer, tab, input) is separate and never shows telemetry.
-3. **Nothing on screen is invented.** Every number, label and state shown as telemetry comes from a field of an event; timings are measured run time, never animation time. A replay says `REPLAY`.
+3. **Nothing on screen is invented.** Every number, label and state shown as telemetry comes from a field of an event; timings shown are measured run time, never animation time. How fast a run plays is presentation: it may be slowed, held and eased, never reordered, and never shown past an event not yet released (D-053). A replay says `REPLAY`.
 4. **Replay and live emit the same `AgentEvent` union.** No component other than the REPLAY badge knows which one is running, and the badge is visible at every width.
 5. **Write actions go through `dispatchContact()` only.** The recipient is server configuration; `/api/contact` is the only sender; `draft_contact` only drafts. Approval is user experience; the server enforces the limits.
 6. **The agent speaks about Giorgi in the third person, only from `content/`.**

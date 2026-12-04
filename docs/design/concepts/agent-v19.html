@@ -132,7 +132,7 @@ button, input { font: inherit; color: inherit; }
 @media (max-height: 820px) and (min-width: 1024px) { .run__lanes { --rh: 16px; --rg: 4px; } .seg { top: 2px; bottom: 2px; } }
 .seg[data-live] { background: var(--k); color: var(--color-bg-canvas); }
 .run__now { position: absolute; top: 0; bottom: 0; left: calc(74px + (100% - 74px) * var(--f, 0)); width: 1px; background: var(--color-signal-agent); opacity: 0; pointer-events: none; }
-.run[data-live] .run__now { opacity: 0.8; }   /* at the last event's atMs, never the wall clock (spec 02 §8) */
+.run[data-live] .run__now { opacity: 0.8; }   /* at the stage clock: between the last event's atMs and the next one's, never the wall clock (spec 02 §8, D-053) */
 .run__grid { position: absolute; top: 0; bottom: 0; left: calc(74px + (100% - 74px) * var(--f)); width: 1px; background: var(--color-border-subtle); opacity: 0.6; pointer-events: none; }
 .run__t--ev { background: transparent; border-top: 1px dashed var(--color-border-subtle); border-radius: 0; }
 .tick { position: absolute; top: 25%; width: 2px; height: 50%; margin-left: -1px; border-radius: 1px; background: var(--kd); }
@@ -305,10 +305,14 @@ html[data-boot] .enter.from-l:not(.on) { transform: translateX(-16px); } html[da
 .boot[data-done] { opacity: 0; pointer-events: none; }
 .boot__in { width: min(520px, calc(100vw - 40px)); min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .boot__id { display: flex; align-items: center; gap: 10px; font: 500 14px/18px var(--font-mono); }
-.boot__id .mark { width: 16px; height: 16px; color: var(--color-text-primary); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
+.boot__id .mark { width: 16px; height: 16px; color: var(--color-signal-agent); animation: blink var(--duration-blink) var(--ease-blink) infinite; }
 .boot ol { list-style: none; margin: 0; padding: 0; min-height: 190px; display: flex; flex-direction: column; gap: 4px; font: 400 12px/18px var(--font-mono); color: var(--color-text-muted); }
 .boot li { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; } .boot li .dots { flex: 1; overflow: hidden; color: var(--color-text-faint); }
-.boot li .r { color: var(--color-text-primary); }   /* a count or a name, never a claim, and not green or amber (spec 07 §7.1, spec 02 §12) */
+.boot li .r { color: var(--color-text-primary); }   /* a count or a name, never a claim (spec 02 §12) */
+/* D-054: each value takes the signal of the board part it names; the mark is the agent's.
+   The boot is the board coming up, so the colours preview what each part will light in; none says ok or ready. */
+.boot li .r[data-k="agent"] { color: var(--color-signal-agent); } .boot li .r[data-k="context"] { color: var(--color-signal-context); }
+.boot li .r[data-k="tool"] { color: var(--color-signal-tool); } .boot li .r[data-k="eval"] { color: var(--color-signal-eval); }
 .boot__bar { height: 2px; background: var(--color-border-subtle); border-radius: 1px; overflow: hidden; } .boot__bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; background: var(--color-text-primary); transition: transform var(--duration-boot-bar) var(--ease-standard); }
 .boot__skip { color: var(--color-text-faint); } .t-hint { display: none; }
 @media (hover: none) and (pointer: coarse) { .k-hint { display: none; } .t-hint { display: inline; } }
@@ -769,6 +773,36 @@ document.querySelectorAll('.drawer__b .pane').forEach(function (p) { paneRO.obse
 function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 /* the ticket durations are the duration-ticket-* tokens; a ticket with no wire at this width waits duration-hold (spec 02 §10.2) */
 var TK = { short: 650, call: 950, result: 850, answer: 800, hold: 420, heartbeat: 1700 };
+/* Stage time (D-053). How fast a run plays is presentation; every number on screen stays the recorded one.
+   - speed: one knob over the whole run (?speed=0.5 plays it at half speed).
+   - gapCap: a recorded pause is shown for at most this long.
+   - hold: the least time an event stays on stage, so planning and reading are seen even when the model was quick.
+   - cost: the choreography an event starts (spec 02 §10.2), so the stage clock runs while tickets fly.
+   - typeCps: the model's own text is typed out at this rate (never canned text, spec 02 §13.4).
+   Between two events the stage clock eases the timeline from the last event's atMs to the next one's, never past it. */
+var SPEED = Math.max(0.25, Math.min(4, parseFloat((location.search.match(/[?&]speed=([\d.]+)/) || [])[1]) || 1));
+var STAGE = { gapCap: 1600, typeCps: 90,
+  hold: { 'run-start': 600, 'step-start': 1000, 'eval-result': 400 },   /* only where the recorded gap can be too short to see; a hold over a tiny gap would freeze the clock */
+  cost: function (e, d) { return e.type === 'gate-result' ? (e.verdict === 'pass' ? 900 + TK.short : 900) : e.type === 'context-ready' ? TK.short + 6 * 90
+    : e.type === 'tool-call' ? TK.call : e.type === 'tool-result' ? TK.result : e.type === 'block' && d.blocks.length === 1 ? TK.answer : 0; } };
+var CLOCK = null;   /* { from, to, t0, dur }: the stage clock between the last released event and the next */
+function stageNow() { if (!CLOCK || REDUCED) return null; var p = Math.min(1, (performance.now() - CLOCK.t0) / CLOCK.dur); return CLOCK.from + (CLOCK.to - CLOCK.from) * p; }
+var TICKING = false;
+function stageTick() { if (!CLOCK) { TICKING = false; return; } TICKING = true; retime(stageNow()); requestAnimationFrame(stageTick); }
+var TYPED = {};
+function typed(key, el, text, animate) {   /* reveal text a few characters a frame; a longer text that extends the shown one continues */
+  var t = TYPED[key];
+  if (!t || text.indexOf(t.text.slice(0, t.n)) !== 0) { if (t && t.raf) cancelAnimationFrame(t.raf); t = TYPED[key] = { text: text, n: 0, raf: 0 }; }
+  t.text = text; t.el = el;
+  if (!animate || REDUCED || FIX) t.n = text.length;
+  el.textContent = text.slice(0, t.n);
+  if (t.n < text.length && !t.raf) { var lastT = performance.now();
+    var step = function (now) { var add = Math.floor((now - lastT) * STAGE.typeCps * SPEED / 1000);
+      if (add > 0) { t.n = Math.min(t.text.length, t.n + add); lastT = now; t.el.textContent = t.text.slice(0, t.n); }
+      t.raf = t.n < t.text.length ? requestAnimationFrame(step) : 0; };
+    t.raf = requestAnimationFrame(step); }
+}
+function resetTyped() { Object.keys(TYPED).forEach(function (k) { if (TYPED[k].raf) cancelAnimationFrame(TYPED[k].raf); }); TYPED = {}; }
 function wait(ms) { return new Promise(function (r) { setTimeout(r, REDUCED ? 0 : ms); }); }
 var LANES = {};
 function travel(key, o) {
@@ -905,7 +939,9 @@ function renderAll() {
   setS('agent', d.run === 'running' ? 'active' : d.run === 'awaiting-approval' ? 'awaiting' : d.run === 'error' ? 'error' : d.run === 'finished' ? 'done' : null);
   ['plan', 'call', 'read', 'answer'].forEach(function (k) { setS('st-' + k, d.phase === k ? 'active' : d.reached[k] ? 'done' : null); });
   $('round').textContent = mcp ? 'mcp call' : d.finish ? plural(d.finish.usage.steps, 'step') : d.lastStep ? 'step ' + d.lastStep.step : 'idle';
-  $('think').textContent = !running ? IDLE_THINK : d.run === 'error' ? d.error.message : d.lastStep && d.lastStep.open ? (d.text[d.lastStep.step] || '') : '';
+  var thinkText = d.lastStep && d.lastStep.open ? (d.text[d.lastStep.step] || '') : '';
+  if (running && d.run !== 'error') typed('think', $('think'), thinkText, true);
+  else { if (TYPED.think) { if (TYPED.think.raf) cancelAnimationFrame(TYPED.think.raf); delete TYPED.think; } $('think').textContent = !running ? IDLE_THINK : d.error.message; }
   $('meter').textContent = d.finish ? plural(d.order.length, 'call') + ' · ' + fmtMs(d.finish.totalMs) : '';
   /* tool cards, spec 02 §7.4 */
   TOOLS.forEach(function (k) { var el = $('t-' + k), name = TOOL_NAMES[k], mine = d.order.filter(function (c) { return d.calls[c].tool === name; }).map(function (c) { return d.calls[c]; }), s = null, note = null;
@@ -968,36 +1004,51 @@ function renderRun() {
   el.textContent = '';
   if (!M) {
     el.appendChild(h('div', 'run__empty', 'Ask something and the run draws here on one clock: the gate, context, the agent’s steps and every tool call.'));
-    $('run-meta').textContent = 'no run yet'; $('ax-0').textContent = '0 ms'; $('ax-1').textContent = ''; $('ax-2').textContent = ''; run.removeAttribute('data-live'); return;
+    $('run-meta').textContent = 'no run yet'; $('ax-0').textContent = '0 ms'; $('ax-1').textContent = ''; $('ax-2').textContent = ''; run.removeAttribute('data-live'); RUNV = null; return;
   }
-  var rh = parseFloat(getComputedStyle(el).getPropertyValue('--rh')) || 22, trackW = Math.max(1, el.clientWidth - 74);
+  var segs = [];
   M.rows.forEach(function (row) {
     el.appendChild(h('div', 'run__l', row.label));
     var tr = h('div', 'run__t');
     row.segs.forEach(function (sg) {
-      var open = sg.b == null, b = open ? M.nowMs : sg.b, w = Math.max(0, b - sg.a) / M.axis * 100, seg = h('div', 'seg');
-      seg.style.left = (sg.a / M.axis * 100).toFixed(3) + '%'; seg.style.width = w.toFixed(3) + '%';
-      var k = sg.err ? RUNK.hitl : RUNK[sg.kind]; seg.style.setProperty('--k', 'var(' + k + ')'); seg.style.setProperty('--kd', 'var(' + k + '-dim)');
-      if (open && M.live) seg.setAttribute('data-live', '');
-      seg.title = sg.text + ' · ' + (open ? 'open' : fmtMs(b - sg.a)) + ' (t ' + Math.round(sg.a) + '–' + Math.round(b) + ' ms)';
-      var px = w / 100 * trackW, fits = function (t) { return rh >= 16 && px >= t.length * 6.3 + 12; }, short = sg.text.split(' ')[0];
-      if (fits(sg.text)) seg.textContent = sg.text; else if (fits(short)) seg.textContent = short; seg.setAttribute('aria-label', seg.title); tr.appendChild(seg);
+      var seg = h('div', 'seg'), k = sg.err ? RUNK.hitl : RUNK[sg.kind];
+      seg.style.setProperty('--k', 'var(' + k + ')'); seg.style.setProperty('--kd', 'var(' + k + '-dim)');
+      if (sg.b == null && M.live) seg.setAttribute('data-live', '');
+      segs.push({ el: seg, sg: sg }); tr.appendChild(seg);
     });
     el.appendChild(tr);
   });
   el.appendChild(h('div', 'run__l', 'events'));
-  var evr = h('div', 'run__t run__t--ev'), lastI = M.ticks.length - 1;
+  var evr = h('div', 'run__t run__t--ev'), lastI = M.ticks.length - 1, ticks = [];
   M.ticks.forEach(function (e, i) {
     var kind = { 'run-start': 'gate', 'gate-result': 'gate', 'context-ready': 'context', 'tool-call': 'tool', 'tool-result': 'tool', 'tool-error': 'hitl', 'approval-request': 'hitl' }[e.type] || 'plan';
-    var tk = h('div', 'tick'); tk.style.left = (e.atMs / M.axis * 100).toFixed(3) + '%'; tk.style.setProperty('--k', 'var(' + RUNK[kind] + ')'); tk.style.setProperty('--kd', 'var(' + RUNK[kind] + '-dim)');
-    if (M.live && i === lastI) tk.setAttribute('data-live', ''); tk.title = e.atMs + ' ms · ' + e.type; evr.appendChild(tk);
+    var tk = h('div', 'tick'); tk.style.setProperty('--k', 'var(' + RUNK[kind] + ')'); tk.style.setProperty('--kd', 'var(' + RUNK[kind] + '-dim)');
+    if (M.live && i === lastI) tk.setAttribute('data-live', ''); tk.title = e.atMs + ' ms · ' + e.type; evr.appendChild(tk); ticks.push({ el: tk, at: e.atMs });
   });
   el.appendChild(evr);
   [0.25, 0.5, 0.75].forEach(function (f) { var g = h('div', 'run__grid'); g.style.setProperty('--f', f); el.appendChild(g); });
-  var now = h('div', 'run__now'); now.style.setProperty('--f', Math.min(1, M.nowMs / M.axis).toFixed(4)); el.appendChild(now);
-  $('ax-0').textContent = '0 ms'; $('ax-1').textContent = fmtMs(M.axis / 2); $('ax-2').textContent = fmtMs(M.axis);
-  $('run-meta').textContent = M.live ? 'running · ' + fmtMs(M.nowMs) : plural(M.calls, 'call') + ' · ' + fmtMs(M.totalMs);
+  var now = h('div', 'run__now'); el.appendChild(now);
+  RUNV = { M: M, segs: segs, ticks: ticks, now: now, rh: parseFloat(getComputedStyle(el).getPropertyValue('--rh')) || 22, trackW: Math.max(1, el.clientWidth - 74) };
+  retime(stageNow());
   if (M.live) run.setAttribute('data-live', ''); else run.removeAttribute('data-live');
+}
+/* Places the timeline on a clock. With no stage clock it is the last event's atMs (spec 02 §8); while the stage
+   clock runs it eases toward the next event's atMs and never past it (D-053). Every label is a measured time. */
+var RUNV = null;
+function retime(stage) {
+  if (!RUNV) return; var M = RUNV.M, nowMs = M.live && stage != null ? Math.max(M.nowMs, stage) : M.nowMs;
+  var axis = M.live ? Math.max(1500, nowMs * 1.12) : M.axis;
+  RUNV.segs.forEach(function (x) {
+    var sg = x.sg, seg = x.el, open = sg.b == null, b = open ? nowMs : sg.b, w = Math.max(0, b - sg.a) / axis * 100;
+    seg.style.left = (sg.a / axis * 100).toFixed(3) + '%'; seg.style.width = w.toFixed(3) + '%';
+    seg.title = sg.text + ' · ' + (open ? 'open' : fmtMs(b - sg.a)) + ' (t ' + Math.round(sg.a) + '–' + Math.round(b) + ' ms)';
+    var px = w / 100 * RUNV.trackW, fits = function (t) { return RUNV.rh >= 16 && px >= t.length * 6.3 + 12; }, short = sg.text.split(' ')[0];
+    var label = fits(sg.text) ? sg.text : fits(short) ? short : ''; if (seg.textContent !== label) seg.textContent = label; seg.setAttribute('aria-label', seg.title);
+  });
+  RUNV.ticks.forEach(function (t) { t.el.style.left = (t.at / axis * 100).toFixed(3) + '%'; });
+  RUNV.now.style.setProperty('--f', Math.min(1, nowMs / axis).toFixed(4));
+  $('ax-0').textContent = '0 ms'; $('ax-1').textContent = fmtMs(axis / 2); $('ax-2').textContent = fmtMs(axis);
+  $('run-meta').textContent = M.live ? 'running · ' + fmtMs(nowMs) : plural(M.calls, 'call') + ' · ' + fmtMs(M.totalMs);
 }
 
 /* ---------- the Trace tab: every event, from its fields only (spec 03 §7.1) ---------- */
@@ -1080,7 +1131,7 @@ function renderAnswer(final) {
   var stepsWithText = Object.keys(d.text).map(Number).sort(function (a, b) { return a - b; }), lastText = stepsWithText.length ? d.text[stepsWithText[stepsWithText.length - 1]] : '';
   p.appendChild(h('div', 'ans-k mono-badge', 'answer'));
   p.appendChild(h('h2', 'ans-t', R.prompt));   /* the heading is the run's prompt (spec 03 §6) */
-  if (d.blocks.length && lastText) p.appendChild(h('p', 'ans-line', lastText));
+  if (d.blocks.length && lastText) { var al = h('p', 'ans-line'); p.appendChild(al); typed('answer', al, lastText, true); }
   if (d.blocks.length) { var cs = h('div', 'cards'); d.blocks.forEach(function (b, i) { var c = buildCard(b); c.style.animationDelay = 'calc(' + i + ' * 90ms)'; cs.appendChild(c); }); p.appendChild(cs); }
   if (d.sources.length && d.blocks.length) { var s = h('div', 'sources mono-badge'); s.appendChild(h('span', '', 'sources')); d.sources.forEach(function (id) { s.appendChild(h('code', '', id)); }); p.appendChild(s); }
   if (d.finish && R.follow.length) { var fw = h('div', 'follow'); fw.appendChild(h('span', 'mono-badge', 'next')); R.follow.forEach(function (x) { var c = h('button', 'chip', RUNS[x].prompt); c.type = 'button'; c.onclick = function () { play(x); }; fw.appendChild(c); }); p.appendChild(fw); }
@@ -1158,7 +1209,7 @@ var PHASE_WORD = { plan: 'planning', call: 'calling tools', read: 'reading resul
 async function play(key) {
   if (key === 'lab' || !RUNS[key]) return;
   var id = ++RUN, R = RUNS[key]; function live() { return id === RUN; }
-  RS = { key: key, events: [], badge: R.scripted ? 'REPLAY · scripted' : 'REPLAY · sample run' };
+  RS = { key: key, events: [], badge: R.scripted ? 'REPLAY · scripted' : 'REPLAY · sample run' }; CLOCK = null; resetTyped();
   clearTrails(); closeDrawer(); setTab(R.source === 'mcp' ? 'mcp' : 'answer'); if (R.source === 'mcp') $('mcp-out').hidden = true; else skeleton();
   var phase = null;
   for (var i = 0; i < R.events.length; i++) {
@@ -1166,10 +1217,17 @@ async function play(key) {
     var d = renderAll(); if (e.type === 'text-delta' || e.type === 'block') renderAnswer();
     if (i === 0) { say('Run started: ' + (R.source === 'mcp' ? 'an MCP call' : R.prompt)); follow($('agent')); }
     if (d.phase && d.phase !== phase) say(PHASE_WORD[d.phase]); phase = d.phase;
-    var t0 = performance.now(); await choreo(e, d); if (!live()) return;
-    var next = R.events[i + 1]; if (!next) break;
-    var gap = Math.min(1200, next.atMs - e.atMs), spent = performance.now() - t0; if (gap > spent) await wait(gap - spent); if (!live()) return;
+    /* the pacer (spec 02 §10.1) with stage time (D-053): the longest of the choreography's cost, the recorded gap
+       (capped) and the event's hold, over the speed. The stage clock runs the timeline toward the next event meanwhile. */
+    var next = R.events[i + 1], t0 = performance.now();
+    var dur = next ? Math.max(STAGE.cost(e, d), Math.min(STAGE.gapCap, next.atMs - e.atMs), STAGE.hold[e.type] || 0) / SPEED : 0;
+    CLOCK = next && next.atMs > e.atMs ? { from: e.atMs, to: next.atMs, t0: t0, dur: Math.max(1, dur) } : null;
+    if (CLOCK && !REDUCED && !TICKING) stageTick();
+    await choreo(e, d); if (!live()) return;
+    if (!next) break;
+    var spent = performance.now() - t0; if (dur > spent) await wait(dur - spent); if (!live()) return;
   }
+  CLOCK = null;
   finishRun();
 }
 function finishRun() {
@@ -1243,12 +1301,13 @@ addEventListener('keydown', function (e) {
    count or a name known at build time, never a claim (spec 02 §12).
    =================================================================== */
 var ITEMS = 1 + P.skills.length + P.projects.length + P.roles.length;
-var BOOT = [['identity', 'agent://giorgi-shubitidze'], ['content', ITEMS + ' items · ' + ITEMS + ' sample'], ['tools', '6'], ['  get_about · get_skills · get_projects', ''], ['  get_roles · get_lab · draft_contact', ''],
-  ['input gate', '4 checks'], ['mcp /api/mcp', '4 tools exposed'], ['model', MODEL], ['limits', PROMPT_MAX + ' chars · ' + MAX_STEPS + ' steps · ' + MAX_OUT + ' tokens'], ['release', VERSION]];
+/* [label, value, the signal of the board part the line names (D-054): the boot previews the colours the board then lights in] */
+var BOOT = [['identity', 'agent://giorgi-shubitidze', 'agent'], ['content', ITEMS + ' items · ' + ITEMS + ' sample', 'context'], ['tools', '6', 'tool'], ['  get_about · get_skills · get_projects', '', 'tool'], ['  get_roles · get_lab · draft_contact', '', 'tool'],
+  ['input gate', '4 checks', 'eval'], ['mcp /api/mcp', '4 tools exposed', 'tool'], ['model', MODEL, 'agent'], ['limits', PROMPT_MAX + ' chars · ' + MAX_STEPS + ' steps · ' + MAX_OUT + ' tokens', 'agent'], ['release', VERSION, null]];
 function seen() { try { return sessionStorage.getItem('ag-boot') === '1'; } catch (e) { return false; } }
 function markSeen() { try { sessionStorage.setItem('ag-boot', '1'); } catch (e) {} }
 function bootLine(b, withResult) { var li = h('li'); if (!b[1]) li.style.paddingLeft = '14px'; li.appendChild(h('span', '', (b[1] ? '› ' : '') + b[0].trim()));
-  li.appendChild(h('span', 'dots', b[1] ? ' ' + '.'.repeat(60) : '')); var r = h('span', 'r', withResult ? b[1] : ''); li.appendChild(r); return { li: li, r: r }; }
+  li.appendChild(h('span', 'dots', b[1] ? ' ' + '.'.repeat(60) : '')); var r = h('span', 'r', withResult ? b[1] : ''); if (b[2]) { r.dataset.k = b[2]; li.dataset.k = b[2]; } li.appendChild(r); return { li: li, r: r }; }
 function assemble(fast) {
   var els = [].slice.call(document.querySelectorAll('.enter'));
   els.forEach(function (el, i) { setTimeout(function () { el.classList.add('on'); }, fast ? 0 : 60 + i * 55); });
