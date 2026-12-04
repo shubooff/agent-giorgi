@@ -307,7 +307,7 @@ python3 tools/project_item.py <n> --kind Bug --area App --status Todo
 
 Areas: App, Agent, Design, Content, Docs, CI, Hosting. Do **not** run `tools/sync_roadmap_issues.py`.
 
-Finally: write the issue numbers back into the Findings table, commit the log entry (and any correction to this file), and open a pull request with it into the current batch branch: its title is the pass's issue title, its body starts `Refs #<n>` and has the five headings of `docs/specs/10-workflow.md` §3. The pass changes no application code. When the owner accepts the pass they create the `<milestone>-done` tag, which is the next pass's review base — ask for it in the pull request.
+Finally: write the issue numbers back into the Findings table, commit the log entry (and any correction to this file), and open a pull request with it into the current batch branch: its title is the pass's issue title, its body starts `Refs #<n>` and has the five headings of `docs/specs/10-workflow.md` §3. The pass changes no application code. When the owner accepts the pass they create the tag `milestone/<letter>` (spec 10 §8), which is the next pass's review base — ask for it in the pull request.
 
 ## If you run out of time
 
