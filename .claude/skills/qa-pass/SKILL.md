@@ -180,19 +180,23 @@ Things the suites cannot do: a chip clicked twice quickly (the replay restarts c
 
 ## Step 5 — Clips — 5 minutes
 
-Interactive check 4, feel (spec 09 §4), on the local test build. One clip per featured run (`fit`, `contact`, `mcp-skills`), at 1440 and at 390. Start from `idle` and play the run by its control, so the pacer and the choreography run as a visitor sees them — a paused state would hold the tickets. The fit run takes about 18 s to `answered`, the contact run about 12 s to `awaiting approval`.
+Interactive check 4, feel (spec 09 §4), on the local test build. One clip per featured run — the `featuredQueries` of `agent.config.ts` — at 1440 and at 390. Start from `idle` and play each run by its own control, so the pacer and the choreography run as a visitor sees them — a paused state would hold the tickets. The fit run takes about 18 s to `answered`, the contact run about 12 s to `awaiting approval`. The controls (`agent.config.ts`, `src/components/`):
+
+- **The ask chips**, `ui.ask.chips`: `fit`, `projects`, `skills`, `about`, `contact`, each `[data-region=ask] [data-chip-id="<id>"]`. At 390 only the first three chips show (`ask.css`), so there `about` and `contact` play from their tool cards, `[data-region=tools] [data-tool=get_about]` and `[data-region=tools] [data-tool=draft_contact]`.
+- **`roles`** has no chip: its tool card, `[data-region=tools] [data-tool=get_roles]`.
+- **`mcp-skills`** has no chip either: it plays only from the MCP tab's **Replay an MCP call** (`McpReplay`). Open the tab (`#tab-mcp`), then press `#panel-mcp .btns button`. That clip *is* the MCP replay clip: record it once per width, not again as a separate clip.
 
 ```bash
 # not run in U-14 (no ffmpeg on PATH); the syntax is the pinned agent-browser's documentation
 $AB set viewport 1440 900
 $AB open "$LOCAL/?state=idle"
 $AB record start "$OUT/videos/<query>-1440.webm" --fps 60 --cursor
-$AB click '[data-region=ask] [data-chip-id="<query>"]'   # at 390, contact is [data-tool=draft_contact]
+$AB click '[data-region=ask] [data-chip-id="<query>"]'   # or the tool card, or: click '#tab-mcp', then click '#panel-mcp .btns button'
 # wait for the run to finish, then
 $AB record stop
 ```
 
-Also one clip of the boot (open `$LOCAL/` in a fresh session; the boot runs once per tab) and one of the MCP replay: open `$LOCAL/?state=mcp` and press the drawer's Replay button (`McpReplay`). `record start` captures the page already open, so open it first. 60 fps because this is motion work.
+Also one clip of the boot (open `$LOCAL/` in a fresh session; the boot runs once per tab). `record start` captures the page already open, so open it first. 60 fps because this is motion work.
 
 `agent-browser record` needs `ffmpeg` on `PATH`; `corepack pnpm exec agent-browser doctor` says whether it is there. It was not on this machine in U-14, and nothing is installed for the pass. What U-14 used instead: a short Node script with Playwright's own `recordVideo` (`browser.newContext({ recordVideo: { dir, size } })`, then `page.video().path()` after `context.close()`), which uses the ffmpeg Playwright already keeps in `~/Library/Caches/ms-playwright/ffmpeg-*`. Its frame rate is Playwright's fixed rate (about 25 fps), not 60: say so beside the clips.
 
