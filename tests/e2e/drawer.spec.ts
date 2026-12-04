@@ -174,11 +174,13 @@ async function watchMove(page: Page, act: () => Promise<void>): Promise<Move> {
         (resolve) => {
           const observer = new MutationObserver(() => {
             observer.disconnect();
-            const t0 = performance.now();
             const first = new Set(document.getAnimations().filter(inside));
             const late = new Set<string>();
-            const frame = (): void => {
-              const now = performance.now();
+            // Timed from the frame the transitions start in, on the clock they run by: a loaded
+            // test machine can stall frames, which is not the page's doing.
+            let t0: number | null = null;
+            const frame = (now: number): void => {
+              t0 ??= now;
               for (const a of document.getAnimations()) {
                 if (!inside(a) || first.has(a)) continue;
                 const target = (a.effect as KeyframeEffect | null)?.target;

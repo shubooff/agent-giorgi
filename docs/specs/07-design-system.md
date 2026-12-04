@@ -390,7 +390,7 @@ A full-width panel at the bottom of the board (16 px from each side, honouring s
 | Drawer `data-drawer` | Desktop and tablet |
 |---|---|
 | `closed` | only the bar shows: the drawer is translated down by its height less `size-bar-h` |
-| `open` | its height fits the selected panel, at least 260 px and at most 64 % of the board (v18's numbers; spec 03 §5.1 measures it), and it is translated to 0; a change of content while open resizes it without animation. The board's three columns recede: their frames take `opacity-behind-drawer` as alpha and their words' painted fill `text-faint` (D-062); a click on the board outside the drawer closes it |
+| `open` | its height fits the selected panel, at least 260 px and at most 64 % of the board (v18's numbers; spec 03 §5.1 measures it), and it is translated to 0; a change of content while open resizes it without animation. The board's three columns recede: their frames take `opacity-behind-drawer` as alpha and their words' painted fill `text-faint`, while a live signal's word, a timeline segment's word and an open timeline bar (its fill and its `bg-canvas` word) keep their colour (D-062); a click on the board outside the drawer closes it |
 
 **Below 768 px the drawer is in the page flow** at the end of the column, full width and **always expanded** (spec 02 §13.24, spec 03 §5.1, v18): no open or close, no toggle, no close button, no focus trap, nothing inert, nothing dims. Its tabs still switch panels, and its body does not scroll on its own: the page scrolls. Which tab is selected, and on desktop and tablet whether the drawer is open, are UI state (rule 2).
 
@@ -521,7 +521,7 @@ On an MCP run only Call ever becomes active.
 | Wires draw in | 1 | after the last assemble step | each wire, the nth after `n × wire-stagger` (`pathLength="1"`, as v18 and spec 02 §11.1) | `stroke-dashoffset` 1 → 0 | `wire-draw` | `standard` | drawn static, no draw-in |
 | Heartbeat | 1 | every `heartbeat-interval` while idle | a ghost ticket along a random context wire, at `opacity-heartbeat` | `offset-distance` | `heartbeat` | `packet` | **never starts**; nor on tablet or phone, nor while the tab is hidden |
 | Drawer (desktop and tablet) | 1a | none | the drawer opens or closes | `transform: translateY()` (v18 animates `height`; section 7) | `drawer` | `standard` | set at once |
-| | 1b | none | the board's columns recede or return (D-062): a colour inside with no transition of its own follows it; one with a transition runs it once, from this frame, on its own token; the words recede by their fill | `--behind` 0 → 1 or 1 → 0 on the three columns | `dim` | `standard` | set at once |
+| | 1b | none | the board's columns recede or return (D-062): a colour inside with no transition of its own follows it; one with a transition runs it once, from this frame, on its own token; the words recede by their fill; an open timeline bar does not recede | `--behind` 0 → 1 or 1 → 0 on the three columns | `dim` | `standard` | set at once |
 | | 1c | none | the toggle turns | `transform: rotate()` | `status` | `standard` | set at once |
 | Tabs | 1 | none | the selected tab's colours; the panel swaps at once | `color`, `background-color`, `border-color` | `fast` | `standard` | set at once |
 | Hover, press, focus | 1 | none | chips, buttons, links, tabs, idle cards | `color`, `border-color`, `background-color`; the focus ring's `outline-color` | `fast` | `standard` | set at once |

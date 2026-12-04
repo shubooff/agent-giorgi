@@ -229,7 +229,8 @@ const BEHIND = [
   { state: "colophon", open: "preset" },
 ] as const;
 
-type Paint = { at: string; property: string; rgb: string; alpha: number };
+/** `live`: an open bar of the timeline, the run's live span, which keeps its fill (D-062). */
+type Paint = { at: string; property: string; rgb: string; alpha: number; live: boolean };
 
 /** The alpha of every colour the columns paint that is not a word's: each element's and pseudo-
  * element's background, its border sides that have a width, and its box-shadow (the highlight). */
@@ -252,7 +253,7 @@ function paints(page: Page): Promise<Paint[]> {
         .map(Number);
       return { rgb: [r, g, b].map((v) => Math.round(v)).join(","), alpha: a };
     };
-    const out: { at: string; property: string; rgb: string; alpha: number }[] = [];
+    const out: { at: string; property: string; rgb: string; alpha: number; live: boolean }[] = [];
     let index = 0;
     for (const column of document.querySelectorAll(columns)) {
       for (const element of [column, ...column.querySelectorAll("*")]) {
@@ -261,9 +262,10 @@ function paints(page: Page): Promise<Paint[]> {
           const style = getComputedStyle(element, pseudo);
           if (pseudo !== null && style.content === "none") continue;
           const at = `${index} ${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""}${pseudo ?? ""}`;
+          const live = element.matches(".seg[data-open]");
           const add = (property: string, value: string) => {
             const colour = parse(value);
-            if (colour !== null) out.push({ at, property, ...colour });
+            if (colour !== null) out.push({ at, property, ...colour, live });
           };
           add("background-color", style.backgroundColor);
           for (const side of ["top", "right", "bottom", "left"] as const) {
@@ -353,6 +355,13 @@ for (const viewport of VIEWPORTS.filter((v) => v.width >= 768)) {
       for (const [i, paint] of behind.entries()) {
         const before = closedFront[i];
         if (before === undefined || before.alpha === 0) continue;
+        // The run's live span keeps its fill behind the drawer, as a live signal's word keeps its
+        // colour (review of batch b-14, finding 6).
+        if (paint.live) {
+          if (paint.rgb !== before.rgb || paint.alpha !== before.alpha)
+            wrong.push(`${paint.at} ${paint.property}: a live bar receded`);
+          continue;
+        }
         // A neutral mark at the floor of readable text stays there, like a word.
         if (paint.rgb === faint && paint.alpha === 1) continue;
         // Chromium keeps a colour's alpha to 8 bits.
@@ -427,6 +436,83 @@ test.describe("the approval pulse", () => {
         // peak and the trough.
         expect(frames.map((f) => f.opacity)).toEqual(["1", "1", "1", "1", "1"]);
         expect(frames[0]?.border).not.toBe(frames[4]?.border);
+      });
+    }
+  }
+});
+
+// Review of batch b-14, finding 6: an open bar of the timeline, the run's live span, keeps its word
+// at 4.5:1 all through the drawer's move. Every transition of the columns is held at eleven points
+// of `dim`, and the bar's word is measured at each.
+test.describe("the timeline's open bar while the drawer moves", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  for (const viewport of VIEWPORTS.filter((v) => v.width >= 768)) {
+    for (const way of ["opens", "closes"] as const) {
+      test(`running@${viewport.width}: as the drawer ${way}, the open bar's word stays at 4.5:1`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await page.goto("/?state=running");
+        await expect(page.locator('.tool[data-tool="get_about"]')).toHaveAttribute(
+          "data-s",
+          "quiet",
+        );
+        const bars = page.locator(".seg[data-open]");
+        expect(await bars.count()).toBeGreaterThan(0);
+        const drawer = page.locator('[data-region="drawer"]');
+        const toggle = page.getByRole("button", { name: config.ui.drawer.toggle });
+        if (way === "closes") {
+          await toggle.click();
+          await expect(drawer).toHaveAttribute("data-drawer", "open");
+        }
+        await settledAll(page);
+        await page.evaluate((columns) => {
+          const cols = [...document.querySelectorAll(columns)];
+          const drawerEl = document.querySelector('[data-region="drawer"]');
+          const toggleEl = document.querySelector<HTMLElement>(".dtog");
+          if (drawerEl === null || toggleEl === null) throw new Error("no drawer");
+          const held = new Promise<Animation[]>((resolve) => {
+            const observer = new MutationObserver(() => {
+              observer.disconnect();
+              const moving = document
+                .getAnimations()
+                .filter(
+                  (a) =>
+                    a instanceof CSSTransition &&
+                    cols.some((c) =>
+                      c.contains((a.effect as KeyframeEffect | null)?.target ?? null),
+                    ),
+                );
+              for (const a of moving) a.pause();
+              resolve(moving);
+            });
+            observer.observe(drawerEl, { attributeFilter: ["data-drawer"] });
+          });
+          Reflect.set(window, "__held", held);
+          toggleEl.click();
+        }, COLUMNS);
+        expect(
+          await page.evaluate(async () => (await Reflect.get(window, "__held")).length),
+        ).toBeGreaterThan(0);
+        const worst: Measured[] = [];
+        for (let step = 0; step <= 10; step += 1) {
+          await page.evaluate(
+            async ({ fraction, dim }) => {
+              for (const a of (await Reflect.get(window, "__held")) as Animation[])
+                a.currentTime = Math.min(Number(a.effect?.getTiming().duration), dim * fraction);
+            },
+            { fraction: step / 10, dim: tokens.duration.dim },
+          );
+          const measured = await measureWords(page, ".seg[data-open]");
+          expect(measured.length).toBeGreaterThan(0);
+          worst.push(
+            ...measured
+              .filter((m) => m.ratio < 4.5)
+              .map((m) => ({ ...m, label: `${m.label} at ${step / 10} of dim` })),
+          );
+        }
+        expect(worst).toEqual([]);
       });
     }
   }

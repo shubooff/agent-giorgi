@@ -289,9 +289,9 @@
       --b: 0;
       stroke-opacity: calc(1 - var(--behind) * (1 - var(--opacity-behind-drawer)));
     }
-    /* The words that keep their colour behind it, each at 4.5:1 or better on its receded ground: a
-       live signal's word, and a timeline segment's, which sits on its signal fill, where faint
-       would not read. */
+    /* The words that keep their colour behind it, each at 4.5:1 or better on its ground: a live
+       signal's word, and a timeline segment's, which sits on its signal fill, where faint would not
+       read. */
     .board > .mid .gate[data-s="pass"] .gate__v,
     .board > .mid .gate[data-s="refuse"] .gate__v,
     .board > .mid .step[data-s="active"] b,
@@ -315,12 +315,13 @@
     .board > .mid .seg {
       color: var(--front-text-primary);
     }
+    /* An open bar is the run's live span, a live signal: it keeps its full fill and its word in
+       `bg-canvas` behind the drawer. A word that switched to `text-primary` as the fill faded would
+       fall under 4.5:1 somewhere on the way, whatever the point it switched at (review of batch
+       b-14, finding 6). */
     .board > .mid .seg[data-open] {
-      color: color-mix(
-        in srgb,
-        var(--front-text-primary) calc(var(--behind-to) * 100%),
-        var(--color-bg-canvas)
-      );
+      --b: 0;
+      color: var(--color-bg-canvas);
     }
   }
   .drawer__b .pane {

@@ -299,7 +299,7 @@ button, input { font: inherit; color: inherit; }
   .board > .mid .gate[data-s="refuse"] .gate__v { color: var(--front-signal-hitl); }
   .board > .mid .step[data-s="active"] b, .board > .mid .think::after { color: var(--front-signal-agent); }
   .board > .mid .seg { color: var(--front-text-primary); }
-  .board > .mid .seg[data-live] { color: color-mix(in srgb, var(--front-text-primary) calc(var(--behind-to) * 100%), var(--color-bg-canvas)); }
+  .board > .mid .seg[data-live] { --b: 0; color: var(--color-bg-canvas); }   /* the run's live span keeps its fill and word: no switch point reads at 4.5:1 through a fading fill */
 }
 .pane { display: flex; flex-direction: column; gap: 12px; }
 .ans-t { margin: 0; font: 600 20px/26px var(--font-sans); letter-spacing: -0.02em; text-wrap: balance; }
