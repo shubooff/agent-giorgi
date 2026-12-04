@@ -169,7 +169,17 @@ export const UiSchema = z.strictObject({
     proof: copy(16), // before the projects a skill or role card cites
     present: copy(16), // a role's period that has not ended
   }),
-  trace: z.strictObject({ empty: copy(160) }),
+  // The Trace tab (spec 03 section 7.1): the sentence before a run, the two views' button names and
+  // the group's accessible name, the totals' accessible name, and what a dropped count means.
+  trace: z.strictObject({
+    empty: copy(160),
+    views: z.strictObject({ label: copy(32), events: copy(16), json: copy(16) }),
+    totals: copy(32),
+    dropped: copy(120),
+  }),
+  // The page's one live region (spec 03 section 7.2): the sentence for an approval request. Every
+  // other announcement is a label the page already shows.
+  live: z.strictObject({ approval: copy(120) }),
   mcp: z.strictObject({
     ...PaneHeadSchema.shape,
     tag: copy(8), // the tag on a tool card MCP exposes

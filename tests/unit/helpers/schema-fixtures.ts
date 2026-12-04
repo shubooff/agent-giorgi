@@ -222,7 +222,13 @@ export const config: AgentConfig = {
       proof: "Proof",
       present: "now",
     },
-    trace: { empty: "No run yet." },
+    trace: {
+      empty: "No run yet.",
+      views: { label: "Trace view", events: "Events", json: "Raw JSON" },
+      totals: "Run totals",
+      dropped: "events the reducer could not place",
+    },
+    live: { approval: "A draft is waiting." },
     mcp: {
       kicker: "MCP",
       title: "Tools",

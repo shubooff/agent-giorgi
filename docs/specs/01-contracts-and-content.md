@@ -169,7 +169,8 @@ UiSchema = z.strictObject({                // every word the page shows that is 
   drawer:   { label, tabsLabel, tabs: [{ tab: DrawerTab, label }] × 4, status, toggle },
   welcome:  { kicker, title, line, cards: [{ kicker, title, text }] ≤ 3, startLabel, start: QueryId[≤ 3] },
   answer:   { kicker, composing, refused, error, sources, next, sample, proof, present },
-  trace:    { empty },
+  trace:    { empty, views: { label, events, json }, totals, dropped },  // spec 03 §7.1 (U-8, D-051)
+  live:     { approval },                    // the live region's approval sentence, spec 03 §7.2 (U-8, D-051)
   mcp:      { kicker, title, line, tag, exposure: { exposed, later, never }, copy, copied, noOrigin, notServed, replay, request, response, method },  // spec 03 §5.4 (D-052)
   colophon: { kicker, title, line, sourceLabel, versionLabel, versionNote,
               stack: [{ label, package: StackPackage | null, text }] ≤ 8,   // text holds `{major}` exactly when package is set

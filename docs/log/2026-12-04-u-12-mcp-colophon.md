@@ -20,3 +20,9 @@
 **Not verified**
 
 - The install command against Claude Code (W-1), and Copy on Safari or Firefox (Chromium only).
+
+**Merged with U-8**
+
+- `origin/batch/b-10` (U-8, 1931567) merged into this branch, not rebased. Conflicts in `docs/DECISIONS.md` (D-051 then D-052, index and entries), spec 01 §1.3 (U-8's `trace` and `live` lines beside U-12's `mcp` and `colophon`), spec 03 §10 (U-8's two Trace rows, U-12's MCP row) and `src/app/globals.css` (both imports). D-052 item 8 now names U-8's `LiveRegion` and its `announce(text)`.
+- With both tasks' drawer regions enforced, `design/manifest.ts`'s `region()` helper (which wrote `expected-fail` regions) had no caller left; the pre-commit lint caught it and it was removed. `corepack pnpm lint` does not cover `design/`, so `check` had not.
+- After the merge: `corepack pnpm check` passed (31 files, 605 tests); `check:rules`, `design:source --check`, `design:tokens --check` and `check:routes --build` passed; a flagged production build with `NEXT_PUBLIC_SITE_ORIGIN=http://127.0.0.1:3371` and the whole browser suite against it on port 3371, through the scratch config, with the same origin in the test process: 171 passed. The design comparison by hand was not repeated after the merge.

@@ -19,6 +19,7 @@ import type {
   ToolName,
 } from "@/lib/schema";
 import { type AnswerState, type AnswerStore, answerOf, createAnswerStore } from "./answer";
+import { type Announcements, type AnnounceWords, runAnnouncements } from "./announce";
 import { bySeq, lanes, type Timeline } from "./lanes";
 import {
   createRunStore,
@@ -248,6 +249,22 @@ export function useEvents(): RunState["events"] {
 
 export function useDropped(): number {
   return useRun((run) => run.dropped);
+}
+
+// The Trace tab's list: every event of the current run in `seq` order, the run store's accepted
+// events with the answer accumulator's `text-delta` and `block` of the same run (spec 03 §7.1).
+export function useTraceEvents(): readonly AgentEvent[] {
+  const answer = answerOf(
+    useAnswerState(),
+    useRun((run) => run.runId),
+  );
+  return bySeq(useEvents(), answer.events);
+}
+
+// What the live region says, built from the accepted events in the island's render (spec 03 §7.2).
+// The fold re-runs once per accepted event; the React Compiler memoises it on the events.
+export function useAnnouncements(words: AnnounceWords): Announcements {
+  return runAnnouncements(useEvents(), words);
 }
 
 export function useTicketEvents(): { event: AgentEvent | null; index: number } {

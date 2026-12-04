@@ -304,6 +304,7 @@ const CLIENT_FILES = new Set([
   "src/components/board/ToolCardState.tsx",
   "src/components/board/RunTimeline.tsx",
   "src/components/board/Wires.tsx",
+  "src/components/board/LiveRegion.tsx",
   "src/components/drawer/AnswerPane.tsx",
   "src/components/drawer/TracePane.tsx",
   "src/components/drawer/DrawerTabs.tsx",

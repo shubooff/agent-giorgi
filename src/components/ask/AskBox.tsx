@@ -20,7 +20,7 @@ import {
   runInProgress,
   withSlash,
 } from "@/lib/ui/ask";
-import { useRequestBoot, useRequestDrawer, useSetUi, useUi } from "@/lib/ui/store";
+import { useAnnounce, useRequestBoot, useRequestDrawer, useSetUi, useUi } from "@/lib/ui/store";
 
 // Spec 03 sections 3 and 4: the ask box's island. It renders the form, the hint and the chip row
 // itself (D-042), from the same props the server had, so its first HTML is the region at rest: the
@@ -51,6 +51,7 @@ export function AskBox(props: {
   const setUi = useSetUi();
   const requestBoot = useRequestBoot();
   const requestDrawer = useRequestDrawer();
+  const announce = useAnnounce();
   const playQuery = usePlayQuery();
   const getRun = useRunSnapshot();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -109,7 +110,9 @@ export function AskBox(props: {
       case "empty":
         return;
       case "question":
-        // Live questions are off: nothing runs and the text stays (D-031).
+        // Live questions are off: nothing runs and the text stays (D-031). The live region says the
+        // hint once, when it appears; submitting again while it shows says nothing new (spec 03 7.2).
+        if (!hintShown) announce(props.liveOff);
         setHintShown(true);
         return;
       case "command":
