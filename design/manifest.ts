@@ -184,6 +184,87 @@ export type Board = {
   waived: readonly Waiver[];
 };
 
+/**
+ * A role the page gives an element that the boards draw as plain text (spec 08 section 4.3): on the
+ * page, an element of `region` matching `selector` may carry `role` where the board's element has
+ * none, and every other drawn property is still compared. `states` and `widths` say on which boards
+ * the element is drawn (every board of the region when absent). On those boards an entry that
+ * excuses no pair fails the suite, as a stale waiver does (D-059).
+ */
+export type AddedRole = {
+  region: RegionName;
+  selector: string;
+  role: string;
+  reason: string;
+  states?: readonly BoardState[];
+  widths?: readonly BoardWidth[];
+};
+
+/** The states whose boards draw a run's bars on the timeline. */
+const RUN_STATES: readonly BoardState[] = ["running", "answer", "trace", "mcp"];
+
+/** Every role the page adds, each with the decision that settles it (D-058 item 3, D-059). */
+export const ROLES_THE_PAGE_ADDS: readonly AddedRole[] = [
+  {
+    region: "context",
+    selector: "h2",
+    role: "heading",
+    reason: "D-041: the column head is a heading with the board's text",
+  },
+  {
+    region: "tools",
+    selector: "h2",
+    role: "heading",
+    reason:
+      "D-041: the column head is a heading with the board's text; neither side draws it at 390",
+    widths: [1440, 820],
+  },
+  {
+    region: "timeline",
+    selector: ".run__h h2",
+    role: "heading",
+    reason: "D-041: the timeline's title is a heading with the board's text",
+  },
+  {
+    region: "timeline",
+    selector: "figure.run__lanes",
+    role: "figure",
+    reason: "spec 02 section 8: the timeline's lanes are a figure named by the run's meta",
+  },
+  {
+    region: "timeline",
+    selector: ".seg",
+    role: "img",
+    reason: "D-044 item 3: a timeline bar is an img, so its accessible name is announced",
+    states: RUN_STATES,
+  },
+  {
+    region: "drawer",
+    selector: "#panel-trace .tview",
+    role: "group",
+    reason: "spec 03 section 7: the trace view's two buttons are a group named by the config",
+    states: ["trace"],
+  },
+];
+
+const STATES: readonly BoardState[] = [
+  "boot",
+  "idle",
+  "welcome",
+  "running",
+  "answer",
+  "trace",
+  "mcp",
+  "colophon",
+];
+
+/** The state a board draws, from its route. */
+export function stateOf(board: Board): BoardState {
+  const state = STATES.find((s) => board.route === `/?state=${s}`);
+  if (state === undefined) throw new Error(`${board.id}: no state in ${board.route}`);
+  return state;
+}
+
 /** v19's own selector for each region on a board (spec 08 section 4.2). */
 export const BOARD_SELECTOR: Readonly<Record<RegionName, string>> = {
   "top-bar": "header",

@@ -103,6 +103,8 @@ export type ExtractedElement = {
   label: string;
   /** Indices of the waiver selectors it matches. */
   waivers: number[];
+  /** Indices of the added-role selectors it matches (page side). */
+  addsRole: number[];
   /** Whether its text comes from the run (`textFromRun`), so it is compared by style only. */
   fromRun: boolean;
 };
@@ -125,6 +127,11 @@ export type ExtractRequest = {
     waivers: string[];
     /** Selectors of the elements whose text comes from the run. */
     fromRun: string[];
+    /**
+     * Page side only: the selectors of the roles the page adds in this region (the manifest's
+     * `ROLES_THE_PAGE_ADDS` that hold on the board), in order.
+     */
+    addedRoles: string[];
   }[];
 };
 
@@ -171,6 +178,7 @@ export function extractRegions(request: ExtractRequest): RegionExtract[] {
       main: "main",
       p: "paragraph",
       img: "img",
+      figure: "figure",
       table: "table",
       tr: "row",
       td: "cell",
@@ -416,6 +424,7 @@ export function extractRegions(request: ExtractRequest): RegionExtract[] {
           familyLoaded: loadedFamilies.has(family),
           label: describe(el, role, name),
           waivers: spec.waivers.flatMap((s, i) => (matchesAny(el, [s]) ? [i] : [])),
+          addsRole: spec.addedRoles.flatMap((s, i) => (matchesAny(el, [s]) ? [i] : [])),
           fromRun: matchesAny(el, spec.fromRun),
         });
       } else if (
@@ -912,21 +921,21 @@ export function expandProperties(names: readonly string[]): Set<string> {
 }
 
 /**
- * The roles the page gives an element the boards draw as generic, each settled by a decision, so
- * the pair is not a role mismatch (spec 08 section 4.3). Every drawn property is still compared.
- * The reverse, a role the page drops, or two different roles, is a mismatch.
+ * Whether the page's role on a pair is one the page adds where the board draws plain text (spec 08
+ * section 4.3): the board's element has no role, and the page's element matches an added-role entry
+ * of its region that names this role (`roles[i]` is entry i's role). A heading must also carry the
+ * board's text (D-041). Every other drawn property is still compared. The entries live in the
+ * manifest, scoped by region and selector (D-059); a role the page drops, two different roles, or a
+ * role no entry names is a mismatch.
  */
-export const ROLES_THE_PAGE_ADDS: Readonly<Record<string, string>> = {
-  heading:
-    "D-041: the column heads and the timeline's title, matching the board's text of the same name",
-  figure: "spec 02 section 8: the timeline's lanes are a figure named by the run's meta",
-  img: "D-044 item 3: a timeline bar is an img, so its accessible name is announced",
-  group: "spec 03 section 7: the trace view's two buttons are a group named by the config",
-};
-
-export function pageAddsRole(b: ExtractedElement, p: ExtractedElement): boolean {
-  if (b.role !== "" || !(p.role in ROLES_THE_PAGE_ADDS)) return false;
-  return p.role !== "heading" || b.text === p.text;
+export function pageAddsRole(
+  b: ExtractedElement,
+  p: ExtractedElement,
+  roles: readonly string[],
+): number | null {
+  if (b.role !== "" || p.role === "") return null;
+  if (p.role === "heading" && b.text !== p.text) return null;
+  return p.addsRole.find((i) => roles[i] === p.role) ?? null;
 }
 
 export type Difference = {
@@ -946,6 +955,10 @@ export type RegionResult = {
   unmatched: { board: number; page: number };
   /** Per waiver: how many compared elements its selector matched, on either side. */
   waiverElements: number[];
+  /** Per added-role entry: how many drawn page elements its selector matched. */
+  addedRoleElements: number[];
+  /** Per added-role entry: how many pairs it excused a role difference on. */
+  addedRoleUses: number[];
   fonts: string[];
 };
 
@@ -958,8 +971,15 @@ function round(n: number): string {
   return (Math.round(n * 10) / 10).toString();
 }
 
-/** Compares two matched elements; returns every property that differs. */
-export function compareElements(b: ExtractedElement, p: ExtractedElement): Difference[] {
+/**
+ * Compares two matched elements; returns every property that differs. `roles` are the added-role
+ * entries' roles of the region, by index (`pageAddsRole`).
+ */
+export function compareElements(
+  b: ExtractedElement,
+  p: ExtractedElement,
+  roles: readonly string[] = [],
+): Difference[] {
   const out: Difference[] = [];
   const label = p.label;
   const add = (property: string, bv: string, pv: string, distance?: number): void => {
@@ -969,7 +989,7 @@ export function compareElements(b: ExtractedElement, p: ExtractedElement): Diffe
         : { label, property, board: bv, page: pv, distance },
     );
   };
-  if (b.role !== p.role && !pageAddsRole(b, p))
+  if (b.role !== p.role && pageAddsRole(b, p, roles) === null)
     add("role", b.role || "generic", p.role || "generic");
   const fromRun = b.fromRun || p.fromRun;
   if (!fromRun && b.text !== p.text) add("text", b.text, p.text);
@@ -1035,6 +1055,7 @@ export function compareRegion(
   page: RegionExtract,
   waivers: readonly WaiverMatch[],
   boardIds: Readonly<Record<string, string>>,
+  roles: readonly string[] = [],
 ): RegionResult {
   const waiverElements = waivers.map(() => 0);
   const fonts = new Set<string>();
@@ -1043,6 +1064,8 @@ export function compareRegion(
     waived: [],
     unmatched: { board: 0, page: 0 },
     waiverElements,
+    addedRoleElements: roles.map(() => 0),
+    addedRoleUses: roles.map(() => 0),
     fonts: [],
   };
   if (!board.found || !page.found) {
@@ -1060,6 +1083,9 @@ export function compareRegion(
   ] as const) {
     for (const el of list) {
       for (const w of el.waivers) waiverElements[w] = (waiverElements[w] ?? 0) + 1;
+      if (side === "page")
+        for (const r of el.addsRole)
+          result.addedRoleElements[r] = (result.addedRoleElements[r] ?? 0) + 1;
       if (el.isText && !el.familyLoaded) fonts.add(`${side}: ${el.family} did not load`);
     }
   }
@@ -1084,7 +1110,9 @@ export function compareRegion(
   for (const { board: bi, page: pi } of m.pairs) {
     const b = board.elements[bi]!;
     const p = page.elements[pi]!;
-    for (const d of compareElements(b, p)) absorb(d, b, p);
+    const added = b.role === p.role ? null : pageAddsRole(b, p, roles);
+    if (added !== null) result.addedRoleUses[added] = (result.addedRoleUses[added] ?? 0) + 1;
+    for (const d of compareElements(b, p, roles)) absorb(d, b, p);
   }
   for (const bi of m.unmatchedBoard) {
     const b = board.elements[bi]!;

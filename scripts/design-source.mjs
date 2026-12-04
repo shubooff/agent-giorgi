@@ -59,7 +59,7 @@ async function manifestProblems() {
   if (!existsSync(canvasFile)) return ["design/source/canvas/canvas.json is missing"];
   if (!existsSync(manifestFile)) return ["design/manifest.ts is missing"];
   const canvas = JSON.parse(readFileSync(canvasFile, "utf8"));
-  const { boards } = await import(manifestFile);
+  const { boards, ROLES_THE_PAGE_ADDS } = await import(manifestFile);
   const want = new Set(STATES.flatMap((s) => WIDTHS.map((w) => `${s}@${w}`)));
   const seen = new Set();
   for (const b of boards) {
@@ -110,6 +110,15 @@ async function manifestProblems() {
       if (w.region && !names.has(w.region))
         problems.push(`manifest: ${b.id} waives ${w.region}, a region the board does not list`);
     }
+  }
+  // The roles the page adds (spec 08 section 4.3, D-059): each names a region some board lists, a
+  // selector, a role and the decision that settles it. Whether it still matches is the suite's.
+  const regionNames = new Set(boards.flatMap((b) => b.regions.map((r) => r.region)));
+  for (const [i, entry] of (ROLES_THE_PAGE_ADDS ?? []).entries()) {
+    for (const key of ["region", "selector", "role", "reason"])
+      if (!entry[key]) problems.push(`manifest: added role ${i} has no ${key}`);
+    if (entry.region && !regionNames.has(entry.region))
+      problems.push(`manifest: added role ${i} names ${entry.region}, a region no board lists`);
   }
   for (const id of want) if (!seen.has(id)) problems.push(`manifest: ${id} is missing`);
   for (const file of Object.keys(canvas.boards ?? {}))

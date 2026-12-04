@@ -67,6 +67,7 @@ function el(over: Partial<ExtractedElement> = {}): ExtractedElement {
     familyLoaded: true,
     label: over.tag ?? "div",
     waivers: [],
+    addsRole: [],
     fromRun: false,
     ...over,
   };
@@ -198,11 +199,30 @@ describe("comparing a pair", () => {
   it("reports a role the page adds only where a decision allows it", () => {
     const heading = compareElements(
       el({ text: "Context", isText: true }),
-      el({ tag: "h2", role: "heading", text: "Context", isText: true }),
+      el({ tag: "h2", role: "heading", text: "Context", isText: true, addsRole: [0] }),
+      ["heading"],
     );
     expect(heading.map((d) => d.property)).not.toContain("role");
     const link = compareElements(el({ tag: "span" }), el({ tag: "a", role: "link" }));
     expect(link.map((d) => d.property)).toContain("role");
+  });
+
+  it("excuses an added role only on the elements its entry names (review of b-12, finding 4)", () => {
+    const bar = (addsRole: number[]): ExtractedElement =>
+      el({ role: "img", name: "#1 get_roles", addsRole });
+    // An entry for img that this element matches: excused.
+    expect(compareElements(el(), bar([0]), ["img"]).map((d) => d.property)).not.toContain("role");
+    // The same role on an element no entry names (role="img" on a context row): a mismatch.
+    expect(compareElements(el(), bar([]), ["img"]).map((d) => d.property)).toContain("role");
+    // An entry the element matches that names another role: a mismatch.
+    expect(compareElements(el(), bar([0]), ["group"]).map((d) => d.property)).toContain("role");
+    // A heading must carry the board's text.
+    const other = compareElements(
+      el({ text: "Tools", isText: true }),
+      el({ tag: "h2", role: "heading", text: "Context", isText: true, addsRole: [0] }),
+      ["heading"],
+    );
+    expect(other.map((d) => d.property)).toContain("role");
   });
 
   it("compares run text by its style only, and a clipped label's box by the layout", () => {
@@ -386,6 +406,48 @@ describe("the manifest's waivers", () => {
     expect(failures[0]).toContain("is stale");
     expect(failures[1]).toContain("has no match");
     expect(notes).toHaveLength(1);
+  });
+
+  it("fails an added role that matches nothing on a board, or excuses nothing there", () => {
+    const base = boards.find((b) => b.id === "answer@1440");
+    const timeline = base?.regions.find((r) => r.region === "timeline");
+    if (!base || !timeline) throw new Error("answer@1440");
+    const table = [
+      { region: "timeline" as const, selector: ".a", role: "img", reason: "used" },
+      { region: "timeline" as const, selector: ".b", role: "img", reason: "stale" },
+      { region: "timeline" as const, selector: ".c", role: "figure", reason: "unused" },
+      {
+        region: "timeline" as const,
+        selector: ".d",
+        role: "img",
+        reason: "r",
+        states: ["idle" as const],
+      },
+    ];
+    const board = [root(), el({ tag: "div" }), el({ tag: "div", cls: "c" })];
+    const page = [
+      root(),
+      el({ tag: "div", role: "img", addsRole: [0] }),
+      el({ tag: "div", cls: "c", addsRole: [2] }),
+    ];
+    const report = compareBoardRegion(
+      { ...base, regions: [timeline], waived: [] },
+      timeline,
+      { board: [region(board)], page: [region(page)] },
+      0,
+      table,
+    );
+    expect(report.failures).toEqual([]);
+    const { failures } = checkWaivers(
+      { ...base, regions: [timeline], waived: [] },
+      [report],
+      table,
+    );
+    expect(failures).toHaveLength(2);
+    expect(failures[0]).toContain('added role 1 (img on ".b")  is stale');
+    expect(failures[1]).toContain(
+      'added role 2 (figure on ".c")  matches 1 elements and excuses no role',
+    );
   });
 
   it("fails a visually hidden page element the region does not list", () => {

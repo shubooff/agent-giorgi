@@ -12,7 +12,15 @@ import {
   type RegionExtract,
   type RegionResult,
 } from "../../design/extract.ts";
-import { BOARD_IDS, type Board, type Region, type Waiver } from "../../design/manifest.ts";
+import {
+  type AddedRole,
+  BOARD_IDS,
+  type Board,
+  ROLES_THE_PAGE_ADDS,
+  type Region,
+  stateOf,
+  type Waiver,
+} from "../../design/manifest.ts";
 
 export type Origins = { app: string; boards: string };
 
@@ -29,7 +37,34 @@ function regionWaivers(board: Board, region: Region): { waiver: Waiver; index: n
   return waiversAt(board).filter(({ waiver }) => waiver.region === region.region && waiver.match);
 }
 
-export function requestFor(board: Board, regions: readonly Region[], side: Side): ExtractRequest {
+/** The roles the page adds that hold on a board (its state and width), with their index. */
+export function addedRolesAt(
+  board: Board,
+  table: readonly AddedRole[] = ROLES_THE_PAGE_ADDS,
+): { entry: AddedRole; index: number }[] {
+  return table
+    .map((entry, index) => ({ entry, index }))
+    .filter(
+      ({ entry }) =>
+        (!entry.states || entry.states.includes(stateOf(board))) &&
+        (!entry.widths || entry.widths.includes(board.width)),
+    );
+}
+
+function regionRoles(
+  board: Board,
+  region: Region,
+  table: readonly AddedRole[],
+): { entry: AddedRole; index: number }[] {
+  return addedRolesAt(board, table).filter(({ entry }) => entry.region === region.region);
+}
+
+export function requestFor(
+  board: Board,
+  regions: readonly Region[],
+  side: Side,
+  table: readonly AddedRole[] = ROLES_THE_PAGE_ADDS,
+): ExtractRequest {
   return {
     regions: regions.map((r) => ({
       region: r.region,
@@ -37,6 +72,8 @@ export function requestFor(board: Board, regions: readonly Region[], side: Side)
       hidden: side === "page" ? (r.hidden ?? []).map((h) => h.selector) : [],
       waivers: regionWaivers(board, r).map(({ waiver }) => waiver.match?.selector ?? ""),
       fromRun: (r.textFromRun ?? []).map((t) => t.selector),
+      addedRoles:
+        side === "page" ? regionRoles(board, r, table).map(({ entry }) => entry.selector) : [],
     })),
   };
 }
@@ -98,6 +135,7 @@ export function compareBoardRegion(
   region: Region,
   extract: BoardExtract,
   index: number,
+  table: readonly AddedRole[] = ROLES_THE_PAGE_ADDS,
 ): RegionReport {
   const b = extract.board[index];
   const p = extract.page[index];
@@ -106,7 +144,8 @@ export function compareBoardRegion(
     selector: waiver.match?.selector ?? "",
     properties: waiver.match?.properties ?? [],
   }));
-  const result = compareRegion(b, p, waivers, BOARD_IDS);
+  const roles = regionRoles(board, region, table).map(({ entry }) => entry.role);
+  const result = compareRegion(b, p, waivers, BOARD_IDS, roles);
   const prefix = `${board.id} · ${region.region}`;
   const failures = result.differences.map((d) => formatDifference(prefix, d));
   for (const f of result.fonts) failures.push(`${prefix}  font ${f}`);
@@ -123,10 +162,12 @@ export function compareBoardRegion(
  * The waiver check of spec 08 section 4.3 over the regions that ran: a waiver the suite cannot
  * read (no `match`) fails, and so does a stale one, whose selector matched no drawn element of
  * its region on either side. A waiver that matched elements but absorbed no difference is a note.
+ * The roles the page adds that hold on the board are checked too (D-059).
  */
 export function checkWaivers(
   board: Board,
   reports: readonly RegionReport[],
+  table: readonly AddedRole[] = ROLES_THE_PAGE_ADDS,
 ): { failures: string[]; notes: string[] } {
   const failures: string[] = [];
   const notes: string[] = [];
@@ -146,6 +187,19 @@ export function checkWaivers(
       failures.push(`${label}  is stale: "${waiver.match.selector}" matches no drawn element`);
     else if (absorbed === 0)
       notes.push(`${label}  matches ${count} elements and absorbs no difference`);
+  }
+  // The roles the page adds are checked the same way (D-059): an entry that holds on this board and
+  // matches no drawn page element of its region is stale, and one that excuses no pair is unused.
+  for (const { entry, index } of addedRolesAt(board, table)) {
+    const report = ran.get(entry.region);
+    if (!report) continue;
+    const own = regionRoles(board, report.region, table).findIndex((r) => r.index === index);
+    const label = `${board.id} · ${entry.region}  added role ${index} (${entry.role} on "${entry.selector}")`;
+    const count = report.result.addedRoleElements[own] ?? 0;
+    const uses = report.result.addedRoleUses[own] ?? 0;
+    if (count === 0) failures.push(`${label}  is stale: it matches no drawn page element`);
+    else if (uses === 0)
+      failures.push(`${label}  matches ${count} elements and excuses no role on this board`);
   }
   return { failures, notes };
 }
