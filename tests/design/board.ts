@@ -184,6 +184,13 @@ export function checkWaivers(
       failures.push(`${label}  has no match: the suite cannot apply it`);
       continue;
     }
+    if (
+      waiver.match.properties.includes(CONTRAST_RULE) &&
+      (waiver.match.messageKeys ?? []).length === 0
+    ) {
+      failures.push(`${label}  names no messageKey: it would absorb axe's every reason`);
+      continue;
+    }
     const own = regionWaivers(board, report.region).findIndex((w) => w.index === index);
     const count = report.result.waiverElements[own] ?? 0;
     // A contrast waiver absorbs axe's incomplete nodes, not differences (section 5.4, D-063).
@@ -484,7 +491,7 @@ export type AxeOutcome = {
  * Turns one axe run over some regions into the suite's lines (spec 08 section 5.4, D-063): every
  * serious or critical violation fails; so does every `incomplete` `color-contrast` node, named with
  * axe's `messageKey`, unless the open drawer covers it (`coveredBy`) or a contrast waiver of its own
- * region matches it, which then counts as used. `info` is `describeAxeNodes`'s answer by target.
+ * region matches it and names that `messageKey`, which then counts as used. `info` is `describeAxeNodes`'s answer by target.
  */
 export function axeFindings(
   board: Board,
@@ -516,11 +523,15 @@ export function axeFindings(
         covered++;
         continue;
       }
+      // A contrast waiver absorbs only the reasons it names (review of batch b-14, finding 4).
       const first =
         about === undefined
           ? undefined
           : waivers.find(
-              ({ waiver }, i) => waiver.region === about.region && about.waivers.includes(i),
+              ({ waiver }, i) =>
+                waiver.region === about.region &&
+                about.waivers.includes(i) &&
+                (waiver.match?.messageKeys ?? []).includes(key),
             );
       if (first !== undefined) {
         absorbed.set(first.index, (absorbed.get(first.index) ?? 0) + 1);

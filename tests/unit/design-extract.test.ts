@@ -641,14 +641,21 @@ describe("axe measures contrast in the columns (#181, D-063)", () => {
   const tools = base.regions.find((r) => r.region === "tools");
   const drawer = base.regions.find((r) => r.region === "drawer");
   if (!tools || !drawer) throw new Error("idle@1440 regions");
-  const waiver = (region: Region["region"], selector: string, properties = ["color-contrast"]) => ({
+  const waiver = (
+    region: Region["region"],
+    selector: string,
+    properties = ["color-contrast"],
+    messageKeys: readonly string[] | undefined = properties.includes("color-contrast")
+      ? ["nonBmp"]
+      : undefined,
+  ) => ({
     region,
     element: selector,
     property: properties.join(),
     reason: "r",
     approvedBy: "a",
     approvedOn: "d",
-    match: { selector, properties },
+    match: { selector, properties, ...(messageKeys === undefined ? {} : { messageKeys }) },
   });
   // A board with two contrast waivers (index 0 on the tools, 1 on the drawer) and one that is not.
   const board: Board = {
@@ -787,6 +794,66 @@ describe("axe measures contrast in the columns (#181, D-063)", () => {
     expect(outcome.summary).toContain(
       "3 incomplete (0 covered by another region, 2 waived, 1 failing)",
     );
+  });
+
+  it("lets a contrast waiver absorb only the messageKeys it names (review of b-14, finding 4)", () => {
+    const outcome = axeFindings(
+      board,
+      [tools, drawer],
+      result({
+        incomplete: [
+          {
+            id: "color-contrast",
+            nodes: [node(".glyph", "nonBmp"), node(".glyph2", "bgOverlap"), node(".glyph3")],
+          },
+        ],
+      }),
+      at({
+        ".glyph": { region: "tools", waivers: [0] },
+        ".glyph2": { region: "tools", waivers: [0] },
+        ".glyph3": { region: "tools", waivers: [0] },
+      }),
+    );
+    expect(outcome.failures).toEqual([
+      "idle@1440 · axe  color-contrast incomplete (bgOverlap)  .glyph2  in tools  axe measured no contrast",
+      "idle@1440 · axe  color-contrast incomplete (unknown)  .glyph3  in tools  axe measured no contrast",
+    ]);
+    expect([...outcome.absorbed]).toEqual([[0, 1]]);
+  });
+
+  it("fails a contrast waiver that names no messageKey (review of b-14, finding 4)", () => {
+    const loose: Board = {
+      ...board,
+      waived: [waiver("tools", ".glyph", ["color-contrast"], []), board.waived[1]!],
+    };
+    const elements = [root(), el({ waivers: [0, 1] })];
+    const reports = [tools, drawer].map((r) =>
+      compareBoardRegion(loose, r, { board: [region(elements)], page: [region(elements)] }, 0),
+    );
+    const outcome = checkWaivers(
+      loose,
+      reports,
+      [],
+      new Map([
+        [0, 1],
+        [1, 1],
+      ]),
+    );
+    expect(outcome.failures).toHaveLength(1);
+    expect(outcome.failures[0]).toContain("waiver 0 (.glyph, color-contrast)");
+    expect(outcome.failures[0]).toContain("names no messageKey");
+  });
+
+  it("the manifest's contrast waivers each name their reasons, the open pane's elmPartiallyObscuring alone", () => {
+    const contrast = boards.flatMap((b) =>
+      b.waived.filter((w) => w.match?.properties.includes("color-contrast")),
+    );
+    expect(contrast.length).toBeGreaterThan(0);
+    for (const w of contrast) expect(w.match?.messageKeys?.length, w.element).toBeGreaterThan(0);
+    const pane = contrast.find((w) => w.match?.selector === '[role="tabpanel"] :is(p, h3)');
+    expect(pane?.match?.messageKeys).toEqual(["elmPartiallyObscuring"]);
+    const toggle = contrast.find((w) => w.match?.selector === ".dtog");
+    expect(toggle?.match?.messageKeys).toEqual(["nonBmp"]);
   });
 
   it("prints what axe measured of contrast, passes and violations counted by node", () => {

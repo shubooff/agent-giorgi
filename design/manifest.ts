@@ -174,6 +174,12 @@ export type WaiverMatch = {
   selector: string;
   properties: readonly string[];
   widths?: readonly BoardWidth[];
+  /**
+   * A `color-contrast` waiver's reasons: the axe `messageKey`s of the incomplete nodes it absorbs,
+   * and no other. The suite fails a contrast waiver that names none (review of batch b-14,
+   * finding 4).
+   */
+  messageKeys?: readonly string[];
 };
 
 export type Waiver = {
@@ -844,8 +850,8 @@ const COLOPHON_SOURCE_LINK: Waiver = {
 
 /**
  * #181 (D-063): what axe still cannot measure once the decoration over the columns is out of its
- * view. Each covers `incomplete` colour-contrast nodes only, never a violation, and fails the run
- * where it absorbs none (D-059). The ratios are composited by the suite's author on a flagged local
+ * view. Each covers `incomplete` colour-contrast nodes only, never a violation, and only for the
+ * reasons (axe's `messageKey`s) it names; it fails the run where it absorbs none (D-059). The ratios are composited by the suite's author on a flagged local
  * production build, each colour over its ancestors' backgrounds as `tests/e2e/contrast.spec.ts`
  * does.
  */
@@ -860,7 +866,7 @@ const DRAWER_TOGGLE_GLYPH: Waiver = {
   property: "color-contrast",
   reason:
     "axe leaves the toggle's ▴ incomplete as a symbol it does not measure (nonBmp); it is the control's icon, a graphical object (SC 1.4.11, 3:1), measured at 6.05:1 on the drawer's head",
-  match: { selector: ".dtog", properties: ["color-contrast"] },
+  match: { selector: ".dtog", properties: ["color-contrast"], messageKeys: ["nonBmp"] },
   ...D063_WAIVER,
 };
 
@@ -870,7 +876,11 @@ const DRAWER_TEXT_OVER_COLUMNS: Waiver = {
   property: "color-contrast",
   reason:
     "a word whose line boxes lie over different elements of the board under the opaque drawer is left incomplete (elmPartiallyObscuring): axe compares whole stacks, below the drawer's background too; measured at 5.61:1 (card text) and 15.67 to 16.90:1 (answer line, card title) on the drawer",
-  match: { selector: '[role="tabpanel"] :is(p, h3)', properties: ["color-contrast"] },
+  match: {
+    selector: '[role="tabpanel"] :is(p, h3)',
+    properties: ["color-contrast"],
+    messageKeys: ["elmPartiallyObscuring"],
+  },
   ...D063_WAIVER,
 };
 
