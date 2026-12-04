@@ -3,6 +3,14 @@
    sections 3.9 to 3.11) — ported from the pinned v19 boards. DrawerTabs sets `data-drawer` and the
    measured `--drawer-h`; everything that moves is here. Every colour, duration and easing is a
    token (rules 7 and 8). */
+/* The board's distance behind the open drawer: 0 in front, 1 behind (D-062). Registered so that it
+   transitions; nothing but the colours of the three columns reads it. */
+@property --behind {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @layer components {
   /* Closed, the drawer is translated down so only its bar shows (spec 03 section 5.1). */
   .drawer {
@@ -111,14 +119,164 @@
       visibility: hidden;
       transition: visibility var(--delay-none) var(--ease-standard) var(--delay-after-drawer);
     }
-    /* While it is open the board's three columns dim behind it (spec 03 section 5.1, D-043); on a
-       phone nothing dims. */
-    .board:has(> .drawer[data-drawer="open"]) > :is(.ctx, .mid, .tools) {
-      opacity: var(--opacity-behind-drawer);
-    }
   }
-  .board > :is(.ctx, .mid, .tools) {
-    transition: opacity var(--duration-dim) var(--ease-standard);
+
+  /* The board behind the open drawer recedes by its frames, never its words (spec 03 section 5.1,
+     spec 07 rules 3 and 9, D-062). An opacity on the columns took every word in them to 2.07-2.60:1
+     (#180). The columns stay opaque; `--behind` runs from 0 to 1 over `dim` on them alone, both
+     ways, and weights the colours inside: every ground, border, hairline and signal fill takes
+     `opacity-behind-drawer` as alpha, and `text-primary` and `text-muted` turn `text-faint`, the
+     floor. The top highlight switches, as a shadow never animates. On a phone nothing dims. */
+  @media (min-width: 768px) {
+    .board {
+      --front-bg-surface: var(--color-bg-surface);
+      --front-bg-elevated: var(--color-bg-elevated);
+      --front-bg-sunken: var(--color-bg-sunken);
+      --front-border-subtle: var(--color-border-subtle);
+      --front-border-active: var(--color-border-active);
+      --front-text-primary: var(--color-text-primary);
+      --front-text-muted: var(--color-text-muted);
+      --front-signal-agent: var(--color-signal-agent);
+      --front-signal-context: var(--color-signal-context);
+      --front-signal-tool: var(--color-signal-tool);
+      --front-signal-eval: var(--color-signal-eval);
+      --front-signal-hitl: var(--color-signal-hitl);
+      --front-signal-agent-dim: var(--color-signal-agent-dim);
+      --front-signal-context-dim: var(--color-signal-context-dim);
+      --front-signal-tool-dim: var(--color-signal-tool-dim);
+      --front-signal-eval-dim: var(--color-signal-eval-dim);
+      --front-signal-hitl-dim: var(--color-signal-hitl-dim);
+      --front-duration-fast: var(--duration-fast);
+      --front-duration-status: var(--duration-status);
+      --front-duration-dim: var(--duration-dim);
+    }
+    /* While `--behind` is between 0 and 1 the transitions inside the columns take no time, so each
+       colour follows it exactly instead of chasing it and finishing up to a transition later; at
+       rest they keep their own durations. A status that changes during those `dim` milliseconds
+       switches at once. */
+    .board > :is(.ctx, .mid, .tools) {
+      --moving: clamp(0, var(--behind) * (1 - var(--behind)) * 1e9, 1);
+      --duration-fast: calc(var(--front-duration-fast) * (1 - var(--moving)));
+      --duration-status: calc(var(--front-duration-status) * (1 - var(--moving)));
+      --duration-dim: calc(var(--front-duration-dim) * (1 - var(--moving)));
+      --behind-alpha: calc((1 - var(--behind) * (1 - var(--opacity-behind-drawer))) * 100%);
+      --color-bg-surface: color-mix(
+        in srgb,
+        var(--front-bg-surface) var(--behind-alpha),
+        transparent
+      );
+      --color-bg-elevated: color-mix(
+        in srgb,
+        var(--front-bg-elevated) var(--behind-alpha),
+        transparent
+      );
+      --color-bg-sunken: color-mix(
+        in srgb,
+        var(--front-bg-sunken) var(--behind-alpha),
+        transparent
+      );
+      --color-border-subtle: color-mix(
+        in srgb,
+        var(--front-border-subtle) var(--behind-alpha),
+        transparent
+      );
+      --color-border-active: color-mix(
+        in srgb,
+        var(--front-border-active) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-agent: color-mix(
+        in srgb,
+        var(--front-signal-agent) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-context: color-mix(
+        in srgb,
+        var(--front-signal-context) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-tool: color-mix(
+        in srgb,
+        var(--front-signal-tool) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-eval: color-mix(
+        in srgb,
+        var(--front-signal-eval) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-hitl: color-mix(
+        in srgb,
+        var(--front-signal-hitl) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-agent-dim: color-mix(
+        in srgb,
+        var(--front-signal-agent-dim) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-context-dim: color-mix(
+        in srgb,
+        var(--front-signal-context-dim) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-tool-dim: color-mix(
+        in srgb,
+        var(--front-signal-tool-dim) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-eval-dim: color-mix(
+        in srgb,
+        var(--front-signal-eval-dim) var(--behind-alpha),
+        transparent
+      );
+      --color-signal-hitl-dim: color-mix(
+        in srgb,
+        var(--front-signal-hitl-dim) var(--behind-alpha),
+        transparent
+      );
+      --color-text-primary: color-mix(
+        in srgb,
+        var(--color-text-faint) calc(var(--behind) * 100%),
+        var(--front-text-primary)
+      );
+      --color-text-muted: color-mix(
+        in srgb,
+        var(--color-text-faint) calc(var(--behind) * 100%),
+        var(--front-text-muted)
+      );
+      /* A word that inherits its colour takes the column's, not the page's. */
+      color: var(--color-text-primary);
+      transition: --behind var(--front-duration-dim) var(--ease-standard);
+    }
+    .board:has(> .drawer[data-drawer="open"]) > :is(.ctx, .mid, .tools) {
+      --behind: 1;
+      --shadow-inset-top: var(--shadow-inset-top-behind);
+      --shadow-inset-top-quiet: var(--shadow-inset-top-quiet-behind);
+    }
+    /* The words that keep their colour behind it, each at 4.5:1 or better on its receded ground: a
+       live signal's word, and a timeline segment's, which sits on its signal fill, where faint
+       would not read. */
+    .board > .mid .gate[data-s="pass"] .gate__v {
+      color: var(--front-signal-eval);
+    }
+    .board > .mid .gate[data-s="refuse"] .gate__v {
+      color: var(--front-signal-hitl);
+    }
+    .board > .mid .step[data-s="active"] b,
+    .board > .mid .think::after {
+      color: var(--front-signal-agent);
+    }
+    .board > .mid .seg {
+      color: var(--front-text-primary);
+    }
+    .board > .mid .seg[data-open] {
+      color: color-mix(
+        in srgb,
+        var(--front-text-primary) calc(var(--behind) * 100%),
+        var(--color-bg-canvas)
+      );
+    }
   }
   .drawer__b .pane {
     max-width: 1180px;
