@@ -277,6 +277,15 @@ export function answerTicket(words: TicketWords): TicketSpec {
   };
 }
 
+// Whether an answer change is its run's first card: what starts the answer ticket, and with it the
+// answer's arrival at the drawer (spec 07 section 4.1). A later card, or the same card seen again,
+// starts nothing, so the drawer a visitor closed is not reopened by the next card.
+export type AnswerCards = { readonly runId: string | null; readonly cards: readonly unknown[] };
+
+export function firstCard(next: AnswerCards, previous: AnswerCards): boolean {
+  return next.cards.length > 0 && (previous.runId !== next.runId || previous.cards.length === 0);
+}
+
 // The state route's frame (spec 03 section 9.2): the calls still open at the pause are held where
 // v18's running board draws them, the first at 72 % of its wire, then 50 % and 30 %.
 export const HELD_FRAME = [0.72, 0.5, 0.3] as const;

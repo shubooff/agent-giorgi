@@ -18,6 +18,12 @@ import type { DrawerTab } from "@/lib/schema";
 // `bootRequest` is the one seam between the boot (U-11) and the slash commands (U-9): a counter
 // that `requestBoot()` raises. The overlay replays the boot when it changes, unless a run is in
 // progress (spec 02 section 12); the mark and `/replay` call it and know nothing else.
+//
+// `answerArrival` is the seam between the wires (U-10) and the drawer: the answer has reached the
+// drawer, so the drawer opens on the Answer tab (spec 07 section 4.1, the first `block`). The
+// wires raise it when the answer ticket lands, or at the run's first card where none flies (a
+// phone, reduced motion, the state route's own fixture). It is a moment of the page, not of the
+// run: no count, status or timing of the run is in it.
 
 export type TraceView = "events" | "json";
 
@@ -28,6 +34,13 @@ export type DrawerRequest = {
   readonly n: number;
   readonly tab: DrawerTab;
   readonly anchor: string | null;
+};
+
+// The answer reaching the drawer, once per run (see the top of this file). `runId` is the run the
+// answer belongs to, so a drawer that has since seen another run ignores it.
+export type AnswerArrival = {
+  readonly n: number;
+  readonly runId: string;
 };
 
 // A sentence for the page's one live region that no run produced: the ask box's live-off hint, or
@@ -50,6 +63,7 @@ export type UiFields = {
   // Incremented by `requestBoot()`; U-11's boot overlay replays when it changes (spec 02 section 12).
   readonly bootRequest: number;
   readonly drawerRequest: DrawerRequest | null;
+  readonly answerArrival: AnswerArrival | null;
   readonly announcement: Announcement | null;
 };
 
@@ -60,6 +74,7 @@ export type UiStoreState = UiFields & {
   // `/replay` and the top bar's mark: play the boot sequence again (U-11's overlay reads it).
   readonly requestBoot: () => void;
   readonly requestDrawer: (tab: DrawerTab, anchor: string | null) => void;
+  readonly arriveAnswer: (runId: string) => void;
   readonly announce: (text: string) => void;
 };
 
@@ -75,6 +90,7 @@ export function initialUi(): UiFields {
     traceView: "events",
     bootRequest: 0,
     drawerRequest: null,
+    answerArrival: null,
     announcement: null,
   };
 }
@@ -92,6 +108,11 @@ export function createUiStore(initial: Partial<UiFields> = {}): UiStore {
     requestDrawer: (tab, anchor) => {
       setState((state) => ({
         drawerRequest: { n: (state.drawerRequest?.n ?? 0) + 1, tab, anchor },
+      }));
+    },
+    arriveAnswer: (runId) => {
+      setState((state) => ({
+        answerArrival: { n: (state.answerArrival?.n ?? 0) + 1, runId },
       }));
     },
     announce: (text) => {
@@ -130,6 +151,10 @@ export function useRequestDrawer(): (tab: DrawerTab, anchor: string | null) => v
   return useStore(useUiStore(), (state) => state.requestDrawer);
 }
 
+export function useArriveAnswer(): (runId: string) => void {
+  return useStore(useUiStore(), (state) => state.arriveAnswer);
+}
+
 export function useAnnounce(): (text: string) => void {
   return useStore(useUiStore(), (state) => state.announce);
 }
@@ -148,5 +173,17 @@ export function useBootRequests(): (listener: () => void) => () => void {
   return (listener) =>
     store.subscribe((state, previous) => {
       if (state.bootRequest !== previous.bootRequest) listener();
+    });
+}
+
+// Call `listener` with each new answer arrival, outside React's render and in the task that raised
+// it: the state route's player writes its preset's drawer once its run has stopped, and an open made
+// in a later render would undo it. Returns the unsubscribe.
+export function useAnswerArrivals(): (listener: (arrival: AnswerArrival) => void) => () => void {
+  const store = useUiStore();
+  return (listener) =>
+    store.subscribe((state, previous) => {
+      const arrival = state.answerArrival;
+      if (arrival !== null && arrival !== previous.answerArrival) listener(arrival);
     });
 }
