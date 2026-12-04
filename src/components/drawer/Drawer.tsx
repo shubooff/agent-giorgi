@@ -6,6 +6,7 @@ import { AnswerPane } from "./AnswerPane";
 import { ColophonPanel } from "./ColophonPanel";
 import { DrawerTabs } from "./DrawerTabs";
 import { McpPanel } from "./McpPanel";
+import { TracePane } from "./TracePane";
 import { WelcomePane } from "./WelcomePane";
 
 // Spec 02 section 1, spec 03 section 5, spec 07 section 3.9: the drawer. The server builds the
@@ -32,7 +33,7 @@ export function Drawer(): ReactNode {
         followUps={followUps}
       />
     ),
-    trace: <p className="empty type-rule">{ui.trace.empty}</p>,
+    trace: <TracePane words={ui.trace} />,
     mcp: <McpPanel />,
     colophon: <ColophonPanel />,
   };

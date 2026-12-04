@@ -361,6 +361,12 @@ const agentConfig: AgentConfig = parseOrThrow(
       trace: {
         empty:
           "No run yet. Every event of the next run lands here: the same events the page animates.",
+        views: { label: "Trace view", events: "Events", json: "Raw JSON" },
+        totals: "Run totals from run-finish",
+        dropped: "events the reducer could not place, so they are not in this list",
+      },
+      live: {
+        approval: "A draft message is waiting for your approval.",
       },
       mcp: {
         kicker: "Model Context Protocol · /api/mcp",
