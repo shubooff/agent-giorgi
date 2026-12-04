@@ -13,7 +13,7 @@
   color-scheme: dark;
   --color-bg-canvas: #090a0c; --color-bg-surface: #111317; --color-bg-elevated: #181b21; --color-bg-sunken: #0d0e11;
   --color-border-subtle: #232730; --color-border-active: #3b4252;
-  --color-text-primary: #f3f4f6; --color-text-muted: #8b949e; --color-text-faint: #7d8590;   /* v18's raised faint: 4.5:1 claimed, axe confirms (spec 07 §1) */
+  --color-text-primary: #f3f4f6; --color-text-muted: #8b949e; --color-text-faint: #7d8590;   /* v18's raised faint: measured 4.62:1 on elevated, 4.98 surface, 5.17 sunken, 5.31 canvas (D-060) */
   --color-focus-ring: #8b949e;
   --color-signal-agent: #f59e0b; --color-signal-context: #38bdf8; --color-signal-tool: #a78bfa; --color-signal-eval: #10b981; --color-signal-hitl: #f43f5e;
   --color-signal-agent-dim: #6b5420; --color-signal-context-dim: #1f4f68; --color-signal-tool-dim: #4a3f73; --color-signal-eval-dim: #135943;
@@ -75,10 +75,14 @@ button, input { font: inherit; color: inherit; }
 .wire--draw { transition: stroke-dashoffset var(--duration-wire-draw) var(--ease-standard); }
 
 .node { background: var(--color-bg-surface); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-node); box-shadow: var(--shadow-inset-top);
-  transition: border-color var(--duration-status) var(--ease-standard), opacity var(--duration-status) var(--ease-standard); position: relative; }
+  transition: border-color var(--duration-status) var(--ease-standard), background-color var(--duration-dim) var(--ease-standard), color var(--duration-dim) var(--ease-standard); position: relative; }
 .node[data-s="active"] { border-color: color-mix(in srgb, var(--acc) 60%, transparent); }
 .node[data-s="done"] { border-color: color-mix(in srgb, var(--acc) 30%, var(--color-border-subtle)); }
-.board[data-run] .node[data-quiet] { opacity: var(--opacity-quiet); }
+/* quiet: the card's frame recedes to opacity-quiet and its text to text-faint, never below it (D-060).
+   v18 dimmed the whole card by opacity, which took its text to 3.3:1 and its lines to 1.9:1. */
+.board[data-run] .node[data-quiet] { background-color: color-mix(in srgb, var(--color-bg-surface) calc(var(--opacity-quiet) * 100%), transparent);
+  border-color: color-mix(in srgb, var(--color-border-subtle) calc(var(--opacity-quiet) * 100%), transparent); }
+.board[data-run] .node[data-quiet], .board[data-run] .node[data-quiet] * { color: var(--color-text-faint); }
 
 /* context */
 .ctx { grid-area: ctx; display: flex; flex-direction: column; gap: 10px; align-self: stretch; justify-content: space-between; }   /* desktop: spread over the same height as the tools */

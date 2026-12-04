@@ -6,7 +6,8 @@ Motion shows that something happened in the run. It never decorates. The full ch
 |---|---|---|
 | Hover, press, focus, tab colours | colour | `duration-fast`, `ease-standard` |
 | A card's status changes | colour | `duration-status`, `ease-standard` |
-| Cards go quiet or return; the board behind the drawer | `opacity` to `opacity-quiet` or `opacity-behind-drawer` | `duration-dim`, `ease-standard` |
+| Cards go quiet or return | the frame's background and border to `opacity-quiet` as alpha, the text to `color-text-faint` (never by `opacity`) | `duration-dim`, `ease-standard` |
+| The board behind the drawer | `opacity` to `opacity-behind-drawer` | `duration-dim`, `ease-standard` |
 | The drawer opens or closes | `transform: translateY()` | `duration-drawer`, `ease-standard` |
 | A ticket travels a wire | `offset-distance`, the lit wire's `stroke-dashoffset` | `duration-ticket-*`, `ease-packet` |
 | A lit wire after its ticket | `opacity` to `opacity-trail` | `duration-trail-fade` |
