@@ -110,6 +110,16 @@
       var(--color-border-subtle) calc(var(--opacity-quiet) * 100%),
       transparent
     );
+    /* The top highlight and the MCP tag's hairline recede with the frame, as far as v19's opacity
+       took them (D-060). A shadow never animates: the highlight switches with the state. */
+    box-shadow: var(--shadow-inset-top-quiet);
+  }
+  .node[data-s="quiet"] .mcp-tag {
+    border-color: color-mix(
+      in srgb,
+      var(--color-border-subtle) calc(var(--opacity-quiet) * 100%),
+      transparent
+    );
   }
   .node[data-s="quiet"],
   .node[data-s="quiet"] * {
@@ -550,6 +560,9 @@
     border: var(--border-hairline) solid var(--color-border-subtle);
     border-radius: var(--radius-badge);
     padding: 1px 4px;
+    transition:
+      color var(--duration-dim) var(--ease-standard),
+      border-color var(--duration-dim) var(--ease-standard);
   }
   /* Tool statuses (spec 07 section 3.7). */
   .tool[data-s="active"] .tool__h i {

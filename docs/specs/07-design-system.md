@@ -113,6 +113,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 | Token | v18 value |
 |---|---|
 | `shadow-inset-top` | `inset 0 1px 0 rgba(255,255,255,0.05)` — every card |
+| `shadow-inset-top-quiet` | `inset 0 1px 0 rgba(255,255,255,0.019)` — a quiet card: `shadow-inset-top`'s alpha times `opacity-quiet` (D-060); it switches with the state |
 | `shadow-drawer` | `0 -18px 40px rgba(0,0,0,0.45)` |
 | `shadow-drawer-open` | `0 -24px 60px rgba(0,0,0,0.6)` |
 | `shadow-popover` | `0 12px 28px rgba(0,0,0,0.5)` — the tool tooltip |
@@ -173,7 +174,7 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 
 | Token | v18 value | Use |
 |---|---|---|
-| `opacity-quiet` | 0.38 | the alpha of the frame (background and border) of a card the run has not used (`data-s="quiet"`); never the card's `opacity`, so its words stay at `text-faint` (D-060) |
+| `opacity-quiet` | 0.38 | the alpha of the frame (background, border, the `MCP` tag's hairline and, through `shadow-inset-top-quiet`, the top highlight) of a card the run has not used (`data-s="quiet"`); never the card's `opacity`, so its words stay at `text-faint` (D-060) |
 | `opacity-behind-drawer` | 0.5 | the board's columns behind the open drawer |
 | `opacity-trail` | 0.35 | a lit wire after its ticket arrives |
 | `opacity-heartbeat` | 0.35, the pinned token's value (v18: 0.35 wire, 0.6 dot) | a heartbeat ghost: its wire segment and its dot both take 0.35 (rule 8; section 3.8, D-055). The token's own description in the design source (`design/source/design-system/tokens.json`) still says its dot is at 0.6; no token holds 0.6, so the description is wrong, not the app, and the design source is not edited here (review of batch b-11, finding 7) |
@@ -258,7 +259,7 @@ Seven cards (`data-context`), in this order: `who`, `profile`, `question`, `rule
 | `idle` | `border-subtle` |
 | `active` | border `signal-context` at 60 % |
 | `done` | border `signal-context` at 30 % of `border-subtle` |
-| `quiet` | background `bg-surface` and border `border-subtle` at `opacity-quiet` alpha, every word `text-faint` (an MCP run, which has no context; section 4; D-060) |
+| `quiet` | background `bg-surface` and border `border-subtle` at `opacity-quiet` alpha, the top highlight `shadow-inset-top-quiet`, every word `text-faint` (an MCP run, which has no context; section 4; D-060) |
 
 Each card's line and status are spec 02 §7.5's: every number comes from `context-ready`, the last `step-start`, a `step-finish` or the config, and the profile card says `cached` only once a `step-finish` reported cached input tokens above 0. That word is `text-muted` like the rest of the line (v18 paints "cache hit" cyan; section 7).
 
@@ -290,7 +291,7 @@ A 40 px bar (44 px on a phone) docked under the ask box: `radius-card`, padding 
 | `active` | `signal-eval` | "screening" | boxes unchanged; nothing moves until the event |
 | `pass` | `signal-eval` | "pass · 4 checks", `signal-eval` | each box filled `signal-eval`, name `text-muted` |
 | `refuse` | `signal-hitl` | "refused · <check>", `signal-hitl`, error icon | passing boxes `signal-eval`; the failing box filled `signal-hitl` (no ✗, as the boards draw it; D-042), its name `text-primary` |
-| `quiet` | frame at `opacity-quiet` alpha, posts `text-faint` (D-060) | `text-faint` | boxes unchanged, names `text-faint` |
+| `quiet` | frame at `opacity-quiet` alpha with `shadow-inset-top-quiet`, posts `text-faint` (D-060) | `text-faint` | boxes unchanged, names `text-faint` |
 
 `listen` is UI state from the ask box (typing), not a run state, so it takes no signal colour (v18 paints it cyan; section 7). An MCP run has no gate (spec 01): the gate is `quiet` for its whole length, and v18's "checking the call / tool allowed" is not carried.
 
@@ -346,7 +347,7 @@ Six buttons in this order: `get_about`, `get_skills`, `get_projects`, `get_roles
 | Tool `data-s` | Look |
 |---|---|
 | `idle` | dot `text-faint`; hover `border-active` |
-| `quiet` | background `bg-surface` and border `border-subtle` at `opacity-quiet` alpha; every word (name, title, caption, `MCP` tag) `text-faint`; the dot as at rest (a run is playing and has not called this tool; D-060). It differs from `later` by the solid border and the caption it keeps |
+| `quiet` | background `bg-surface`, border `border-subtle` and the `MCP` tag's hairline at `opacity-quiet` alpha, the top highlight `shadow-inset-top-quiet`; every word (name, title, caption, `MCP` tag) `text-faint`; the dot as at rest (a run is playing and has not called this tool; D-060). It differs from `later` by the solid border and the caption it keeps |
 | `active` | border accent at 60 %, dot accent and blinking, skeleton shown and pulsing, a 1 px accent line scanning down the card |
 | `done` | border accent at 30 %, dot accent, steady; the caption returns |
 | `error` | border `signal-hitl`, dot `signal-hitl` steady, the event's message in place of the caption with the error icon |

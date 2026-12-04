@@ -696,6 +696,8 @@ test.describe("the quiet fade at 1440", () => {
     for (const property of ["background-color", "border-color", "color"]) {
       expect(durationOf(quiet, "card", property), `card ${property}`).toBe(tokens.duration.dim);
     }
+    // Finding 5: the MCP tag's hairline recedes with the frame, over dim.
+    expect(durationOf(quiet, "tag", "border-color")).toBe(tokens.duration.dim);
   });
 
   test("a card leaving quiet on its first call fades back over dim; its live border over status", async ({
@@ -715,9 +717,16 @@ test.describe("the quiet fade at 1440", () => {
     if (left === undefined) throw new Error("get_projects never left quiet");
     expect(left.to).toBe("active");
     // Finding 1: every word whose colour changes fades back over dim. The tag is text-faint in
-    // every state, so it has nothing to fade; the title, the name and the caption do.
+    // every state, so its colour has nothing to fade; the title, the name and the caption do, and
+    // the tag's hairline comes back with the frame (finding 5).
     const words = left.transitions.filter((t) => t.part !== "card");
-    expect(words.map((t) => t.part).sort()).toEqual(["caption", "name", "title"]);
+    expect([...new Set(words.map((t) => t.part))].sort()).toEqual([
+      "caption",
+      "name",
+      "tag",
+      "title",
+    ]);
+    expect(words.filter((t) => t.part === "tag").map((t) => t.property)).not.toContain("color");
     for (const word of words) {
       expect(word.duration, `${word.part} ${word.property}`).toBe(tokens.duration.dim);
     }

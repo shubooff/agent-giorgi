@@ -135,15 +135,51 @@ for (const viewport of VIEWPORTS) {
       expect(measured.length).toBeGreaterThanOrEqual(quiet);
       expect(measured.filter((m) => m.ratio < 4.5)).toEqual([]);
 
-      // Dimmed: the frame's background carries `opacity-quiet` as its alpha; the card is opaque.
-      const frames = await cards.evaluateAll((list) =>
-        list.map((card) => {
+      // Dimmed: the whole frame recedes as far as v19's opacity took it (D-060; review of batch
+      // b-13, finding 5). The background, the border and the `MCP` tag's hairline carry
+      // `opacity-quiet` as their alpha, the top highlight its own alpha times `opacity-quiet`, and
+      // the card itself is opaque.
+      const frames = await cards.evaluateAll((list) => {
+        // The alpha of a computed colour: `color(srgb r g b / a)`, `rgba(r, g, b, a)` or opaque.
+        const alpha = (value: string): number => {
+          const slash = /\/\s*([\d.]+)\)/.exec(value)?.[1];
+          if (slash !== undefined) return Number(slash);
+          const rgba = /rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/.exec(value)?.[1];
+          return rgba === undefined ? 1 : Number(rgba);
+        };
+        return list.map((card) => {
           const style = getComputedStyle(card);
-          const alpha = /\/\s*([\d.]+)\)$/.exec(style.backgroundColor)?.[1];
-          return { opacity: Number(style.opacity), alpha: alpha === undefined ? 1 : Number(alpha) };
-        }),
-      );
-      for (const frame of frames) expect(frame).toEqual({ opacity: 1, alpha: tokens.value.quiet });
+          const tag = card.querySelector(".mcp-tag");
+          return {
+            label: card.getAttribute("data-tool") ?? card.getAttribute("data-context") ?? "gate",
+            opacity: Number(style.opacity),
+            background: alpha(style.backgroundColor),
+            border: alpha(style.borderTopColor),
+            tag: tag === null ? null : alpha(getComputedStyle(tag).borderTopColor),
+            highlight: style.boxShadow === "none" ? 0 : alpha(style.boxShadow),
+          };
+        });
+      });
+      const rest = await page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.style.boxShadow = "var(--shadow-inset-top)";
+        document.body.append(probe);
+        const shadow = getComputedStyle(probe).boxShadow;
+        probe.remove();
+        return Number(/rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/.exec(shadow)?.[1] ?? 1);
+      });
+      expect(frames.filter((frame) => frame.tag !== null).length).toBeGreaterThan(0);
+      for (const frame of frames) {
+        expect(frame.opacity, frame.label).toBe(1);
+        expect(frame.background, `${frame.label} background`).toBe(tokens.value.quiet);
+        expect(frame.border, `${frame.label} border`).toBe(tokens.value.quiet);
+        if (frame.tag !== null) expect(frame.tag, `${frame.label} tag`).toBe(tokens.value.quiet);
+        // Chromium keeps a colour's alpha to 8 bits, so the highlight's is compared to 1/255.
+        expect(
+          Math.abs(frame.highlight - rest * tokens.value.quiet),
+          `${frame.label} highlight`,
+        ).toBeLessThanOrEqual(1 / 255);
+      }
     });
   }
 }
