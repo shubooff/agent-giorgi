@@ -539,3 +539,30 @@ test.describe("a run-error mid-run at 1440", () => {
     await expect(page.locator(".tickets [data-part=ticket]")).toHaveCount(0);
   });
 });
+
+// Review of batch b-11, finding 3: the state route holds its own fixture's tickets still; a run the
+// visitor starts afterwards flies its tickets as on `/`.
+test.describe("a run after the state route at 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("flies every ticket", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await collect(page);
+    await page.goto("/?state=idle");
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 60_000 });
+    await expect(page.locator('.tickets [data-part="ticket"]')).toHaveCount(0);
+    const seen = (await tickets(page)).filter((ticket) => ticket.kind !== "heartbeat");
+    expect(counts(seen)).toEqual({
+      question: 1,
+      "dot-question": 1,
+      context: 7,
+      call: 4,
+      "dot-call": 4,
+      result: 4,
+      "dot-result": 4,
+      answer: 1,
+      "dot-answer": 1,
+    });
+  });
+});

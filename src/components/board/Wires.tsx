@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { tokens } from "@/lib/motion/tokens";
 import { stateRouteActive } from "@/lib/replay/fixture-states";
+import { useStage } from "@/lib/replay/stage-store";
 import { type Layout, viewportPacing } from "@/lib/replay/pacer";
 import type { AnswerState } from "@/lib/run/answer";
 import type { RunState } from "@/lib/run/state";
@@ -71,8 +72,9 @@ function settled(animation: Animation, then: () => void): void {
   animation.finished.then(then, () => undefined);
 }
 
-// `arrive` tells the drawer that the run's answer has reached it (the UI store's `answerArrival`).
-function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
+// `arrive` tells the drawer that the run's answer has reached it (the UI store's `answerArrival`);
+// `begun` is how many runs the page's own player has begun (the stage's `runs`).
+function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => number): Controller {
   let svg: SVGSVGElement | null = null;
   let layer: HTMLDivElement | null = null;
   let dots: HTMLDivElement | null = null;
@@ -81,7 +83,11 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
   let lit: SVGGElement | null = null;
   let layout: Layout = "desktop";
   let reduced = false;
+  // The page was opened through the state route, which never runs the heartbeat.
   let route = false;
+  // The tickets are the state route's held frame: only for the route's own fixture, never for a run
+  // the visitor starts afterwards, which the page's player begins (review of batch b-11, finding 3).
+  let held = false;
   let status: RunStatus = "idle";
   let beat: number | null = null;
   let order: readonly WirePath[] = [];
@@ -354,7 +360,7 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
     // The state route (spec 03 section 9.2): what has arrived shows its trail, and a call still
     // open is held part-way, so the frame is the same every time.
     const heldCalls = [...flights].filter((flight) => flight.spec.kind === "call").length;
-    if (route) {
+    if (held) {
       if (spec.kind === "result") {
         for (const flight of flights) if (flight.spec.callId === spec.callId) land(flight, false);
       }
@@ -390,7 +396,7 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
     });
     const flight: Flight = { spec, element, dot, travel, glide, fill, lit, lane, done };
     flights.add(flight);
-    if (route) {
+    if (held) {
       const at = spec.delay + duration * timeAt(tokens.easing.packet, heldProgress(heldCalls));
       for (const animation of [travel, glide, fill]) {
         if (animation === null) continue;
@@ -487,6 +493,7 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
       layer = layerElement;
       board = svgElement.parentElement;
       route = stateRouteActive(deps.stateRoute);
+      held = route && begun() === 0;
       base = document.createElementNS(SVG, "g");
       lit = document.createElementNS(SVG, "g");
       svg.append(base, lit);
@@ -563,7 +570,10 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
       };
     },
     events: (accepted, run, restarted) => {
-      if (restarted) clear();
+      if (restarted) {
+        clear();
+        held = route && begun() === 0;
+      }
       for (const event of accepted) {
         // D-055, spec 02 section 11.2: a run-error, like a run-start, pauses every ticket where it
         // is and fades it, every lit wire and every trail out; no signal colour outlives the run.
@@ -587,7 +597,8 @@ function createWires(deps: Deps, arrive: (runId: string) => void): Controller {
 
 export function Wires(props: Deps): ReactNode {
   const arrive = useArriveAnswer();
-  const [controller] = useState(() => createWires(props, arrive));
+  const stage = useStage();
+  const [controller] = useState(() => createWires(props, arrive, () => stage.snapshot().runs));
   const svgRef = useRef<SVGSVGElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
 

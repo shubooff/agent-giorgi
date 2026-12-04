@@ -40,6 +40,10 @@ export type StageSnapshot = {
   readonly ms: number | null;
   // Whether the model's text is typed: a paced run started by the page's player, motion allowed.
   readonly typing: boolean;
+  // How many runs the page's player has begun. The state route's own player tells the stage
+  // nothing, so the wires hold their tickets only while this is 0 (spec 03 section 9.2; review of
+  // batch b-11, finding 3).
+  readonly runs: number;
 };
 
 export type Stage = {
@@ -56,7 +60,7 @@ export type Stage = {
   readonly snapshot: () => StageSnapshot;
 };
 
-const QUIET: StageSnapshot = { clock: null, ms: null, typing: false };
+const QUIET: StageSnapshot = { clock: null, ms: null, typing: false, runs: 0 };
 
 function now(): number {
   return performance.now();
@@ -69,7 +73,14 @@ export function createStage(): Stage {
   const listeners = new Set<() => void>();
 
   const set = (next: StageSnapshot): void => {
-    if (next.clock === state.clock && next.ms === state.ms && next.typing === state.typing) return;
+    if (
+      next.clock === state.clock &&
+      next.ms === state.ms &&
+      next.typing === state.typing &&
+      next.runs === state.runs
+    ) {
+      return;
+    }
     state = next;
     for (const listener of listeners) listener();
   };
@@ -98,7 +109,7 @@ export function createStage(): Stage {
     begin: (motion) => {
       animate = motion;
       stop();
-      set({ clock: null, ms: null, typing: motion });
+      set({ clock: null, ms: null, typing: motion, runs: state.runs + 1 });
     },
     schedule: (release) => {
       start(towardClock(release, now()));
