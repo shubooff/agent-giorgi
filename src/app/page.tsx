@@ -10,6 +10,7 @@ import { bootLines } from "@/lib/boot";
 import { registry } from "@/lib/content/registry";
 import { currentRelease } from "@/lib/release";
 import { QUERY_FIXTURES, STATE_PRESETS } from "@/lib/replay/state-presets";
+import { StageProvider } from "@/lib/replay/stage-store";
 import { RunStoreProvider } from "@/lib/run/store";
 import { UiStoreProvider } from "@/lib/ui/store";
 
@@ -25,22 +26,24 @@ export default function Page(): ReactNode {
     <RunStoreProvider config={{ model, tools, contextCards }}>
       <UiStoreProvider>
         <TraceMetaProvider>
-          {/* Until S-6 records traces, a query plays its fixture, and only in a build made with the
+          <StageProvider>
+            {/* Until S-6 records traces, a query plays its fixture, and only in a build made with the
               flag (rule 19, `query-source.ts`). */}
-          <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null}>
-            <TopBar />
-            <Board stateRoute={e2e} />
-            {/* Spec 02 section 12: rendered hidden and empty; the head script and the island show it. */}
-            <BootOverlay
-              uri={identity.uri}
-              lines={bootLines(registry, currentRelease(repository))}
-              skipKey={ui.boot.skipKey}
-              skipTap={ui.boot.skipTap}
-            />
-            {/* The state route (spec 03 section 9). The preset table names the fixtures, so it
+            <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null}>
+              <TopBar />
+              <Board stateRoute={e2e} />
+              {/* Spec 02 section 12: rendered hidden and empty; the head script and the island show it. */}
+              <BootOverlay
+                uri={identity.uri}
+                lines={bootLines(registry, currentRelease(repository))}
+                skipKey={ui.boot.skipKey}
+                skipTap={ui.boot.skipTap}
+              />
+              {/* The state route (spec 03 section 9). The preset table names the fixtures, so it
                 is handed over only in a build made with the flag (rule 19). */}
-            <FixtureRunner presets={e2e ? STATE_PRESETS : null} />
-          </RunPlayer>
+              <FixtureRunner presets={e2e ? STATE_PRESETS : null} />
+            </RunPlayer>
+          </StageProvider>
         </TraceMetaProvider>
       </UiStoreProvider>
     </RunStoreProvider>
