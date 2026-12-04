@@ -8,8 +8,19 @@ import {
   ToolCardView,
 } from "@/components/board/card-views";
 import { TimelineView } from "@/components/board/TimelineView";
+import { DraftCardView } from "@/components/drawer/draft-views";
 import { RunStateView } from "@/components/shell/RunStateLabel";
 import { e2e } from "@/env";
+import {
+  approvalResponseEvent,
+  type ContactForm,
+  contactRequest,
+  type FormField,
+  formOf,
+  invalidFields,
+  outcomeEvent,
+  pendingApproval,
+} from "@/lib/contact/approval";
 import { registry } from "@/lib/content/registry";
 import { fixtureFileSource } from "@/lib/replay/fixture-file";
 import { startStateRun } from "@/lib/replay/fixture-states";
@@ -20,6 +31,7 @@ import { createRunStore } from "@/lib/run/run-store";
 import {
   type CardView,
   contextCard,
+  draftView,
   type GateCard,
   gateCard,
   loopSteps,
@@ -34,6 +46,7 @@ import {
 import { type CallState, initialState, type RunState } from "@/lib/run/state";
 import { drawTimeline } from "@/lib/run/timeline";
 import {
+  type AgentEvent,
   type CallStatus,
   type ContextCardStatus,
   ContextCardStatusSchema,
@@ -54,12 +67,14 @@ import {
 // its words come from the run selectors. Where a fixture reaches the status, the run state is the
 // one the state route reaches, played here on the server through the route's own runner
 // (`SHEET_RUNS`): the running agent card, the finished one, the errored tool and its message, and
-// the run-error's message. The rest (the gate's and the cards' resting states, awaiting approval,
-// sending, denied) is a small hand-built run state that no fixture reaches yet, read through the same
-// selectors, so the sheet shows what the selectors say and nothing the board could not. The run
-// timeline is drawn by its own view from `lanes()` over the same played runs: live, done, a tool
-// error, a run-error and an MCP run. The answer cards, the draft card and the badge's words are
-// their own tasks' (U-7, U-13, U-4) and are added by them.
+// the run-error's message. The contact run (`contact-run`, D-057) gives the agent card's and the
+// `draft_contact` card's awaiting approval, and, with the approval module's own event builders
+// applied after it as the browser applies them, sending and denied, and the draft card's seven
+// states (U-13). The rest (the gate's and the cards' resting states) is a small hand-built run state
+// that no fixture reaches yet, read through the same selectors, so the sheet shows what the
+// selectors say and nothing the board could not. The run timeline is drawn by its own view from
+// `lanes()` over the same played runs: live, done, a tool error, a run-error and an MCP run. The
+// answer cards and the badge's words are their own tasks' (U-7, U-4) and are added by them.
 //
 // Test builds only (rule 19): without NEXT_PUBLIC_E2E the route is a prerendered 404, which
 // `pnpm check:routes` asserts, and nothing is read or played.
@@ -198,7 +213,10 @@ function erroredTool(runs: Runs): [ToolConfig, RunState] | null {
   return tool === undefined ? null : [tool, runs.toolError];
 }
 
-function toolStates(runs: Runs): readonly { tool: ToolConfig; view: CardView<ToolCardStatus> }[] {
+function toolStates(
+  runs: Runs,
+  contact: ContactRuns,
+): readonly { tool: ToolConfig; view: CardView<ToolCardStatus> }[] {
   const errored = erroredTool(runs);
   if (
     readTool === undefined ||
@@ -215,12 +233,9 @@ function toolStates(runs: Runs): readonly { tool: ToolConfig; view: CardView<Too
     active: [readTool, withCall(ASSEMBLED, call(readTool, "open"))],
     done: [readTool, withCall(finished, call(readTool, "done"))],
     error: errored,
-    awaiting: [
-      humanTool,
-      withCall({ ...finished, status: "awaiting-approval" }, call(humanTool, "awaiting-approval")),
-    ],
-    sending: [humanTool, withCall(finished, call(humanTool, "sending"))],
-    denied: [humanTool, withCall(finished, call(humanTool, "denied"))],
+    awaiting: [humanTool, contact.pending],
+    sending: [humanTool, contact.sending],
+    denied: [humanTool, contact.denied],
     later: [laterTool, IDLE],
   };
   return ToolCardStatusSchema.options.map((status) => {
@@ -231,8 +246,7 @@ function toolStates(runs: Runs): readonly { tool: ToolConfig; view: CardView<Too
 
 // The agent card under each run status, every field from the selectors (spec 02 sections 7.1 and
 // 7.2): the core and the caret follow `data-run` (spec 07 section 3.5), and the steps show the
-// loop's three statuses between them. No fixture reaches awaiting approval yet (the contact run is
-// U-13's), so that one is the hand-built finished state with its status.
+// loop's three statuses between them. Awaiting approval is the played contact run's.
 function agentView(run: RunState, answer: AnswerState = emptyAnswer()): AgentView {
   return {
     steps: loopSteps(run),
@@ -242,11 +256,11 @@ function agentView(run: RunState, answer: AnswerState = emptyAnswer()): AgentVie
   };
 }
 
-function agents(played: PlayedRuns): Readonly<Record<RunStatus, AgentView>> {
+function agents(played: PlayedRuns, contact: ContactRuns): Readonly<Record<RunStatus, AgentView>> {
   return {
     idle: agentView(IDLE),
     running: agentView(played.running.run, played.running.answer),
-    "awaiting-approval": agentView({ ...FINISHED, status: "awaiting-approval" }),
+    "awaiting-approval": agentView(contact.pending),
     finished: agentView(played.finished.run, played.finished.answer),
     error: agentView(played.error.run, played.error.answer),
   };
@@ -254,6 +268,73 @@ function agents(played: PlayedRuns): Readonly<Record<RunStatus, AgentView>> {
 
 function labelRuns(runs: Runs): Readonly<Record<RunLabelStatus, RunState>> {
   return { idle: IDLE, busy: WEB_RUN, done: FINISHED, error: runs.error };
+}
+
+// The contact run as the browser leaves it after each decision (spec 03 section 8.3): the played
+// fixture, then the approval module's own events, applied through a run store's `apply` (rule 2).
+// The send's answer is the mock's for a failure (spec 03 section 8.4). A send that succeeded has
+// no server to answer it until S-5, so its summary is the one line here written for the sheet.
+type ContactRuns = {
+  readonly pending: RunState;
+  readonly sending: RunState;
+  readonly sent: RunState;
+  readonly failed: RunState;
+  readonly denied: RunState;
+};
+
+const SENT_SUMMARY = "Delivered to his inbox.";
+
+function contactRuns(played: Played): ContactRuns | null {
+  const pending = pendingApproval(played.run);
+  if (pending === null) return null;
+  const after = (...events: AgentEvent[]): RunState => {
+    const store = createRunStore();
+    for (const event of [...played.run.events, ...events]) store.getState().apply(event);
+    return store.getState().run;
+  };
+  const approved = approvalResponseEvent(pending, true, 0);
+  return {
+    pending: played.run,
+    sending: after(approved),
+    sent: after(approved, outcomeEvent(pending, { sent: true, message: SENT_SUMMARY }, 0, 0)),
+    failed: after(
+      approved,
+      outcomeEvent(pending, { sent: false, message: config.ui.contact.mock }, 0, 0),
+    ),
+    denied: after(approvalResponseEvent(pending, false, 0)),
+  };
+}
+
+// The draft card's seven states (spec 03 section 9.3), each its run and the form as left in it.
+const FILLED: ContactForm = {
+  name: "Ada Reviewer",
+  email: "ada@example.com",
+  message: "We are hiring a principal architect.",
+};
+const HALF: ContactForm = { name: "Ada Reviewer", email: "ada@", message: "Hello" };
+
+// The form as the draft left it: empty on the replay path (spec 03 section 8.2).
+function emptyForm(run: RunState): ContactForm {
+  const draft = run.approval?.draft;
+  return draft === undefined ? { name: "", email: "", message: "" } : formOf(draft);
+}
+
+function draftStates(contact: ContactRuns): readonly {
+  readonly name: string;
+  readonly run: RunState;
+  readonly form: ContactForm;
+  readonly errors: ReadonlySet<FormField>;
+}[] {
+  const none: ReadonlySet<FormField> = new Set();
+  return [
+    { name: "empty", run: contact.pending, form: emptyForm(contact.pending) },
+    { name: "invalid", run: contact.pending, form: HALF, errors: invalidFields(HALF) },
+    { name: "valid", run: contact.pending, form: FILLED },
+    { name: "sending", run: contact.sending, form: FILLED },
+    { name: "sent", run: contact.sent, form: FILLED },
+    { name: "not sent", run: contact.failed, form: FILLED },
+    { name: "denied", run: contact.denied, form: FILLED },
+  ].map((state) => ({ errors: none, ...state }));
 }
 
 function Sheet(props: { readonly title: string; readonly children: ReactNode }): ReactNode {
@@ -282,7 +363,10 @@ export default async function StatesPage(): Promise<ReactNode> {
     toolError: await stateRun(SHEET_RUNS.toolError),
     error: await stateRun(SHEET_RUNS.error),
     mcp: await stateRun(SHEET_RUNS.mcp),
+    contact: await stateRun(SHEET_RUNS.contact),
   };
+  const contact = contactRuns(played.contact);
+  if (contact === null) throw new Error("the contact fixture must end awaiting approval");
   // Each timeline with its answer channel's ticks, as the board's island merges them (D-044).
   const timelines = {
     live: played.running,
@@ -297,8 +381,9 @@ export default async function StatesPage(): Promise<ReactNode> {
     toolError: played.toolError.run,
     error: played.error.run,
     mcp: played.mcp.run,
+    contact: played.contact.run,
   };
-  const AGENTS = agents(played);
+  const AGENTS = agents(played, contact);
   const LABEL_RUNS = labelRuns(runs);
   const labels: readonly RunLabel[] = RunLabelStatusSchema.options.map((status) =>
     runStateLabel(LABEL_RUNS[status]),
@@ -354,13 +439,33 @@ export default async function StatesPage(): Promise<ReactNode> {
       </Sheet>
 
       <Sheet title="tool cards">
-        {toolStates(runs).map(({ tool, view }) => (
+        {toolStates(runs, contact).map(({ tool, view }) => (
           <Status key={view.s} name={view.s}>
             <section className="tools w-[272px]" data-region="tools" aria-label={view.s}>
               <ToolCardView tool={tool} mcpTag={config.ui.mcp.tag} view={view} />
             </section>
           </Status>
         ))}
+      </Sheet>
+
+      <Sheet title="draft card">
+        {draftStates(contact).map((state) => {
+          const view = draftView(state.run);
+          return view === null ? null : (
+            <Status key={state.name} name={state.name}>
+              <div className="w-[420px]" data-region="draft">
+                <DraftCardView
+                  view={view}
+                  words={config.ui.contact}
+                  form={state.form}
+                  errors={state.errors}
+                  valid={contactRequest(state.form, view.draft.intent) !== null}
+                  idPrefix={`sheet-${state.name.replace(" ", "-")}`}
+                />
+              </div>
+            </Status>
+          );
+        })}
       </Sheet>
 
       <Sheet title="run timeline">

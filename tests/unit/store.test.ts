@@ -77,6 +77,7 @@ describe("the UI store", () => {
       "askUnknown",
       "bootRequest",
       "bootSeen",
+      "contactCarry",
       "drawerOpen",
       "drawerRequest",
       "requestBoot",

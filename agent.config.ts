@@ -376,6 +376,26 @@ const agentConfig: AgentConfig = parseOrThrow(
       live: {
         approval: "A draft message is waiting for your approval.",
       },
+      contact: {
+        kicker: "contact",
+        draft: "draft · not sent",
+        sent: "Sent",
+        title: "A message to Giorgi",
+        fields: { name: "Your name", email: "Your email", message: "Message" },
+        errors: {
+          name: "Add your name.",
+          email: "Add an email address he can reply to.",
+          message: "Write at least 10 characters.",
+        },
+        approve: "Approve and send",
+        deny: "Deny",
+        again: "Start again",
+        sending: "Sending…",
+        notSent: "Not sent",
+        denied: "You denied it. Your text is kept above.",
+        mock: "Contact is not connected yet. Nothing was sent.",
+        noReason: "The server gave no reason",
+      },
       mcp: {
         kicker: "Model Context Protocol · /api/mcp",
         title: "Other agents can use the same tools.",

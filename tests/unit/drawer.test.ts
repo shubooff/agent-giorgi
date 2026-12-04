@@ -6,7 +6,15 @@ import { initialState, type RunState } from "@/lib/run/state";
 import { firstCard } from "@/lib/run/wires";
 import { drawerHeight, drawerOnAnswer, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
 import { createUiStore, initialUi } from "@/lib/ui/store";
-import { fitRun, mcpRun, refusedRun } from "./helpers/runs";
+import {
+  contactApproved,
+  contactDenied,
+  contactRun,
+  contactSendFailed,
+  fitRun,
+  mcpRun,
+  refusedRun,
+} from "./helpers/runs";
 
 // Spec 03 section 5.1: the tablist's keys, the open height, and the UI store that holds the drawer.
 
@@ -65,6 +73,7 @@ describe("the UI store", () => {
         "askUnknown",
         "bootRequest",
         "bootSeen",
+        "contactCarry",
         "drawerOpen",
         "drawerRequest",
         "answerArrival",
@@ -126,6 +135,13 @@ describe("the drawer over a run", () => {
 
   it("opens on the MCP tab at an MCP run's finish", () => {
     expect(moves(mcpRun()).at(-1)).toBe("run-finish: open mcp");
+  });
+
+  it("opens on Answer when the contact run finishes awaiting approval, and the decision moves nothing", () => {
+    expect(moves(contactRun())).toEqual(["run-start: close", "run-finish: open answer"]);
+    for (const run of [contactApproved(), contactSendFailed(), contactDenied()]) {
+      expect(moves(run, true)).toEqual(["run-start: close", "run-finish: open answer"]);
+    }
   });
 
   it("opens on Answer at a refused run's finish, where no card lands", () => {

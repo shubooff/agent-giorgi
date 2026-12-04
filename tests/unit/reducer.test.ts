@@ -671,7 +671,8 @@ describe("whole runs", () => {
   it("every fixture plays to the end with nothing dropped", () => {
     for (const name of FIXTURE_NAMES) {
       const state = reduceAll(initialState(), fixture(name).events);
-      expect(state.status, name).toBe("finished");
+      // The contact run ends waiting for the visitor (spec 02 section 6).
+      expect(state.status, name).toBe(name === "contact-run" ? "awaiting-approval" : "finished");
       expect(state.dropped, name).toBe(0);
     }
   });

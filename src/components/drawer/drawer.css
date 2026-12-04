@@ -302,6 +302,91 @@
     margin: 0;
     color: var(--color-text-muted);
   }
+  /* The contact draft card (spec 03 section 8.2, spec 07 section 3.10): the visitor's fields on
+     `bg-sunken`, two 32 px buttons, and the lines it adds below them. Every state keeps the box;
+     only the outcome line and Start again add height below the buttons. */
+  .dform {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dfield {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dfield label {
+    color: var(--color-text-faint);
+  }
+  .dfield :is(input, textarea) {
+    width: 100%;
+    padding: 8px 10px;
+    border: var(--border-hairline) solid var(--color-border-subtle);
+    border-radius: var(--radius-chip);
+    background: var(--color-bg-sunken);
+    color: var(--color-text-primary);
+    line-height: 20px;
+  }
+  .dfield textarea {
+    min-height: 96px;
+    resize: vertical;
+  }
+  .dfield :is(input, textarea):focus {
+    border-color: var(--color-border-active);
+  }
+  .dfield :is(input, textarea)[aria-invalid="true"] {
+    border-color: var(--color-signal-hitl);
+  }
+  .dfield :is(input, textarea):read-only {
+    color: var(--color-text-muted);
+  }
+  .dfield .err {
+    color: var(--color-signal-hitl);
+  }
+  .dfield .err:empty {
+    display: none;
+  }
+  .btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .btn {
+    height: 32px;
+    padding: 0 14px;
+    border: var(--border-hairline) solid var(--color-border-active);
+    border-radius: var(--radius-chip);
+    background: var(--color-bg-surface);
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+  .btn--ok {
+    border-color: var(--color-signal-eval);
+    color: var(--color-signal-eval);
+  }
+  .btn:disabled {
+    border-color: var(--color-border-subtle);
+    color: var(--color-text-faint);
+    cursor: default;
+  }
+  .card .dnote {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    color: var(--color-text-muted);
+  }
+  .dnote strong {
+    font-weight: inherit;
+    color: var(--color-text-primary);
+  }
+  .dnote[data-note="failed"],
+  .dnote[data-note="failed"] strong {
+    color: var(--color-signal-hitl);
+  }
+  .dnote .ico {
+    align-self: center;
+  }
   .follow {
     display: flex;
     flex-wrap: wrap;
