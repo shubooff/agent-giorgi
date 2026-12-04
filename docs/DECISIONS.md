@@ -70,6 +70,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-052 | U-12's MCP and Colophon tabs: the version module records the installed majors and whether the MCP route exists; a package not installed drops its row; the install command needs the build's origin and says when the server is not deployed; `exposed` comes from the served list; the recorded call prints the call's fields only; the house rules carry spec 00's numbers under `h3#rules`; Copy confirms in its own label | amends D-035 and D-048 (the version module), spec 00 §2, spec 01 §1.3, spec 02 §4.2 and §9.1, spec 03 §4, §5.4, §5.5 and §10, spec 05 §6 and §7, spec 06 §1 | — |
 | D-053 | Stage time: a run plays at presentation speed, every number stays measured | rule 3's wording, spec 02 §8 and §10.1, §13 items 4 and 10 | — |
 | D-054 | The boot's values take the signal of the board part they name; the mark is amber | rule 7 for the boot only, spec 02 §12 and §13 item 13, spec 07 §7.1 | — |
+| D-055 | The wires and tickets in the app: pure geometry and ticket table in `src/lib/run/wires.ts`; the ticket hook is a synchronous subscription to the accepted events; a labelled ticket's dot is its own element under every label; an approved draft sends a call ticket; the state route holds open calls part-way and shows arrived tickets as trails | spec 01 §2 (`ui.tickets`), spec 02 §2, §4.2, §9.1, §11 and §14, spec 03 §9.2, spec 07 §3.8 and §4.1 | — |
 | D-056 | Where stage time lives: the pacer reports each wait through `onSchedule`; a stage store outside the run and UI stores (`src/lib/replay/stage-store.ts`) runs the clock and the typing in frame loops under `src/lib/`; the timeline is drawn at `atStage()`; typing uses `type-char` | spec 02 §4.2, §8 and §10.1, spec 03 §6, spec 07 §3.5, §3.6, §4.1 and §7.2 | — |
 
 ---
@@ -943,6 +944,24 @@ The owner, 2026-12-04, asked why v19's boot lost v18's colours. v18 coloured eve
 - Tried in the prototype first: `docs/design/concepts/agent-v19.html` (`BOOT`'s third field, `.boot li .r[data-k]`, the mark's colour), seen in the built-in browser on 2026-12-04 at phone width while the sequence played. Contrast of the four signals on `bg-canvas` was not measured here; spec 07 already holds them as text colours on the board's live states.
 
 Why: the owner's call, for a page that should look alive; the honesty half of rule 7 (a colour never stands for a result nothing checked) is kept.
+
+## D-055 · 2026-12-04 · Accepted · Claude (delegated by the owner)
+
+**The wires and tickets in the app (U-10, #110). Amends spec 01 §2 (`UiSchema`), spec 02 §2, §4.2, §9.1, §11 and §14, spec 03 §9.2, and spec 07 §3.8 and §4.1.**
+
+Spec 02 §11 says what the wires and tickets show; building them against the instant pacer, the state route and the pinned boards settled five things it left open.
+
+1. **Pure geometry and table, one island.** `src/lib/run/wires.ts` holds `wirePaths()` (the boxes in, the paths out, rounded to two decimals), `ticketsFor()` and `answerTicket()` (spec 02 §11.2's table), `acceptedSince()` and the state route's held frame. `Wires.tsx` measures the rendered boxes (a `ResizeObserver` on the board, its columns and cards, and `document.fonts.ready`), writes the paths and starts the animations; it holds no geometry and no table of its own. The words on the labels (`question`, `answer`, `CALL`, `RESULT`) are the config's `ui.tickets`.
+2. **The ticket hook is a subscription, not a selector.** `useTicketEvents(listener)` calls the island synchronously, from the run store's `subscribe`, with the events each change appended to the log (or the whole new log after a `run-start`). A selector for "the last accepted event" loses events when the instant pacer applies several in one task, which the state route and reduced motion both do. An event the reducer drops or ignores leaves the log unchanged and starts nothing.
+3. **A labelled ticket's dot is its own element.** `offset-path` makes each ticket a stacking context, so a dot inside a later ticket painted over an earlier ticket's label (seen at 820 against the pinned `Tablet-running` board). The dot is a second `offset-path` element (`data-dot`) on the same path and timing, in a layer under every label. The context dots and the heartbeat have no label and keep their dot inside. Each element is still one Web Animations API animation of `offset-distance` with its token's duration and `ease-packet` (rule 8).
+4. **An approved draft sends a call ticket.** Spec 07 §4.1 already starts one on `approval-response` approved, `after-status` later; spec 02 §11.2's table lacked the row and gains it. A denied draft sends none.
+5. **The state route.** Its instant player starts every ticket at once, so the island holds a call whose result has not arrived at 72 %, 50 % or 30 % of its wire (v18's running board), in the order of the open calls, by setting `currentTime` from the inverse of `ease-packet` (`timeAt()`); every other ticket is shown as its trail.
+
+Also settled: a returning ticket's lit wire fills from `stroke-dashoffset` −1 (from the tool's end); `run-start` and `run-error` pause every ticket where it is and fade tickets, lit wires and trails out over `fast` with `ease-exit` (section 1 rule 8 of spec 07); the heartbeat's dot takes `opacity-heartbeat` (0.35), because the pinned tokens have no separate value for spec 07's 0.6 dot; and under reduced motion or on a phone the island creates no animation at all.
+
+Not changed: the pacer's rule, its costs, `GAP_CAP_MS` and the timeline (U-15's, D-053, D-056). The costs of `gate-result`, `context-ready`, `tool-call`, `tool-result` and `block` already cover their tickets (`gate-scan` is `after-gate-scan`). The one ticket longer than its event's cost is the approved draft's call: `after-status` plus `ticket-call` (1250 ms) against `approval-response`'s `status` (300 ms), so a quick send's result ticket can leave before that call ticket arrives. It travels in its own lane, so nothing overlaps; whether `approval-response` should cost its ticket is left to the contact flow's task, which owns that run's pacing.
+
+Why: it keeps rule 2 (the hook reads the run store and never writes it), rule 3 (every word on a ticket is an event field or the config's) and rule 8 (one WAAPI animation per moving element, from tokens), and makes the labels readable where the boards stack them.
 
 ## D-056 · 2026-12-04 · Accepted · Claude (delegated by the owner)
 
