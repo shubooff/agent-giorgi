@@ -42,6 +42,7 @@ describe("tests/fixtures/", () => {
       ...GateCheckNameSchema.options.map((check) => `gate-${check}-run`),
       ...EvalCheckNameSchema.options.map((check) => `eval-${check}-run`),
       "tool-error-run",
+      "contact-run",
     ].toSorted();
     expect(onDisk()).toEqual(expected);
     expect([...FIXTURE_NAMES].toSorted()).toEqual(expected);
@@ -60,7 +61,8 @@ describe("tests/fixtures/", () => {
 
   it.each(FIXTURE_NAMES)("%s plays to the end through the reducer with nothing dropped", (name) => {
     const state = reduceAll(initialState(), fixture(name).events);
-    expect(state.status).toBe("finished");
+    // The contact run ends waiting for the visitor (spec 02 section 6); every other run is done.
+    expect(state.status).toBe(name === "contact-run" ? "awaiting-approval" : "finished");
     expect(state.dropped).toBe(0);
   });
 
@@ -145,6 +147,41 @@ describe("the named fixtures cover what the table says", () => {
       [...delta.text.matchAll(/\[([a-z0-9-]+)\]/g)].map((match) => match[1]),
     );
     expect(cited.some((id) => id !== undefined && !returned.has(id))).toBe(true);
+  });
+
+  it("contact-run: spec 03 section 8.1's order, an empty draft, and no usage number", () => {
+    const { events, queryId, prompt } = fixture("contact-run");
+    expect(events.map((event) => event.type)).toEqual([
+      "run-start",
+      "gate-result",
+      "context-ready",
+      "step-start",
+      "tool-call",
+      "approval-request",
+      "step-finish",
+      "eval-result",
+      "run-finish",
+    ]);
+    const featured = registry.featured.find((query) => query.id === "contact");
+    expect(queryId).toBe("contact");
+    expect(prompt).toBe(featured?.prompt);
+    expect(only(events, "context-ready")[0]?.promptChars).toBe(prompt.length);
+    expect(only(events, "tool-call")[0]).toMatchObject({ tool: "draft_contact", input: {} });
+    expect(only(events, "approval-request")[0]?.draft).toMatchObject({
+      name: "",
+      email: "",
+      message: "",
+    });
+    expect(only(events, "step-finish")[0]?.usage).toEqual({
+      inputTokens: null,
+      outputTokens: null,
+      cachedInputTokens: null,
+    });
+    expect(only(events, "run-finish")[0]?.usage).toMatchObject({
+      inputTokens: null,
+      outputTokens: null,
+      steps: 1,
+    });
   });
 
   it("tool-error-run: a tool-error mid-run; the run continues and ends with its verdict", () => {

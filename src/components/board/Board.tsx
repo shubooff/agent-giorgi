@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AskRegion } from "@/components/ask/AskRegion";
 import { Drawer } from "@/components/drawer/Drawer";
+import { CONTACT_PATH } from "@/lib/contact/endpoint";
 import { registry } from "@/lib/content/registry";
 import { loopWords } from "@/lib/run/announce";
 import { AgentCard } from "./AgentCard";
@@ -37,7 +38,9 @@ export function Board(props: { stateRoute: boolean }): ReactNode {
         <TimelineCard />
       </div>
       <ToolColumn />
-      <Drawer />
+      {/* Until S-5 the draft card sends to the mock; a flagged build may post to an intercepted
+        `/api/contact` for the browser tests (spec 03 section 8.4, D-057). */}
+      <Drawer contactEndpoint={props.stateRoute ? CONTACT_PATH : null} />
       <LiveRegion words={{ loop: loopWords(ui.agent.loop), approval: ui.live.approval }} />
     </RunAttributes>
   );

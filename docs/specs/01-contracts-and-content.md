@@ -172,6 +172,8 @@ UiSchema = z.strictObject({                // every word the page shows that is 
   answer:   { kicker, composing, refused, error, sources, next, sample, proof, present },
   trace:    { empty, views: { label, events, json }, totals, dropped },  // spec 03 §7.1 (U-8, D-051)
   live:     { approval },                    // the live region's approval sentence, spec 03 §7.2 (U-8, D-051)
+  contact:  { kicker, draft, sent, title, fields: { name, email, message }, errors: { name, email, message },
+              approve, deny, again, sending, notSent, denied, mock, noReason },  // the draft card, spec 03 §8 (U-13, D-057)
   mcp:      { kicker, title, line, tag, exposure: { exposed, later, never }, copy, copied, noOrigin, notServed, replay, request, response, method },  // spec 03 §5.4 (D-052)
   colophon: { kicker, title, line, sourceLabel, versionLabel, versionNote,
               stack: [{ label, package: StackPackage | null, text }] ≤ 8,   // text holds `{major}` exactly when package is set

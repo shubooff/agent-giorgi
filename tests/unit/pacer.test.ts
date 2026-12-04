@@ -63,12 +63,18 @@ describe("the cost table (spec 02 section 10.2)", () => {
       "tool-error",
       "step-finish",
       "approval-request",
-      "approval-response",
       "eval-result",
       "run-error",
     ] as const) {
       expect(desktop[type], type).toEqual({ first: d.status, later: d.status, hold: holdOf(type) });
     }
+    // D-057: an approved draft's call ticket flies after the status change, so the outcome the
+    // browser emits next waits for it to land.
+    expect(desktop["approval-response"]).toEqual({
+      first: d.status + d["ticket-call"],
+      later: d.status + d["ticket-call"],
+      hold: 0,
+    });
     expect(desktop["text-delta"]).toEqual({ first: 0, later: 0, hold: 0 });
     expect(desktop.block).toEqual({
       first: d["ticket-answer"] + d["card-land"],
@@ -83,6 +89,7 @@ describe("the cost table (spec 02 section 10.2)", () => {
     expect(tablet["gate-result"]).toEqual(desktop["gate-result"]);
     expect(tablet["tool-call"]).toEqual(desktop["tool-call"]);
     expect(tablet.block).toEqual(desktop.block);
+    expect(tablet["approval-response"]).toEqual(desktop["approval-response"]);
   });
 
   it("on a phone, no wire is drawn: every ticket is a hold, the other motion stays", () => {
@@ -91,6 +98,7 @@ describe("the cost table (spec 02 section 10.2)", () => {
     expect(phone["tool-call"].first).toBe(d.hold);
     expect(phone["tool-result"].first).toBe(d.hold);
     expect(phone.block.first).toBe(d["card-land"] + d.hold);
+    expect(phone["approval-response"].first).toBe(d.status + d.hold);
     expect(phone["run-finish"]).toEqual(desktop["run-finish"]);
   });
 

@@ -172,6 +172,13 @@ describe("the live region's announcements", () => {
       const said = texts(run);
       const finish = reduceAll(initialState(), run);
       expect(said[0], name).toMatch(/^(working|mcp call)/);
+      if (name === "contact-run") {
+        // The contact run ends waiting for the visitor: it asks once, and the loop's last word,
+        // which the loop card shows, comes after.
+        expect(said.filter((text) => text === words.approval)).toHaveLength(1);
+        expect(Object.values(words.loop)).toContain(said.at(-1));
+        continue;
+      }
       const shown = [drawerStatus(finish), runStateLabel(finish).text];
       expect(shown, name).toContain(said.at(-1));
     }
