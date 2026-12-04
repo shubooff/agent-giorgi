@@ -15,7 +15,7 @@ Spec: `docs/specs/09-quality-and-testing.md` §8. This is the playbook for the o
 
 Always the project's pinned `agent-browser` (`corepack pnpm exec agent-browser`, or `node_modules/.bin/agent-browser`, the same binary), never the global one: the global install is older than the pin (`AGENTS.md`, `docs/HARNESS.md` §1). Run `corepack pnpm exec agent-browser skills get core --full` once first.
 
-**zsh does not split words.** `AB="pnpm exec agent-browser"; $AB open …` fails in zsh with "command not found", and so does `set -- $W`. Put the command in a small wrapper script (a file in the scratchpad that `cd`s to the checkout and `exec`s `node_modules/.bin/agent-browser --session "${ABS:-qa-$MS}" "$@"`), set `AB=<that file>`, and every `$AB` below means it; `ABS=<name>` gives a step its own browser session.
+**zsh does not split words.** `AB="pnpm exec agent-browser"; $AB open …` fails in zsh with "command not found", and so does `set -- $W`. Put the command in a small wrapper script (a file in the scratchpad that `cd`s to the checkout and `exec`s `node_modules/.bin/agent-browser --session "${ABS:-qa-$MS}" "$@"`), set `AB=<that file>`, and every `$AB` below means it. The wrapper runs as a child process, so it sees only exported variables: step 0 exports `MS`, and a step gets its own browser session with `ABS=<name>` as a prefix on each call (`ABS=dogfood $AB open …`) or `export ABS=<name>` for the step (and `unset ABS` after it).
 
 ## Where each step runs
 
@@ -42,7 +42,7 @@ All three preconditions must hold. If any does not, stop and say which.
 Then set up both targets. The build is inside this box:
 
 ```bash
-MS=U                                    # the milestone letter: U, S, W or Y
+export MS=U                             # the milestone letter: U, S, W or Y; exported for the wrapper
 PREVIEW=https://…                       # the batch's preview deployment (or this pass's recorded substitute)
 OUT=qa/$MS                              # git-ignored
 mkdir -p "$OUT"/{screenshots,videos,reports}
