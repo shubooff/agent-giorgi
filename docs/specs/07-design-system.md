@@ -128,8 +128,8 @@ The graph build's `size-node-*`, `size-stage-w`, `size-dock-*`, `size-strip-*` a
 |---|---|---|
 | `duration-fast` | 120 ms | hover, press, focus ring, tab colours, a line appearing |
 | `duration-tip` | 140 ms | the tool tooltip's fade (B-6 may fold it into `fast`) |
-| `duration-status` | 300 ms | a status style changing: border, background, text and dot colour; quieting and un-quieting a card; the drawer toggle's turn |
-| `duration-dim` | 400 ms | dimming and undimming: cards going quiet on `run-start`, the board behind the open drawer (v18's board dim; v18 quiets cards over 300 ms, B-6 settles one) |
+| `duration-status` | 300 ms | a status style changing: border, background, text and dot colour, including the live border a card takes as it leaves quiet (section 4.1, `tool-call` 2b); the drawer toggle's turn |
+| `duration-dim` | 400 ms | dimming and undimming: a card entering quiet on `run-start` (its background, border and every word) and leaving it on its first call (its background and every word; D-060), the board behind the open drawer (v18's board dim; v18 quiets cards over 300 ms, and B-6 settled 400 ms for every dimming) |
 | `duration-drawer` | 520 ms | the drawer opening and closing |
 | `duration-assemble` | 520 ms | one element of the board assembling after the boot |
 | `duration-assemble-stagger` | 55 ms | the step between two assembling elements, in DOM order |
@@ -445,7 +445,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | Event | Order | Delay | Element | Property | Duration | Easing | Reduced motion |
 |---|---|---|---|---|---|---|---|
 | `run-start` | 1a | none | top-bar state → `busy` | `color` | `status` | `standard` | set at once |
-| | 1b | none | every tool card → `quiet`; on an MCP run, every context card and the gate too (spec 02 §7.4). **A run does not know in advance which tools it will call**, so all quiet and each returns when a call names it (v18 dims only the tools its script will use) | `background-color` and `border-color` → `opacity-quiet` alpha, `color` → `text-faint` (D-060) | `dim` | `standard` | set at once |
+| | 1b | none | every tool card → `quiet`; on an MCP run, every context card and the gate too (spec 02 §7.4). **A run does not know in advance which tools it will call**, so all quiet and each returns when a call names it (v18 dims only the tools its script will use) | `background-color` and `border-color` → `opacity-quiet` alpha, `color` → `text-faint`, the card's and every word's, together (D-060) | `dim` | `standard` | set at once |
 | | 1c | none | gate → `active` ("screening") | `color` | `status` | `standard` | set at once |
 | | 1d | none | an open drawer closes; the Answer pane shows the composing skeleton | `transform` | `drawer` | `standard` | set at once |
 | | 1e | — | a running heartbeat is cancelled (rule 8 of section 1); a heartbeat never starts while a run plays. Every ticket in flight is paused where it is and every lit wire and trail fades out (D-055) | `opacity` → 0 | `fast` | `exit` | never ran |
@@ -462,7 +462,7 @@ Every animation here is a CSS transition, a CSS animation or a Web Animations AP
 | | 1b | none | the step counter and the limits card's detail take the step number; the limits card → `active` | text; `border-color` | `status` | `standard` | set at once |
 | `tool-call` | 1 | none | a call ticket, agent → tool, with its lit wire | `offset-distance` | `ticket-call` | `packet` | no ticket |
 | | 1b | none | a new open segment on its lane | none: placed at once | — | — | the same |
-| | 2a | after-ticket-call | the card un-quiets | `background-color`, `border-color`, `color` back to the state's own | `status` | `standard` | set at once |
+| | 2a | after-ticket-call | the card un-quiets: its frame's background and every word fade back together; its border is 2b's | `background-color`, `color` (the card's and every word's) back to the state's own | `dim` | `standard` | set at once |
 | | 2b | after-ticket-call | the card → `active`: border, dot blinking, skeleton pulsing, scan line | `border-color`, `background-color`; `opacity`; `transform` of the line | `status`; `blink`, `pulse`, `tool-scan`, infinite | `standard`; `blink`, `pulse`, `linear` | colour only, nothing loops |
 | `tool-result` | 1a | none | the card → `done`; loops stop | `border-color`, `background-color` | `status` | `standard` | set at once |
 | | 1b | none | a result ticket, tool → agent | `offset-distance` 100 → 0 % | `ticket-result` | `packet` | no ticket |

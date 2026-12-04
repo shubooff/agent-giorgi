@@ -92,7 +92,14 @@
   /* Quiet dims the frame, never the words (D-060): the background and border take `opacity-quiet`
      as alpha and every word goes to `color-text-faint`, the floor of readable text (spec 07 section
      1 rules 3 and 9). An opacity on the card took its title to 3.3:1 and its lines to 1.9:1 (#176). */
+  /* Entering quiet, the frame's three colours run over `dim`; leaving it, the background and the
+     words fade back over `dim` (the base rule above) while the border takes its live state's
+     accent over `status` (spec 07 section 4.1, tool-call 2a and 2b). */
   .node[data-s="quiet"] {
+    transition:
+      border-color var(--duration-dim) var(--ease-standard),
+      background-color var(--duration-dim) var(--ease-standard),
+      color var(--duration-dim) var(--ease-standard);
     background-color: color-mix(
       in srgb,
       var(--color-bg-surface) calc(var(--opacity-quiet) * 100%),

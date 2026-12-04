@@ -567,9 +567,10 @@ test.describe("a run after the state route at 1440", () => {
   });
 });
 
-// Review of batch b-13, finding 1 (D-060, spec 07 section 4.1, run-start 1b and tool-call 2a): a
-// card going quiet fades every word in it over `duration-dim`, none of them jumping, and a card
-// leaving quiet on its first call fades its words back over `duration-dim`. The transitions
+// Review of batch b-13, findings 1 and 2 (D-060, spec 07 section 4.1, run-start 1b and tool-call
+// 2a): a card going quiet fades its frame and every word in it over `duration-dim`, none of them
+// jumping, and a card leaving quiet on its first call fades its background and words back over
+// `duration-dim` while its border takes its live accent over `duration-status`. The transitions
 // are read from the page the moment `data-s` changes (`getAnimations()`), and one word's colour
 // is sampled part-way through the fade.
 
@@ -691,6 +692,10 @@ test.describe("the quiet fade at 1440", () => {
     const mid = quiet.mid.filter((m) => moving.includes(m.part));
     expect(mid.map((m) => m.part).sort()).toEqual(moving);
     for (const { part, colour } of mid) expect(colour, part).not.toBe(faint);
+    // Finding 2: entering quiet, the frame's three properties all run over dim.
+    for (const property of ["background-color", "border-color", "color"]) {
+      expect(durationOf(quiet, "card", property), `card ${property}`).toBe(tokens.duration.dim);
+    }
   });
 
   test("a card leaving quiet on its first call fades back over dim; its live border over status", async ({
@@ -716,5 +721,10 @@ test.describe("the quiet fade at 1440", () => {
     for (const word of words) {
       expect(word.duration, `${word.part} ${word.property}`).toBe(tokens.duration.dim);
     }
+    // Finding 2: the frame's background and colour fade back over dim; the border is the live
+    // change to active's accent, over status.
+    expect(durationOf(left, "card", "background-color")).toBe(tokens.duration.dim);
+    expect(durationOf(left, "card", "color")).toBe(tokens.duration.dim);
+    expect(durationOf(left, "card", "border-color")).toBe(tokens.duration.status);
   });
 });

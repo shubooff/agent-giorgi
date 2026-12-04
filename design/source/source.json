@@ -44,11 +44,11 @@
     "canvas/Tablet-welcome.dc.html": "b2382b69fe8a8d1dcf98e7d6b3c68874c9aaf804c07feb3beafc0c2c5faad804",
     "canvas/_blob/516bbaa09d7c426e9f4987348339d61f": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
     "canvas/_blob/a16b10aea273d876db796de84427137e": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
-    "canvas/assets/v19-1440.css": "2650dc814eb25161bc833abda70f309a43dd84f32ae10b682ea3c512d4afc74d",
-    "canvas/assets/v19-390.css": "b81efabb0c23e9d764e7d400f5b67024682b8d4621bbcabc4ae380bc6629fc92",
-    "canvas/assets/v19-820.css": "72ffd1b54283e52a5309c37ffadee1a933e11ec487598f0424bc4c66084d2e74",
+    "canvas/assets/v19-1440.css": "de91b467bbd35363616c2f0f529ce28e9c96eda25d1974a9f7e42bdcd8b050e5",
+    "canvas/assets/v19-390.css": "b1eea45ad876b9591e9c1509bb79dc190ecd188336c08f605e5382cc453f6996",
+    "canvas/assets/v19-820.css": "92229dc45b06457280bbf1ed99b99c1a74fee6392edb6cadb37fc0c688da3c32",
     "canvas/canvas.json": "2ad03aa848ba604084f27869bbbbe4bb79410bd175707d6959c459583e4f78c1",
-    "canvas/ds/agent-giorgi-v19/tokens.json": "16be8ac96cec7ae5fbbfbd1d5b615076942ea68674f996c7f1cf8863d93e8baf",
+    "canvas/ds/agent-giorgi-v19/tokens.json": "a86c5301d18540ac6ed7e4437ccec52dc03401964054a0c559ea8a2fd259bacb",
     "canvas/support.js": "7b8f5628bd01794c11723b327302ac3fbb59b225ec44a6eb1e18b5c9c167f519",
     "design-system/README.md": "6d988e1f973cc0f42a07285ef7905ad82fbcbe3064af2602d194a4b21f30f435",
     "design-system/components/Cover/preview.html": "f0dfa360af47f1329e4db46e54869c059871cc8aff0168702e7792e1692b7867",
@@ -56,7 +56,7 @@
     "design-system/fonts/Geist-Variable.woff2": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
     "design-system/fonts/GeistMono-Variable.woff2": "5d93ee62680bbec1abc5405c2658311f9396f6f9a821ef8551ec463887e600d4",
     "design-system/fonts/OFL.txt": "930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137",
-    "design-system/motion.md": "973bb54551c65344c92b1c6610690dffaa012a8ec3889e0354fe871df8d60f95",
-    "design-system/tokens.json": "16be8ac96cec7ae5fbbfbd1d5b615076942ea68674f996c7f1cf8863d93e8baf"
+    "design-system/motion.md": "952f94c1112fdd6d5df3513227d3c6f6cd37e9d2b3030ed48bd217e1ee6eda79",
+    "design-system/tokens.json": "a86c5301d18540ac6ed7e4437ccec52dc03401964054a0c559ea8a2fd259bacb"
   }
 }

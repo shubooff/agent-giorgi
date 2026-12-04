@@ -81,7 +81,9 @@ button, input { font: inherit; color: inherit; }
 /* quiet: the card's frame recedes to opacity-quiet and its text to text-faint, never below it (D-060).
    v18 dimmed the whole card by opacity, which took its text to 3.3:1 and its lines to 1.9:1. */
 .board[data-run] .node[data-quiet] { background-color: color-mix(in srgb, var(--color-bg-surface) calc(var(--opacity-quiet) * 100%), transparent);
-  border-color: color-mix(in srgb, var(--color-border-subtle) calc(var(--opacity-quiet) * 100%), transparent); }
+  border-color: color-mix(in srgb, var(--color-border-subtle) calc(var(--opacity-quiet) * 100%), transparent);
+  /* entering quiet, all three over dim; leaving it, the background and words over dim and the border to its live state over status */
+  transition: border-color var(--duration-dim) var(--ease-standard), background-color var(--duration-dim) var(--ease-standard), color var(--duration-dim) var(--ease-standard); }
 .board[data-run] .node[data-quiet], .board[data-run] .node[data-quiet] * { color: var(--color-text-faint); }
 /* every word of a card that can go quiet fades with its frame, over dim; :where() leaves a word's own transition in
    charge outside quiet (the gate's checks and verdict keep status for their live colours) */
