@@ -1,7 +1,7 @@
 // The design suite's pure half (spec 08 section 5.1, D-058): normalisation, colour distance,
 // matching, the comparison of a pair, waivers and the stale-waiver check. The in-page half runs
 // in Playwright (`pnpm test:design`).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   COLOUR_TOLERANCE,
   STYLE_PROPERTIES,
@@ -31,6 +31,7 @@ import {
   checkWaivers,
   compareBoardRegion,
   contrastWaivers,
+  describeAxeNodes,
   messageKeyOf,
   outOfViewStyle,
   planBoard,
@@ -939,6 +940,127 @@ describe("axe measures contrast in the columns (#181, D-063)", () => {
         if (b.regions.some((r) => r.region === name && r.status === "enforced"))
           expect(measured, `${b.id} ${name}`).toContain(name);
       }
+    }
+  });
+});
+
+// `describeAxeNodes` runs in the page; here it runs against a few stand-in elements, enough for the
+// cover test: a word in the tools under the open drawer, its line box from (10, 10) to (110, 30).
+describe("what counts as covered (review of b-14, finding 5)", () => {
+  type Rect = { left: number; top: number; right: number; bottom: number };
+  class Fake {
+    parentElement: Fake | null = null;
+    style = { opacity: "1", backgroundColor: "rgba(0, 0, 0, 0)" };
+    rect: Rect = { left: 0, top: 0, right: 1000, bottom: 1000 };
+    lines: Rect[] = [];
+    constructor(
+      readonly selectors: readonly string[],
+      parent: Fake | null = null,
+    ) {
+      this.parentElement = parent;
+    }
+    contains(other: Fake | null): boolean {
+      for (let e = other; e !== null; e = e.parentElement) if (e === this) return true;
+      return false;
+    }
+    matches(selector: string): boolean {
+      return this.selectors.includes(selector);
+    }
+    closest(selector: string): Fake | null {
+      return this.matches(selector) ? this : (this.parentElement?.closest(selector) ?? null);
+    }
+    getBoundingClientRect(): Rect {
+      return this.rect;
+    }
+  }
+  const page = () => {
+    const html = new Fake(["html"]);
+    const board = new Fake([".board"], html);
+    const tools = new Fake(['[data-region="tools"]'], board);
+    const word = new Fake([".word"], tools);
+    word.lines = [{ left: 10, top: 10, right: 110, bottom: 30 }];
+    const drawer = new Fake(['[data-region="drawer"]'], board);
+    drawer.style.backgroundColor = "rgb(17, 19, 23)";
+    drawer.rect = { left: 0, top: 0, right: 1000, bottom: 1000 };
+    const pane = new Fake([".pane"], drawer);
+    pane.rect = { left: 0, top: 0, right: 1000, bottom: 1000 };
+    return { html, board, tools, word, drawer, pane };
+  };
+  const run = (dom: ReturnType<typeof page>, top: Fake) => {
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+    vi.stubGlobal("getComputedStyle", (e: Fake) => e.style);
+    vi.stubGlobal("document", {
+      querySelector: (target: string) => (target === ".word" ? dom.word : null),
+      elementFromPoint: () => top,
+      createRange: () => {
+        let of: Fake | null = null;
+        return {
+          selectNodeContents: (e: Fake) => {
+            of = e;
+          },
+          getClientRects: () =>
+            (of?.lines ?? []).map((r) => ({
+              ...r,
+              width: r.right - r.left,
+              height: r.bottom - r.top,
+            })),
+        };
+      },
+    });
+    return describeAxeNodes({
+      targets: [".word"],
+      regions: [
+        { name: "tools", selector: '[data-region="tools"]' },
+        { name: "drawer", selector: '[data-region="drawer"]' },
+      ],
+      waivers: [],
+    })[0]?.coveredBy;
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("covers a word under the drawer's opaque background", () => {
+    const dom = page();
+    expect(run(dom, dom.pane)).toBe("drawer");
+  });
+
+  it("needs the opaque background's box to hold the point", () => {
+    const dom = page();
+    // The pane sticks out of the drawer, whose background ends above the word.
+    dom.drawer.rect = { left: 0, top: 200, right: 1000, bottom: 1000 };
+    expect(run(dom, dom.pane)).toBeNull();
+  });
+
+  it("checks opacity up to the document, past the covering region", () => {
+    const dom = page();
+    dom.board.style.opacity = "0.5";
+    expect(run(dom, dom.pane)).toBeNull();
+  });
+
+  it("throws on a background whose alpha it cannot read, rather than taking it as opaque", () => {
+    const dom = page();
+    dom.drawer.style.backgroundColor = "paint(checker)";
+    expect(() => run(dom, dom.pane)).toThrow(
+      /cannot read the alpha of the background "paint\(checker\)"/,
+    );
+    dom.drawer.style.backgroundColor = "rgba(17, 19, 23, abc)";
+    expect(() => run(dom, dom.pane)).toThrow(/cannot read the alpha/);
+  });
+
+  it("reads the alpha of every form Chromium computes", () => {
+    const dom = page();
+    for (const [colour, covered] of [
+      ["rgb(17, 19, 23)", "drawer"],
+      ["rgba(17, 19, 23, 0.5)", null],
+      ["color(srgb 0.07 0.07 0.09)", "drawer"],
+      ["color(srgb 0.07 0.07 0.09 / 0.5)", null],
+      ["oklab(0.19 -0.001 -0.009 / 50%)", null],
+      ["transparent", null],
+    ] as const) {
+      dom.drawer.style.backgroundColor = colour;
+      expect(run(dom, dom.pane), colour).toBe(covered);
     }
   });
 });

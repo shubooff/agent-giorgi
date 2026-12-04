@@ -360,9 +360,11 @@ export type AxeNodeInfo = {
  * In the page, for each axe target (a selector in the top document): its region, the contrast
  * waivers it matches and whether it is covered. Covered means that at the centre and the four
  * inset corners of every line box of its text, the topmost element is neither the node, inside it,
- * nor around it, belongs to another compared region, is fully opaque on the way up to that
- * region, and has an opaque background somewhere on that way. Anything less, a point outside the
- * viewport included, is not covered. Self-contained, so it can be sent to the page.
+ * nor around it, belongs to another compared region, is fully opaque on the way up to the
+ * document, and has, on the way up to that region, an opaque background whose box holds the
+ * point. Anything less, a point outside the viewport included, is not covered. A background whose
+ * alpha cannot be read throws, naming it, rather than counting as opaque or not (review of batch
+ * b-14, finding 5). Self-contained, so it can be sent to the page.
  */
 export function describeAxeNodes(input: {
   targets: readonly string[];
@@ -370,12 +372,20 @@ export function describeAxeNodes(input: {
   waivers: readonly string[];
 }): AxeNodeInfo[] {
   const alpha = (value: string): number => {
-    if (value === "transparent") return 0;
-    const slash = /\/\s*([\d.]+%?)\s*\)/.exec(value)?.[1];
-    if (slash !== undefined)
-      return slash.endsWith("%") ? Number(slash.slice(0, -1)) / 100 : Number(slash);
-    const rgba = /rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/.exec(value)?.[1];
-    return rgba === undefined ? 1 : Number(rgba);
+    const v = value.trim();
+    if (v === "transparent") return 0;
+    const fn = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((.*)\)$/.exec(v);
+    const body = fn?.[2];
+    if (fn === null || body === undefined)
+      throw new Error(`describeAxeNodes: cannot read the alpha of the background "${value}"`);
+    let a: string | undefined;
+    if (body.includes("/")) a = body.slice(body.lastIndexOf("/") + 1).trim();
+    else if (body.includes(",")) a = body.split(",")[3]?.trim();
+    if (a === undefined) return 1;
+    const n = a.endsWith("%") ? Number(a.slice(0, -1)) / 100 : Number(a);
+    if (a === "" || !Number.isFinite(n))
+      throw new Error(`describeAxeNodes: cannot read the alpha of the background "${value}"`);
+    return n;
   };
   const regionOf = (element: Element): string | null => {
     for (const r of input.regions) if (element.closest(r.selector) !== null) return r.name;
@@ -389,12 +399,19 @@ export function describeAxeNodes(input: {
     if (region === undefined) return null;
     const root = top.closest(region.selector);
     if (root === null || root.contains(element)) return null;
+    // Opacity counts all the way up, since a translucent wrapper above the region shows what is
+    // under it too; a background counts only up to the region and only where its box holds the
+    // point, since an opaque card does not cover what lies beside it.
     let opaque = false;
+    let inRegion = true;
     for (let e: Element | null = top; e !== null; e = e.parentElement) {
       const style = getComputedStyle(e);
       if (Number(style.opacity) < 1) return null;
-      if (alpha(style.backgroundColor) >= 1) opaque = true;
-      if (e === root) break;
+      if (inRegion && alpha(style.backgroundColor) >= 1) {
+        const box = e.getBoundingClientRect();
+        if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) opaque = true;
+      }
+      if (e === root) inRegion = false;
     }
     return opaque ? region.name : null;
   };
