@@ -96,7 +96,11 @@ export type ExtractedElement = {
   filters: string[];
   before: string;
   after: string;
-  /** The first family of its font stack, as written, and whether a loaded face has that family. */
+  /**
+   * The first family of its font stack, as written, and, for a text element, whether the face it is
+   * drawn in loaded: a face of that family for the weight and style in use, and
+   * `document.fonts.check` (section 5.1). True for an element without text.
+   */
   family: string;
   familyLoaded: boolean;
   /** A short human description for the failure line. */
@@ -135,10 +139,203 @@ export type ExtractRequest = {
   }[];
 };
 
+/** A `FontFace` as the page reports it. */
+export type FaceInfo = { family: string; weight: string; style: string; status: string };
+
+/** Edges in viewport pixels. */
+export type ClipRect = { left: number; top: number; right: number; bottom: number };
+
 /**
- * Runs in the browser. Self-contained: no reference to anything outside this function.
+ * The pure helpers the in-page half uses: whether a declared face covers the weight and style in
+ * use, and the box a `clip` or a `clip-path` leaves. Self-contained like `extractRegions`, and
+ * touching no DOM: the suite sends its source to the page and hands `extractRegions` what it
+ * returns, and the unit tests call it in Node (D-059 item 6).
  */
-export function extractRegions(request: ExtractRequest): RegionExtract[] {
+export function pageKit(): {
+  faceCovers: (
+    faces: readonly FaceInfo[],
+    family: string,
+    weight: string,
+    style: string,
+  ) => boolean;
+  clipBox: (value: string, rect: ClipRect) => ClipRect | null;
+  clipPathBox: (value: string, rect: ClipRect) => ClipRect | null;
+} {
+  const unquote = (s: string): string => s.trim().replace(/^["']|["']$/g, "");
+  const KEYWORD_WEIGHTS: Record<string, number> = { normal: 400, bold: 700 };
+
+  function weightRange(value: string): [number, number] | null {
+    const parts = value
+      .trim()
+      .split(/\s+/)
+      .map((v) => KEYWORD_WEIGHTS[v] ?? Number.parseFloat(v));
+    if (parts.length === 0 || parts.some((v) => !Number.isFinite(v))) return null;
+    const [low = 0, high = low] = parts;
+    return [Math.min(low, high), Math.max(low, high)];
+  }
+
+  /**
+   * A face of `family`, loaded, whose weight range holds `weight` and whose style is the one in use
+   * (`normal`, or any slanted face for `italic` and `oblique`). A face that only synthesises the
+   * weight or the slant does not count.
+   */
+  function faceCovers(
+    faces: readonly FaceInfo[],
+    family: string,
+    weight: string,
+    style: string,
+  ): boolean {
+    const want = weightRange(weight);
+    if (!want) return false;
+    const slanted = style.trim() !== "normal";
+    return faces.some((face) => {
+      if (unquote(face.family) !== unquote(family) || face.status !== "loaded") return false;
+      const range = weightRange(face.weight);
+      if (!range || want[0] < range[0] || want[0] > range[1]) return false;
+      return (face.style.trim() !== "normal") === slanted;
+    });
+  }
+
+  /** A length or percentage against `basis`; null for anything else. */
+  function length(token: string, basis: number): number | null {
+    const m = /^(-?\d*\.?\d+(?:e-?\d+)?)(px|%)?$/.exec(token.trim());
+    if (!m) return null;
+    const n = Number(m[1]);
+    if (m[2] === "%") return (n / 100) * basis;
+    return m[2] === "px" || n === 0 ? n : null;
+  }
+
+  /** `clip: rect(top, right, bottom, left)` against the border box; `auto` keeps that edge. */
+  function clipBox(value: string, rect: ClipRect): ClipRect | null {
+    const m = /^rect\(([^)]*)\)$/.exec(value.trim());
+    if (!m) return null;
+    const parts = (m[1] ?? "").split(/\s*,\s*|\s+/).filter((v) => v !== "");
+    if (parts.length !== 4) return null;
+    const width = rect.right - rect.left;
+    const height = rect.bottom - rect.top;
+    const edge = (token: string, auto: number): number | null =>
+      token === "auto" ? auto : length(token, 0);
+    const [t = "", r = "", b = "", l = ""] = parts;
+    const top = edge(t, 0);
+    const right = edge(r, width);
+    const bottom = edge(b, height);
+    const left = edge(l, 0);
+    if (top === null || right === null || bottom === null || left === null) return null;
+    return {
+      left: rect.left + left,
+      top: rect.top + top,
+      right: rect.left + right,
+      bottom: rect.top + bottom,
+    };
+  }
+
+  /** A position of `at …` (two values, lengths, percentages or keywords) inside the box. */
+  function position(
+    tokens: readonly string[],
+    width: number,
+    height: number,
+  ): [number, number] | null {
+    const X: Record<string, number> = { left: 0, center: 0.5, right: 1 };
+    const Y: Record<string, number> = { top: 0, center: 0.5, bottom: 1 };
+    if (tokens.length === 0) return [width / 2, height / 2];
+    let [a = "center", b = "center"] = tokens;
+    if (tokens.length === 1) b = "center";
+    if (a in Y && !(a in X)) [a, b] = [b, a];
+    const x = a in X ? (X[a] ?? 0.5) * width : length(a, width);
+    const y = b in Y ? (Y[b] ?? 0.5) * height : length(b, height);
+    return x === null || y === null ? null : [x, y];
+  }
+
+  /** A radius of `circle()` or `ellipse()`; `side` is the distances to the edges on its axis. */
+  function radius(token: string, basis: number, near: number, far: number): number | null {
+    if (token === "closest-side") return near;
+    if (token === "farthest-side") return far;
+    return length(token, basis);
+  }
+
+  /**
+   * The bounding box a basic shape leaves of the border box: `inset()`, `circle()`, `ellipse()`
+   * and `polygon()`, with lengths and percentages. Null for `none`, a `url()` or anything else,
+   * which the caller reads as no clipping.
+   */
+  function clipPathBox(value: string, rect: ClipRect): ClipRect | null {
+    const m = /^(inset|circle|ellipse|polygon)\((.*)\)/.exec(value.trim());
+    if (!m) return null;
+    const kind = m[1];
+    const body = (m[2] ?? "").trim();
+    const width = rect.right - rect.left;
+    const height = rect.bottom - rect.top;
+    const at = (x0: number, y0: number, x1: number, y1: number): ClipRect => ({
+      left: rect.left + Math.max(0, Math.min(x0, x1)),
+      top: rect.top + Math.max(0, Math.min(y0, y1)),
+      right: rect.left + Math.min(width, Math.max(x0, x1)),
+      bottom: rect.top + Math.min(height, Math.max(y0, y1)),
+    });
+    if (kind === "inset") {
+      const offsets = (body.split(/\s+round\s+/)[0] ?? "").trim().split(/\s+/);
+      const [t = "0", r = t, b = t, l = r] = offsets;
+      const top = length(t, height);
+      const right = length(r, width);
+      const bottom = length(b, height);
+      const left = length(l, width);
+      if (top === null || right === null || bottom === null || left === null) return null;
+      if (left + right >= width || top + bottom >= height)
+        return { left: rect.left, top: rect.top, right: rect.left, bottom: rect.top };
+      return at(left, top, width - right, height - bottom);
+    }
+    if (kind === "polygon") {
+      const points = body
+        .replace(/^(nonzero|evenodd)\s*,\s*/, "")
+        .split(",")
+        .map((p) => p.trim().split(/\s+/));
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const [tx = "", ty = ""] of points) {
+        const x = length(tx, width);
+        const y = length(ty, height);
+        if (x === null || y === null) return null;
+        xs.push(x);
+        ys.push(y);
+      }
+      if (xs.length === 0) return null;
+      return at(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+    }
+    const [shape = "", where = ""] = body.split(/\s*\bat\b\s*/);
+    const centre = position(
+      where.split(/\s+/).filter((v) => v !== ""),
+      width,
+      height,
+    );
+    if (!centre) return null;
+    const [cx, cy] = centre;
+    const nearX = Math.min(cx, width - cx);
+    const farX = Math.max(cx, width - cx);
+    const nearY = Math.min(cy, height - cy);
+    const farY = Math.max(cy, height - cy);
+    const radii = shape.split(/\s+/).filter((v) => v !== "");
+    if (kind === "circle") {
+      const token = radii[0] ?? "closest-side";
+      const diagonal = Math.hypot(width, height) / Math.SQRT2;
+      const r = radius(token, diagonal, Math.min(nearX, nearY), Math.max(farX, farY));
+      if (r === null) return null;
+      return at(cx - r, cy - r, cx + r, cy + r);
+    }
+    const rx = radius(radii[0] ?? "closest-side", width, nearX, farX);
+    const ry = radius(radii[1] ?? "closest-side", height, nearY, farY);
+    if (rx === null || ry === null) return null;
+    return at(cx - rx, cy - ry, cx + rx, cy + ry);
+  }
+
+  return { faceCovers, clipBox, clipPathBox };
+}
+
+export type PageKit = ReturnType<typeof pageKit>;
+
+/**
+ * Runs in the browser. Self-contained: no reference to anything outside this function and the
+ * helpers of `pageKit`, which it is given (`extractScript` builds the call).
+ */
+export function extractRegions(request: ExtractRequest, kit: PageKit): RegionExtract[] {
   const SKIP_TAGS = new Set(["script", "style", "template", "noscript", "link", "meta", "br"]);
   const NAME_FROM_CONTENT = new Set([
     "button",
@@ -234,10 +431,25 @@ export function extractRegions(request: ExtractRequest): RegionExtract[] {
     return content === "none" || content === "normal" ? "" : content;
   }
 
-  const loadedFamilies = new Set<string>();
+  const faces: FaceInfo[] = [];
   document.fonts.forEach((face) => {
-    if (face.status === "loaded") loadedFamilies.add(face.family.replace(/^["']|["']$/g, ""));
+    faces.push({
+      family: face.family,
+      weight: face.weight,
+      style: face.style,
+      status: face.status,
+    });
   });
+
+  /**
+   * Whether the face the text is drawn in loaded: a declared face of its first family covers the
+   * weight and style in use, and `document.fonts.check` says every face that font matches is
+   * loaded (section 5.1). Chrome's check is true for a family with no face at all, hence both.
+   */
+  function fontLoaded(family: string, cs: CSSStyleDeclaration): boolean {
+    if (!kit.faceCovers(faces, family, cs.fontWeight, cs.fontStyle)) return false;
+    return document.fonts.check(`${cs.fontStyle} ${cs.fontWeight} 16px "${family}"`);
+  }
 
   function firstFamily(stack: string): string {
     const first = stack.split(",")[0] ?? "";
@@ -261,37 +473,43 @@ export function extractRegions(request: ExtractRequest): RegionExtract[] {
     return label;
   }
 
+  /**
+   * What is left of the border box after the viewport and every clip on the way to the document:
+   * an ancestor's overflow, the `clip` of the element or an ancestor that is absolutely
+   * positioned, and the `clip-path` of either (its bounding box; section 5.1).
+   */
   function visibleRect(el: Element, rect: DOMRect): { width: number; height: number } {
-    let left = Math.max(rect.left, 0);
-    let top = Math.max(rect.top, 0);
-    let right = Math.min(rect.right, window.innerWidth);
-    let bottom = Math.min(rect.bottom, window.innerHeight);
-    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+    let box: ClipRect = {
+      left: Math.max(rect.left, 0),
+      top: Math.max(rect.top, 0),
+      right: Math.min(rect.right, window.innerWidth),
+      bottom: Math.min(rect.bottom, window.innerHeight),
+    };
+    const within = (c: ClipRect | null): void => {
+      if (!c) return;
+      box = {
+        left: Math.max(box.left, c.left),
+        top: Math.max(box.top, c.top),
+        right: Math.min(box.right, c.right),
+        bottom: Math.min(box.bottom, c.bottom),
+      };
+    };
+    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
       const cs = getComputedStyle(n);
-      if (cs.overflowX !== "visible" || cs.overflowY !== "visible") {
-        const r = n.getBoundingClientRect();
-        if (cs.overflowX !== "visible") {
-          left = Math.max(left, r.left);
-          right = Math.min(right, r.right);
-        }
-        if (cs.overflowY !== "visible") {
-          top = Math.max(top, r.top);
-          bottom = Math.min(bottom, r.bottom);
-        }
-      }
+      const r = n === el ? rect : n.getBoundingClientRect();
+      const edges: ClipRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      if (n !== el && cs.overflowX !== "visible")
+        within({ left: r.left, top: -Infinity, right: r.right, bottom: Infinity });
+      if (n !== el && cs.overflowY !== "visible")
+        within({ left: -Infinity, top: r.top, right: Infinity, bottom: r.bottom });
+      if (cs.position === "absolute" || cs.position === "fixed")
+        within(kit.clipBox(cs.clip, edges));
+      if (cs.clipPath !== "none") within(kit.clipPathBox(cs.clipPath, edges));
     }
-    if (getComputedStyle(el).clip.startsWith("rect(")) {
-      const m = /rect\(([^)]*)\)/.exec(getComputedStyle(el).clip);
-      const parts = (m?.[1] ?? "").split(/[ ,]+/).map((v) => Number.parseFloat(v));
-      if (parts.length === 4 && parts.every((v) => Number.isFinite(v))) {
-        const [ct = 0, cr = 0, cb = 0, cl = 0] = parts;
-        left = Math.max(left, rect.left + cl);
-        right = Math.min(right, rect.left + cr);
-        top = Math.max(top, rect.top + ct);
-        bottom = Math.min(bottom, rect.top + cb);
-      }
-    }
-    return { width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    return {
+      width: Math.max(0, box.right - box.left),
+      height: Math.max(0, box.bottom - box.top),
+    };
   }
 
   function effective(el: Element): { opacity: number; filters: string[] } {
@@ -421,7 +639,7 @@ export function extractRegions(request: ExtractRequest): RegionExtract[] {
           before: pseudo(el, "::before"),
           after: pseudo(el, "::after"),
           family,
-          familyLoaded: loadedFamilies.has(family),
+          familyLoaded: text === "" || fontLoaded(family, cs),
           label: describe(el, role, name),
           waivers: spec.waivers.flatMap((s, i) => (matchesAny(el, [s]) ? [i] : [])),
           addsRole: spec.addedRoles.flatMap((s, i) => (matchesAny(el, [s]) ? [i] : [])),
@@ -454,6 +672,14 @@ export function extractRegions(request: ExtractRequest): RegionExtract[] {
     walk(root, -1, true);
     return { region: spec.region, found: true, elements, visuallyHidden };
   });
+}
+
+/**
+ * The expression the suite evaluates in a page: `extractRegions` called with the request and the
+ * helpers `pageKit` returns, both sent as source.
+ */
+export function extractScript(request: ExtractRequest): string {
+  return `(${extractRegions.toString()})(${JSON.stringify(request)}, (${pageKit.toString()})())`;
 }
 
 /**
@@ -627,7 +853,7 @@ export function formatOklab(c: Oklab): string {
   return `oklab(${f(c.L)} ${f(c.a)} ${f(c.b)}${c.alpha === 1 ? "" : ` / ${f(c.alpha)}`})`;
 }
 
-/** Compares two computed colours: alpha exactly (to three places), then OKLab distance. */
+/** Compares two computed colours: alpha exactly, as parsed, then OKLab distance. */
 export function compareColours(
   board: string,
   page: string,
@@ -635,11 +861,9 @@ export function compareColours(
   const a = parseColour(board);
   const b = parseColour(page);
   if (!a || !b) return { same: board.trim() === page.trim(), distance: null };
-  const alphaA = Math.round(a.alpha * 1000);
-  const alphaB = Math.round(b.alpha * 1000);
-  if (alphaA !== alphaB) return { same: false, distance: oklabDistance(a, b) };
+  if (a.alpha !== b.alpha) return { same: false, distance: oklabDistance(a, b) };
   // Fully transparent colours are the same whatever their channels.
-  if (alphaA === 0) return { same: true, distance: 0 };
+  if (a.alpha === 0) return { same: true, distance: 0 };
   const distance = oklabDistance(a, b);
   return { same: distance <= COLOUR_TOLERANCE, distance };
 }

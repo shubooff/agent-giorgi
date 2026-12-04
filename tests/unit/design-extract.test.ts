@@ -15,9 +15,12 @@ import {
   normaliseStyle,
   normaliseTransform,
   oklabDistance,
+  pageKit,
   parseColour,
   px,
+  type ClipRect,
   type ExtractedElement,
+  type FaceInfo,
   type RegionExtract,
   type StyleProperty,
 } from "../../design/extract.ts";
@@ -133,6 +136,12 @@ describe("colour", () => {
   it("compares alpha exactly, and any two transparent colours as equal", () => {
     expect(compareColours("rgba(10, 10, 10, 0.5)", "rgba(10, 10, 10, 0.51)").same).toBe(false);
     expect(compareColours("transparent", "rgba(255, 0, 0, 0)").same).toBe(true);
+  });
+
+  it("compares alpha without rounding it first (review of b-12, finding 6)", () => {
+    expect(compareColours("rgba(10, 10, 10, 0.5)", "rgba(10, 10, 10, 0.5004)").same).toBe(false);
+    expect(compareColours("rgb(10 10 10 / 0.0004)", "transparent").same).toBe(false);
+    expect(compareColours("rgba(10, 10, 10, 0.6)", "rgb(10 10 10 / 60%)").same).toBe(true);
   });
 });
 
@@ -508,5 +517,70 @@ describe("the tests a board runs", () => {
     const unbuilt = { ...board.regions[0]!, status: "expected-fail" as const, issue: 999 };
     const [test] = planBoard([unbuilt]);
     expect(test).toMatchObject({ kind: "region", withAxe: true, expectFail: 999 });
+  });
+});
+
+describe("the helpers the in-page half is given (review of b-12, finding 6)", () => {
+  const kit = pageKit();
+  const box: ClipRect = { left: 10, top: 20, right: 110, bottom: 60 };
+  const area = (c: ClipRect | null): number | null =>
+    c === null ? null : Math.max(0, c.right - c.left) * Math.max(0, c.bottom - c.top);
+
+  it("needs a loaded face for the weight and style in use, not the family's name", () => {
+    const faces: FaceInfo[] = [
+      { family: '"Probe"', weight: "400", style: "normal", status: "loaded" },
+      { family: "Probe", weight: "700", style: "normal", status: "error" },
+      { family: "Range", weight: "100 900", style: "normal", status: "loaded" },
+      { family: "Range", weight: "bold", style: "italic", status: "unloaded" },
+    ];
+    expect(kit.faceCovers(faces, "Probe", "400", "normal")).toBe(true);
+    expect(kit.faceCovers(faces, "Probe", "700", "normal")).toBe(false);
+    expect(kit.faceCovers(faces, "Probe", "400", "italic")).toBe(false);
+    expect(kit.faceCovers(faces, "Range", "650", "normal")).toBe(true);
+    expect(kit.faceCovers(faces, "Range", "700", "italic")).toBe(false);
+    expect(kit.faceCovers(faces, "Absent", "400", "normal")).toBe(false);
+  });
+
+  it("reads what a clip-path leaves of the border box", () => {
+    expect(area(kit.clipPathBox("inset(50%)", box))).toBe(0);
+    expect(kit.clipPathBox("inset(5px 10px)", box)).toEqual({
+      left: 20,
+      top: 25,
+      right: 100,
+      bottom: 55,
+    });
+    expect(kit.clipPathBox("inset(0px 0px 0px 0px round 4px)", box)).toEqual(box);
+    expect(kit.clipPathBox("circle(10px at 50% 50%)", box)).toEqual({
+      left: 50,
+      top: 30,
+      right: 70,
+      bottom: 50,
+    });
+    expect(kit.clipPathBox("ellipse(25% 50% at left top)", box)).toEqual({
+      left: 10,
+      top: 20,
+      right: 35,
+      bottom: 40,
+    });
+    expect(kit.clipPathBox("polygon(0% 0%, 50% 0%, 50% 50%)", box)).toEqual({
+      left: 10,
+      top: 20,
+      right: 60,
+      bottom: 40,
+    });
+    expect(kit.clipPathBox("none", box)).toBeNull();
+    expect(kit.clipPathBox('url("#mask")', box)).toBeNull();
+  });
+
+  it("reads what a clip rect leaves of the border box, auto keeping its edge", () => {
+    expect(area(kit.clipBox("rect(0px, 0px, 0px, 0px)", box))).toBe(0);
+    expect(kit.clipBox("rect(auto, auto, auto, auto)", box)).toEqual(box);
+    expect(kit.clipBox("rect(1px 5px 6px 2px)", box)).toEqual({
+      left: 12,
+      top: 21,
+      right: 15,
+      bottom: 26,
+    });
+    expect(kit.clipBox("auto", box)).toBeNull();
   });
 });

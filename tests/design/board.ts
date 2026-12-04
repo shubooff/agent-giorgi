@@ -5,7 +5,7 @@
 import type { Browser, Page } from "@playwright/test";
 import {
   compareRegion,
-  extractRegions,
+  extractScript,
   formatDifference,
   holdAnimations,
   type ExtractRequest,
@@ -109,7 +109,7 @@ export async function extractBoard(
       const page = await context.newPage();
       await page.goto(url, { waitUntil: "networkidle" });
       await settle(page);
-      return await page.evaluate(extractRegions, request);
+      return await page.evaluate<RegionExtract[]>(extractScript(request));
     } finally {
       await context.close();
     }
