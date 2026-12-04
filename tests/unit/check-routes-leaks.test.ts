@@ -33,6 +33,12 @@ describe("check:routes: a server variable leak, not a mention (#194)", () => {
     ["a list of names", 'var k=["VERCEL_ENV","VERCEL_URL","CONTACT_TO"];'],
     ["a sentence after a full stop", '"Missing origin. VERCEL_URL is read on the server only."'],
     ["a longer name", "e.NEXT_PUBLIC_VERCEL_URL_HINT;var VERCEL_URLS=1"],
+    // Review of batch b-16, finding 3: a one-element array is no bracket read, and a member read
+    // followed by prose is a sentence.
+    ["a one-element array", 'n={required:["VERCEL_URL"]}'],
+    ["a sentence naming a member read", 'h("read process.env.VERCEL_URL on the server")'],
+    ["a quoted member read", 'h("process.env.VERCEL_URL")'],
+    ["a member read ending a sentence", 'h("set process.env.VERCEL_URL. Then build.")'],
   ])("passes a chunk that only mentions a name in %s", (_, chunk) => {
     // The substring grep before #194 failed every one of these.
     expect(NAMES.some((name) => chunk.includes(name))).toBe(true);
@@ -72,6 +78,42 @@ describe("check:routes: a server variable leak, not a mention (#194)", () => {
       "a shorthand destructuring read",
       "const{CONTACT_TO}=process.env",
       "CONTACT_TO as a key destructured from env",
+    ],
+    // Review of batch b-16, findings 3: the shapes the review probed, kept failing or now caught.
+    [
+      "a read through globalThis",
+      "a(globalThis.process.env.CONTACT_TO)",
+      "CONTACT_TO as a member read",
+    ],
+    ["a read in a template literal", "a(`to ${e.CONTACT_TO}`)", "CONTACT_TO as a member read"],
+    ["a backtick bracket read", "a(e[`CONTACT_TO`])", "CONTACT_TO as a bracket read"],
+    ["an optional bracket read", 'a(e?.["CONTACT_TO"])', "CONTACT_TO as a bracket read"],
+    [
+      "a JSON string with a quoted key",
+      `JSON.parse('{"CONTACT_TO":"owner@example.com"}')`,
+      "CONTACT_TO as an object key",
+    ],
+    [
+      "a JSON string with escaped quotes",
+      'JSON.parse("{\\"CONTACT_TO\\":\\"owner@example.com\\"}")',
+      "CONTACT_TO as an object key",
+    ],
+    ["a shorthand object", "a({CONTACT_TO,b})", "CONTACT_TO as a shorthand key"],
+    ["a shorthand object's last key", "a({b,CONTACT_TO})", "CONTACT_TO as a shorthand key"],
+    [
+      "a shorthand destructuring from any object",
+      "let{CONTACT_TO}=r",
+      "CONTACT_TO as a shorthand key",
+    ],
+    ["a member read before in", "a(e.CONTACT_TO in o)", "CONTACT_TO as a member read"],
+    ["a member read before a comparison", "a(e.CONTACT_TO === o)", "CONTACT_TO as a member read"],
+    ["a member read before a line break", "a=e.CONTACT_TO\nb()", "CONTACT_TO as a member read"],
+    // Flagged by design: without a lexer a bare key after a comma inside a string cannot be told
+    // from an unminified object key (the header says so).
+    [
+      "a bare key after a comma, even in a string",
+      'h("a, CONTACT_TO: unset")',
+      "CONTACT_TO as an object key",
     ],
   ])("fails a chunk with %s", (_, chunk, leak) => {
     expect(serverNameLeaks(chunk, NAMES).some((found) => found.startsWith(leak))).toBe(true);
