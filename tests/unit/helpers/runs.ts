@@ -12,8 +12,9 @@ import {
 // Whole runs for the run-state tests. The named fixtures of spec 03 section 9.1
 // (`tests/fixtures/*.json`, U-4) are the runs: each is read from its file and parsed with
 // TraceSchema, so a test here exercises the same events the state route and the boards play. The
-// contact runs stay in code (spec 03 section 8.1: the scripted sequence is not a fixture), written
-// as the browser would emit them and parsed event by event with AgentEventSchema.
+// contact runs below stay in code, written as the browser would emit them after the run and parsed
+// event by event with AgentEventSchema; `contact-run` is the fixture the page plays for the contact
+// query until the scripted sequence of spec 03 section 8.1 runs the real gate and evaluator (D-057).
 
 const FIXTURE_DIR = path.join(import.meta.dirname, "..", "..", "fixtures");
 
@@ -29,6 +30,7 @@ export const FIXTURE_NAMES = [
   "eval-tool-use-run",
   "eval-completion-run",
   "tool-error-run",
+  "contact-run",
 ] as const;
 
 export type FixtureName = (typeof FIXTURE_NAMES)[number];

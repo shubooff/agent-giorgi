@@ -14,7 +14,7 @@ import { WelcomePane } from "./WelcomePane";
 // around them, switches the tabs and opens and closes it; AnswerPane shows the welcome pane until a
 // run replaces it. Without JavaScript the <noscript> style shows every panel. The server's HTML is
 // the island's first render: closed, on the Answer tab, with no run.
-export function Drawer(): ReactNode {
+export function Drawer(props: { readonly contactEndpoint: string | null }): ReactNode {
   const { config, featured } = registry;
   const { ui } = config;
   const chip = (id: string): ChipView | null => {
@@ -31,6 +31,8 @@ export function Drawer(): ReactNode {
         words={ui.answer}
         suggestions={chips(ui.ask.chips)}
         followUps={followUps}
+        contact={ui.contact}
+        contactEndpoint={props.contactEndpoint}
       />
     ),
     trace: <TracePane words={ui.trace} />,

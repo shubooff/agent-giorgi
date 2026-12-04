@@ -41,6 +41,9 @@ export function drawerHeight(head: number, content: number, over: number): numbe
 // What a run's transition does to the drawer (spec 03 section 5.1), from the fields of run state it
 // reads and nothing else, so this file stays free of the run store: a run-start closes it, so the
 // board shows the run; the run's finish opens it on the Answer tab, or the MCP tab for an MCP run.
+// A run that finishes awaiting approval opens it on the Answer tab, where the draft card is (spec
+// 03 section 8.2). What the visitor's decision does afterwards (a denial, a send's answer) is not a
+// run-finish and moves nothing: the drawer is open on the card that took the decision.
 // A query that cannot be loaded is a run of its own that ends in error at once (D-049): there is no
 // run to watch, so it leaves the drawer as it was. Null leaves it as it is.
 export type RunMoment = {
@@ -55,7 +58,8 @@ export function drawerOnRun(next: RunMoment, previous: RunMoment): DrawerMove | 
   if (next.runId !== null && next.runId !== previous.runId) {
     return next.status === "running" ? { drawerOpen: false } : null;
   }
-  if (next.status === "finished" && previous.status !== "finished") {
+  const ended = next.status === "finished" || next.status === "awaiting-approval";
+  if (ended && previous.status === "running") {
     return { drawerOpen: true, tab: next.source === "mcp" ? "mcp" : "answer" };
   }
   return null;

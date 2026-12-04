@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, type Ref } from "react";
 import type { AnswerCard, Ui } from "@/lib/schema";
-import type { AnswerPaneView, PaneCard } from "@/lib/run/selectors";
+import type { AnswerPaneView, DraftView, PaneCard } from "@/lib/run/selectors";
 import { TypedText } from "@/components/board/TypedText";
 
 // Spec 03 section 6, spec 07 section 3.10: the Answer tab's views, with no hooks and no client
@@ -180,6 +180,9 @@ export function AnswerPaneBody(props: {
   cardsRef?: Ref<HTMLDivElement>;
   // How much of the answer line is typed so far (D-053 item 4); the whole line when absent.
   lineShown?: string;
+  // The contact run's draft card (spec 03 section 8.2): the kicker over a run that asked for
+  // approval, and the card itself, which the island renders with its form and /e2e/states without.
+  draft?: { readonly kicker: string; readonly render: (view: DraftView) => ReactNode };
 }): ReactNode {
   const { view, words } = props;
   switch (view.kind) {
@@ -223,21 +226,29 @@ export function AnswerPaneBody(props: {
           <Chips label={words.next} chips={props.suggestions} />
         </>
       );
-    case "answer":
+    case "answer": {
+      const draft = view.draft === null || props.draft === undefined ? null : view.draft;
       return (
         <>
-          <div className="ans-k type-mono-badge">{words.kicker}</div>
+          <div className="ans-k type-mono-badge">
+            {draft === null ? words.kicker : props.draft?.kicker}
+          </div>
           <h2 className="ans-t type-display">{view.prompt}</h2>
           {view.line.length === 0 ? null : (
             <p className="ans-line type-body-answer">
               <TypedText text={view.line} shown={props.lineShown ?? view.line} />
             </p>
           )}
-          {view.cards.length === 0 ? null : (
+          {view.cards.length === 0 && draft === null ? null : (
             <div className="cards" ref={props.cardsRef}>
               {view.cards.map((item) => (
                 <AnswerCardView item={item} words={words} key={item.card.id} />
               ))}
+              {draft === null ? null : (
+                <Fragment key={`${draft.runId}:${draft.callId}`}>
+                  {props.draft?.render(draft)}
+                </Fragment>
+              )}
             </div>
           )}
           {view.sources.length === 0 ? null : (
@@ -253,5 +264,6 @@ export function AnswerPaneBody(props: {
           )}
         </>
       );
+    }
   }
 }

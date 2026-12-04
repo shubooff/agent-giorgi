@@ -1,0 +1,280 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, test } from "./helpers/boot-seen";
+import config from "../../agent.config";
+import { tokens } from "../../src/lib/motion/tokens";
+
+// U-13 (spec 03 section 8, D-057): the contact run's draft card, by keyboard, to every outcome.
+// Until S-6 and the scripted sequence, the contact chip plays `contact-run` in a build made with
+// `NEXT_PUBLIC_E2E=1`. Until S-5 the card sends to the mock, which makes no request; under
+// `?contact=endpoint` that build posts to `/api/contact` instead, which each test intercepts with
+// `page.route` to answer a 200 or a 502. Every request the page makes is recorded, so a test can
+// say that nothing reached `/api/contact` or `/api/agent` when nothing should have.
+
+const words = config.ui.contact;
+const board = 'main[data-region="board"]';
+const drawer = '[data-region="drawer"]';
+const card = `${drawer} #panel-answer [data-card="draft"]`;
+const label = '[data-part="run-state"]';
+const contactChip = '[data-region="ask"] [data-chip-id="contact"]';
+
+const FORM = {
+  name: "Ada Reviewer",
+  email: "ada@example.com",
+  message: "We are hiring a principal architect for our platform.",
+};
+
+type Sent = { readonly url: string; readonly body: string | null };
+
+// Opens the page, records every request to the two API routes, and plays the contact run from its
+// chip by keyboard. Resolves once the run has finished awaiting approval.
+async function contactRun(page: Page, search = ""): Promise<Sent[]> {
+  const sent: Sent[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/contact" || pathname === "/api/agent") {
+      sent.push({ url: pathname, body: request.postData() });
+    }
+  });
+  await page.goto(`/${search}`);
+  await page.waitForFunction(() => {
+    const chip = document.querySelector('[data-region="ask"] [data-chip-id="contact"]');
+    return chip !== null && Object.keys(chip).some((key) => key.startsWith("__reactProps"));
+  });
+  await page.locator(contactChip).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+    timeout: 30_000,
+  });
+  return sent;
+}
+
+function field(page: Page, name: keyof typeof FORM) {
+  return page.locator(`${card} [name="${name}"]`);
+}
+
+// Types the visitor's form from the first field, by keyboard, and Tabs past the message.
+async function typeForm(page: Page): Promise<void> {
+  await expect(field(page, "name")).toBeFocused();
+  await page.keyboard.type(FORM.name);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(FORM.email);
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(FORM.message);
+  await page.keyboard.press("Tab");
+}
+
+async function intercept(page: Page, status: number, body: object): Promise<void> {
+  await page.route("**/api/contact", (route) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
+  );
+}
+
+test.describe("the contact draft", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("opens on Answer with focus on the first empty field; Approve waits for a valid form", async ({
+    page,
+  }) => {
+    const sent = await contactRun(page, "?contact=endpoint");
+    await expect(page.locator(drawer)).toHaveAttribute("data-drawer", "open");
+    await expect(page.locator(`${drawer} [role="tab"][aria-selected="true"]`)).toHaveAttribute(
+      "id",
+      /answer/,
+    );
+    await expect(page.locator(`${drawer} #panel-answer .ans-k`)).toHaveText(words.kicker);
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "pending");
+    await expect(page.locator(label)).toHaveText("awaiting approval");
+    await expect(page.locator('[data-tool="draft_contact"]')).toHaveAttribute("data-s", "awaiting");
+    await expect(field(page, "name")).toBeFocused();
+    const approve = page.getByRole("button", { name: words.approve });
+    await expect(approve).toBeDisabled();
+
+    // An invalid address shows its error, tied to the field, once the field has been edited.
+    await page.keyboard.type(FORM.name);
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("ada@");
+    const email = field(page, "email");
+    await expect(email).toHaveAttribute("aria-invalid", "true");
+    const errorId = await email.getAttribute("aria-describedby");
+    await expect(page.locator(`#${errorId}`)).toHaveText(words.errors.email);
+    await expect(approve).toBeDisabled();
+    await page.keyboard.type("example.com");
+    await expect(email).toHaveAttribute("aria-invalid", "false");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(FORM.message);
+    // Valid: Approve and send is enabled and is the next tab stop.
+    await expect(approve).toBeEnabled();
+    await page.keyboard.press("Tab");
+    await expect(approve).toBeFocused();
+    expect(sent).toEqual([]);
+  });
+
+  test("Esc while the approval is pending changes nothing and sends nothing", async ({ page }) => {
+    const sent = await contactRun(page, "?contact=endpoint");
+    // From a field, and from Deny, which is no text field.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const deny = page.getByRole("button", { name: words.deny });
+    await expect(deny).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(tokens.duration.drawer);
+    await expect(page.locator(drawer)).toHaveAttribute("data-drawer", "open");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval");
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "pending");
+    await expect(deny).toBeFocused();
+    expect(sent).toEqual([]);
+  });
+
+  test("approve with a 200: sending, then Sent with the server's message after the ticket", async ({
+    page,
+  }) => {
+    const message = "Sent. He will reply by email.";
+    await intercept(page, 200, { state: "sent", message });
+    const sent = await contactRun(page, "?contact=endpoint");
+    await typeForm(page);
+    const approve = page.getByRole("button", { name: words.approve });
+    await expect(approve).toBeFocused();
+    const pressedAt = Date.now();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "sending");
+    await expect(page.locator('[data-tool="draft_contact"]')).toHaveAttribute("data-s", "sending");
+    await expect(approve).toBeDisabled();
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "sent");
+    // The call ticket flies after the status change; the answer is held until it lands (D-057).
+    expect(Date.now() - pressedAt).toBeGreaterThanOrEqual(
+      tokens.duration.status + tokens.duration["ticket-call"] - 100,
+    );
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
+    await expect(page.locator(`${card} .dnote`)).toHaveText(`${words.sent} ${message}`);
+    await expect(page.locator(`${card} .dnote`)).toBeFocused();
+    await expect(page.locator(label)).toHaveText("answered");
+    await expect(page.getByRole("button", { name: words.again })).toHaveCount(0);
+    expect(sent.map((request) => request.url)).toEqual(["/api/contact"]);
+    expect(JSON.parse(sent[0]?.body ?? "null")).toEqual({ ...FORM, intent: "question" });
+  });
+
+  test("approve with a 502: Not sent with the message; Start again keeps the text", async ({
+    page,
+  }) => {
+    const message = "The mail service is down. Nothing was sent.";
+    await intercept(page, 502, { state: "refused", message });
+    const sent = await contactRun(page, "?contact=endpoint");
+    await typeForm(page);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "failed");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
+    await expect(page.locator(`${card} .dnote`)).toHaveText(`${words.notSent} ${message}`);
+    await expect(page.locator(label)).toHaveText("not sent");
+    await expect(page.locator(label)).toHaveAttribute("data-s", "error");
+    await expect(page.locator('[data-tool="draft_contact"]')).toHaveAttribute("data-s", "error");
+    for (const name of ["name", "email", "message"] as const) {
+      await expect(field(page, name)).toHaveValue(FORM[name]);
+    }
+    const again = page.getByRole("button", { name: words.again });
+    await expect(again).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "running");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "pending");
+    for (const name of ["name", "email", "message"] as const) {
+      await expect(field(page, name)).toHaveValue(FORM[name]);
+    }
+    // The carried form is valid, so focus goes straight to Approve and send.
+    await expect(page.getByRole("button", { name: words.approve })).toBeFocused();
+    expect(sent.map((request) => request.url)).toEqual(["/api/contact"]);
+  });
+
+  test("deny: no request, Not sent, the run done and never awaiting approval", async ({ page }) => {
+    const sent = await contactRun(page, "?contact=endpoint");
+    await typeForm(page);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: words.deny })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "denied");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
+    await expect(page.locator(`${card} .dnote`)).toHaveText(`${words.notSent} ${words.denied}`);
+    await expect(page.locator(label)).toHaveText("not sent");
+    await expect(page.locator(label)).toHaveAttribute("data-s", "done");
+    await expect(page.locator('[data-tool="draft_contact"]')).toHaveAttribute("data-s", "denied");
+    for (const name of ["name", "email", "message"] as const) {
+      await expect(field(page, name)).toHaveValue(FORM[name]);
+      await expect(field(page, name)).toHaveAttribute("readonly", "");
+    }
+    await expect(page.getByRole("button", { name: words.again })).toBeFocused();
+    // Done: Esc now closes the drawer as it does after any run.
+    await page.keyboard.press("Escape");
+    await expect(page.locator(drawer)).toHaveAttribute("data-drawer", "closed");
+    expect(sent).toEqual([]);
+  });
+
+  test("without the test endpoint the mock answers Not sent and no request is made", async ({
+    page,
+  }) => {
+    const sent = await contactRun(page);
+    await typeForm(page);
+    await page.keyboard.press("Enter");
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "failed");
+    await expect(page.locator(`${card} .dnote`)).toHaveText(`${words.notSent} ${words.mock}`);
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
+    expect(sent).toEqual([]);
+  });
+
+  test("the pending card passes axe once it has landed", async ({ page }) => {
+    await contactRun(page);
+    // axe reads colours as drawn, so it runs once the card has landed (as answer.spec.ts does).
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+          .map((animation) => animation.finished),
+      ),
+    );
+    const axe = await new AxeBuilder({ page }).include(card).analyze();
+    expect(axe.violations).toEqual([]);
+  });
+});
+
+test.describe("the contact draft on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  // A phone shows three suggestion chips, not the contact one (spec 03 section 3): the contact query
+  // is reached as a follow-up of `fit`, by keyboard.
+  test("from fit's follow-up chip, focus lands on the first field, and deny ends the run", async ({
+    page,
+  }) => {
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname === "/api/contact" || pathname === "/api/agent") sent.push(pathname);
+    });
+    await page.goto("/");
+    const start = page.locator(`${drawer} #panel-answer [data-chip-id="fit"]`);
+    await page.waitForFunction(() => {
+      const chip = document.querySelector('[data-region="drawer"] [data-chip-id="fit"]');
+      return chip !== null && Object.keys(chip).some((key) => key.startsWith("__reactProps"));
+    });
+    await start.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 30_000 });
+    const followUp = page.locator(`${drawer} #panel-answer [data-chip-id="contact"]`);
+    await followUp.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expect(field(page, "name")).toBeFocused();
+    await expect(field(page, "name")).toBeInViewport();
+    await typeForm(page);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: words.deny })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(card)).toHaveAttribute("data-approval", "denied");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
+    expect(sent).toEqual([]);
+  });
+});
