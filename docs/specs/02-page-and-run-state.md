@@ -18,6 +18,7 @@ Every duration and easing is named here by its token and never by a bare number 
   <main class="board" data-region="board" data-run="idle">
     <h1 class="sr-only">                                           config.identity.name
     <svg class="wires" aria-hidden="true">                         client: Wires (section 11)
+    <div class="tickets" aria-hidden="true">                       client: Wires' tickets; z-index puts them over the columns, under the drawer
     <section data-region="context" aria-label="What the agent always knows">  7 context cards
     <div class="mid">
       <section data-region="ask" aria-label="Ask">                  spec 03 §3
@@ -26,7 +27,6 @@ Every duration and easing is named here by its token and never by a bare number 
       <section data-region="timeline" aria-label="Run timeline">
     <section data-region="tools" aria-label="Tools: the portfolio">  6 tool cards
     <section data-region="drawer" data-drawer="closed">            frame here, tabs in spec 03 §5
-    <div class="tickets" aria-hidden="true">                       client: Wires' tickets
     <div data-part="live-region" aria-live="polite">               client: LiveRegion, spec 03 §7.2
   </main>
   <div data-region="boot" aria-hidden="true" hidden>               client: BootOverlay (section 12)
