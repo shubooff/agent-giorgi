@@ -107,6 +107,11 @@
 // both widths; those regions wait for #180 (`axeWaits(…, 180)`), every one of which fails on
 // contrast alone. Two contrast waivers name what axe still cannot measure: the drawer toggle's
 // glyph, and at 1440 the open pane's text over the board's seams under the drawer.
+//
+// #180 (D-062): behind the open drawer the columns recede by their frames, not by an opacity, and
+// every word in them stays at `color-text-faint` or above, so those regions pass axe at 1440 and 820
+// and no longer wait. Nothing waits for an issue now, so the `axeWaits` helper is gone; a region
+// can still carry `axeExpectedFail` (D-059).
 
 export type BoardState =
   | "boot"
@@ -390,14 +395,6 @@ const HIDDEN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
     },
   ],
 };
-
-/**
- * An enforced region whose axe run waits for an issue (spec 08 section 5.4, D-059): check 5.1 stays
- * enforced, and only the axe run over this region is one test expected to fail.
- */
-function axeWaits(name: RegionName, issue: number): Region {
-  return { ...enforced(name), axeExpectedFail: issue };
-}
 
 function enforced(name: RegionName): Extract<Region, { status: "enforced" }> {
   const textFromRun = TEXT_FROM_RUN[name];
@@ -927,12 +924,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
-      axeWaits("timeline", 180), // U-7 compared it (D-045)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
+      enforced("timeline"), // U-7 compared it (D-045)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
@@ -989,12 +986,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
@@ -1019,12 +1016,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
@@ -1042,12 +1039,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
       enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
@@ -1065,12 +1062,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-12 compared it (D-052)
-      axeWaits("ask", 180), // U-9 compared it (D-047)
-      axeWaits("gate", 180), // U-12 compared it (D-052)
-      axeWaits("agent", 180), // U-12 compared it (D-052)
+      enforced("context"), // U-12 compared it (D-052)
+      enforced("ask"), // U-9 compared it (D-047)
+      enforced("gate"), // U-12 compared it (D-052)
+      enforced("agent"), // U-12 compared it (D-052)
       enforced("timeline"), // U-12 compared it (D-052)
-      axeWaits("tools", 180), // U-12 compared it (D-052)
+      enforced("tools"), // U-12 compared it (D-052)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
@@ -1133,12 +1130,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
-      axeWaits("timeline", 180), // U-7 compared it (D-045)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
+      enforced("timeline"), // U-7 compared it (D-045)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
@@ -1189,12 +1186,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
-      axeWaits("timeline", 180), // U-6; its lanes take focus where they scroll (#177, D-061)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
@@ -1220,12 +1217,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
-      axeWaits("timeline", 180), // U-6; its lanes take focus where they scroll (#177, D-061)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
+      enforced("timeline"), // U-6; its lanes take focus where they scroll (#177, D-061)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
@@ -1249,12 +1246,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-7 compared it (D-045)
-      axeWaits("ask", 180), // U-7 compared it (D-045)
-      axeWaits("gate", 180), // U-7 compared it (D-045)
-      axeWaits("agent", 180), // U-7 compared it (D-045)
-      axeWaits("timeline", 180), // U-7 compared it with the answer channel's ticks (#157, D-045)
-      axeWaits("tools", 180), // U-7 compared it (D-045)
+      enforced("context"), // U-7 compared it (D-045)
+      enforced("ask"), // U-7 compared it (D-045)
+      enforced("gate"), // U-7 compared it (D-045)
+      enforced("agent"), // U-7 compared it (D-045)
+      enforced("timeline"), // U-7 compared it with the answer channel's ticks (#157, D-045)
+      enforced("tools"), // U-7 compared it (D-045)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
@@ -1272,12 +1269,12 @@ export const boards: readonly Board[] = [
     status: "active",
     regions: [
       enforced("top-bar"), // U-11 compared it (D-048)
-      axeWaits("context", 180), // U-12 compared it (D-052)
-      axeWaits("ask", 180), // U-9 compared it (D-047)
-      axeWaits("gate", 180), // U-12 compared it (D-052)
-      axeWaits("agent", 180), // U-12 compared it (D-052)
-      axeWaits("timeline", 180), // U-12 compared it (D-052)
-      axeWaits("tools", 180), // U-12 compared it (D-052)
+      enforced("context"), // U-12 compared it (D-052)
+      enforced("ask"), // U-9 compared it (D-047)
+      enforced("gate"), // U-12 compared it (D-052)
+      enforced("agent"), // U-12 compared it (D-052)
+      enforced("timeline"), // U-12 compared it (D-052)
+      enforced("tools"), // U-12 compared it (D-052)
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],

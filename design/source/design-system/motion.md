@@ -7,7 +7,7 @@ Motion shows that something happened in the run. It never decorates. The full ch
 | Hover, press, focus, tab colours | colour | `duration-fast`, `ease-standard` |
 | A card's status changes | colour | `duration-status`, `ease-standard` |
 | Cards go quiet or return | the frame's background and border to `opacity-quiet` as alpha, every word to `color-text-faint` (never by `opacity`); a card returning into a live status takes that status's border over `duration-status` | `duration-dim`, `ease-standard` |
-| The board behind the drawer | `opacity` to `opacity-behind-drawer` | `duration-dim`, `ease-standard` |
+| The board behind the drawer (768 px and wider) | the columns' `--behind` from 0 to 1 and back: every ground, border, hairline and signal fill in them to `opacity-behind-drawer` as alpha, `color-text-primary` and `color-text-muted` to `color-text-faint` (never by `opacity`); a live signal's word and a timeline segment's keep their colour; the top highlight switches to `shadow-inset-top-behind` | `duration-dim`, `ease-standard` |
 | The drawer opens or closes | `transform: translateY()` | `duration-drawer`, `ease-standard` |
 | A ticket travels a wire | `offset-distance`, the lit wire's `stroke-dashoffset` | `duration-ticket-*`, `ease-packet` |
 | A lit wire after its ticket | `opacity` to `opacity-trail` | `duration-trail-fade` |
@@ -21,7 +21,7 @@ Motion shows that something happened in the run. It never decorates. The full ch
 
 ## Rules
 
-- Only `transform`, `opacity`, colours, `stroke-dashoffset` and `offset-distance` animate. Never width, height, position, filters or shadows; no transition names `all`.
+- Only `transform`, `opacity`, colours, `stroke-dashoffset` and `offset-distance` animate, and `--behind`, the registered number that weights the colours of the board behind the drawer (D-062). Never width, height, position, filters or shadows; no transition names `all`.
 - A step that follows another waits exactly the earlier step's duration: delays are derived, `--delay-after-<name>` = `--duration-<name>`.
 - A stagger is `n × duration-stagger`.
 - Under reduced motion: no tickets, no heartbeat, no draw-in, no pulse, no blink. States change at once and end the same.

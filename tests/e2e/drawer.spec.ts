@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./helpers/boot-seen";
 import config from "../../agent.config";
+import { tokens } from "@/lib/motion/tokens";
 
 // Spec 03 section 5.1 (review of batch b-6, finding 1): on desktop and tablet the closed drawer is
 // its tab bar alone, so nothing in its panels takes focus. Tabbing through the page from the top
@@ -225,18 +226,103 @@ for (const viewport of [DESKTOP, { width: 820, height: 1180 }]) {
       expect(errors).toEqual([]);
     });
 
-    test("dims the three columns while open, over the dim token", async ({ page }) => {
-      await page.goto("/");
-      expect(await effectiveOpacity(page, '[data-region="context"]')).toBe(1);
-      await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
-      await page.waitForFunction(() => {
-        const ctx = document.querySelector("section.ctx");
-        return ctx !== null && getComputedStyle(ctx).opacity === "0.5";
+    // D-062 (#180): behind the open drawer the columns recede by their frames, never by an opacity,
+    // so every word in them keeps 4.5:1 (tests/e2e/contrast.spec.ts measures the words and the
+    // frames). What moves is `--behind`, from 0 to 1 over `dim` on the three columns alone; while
+    // it moves, nothing inside them runs a transition of its own, so each colour follows it.
+    test.describe("the board behind it", () => {
+      test.use({ reducedMotion: "no-preference" });
+
+      test("recedes over the dim token, and nothing in it is made transparent", async ({
+        page,
+      }) => {
+        await page.goto("/");
+        const columns = ".board > :is(.ctx, .mid, .tools)";
+        // At rest before the toggle: no transition is left over from the page's first paint.
+        await page.waitForFunction(
+          (sel) =>
+            !document
+              .getAnimations()
+              .some(
+                (a) =>
+                  a instanceof CSSTransition &&
+                  [...document.querySelectorAll(sel)].some((c) =>
+                    c.contains((a.effect as KeyframeEffect | null)?.target ?? null),
+                  ),
+              ),
+          columns,
+        );
+        await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+        const moving = await page.evaluate((sel) => {
+          const cols = [...document.querySelectorAll(sel)];
+          return document
+            .getAnimations()
+            .filter(
+              (a): a is CSSTransition =>
+                a instanceof CSSTransition && a.transitionProperty === "--behind",
+            )
+            .map((a) => ({
+              column: cols.indexOf((a.effect as KeyframeEffect | null)?.target as Element),
+              duration: a.effect?.getTiming().duration,
+              easing: a.effect?.getTiming().easing,
+            }));
+        }, columns);
+        expect(moving.map((m) => m.column).sort()).toEqual([0, 1, 2]);
+        for (const m of moving) {
+          expect(m.duration).toBe(tokens.duration.dim);
+          expect(m.easing).toBe(tokens.easing.standard);
+        }
+
+        // Halfway there, the colours inside follow `--behind` itself: no transition of their own runs.
+        await page.waitForFunction((sel) => {
+          const behind = Number(
+            getComputedStyle(document.querySelector(sel)!).getPropertyValue("--behind"),
+          );
+          return behind > 0.1 && behind < 0.9;
+        }, columns);
+        const chasing = await page.evaluate((sel) => {
+          const cols = [...document.querySelectorAll(sel)];
+          return document
+            .getAnimations()
+            .filter(
+              (a): a is CSSTransition =>
+                a instanceof CSSTransition &&
+                a.transitionProperty !== "--behind" &&
+                cols.some((c) => c.contains((a.effect as KeyframeEffect | null)?.target ?? null)),
+            )
+            .map(
+              (a) =>
+                `${(a.effect as KeyframeEffect | null)?.target?.className ?? ""} ${a.transitionProperty}`,
+            );
+        }, columns);
+        expect(chasing).toEqual([]);
+
+        await page.evaluate((sel) => {
+          const cols = [...document.querySelectorAll(sel)];
+          return Promise.all(
+            document
+              .getAnimations()
+              .filter(
+                (a) =>
+                  a instanceof CSSTransition &&
+                  cols.includes((a.effect as KeyframeEffect | null)?.target as Element),
+              )
+              .map((a) => a.finished),
+          );
+        }, columns);
+        const behind = await page.evaluate(
+          (sel) =>
+            [...document.querySelectorAll(sel)].map((c) =>
+              getComputedStyle(c).getPropertyValue("--behind"),
+            ),
+          columns,
+        );
+        expect(behind).toEqual(["1", "1", "1"]);
+        for (const region of ["context", "ask", "gate", "agent", "timeline", "tools"]) {
+          expect(await effectiveOpacity(page, `[data-region="${region}"]`)).toBe(1);
+        }
+        expect(await effectiveOpacity(page, drawerSel)).toBe(1);
       });
-      for (const region of ["context", "ask", "gate", "agent", "timeline", "tools"]) {
-        expect(await effectiveOpacity(page, `[data-region="${region}"]`)).toBe(0.5);
-      }
-      expect(await effectiveOpacity(page, drawerSel)).toBe(1);
     });
 
     test("is not a focus trap: Tab leaves it", async ({ page }) => {

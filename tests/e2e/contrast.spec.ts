@@ -1,3 +1,4 @@
+import config from "../../agent.config";
 import { tokens } from "@/lib/motion/tokens";
 import { expect, test, type Page } from "./helpers/boot-seen";
 
@@ -10,8 +11,8 @@ import { expect, test, type Page } from "./helpers/boot-seen";
 // columns, so axe reports every node there `incomplete` (bgOverlap) and never measures it. The
 // colour of each word and of the ground behind it is composited down the element's ancestors,
 // each one's background over what lies under it and each one's opacity as a group, from the page's
-// canvas. The board behind the open drawer is dimmed by `opacity-behind-drawer`, which is not this
-// test's subject (#180), so the drawer is closed first where a state opens it at 820 or wider.
+// canvas. The quiet tests close the drawer first where a state opens it at 820 or wider, so a quiet
+// card is measured on its own; the tests at the end of this file measure the board behind it.
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
@@ -37,9 +38,10 @@ async function closeDrawer(page: Page): Promise<void> {
   await expect(drawer).toHaveAttribute("data-drawer", "closed");
 }
 
-/** Every visible word inside a quiet card, with its contrast against what is drawn behind it. */
-function measureQuiet(page: Page): Promise<Measured[]> {
-  return page.evaluate(() => {
+/** Every visible word inside the elements `scope` selects, with its contrast against what is drawn
+ * behind it. */
+function measureWords(page: Page, scope: string): Promise<Measured[]> {
+  return page.evaluate((scope) => {
     type Rgba = [number, number, number, number];
     const parse = (value: string): Rgba => {
       const srgb = /color\(srgb ([^)]+)\)/.exec(value);
@@ -89,16 +91,17 @@ function measureQuiet(page: Page): Promise<Measured[]> {
     const canvas = parse(getComputedStyle(document.documentElement).backgroundColor);
     const base: Rgba = canvas[3] === 0 ? [255, 255, 255, 1] : canvas;
     const out: { label: string; text: string; ratio: number }[] = [];
-    for (const card of document.querySelectorAll('.node[data-s="quiet"]')) {
-      const label =
-        card.getAttribute("data-tool") ??
-        card.getAttribute("data-context") ??
-        card.getAttribute("data-region") ??
-        "card";
+    for (const card of document.querySelectorAll(scope)) {
       const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
       const done = new Set<Element>();
       while (walker.nextNode()) {
         const element = walker.currentNode.parentElement;
+        const owner = element?.closest("[data-tool], [data-context], [data-region]");
+        const label =
+          owner?.getAttribute("data-tool") ??
+          owner?.getAttribute("data-context") ??
+          owner?.getAttribute("data-region") ??
+          "card";
         const text = walker.currentNode.textContent?.trim() ?? "";
         if (element === null || text === "" || done.has(element)) continue;
         done.add(element);
@@ -113,7 +116,7 @@ function measureQuiet(page: Page): Promise<Measured[]> {
       }
     }
     return out;
-  });
+  }, scope);
 }
 
 test.use({ reducedMotion: "reduce" });
@@ -131,7 +134,7 @@ for (const viewport of VIEWPORTS) {
       const cards = page.locator('.node[data-s="quiet"]');
       expect(await cards.count()).toBeGreaterThanOrEqual(quiet);
 
-      const measured = await measureQuiet(page);
+      const measured = await measureWords(page, '.node[data-s="quiet"]');
       expect(measured.length).toBeGreaterThanOrEqual(quiet);
       expect(measured.filter((m) => m.ratio < 4.5)).toEqual([]);
 
@@ -180,6 +183,162 @@ for (const viewport of VIEWPORTS) {
           `${frame.label} highlight`,
         ).toBeLessThanOrEqual(1 / 255);
       }
+    });
+  }
+}
+
+// D-062 (#180): the board behind the open drawer recedes by its frames, never its words. At 1440
+// and 820 the open drawer leaves the three columns opaque; every background, border, hairline,
+// highlight and signal fill in them takes `opacity-behind-drawer` as alpha (its alpha with the
+// drawer closed, times the token), and every word in them stays at 4.5:1 or better. A neutral mark
+// drawn in `color-text-faint` (an idle tool's dot, the gate's post) is held at the floor like a
+// word. `running` is opened by its toggle, so a run's live states (the active step, the open
+// segments, the calling tool) are measured behind the drawer too.
+
+const COLUMNS = ".board > :is(.ctx, .mid, .tools)";
+
+const BEHIND = [
+  { state: "welcome", open: "preset" },
+  { state: "running", open: "toggle" },
+  { state: "answer", open: "preset" },
+  { state: "trace", open: "preset" },
+  { state: "mcp", open: "preset" },
+  { state: "colophon", open: "preset" },
+] as const;
+
+type Paint = { at: string; property: string; rgb: string; alpha: number };
+
+/** The alpha of every colour the columns paint that is not a word's: each element's and pseudo-
+ * element's background, its border sides that have a width, and its box-shadow (the highlight). */
+function paints(page: Page): Promise<Paint[]> {
+  return page.evaluate((columns) => {
+    const parse = (value: string): { rgb: string; alpha: number } | null => {
+      const srgb = /color\(srgb ([^)]+)\)/.exec(value);
+      if (srgb?.[1] !== undefined) {
+        const [r = 0, g = 0, b = 0, a = 1] = srgb[1]
+          .split(/[\s/]+/)
+          .filter(Boolean)
+          .map(Number);
+        return { rgb: [r, g, b].map((v) => Math.round(v * 255)).join(","), alpha: a };
+      }
+      const rgb = /rgba?\(([^)]+)\)/.exec(value);
+      if (rgb?.[1] === undefined) return null;
+      const [r = 0, g = 0, b = 0, a = 1] = rgb[1]
+        .split(/[\s,/]+/)
+        .filter(Boolean)
+        .map(Number);
+      return { rgb: [r, g, b].map((v) => Math.round(v)).join(","), alpha: a };
+    };
+    const out: { at: string; property: string; rgb: string; alpha: number }[] = [];
+    let index = 0;
+    for (const column of document.querySelectorAll(columns)) {
+      for (const element of [column, ...column.querySelectorAll("*")]) {
+        index += 1;
+        for (const pseudo of [null, "::before", "::after"]) {
+          const style = getComputedStyle(element, pseudo);
+          if (pseudo !== null && style.content === "none") continue;
+          const at = `${index} ${element.tagName.toLowerCase()}.${element.getAttribute("class") ?? ""}${pseudo ?? ""}`;
+          const add = (property: string, value: string) => {
+            const colour = parse(value);
+            if (colour !== null) out.push({ at, property, ...colour });
+          };
+          add("background-color", style.backgroundColor);
+          for (const side of ["top", "right", "bottom", "left"] as const) {
+            if (parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0)
+              add(`border-${side}-color`, style.getPropertyValue(`border-${side}-color`));
+          }
+          if (style.boxShadow !== "none") add("box-shadow", style.boxShadow);
+        }
+      }
+    }
+    return out;
+  }, COLUMNS);
+}
+
+/** Waits until the columns have reached the drawer's side: `--behind` transitions over `dim`
+ * whenever the drawer opens or closes, and a measurement taken during it would see neither. */
+function settled(page: Page): Promise<void> {
+  return page.evaluate(async () => {
+    const moving = document
+      .getAnimations()
+      .filter((a) => a instanceof CSSTransition && a.transitionProperty === "--behind");
+    await Promise.all(moving.map((a) => a.finished));
+  });
+}
+
+for (const viewport of VIEWPORTS.filter((v) => v.width >= 768)) {
+  for (const { state, open } of BEHIND) {
+    test(`${state}@${viewport.width}: behind the open drawer every word reaches 4.5:1, and the frames recede`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/?state=${state}`);
+      const drawer = page.locator('[data-region="drawer"]');
+      if (open === "toggle") {
+        await expect(page.locator('.tool[data-tool="get_about"]')).toHaveAttribute(
+          "data-s",
+          "quiet",
+        );
+        await expect(drawer).toHaveAttribute("data-drawer", "closed");
+      } else {
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+      }
+      // The state is applied once the page has hydrated; the drawer is toggled from there.
+      if (open === "toggle") await settled(page);
+      const front = open === "toggle" ? await paints(page) : null;
+      if (open === "toggle") {
+        await page.getByRole("button", { name: config.ui.drawer.toggle }).click();
+        await expect(drawer).toHaveAttribute("data-drawer", "open");
+      }
+      await settled(page);
+
+      const measured = await measureWords(page, COLUMNS);
+      expect(measured.length).toBeGreaterThan(30);
+      expect(measured.filter((m) => m.ratio < 4.5)).toEqual([]);
+
+      // Opaque: no column, and nothing in one, is dimmed by opacity.
+      const opacities = await page.evaluate(
+        (columns) =>
+          [...document.querySelectorAll(columns)].map((c) => getComputedStyle(c).opacity),
+        COLUMNS,
+      );
+      expect(opacities).toEqual(["1", "1", "1"]);
+
+      const behind = await paints(page);
+      const closedFront =
+        front ??
+        (await (async () => {
+          await page.getByRole("tab", { selected: true }).focus();
+          await page.keyboard.press("Escape");
+          await expect(drawer).toHaveAttribute("data-drawer", "closed");
+          await settled(page);
+          return paints(page);
+        })());
+      expect(behind.map((p) => `${p.at} ${p.property}`)).toEqual(
+        closedFront.map((p) => `${p.at} ${p.property}`),
+      );
+      const faint = await page.evaluate(() => {
+        const probe = document.createElement("i");
+        probe.style.color = "var(--color-text-faint)";
+        document.body.append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return /\d+, \d+, \d+/.exec(value)?.[0].replaceAll(" ", "") ?? value;
+      });
+      const wrong: string[] = [];
+      let receded = 0;
+      for (const [i, paint] of behind.entries()) {
+        const before = closedFront[i];
+        if (before === undefined || before.alpha === 0) continue;
+        // A neutral mark at the floor of readable text stays there, like a word.
+        if (paint.rgb === faint && paint.alpha === 1) continue;
+        // Chromium keeps a colour's alpha to 8 bits.
+        if (Math.abs(paint.alpha - before.alpha * tokens.value["behind-drawer"]) > 1 / 255)
+          wrong.push(`${paint.at} ${paint.property}: ${before.alpha} -> ${paint.alpha}`);
+        else receded += 1;
+      }
+      expect(wrong).toEqual([]);
+      expect(receded).toBeGreaterThan(20);
     });
   }
 }
