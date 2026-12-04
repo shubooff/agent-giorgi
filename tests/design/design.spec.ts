@@ -1,0 +1,125 @@
+// The design suite (spec 08 sections 4 and 5): each active board's regions against the page in the
+// same state, on a flagged local production build. Run through `pnpm test:design`, which narrows it
+// with DESIGN_BOARD and DESIGN_REGION and checks the build first.
+//
+// Per board: one test per `enforced` region (check 5.1, the region's fonts and its visually hidden
+// elements), one test marked expected to fail per `expected-fail` region (the same checks plus an
+// axe run over that region: it fails the run as soon as everything passes), one axe run over the
+// board state's enforced regions (check 5.4), and the waiver check of section 4.3. Checks 5.2 and 5.3
+// are not built (#151's pull request says why).
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Browser } from "@playwright/test";
+import { boards, type Board, type Region } from "../../design/manifest.ts";
+import {
+  checkWaivers,
+  compareBoardRegion,
+  extractBoard,
+  settle,
+  type BoardExtract,
+  type Origins,
+  type RegionReport,
+} from "./board.ts";
+
+const onlyBoards = (process.env.DESIGN_BOARD ?? "").split(",").filter(Boolean);
+const onlyRegion = process.env.DESIGN_REGION ?? "";
+const boardsOrigin = `http://127.0.0.1:${process.env.DESIGN_BOARDS_PORT ?? 4173}`;
+
+function regionsOf(board: Board): Region[] {
+  return board.regions.filter((r) => onlyRegion === "" || r.region === onlyRegion);
+}
+
+const selected = boards.filter(
+  (b) =>
+    b.status === "active" &&
+    (onlyBoards.length === 0 || onlyBoards.includes(b.id)) &&
+    regionsOf(b).length > 0,
+);
+
+const extracts = new Map<string, Promise<BoardExtract>>();
+
+function extractOnce(browser: Browser, board: Board, origins: Origins): Promise<BoardExtract> {
+  let pending = extracts.get(board.id);
+  if (!pending) {
+    pending = extractBoard(browser, board, regionsOf(board), origins);
+    extracts.set(board.id, pending);
+  }
+  return pending;
+}
+
+async function reportsOf(browser: Browser, board: Board, baseURL: string): Promise<RegionReport[]> {
+  const extract = await extractOnce(browser, board, { app: baseURL, boards: boardsOrigin });
+  return regionsOf(board).map((region, i) => compareBoardRegion(board, region, extract, i));
+}
+
+/** Serious and critical axe violations, one line each (section 5.4). */
+async function axe(
+  browser: Browser,
+  board: Board,
+  baseURL: string,
+  regions: readonly Region[],
+): Promise<string[]> {
+  if (regions.length === 0) return [];
+  const context = await browser.newContext({ viewport: board.viewport, colorScheme: "dark" });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
+    await settle(page);
+    let builder = new AxeBuilder({ page });
+    for (const r of regions) builder = builder.include(r.pageSelector);
+    const result = await builder.analyze();
+    return result.violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .flatMap((v) =>
+        v.nodes.map((n) => `${board.id} · axe  ${v.id} (${v.impact})  ${n.target.join(" ")}`),
+      );
+  } finally {
+    await context.close();
+  }
+}
+
+test.beforeAll(async ({ baseURL }) => {
+  // States are reached only on a flagged build (rule 19): /e2e/states exists on no other.
+  const response = await fetch(`${baseURL}/e2e/states`);
+  if (response.status !== 200)
+    throw new Error(
+      `${baseURL}/e2e/states answered ${response.status}: the server is not a build made with NEXT_PUBLIC_E2E=1`,
+    );
+});
+
+for (const board of selected) {
+  test.describe(board.id, () => {
+    for (const region of regionsOf(board)) {
+      const title =
+        region.status === "enforced"
+          ? region.region
+          : `${region.region} (expected to fail, #${region.issue})`;
+      test(title, async ({ browser, baseURL }) => {
+        test.fail(
+          region.status === "expected-fail",
+          `#${region.status === "expected-fail" ? region.issue : 0}`,
+        );
+        const reports = await reportsOf(browser, board, baseURL ?? "");
+        const report = reports.find((r) => r.region === region);
+        if (!report) throw new Error(`${board.id} · ${region.region}: not compared`);
+        test.info().annotations.push({ type: "unmatched", description: report.unmatched });
+        const failures = [...report.failures];
+        if (region.status === "expected-fail")
+          failures.push(...(await axe(browser, board, baseURL ?? "", [region])));
+        expect(failures, [report.unmatched, ...failures].join("\n")).toEqual([]);
+      });
+    }
+
+    test("axe", async ({ browser, baseURL }) => {
+      const enforced = regionsOf(board).filter((r) => r.status === "enforced");
+      const failures = await axe(browser, board, baseURL ?? "", enforced);
+      expect(failures, failures.join("\n")).toEqual([]);
+    });
+
+    test("waivers", async ({ browser, baseURL }) => {
+      const reports = await reportsOf(browser, board, baseURL ?? "");
+      const { failures, notes } = checkWaivers(board, reports);
+      for (const note of notes) test.info().annotations.push({ type: "note", description: note });
+      expect(failures, failures.join("\n")).toEqual([]);
+    });
+  });
+}

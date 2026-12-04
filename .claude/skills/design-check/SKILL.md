@@ -10,11 +10,13 @@ Compare **one region** of the running app with the board that defines it, in und
 This is the session-level check while you work. It is a judgement, not the gate. The gate is
 `pnpm test:design --board <id>` (spec 08 §5) — see "What this skill does not do".
 
-> **Not runnable yet.** The boards and the manifest are pinned (B-6); the state route `/?state=`
-> (U-4) is not built, so there is no page to compare. B-6 opened the pinned boards offline in a
-> browser from the server below. The `agent-browser` commands were checked against version
-> 0.39.1's help for the graph build and have not been run against a v19 page or board. The first session that runs this fixes what is wrong here and records the real
-> timing in its session log (spec 08, "How this is verified").
+> **The suite runs (#151, D-058).** `corepack pnpm test:design --board <id> --region <name>`
+> compares one region with `design/extract.ts` in a few seconds against a flagged local production
+> build (`--port` names the port it is served on) and prints each difference board value first.
+> Use this skill for what the suite does not read (motion, a clip, a judgement) and to look closer
+> at a difference it names. The `agent-browser` commands below were checked against version
+> 0.39.1's help for the graph build and have not been run against a v19 page or board; the first
+> session that runs them fixes what is wrong here.
 
 ## Before you start
 
@@ -111,8 +113,9 @@ Read the two `get box` outputs and the two `get styles` outputs against each oth
 - **Containers and controls:** size and position within ±1 px, relative to the region's own origin.
 - **Text:** compare the computed font family, size, weight, line height, letter spacing and colour —
   **not** its width or height. Text boxes follow font shaping and platform rounding.
-- **Text from the run** (a duration, a count, a summary, an item's title — `textFromRun` in the
-  manifest): compare its style, not its characters. The boards were captured from v18's sample run.
+- **Text from the run** (a duration, a count, a summary, an item's title — the region's
+  `textFromRun` selectors in the manifest): compare its style, not its characters. The boards were
+  captured from v18's sample run.
 - **Colour:** within an OKLab distance of 0.004. Alpha exactly.
 - **Resolve before comparing:** `letter-spacing: normal` and `line-height: normal` against the
   computed font, `gap: normal` as `0px`, lengths rounded to 0.5 px, `font-family` as the first
