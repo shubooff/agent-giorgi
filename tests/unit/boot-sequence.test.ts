@@ -116,6 +116,58 @@ describe("an unmount before the sequence ends", () => {
     expect(ui.drawerOpen).toBe(false);
   });
 
+  // Review of batch b-16, finding 1: the cleanup asks whether the sequence has reached its end,
+  // not which phase the overlay shows. The overlay is `off` from `boot-fade` on, but the assembly
+  // runs until `assemblyMs`; a cut anywhere before that leaves no `data-boot` behind.
+  const FADE = tokens.duration["boot-fade"];
+  const ASSEMBLY = assemblyMs(ASSEMBLY_ELEMENTS);
+  const HOLD = holdEndsAt(LINES);
+  const cuts: readonly (readonly [string, number])[] = [
+    ["at the first frame", 0],
+    ["as the first line shows", lineAt(0)],
+    ["as the last line shows", lineAt(LINES - 1)],
+    ["just before the hold ends", HOLD - 1],
+    ["as the fade starts", HOLD],
+    ["just before the overlay is off", HOLD + FADE - 1],
+    ["as the overlay is off", HOLD + FADE],
+    ["650 ms into the assembly", HOLD + 650],
+    ["just before the assembly ends", HOLD + ASSEMBLY - 1],
+  ];
+  it.each(cuts)("cut %s (%i ms) leaves no data-boot and the boot seen", async (_, at) => {
+    stubPage("");
+    const boot = sequence();
+    const cleanup = boot.mount();
+    vi.advanceTimersByTime(at);
+    expect(attribute).not.toBeNull();
+    cleanup();
+    await Promise.resolve();
+    expect(attribute).toBeNull();
+    expect(storage.get(BOOT_KEY)).toBe("1");
+    expect(ui.bootSeen).toBe(true);
+    expect(boot.view().phase).toBe("off");
+    vi.advanceTimersByTime(10_000);
+    expect(attribute).toBeNull();
+    expect(ui.drawerOpen).toBe(false);
+    // A new island afterwards shows the board.
+    const next = sequence();
+    next.mount();
+    expect(next.view().phase).toBe("off");
+    expect(attribute).toBeNull();
+  });
+
+  it("after the sequence has ended changes nothing", () => {
+    stubPage("");
+    const boot = sequence();
+    const cleanup = boot.mount();
+    vi.advanceTimersByTime(HOLD + ASSEMBLY);
+    expect(attribute).toBeNull();
+    expect(ui.drawerOpen).toBe(true);
+    cleanup();
+    expect(attribute).toBeNull();
+    expect(ui.drawerOpen).toBe(true);
+    expect(ui.bootSeen).toBe(true);
+  });
+
   it("during a still replay marks the boot seen and leaves <html> alone", () => {
     stubPage(null);
     vi.stubGlobal("matchMedia", () => ({ matches: true }));

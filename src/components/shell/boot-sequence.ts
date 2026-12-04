@@ -65,6 +65,10 @@ export function createSequence(deps: Deps): {
   // mount effect, its cleanup and the effect again on the same instance, so on this sequence: the
   // second mount then plays the boot again rather than reading the cleared attribute as a seen boot.
   let cut = false;
+  // Whether a played sequence has started and not yet reached its end, which is the removal of the
+  // attribute after the assembly. The overlay is `off` from `boot-fade` on while the assembly still
+  // runs, so the overlay's phase cannot say this (review of batch b-16, finding 1).
+  let running = false;
   const listeners = new Set<() => void>();
 
   const show = (next: View): void => {
@@ -98,6 +102,7 @@ export function createSequence(deps: Deps): {
       show(OFF);
     });
     after(assemblyMs(ASSEMBLY_ELEMENTS), () => {
+      running = false;
       setBoot(null);
       welcome();
     });
@@ -106,6 +111,7 @@ export function createSequence(deps: Deps): {
   const play = (): void => {
     clear();
     startedAt = performance.now();
+    running = true;
     deps.setUi({ bootSeen: false });
     setBoot("play");
     show({ phase: "play", shown: 0 });
@@ -119,18 +125,20 @@ export function createSequence(deps: Deps): {
 
   // The island leaves before the sequence ends (a remount of its subtree, an error boundary): <html>
   // is left as the end of the sequence leaves it, the attribute gone, the key set and the boot seen,
-  // so CSS never holds or hides the board without the island (#192). The drawer's welcome follows a
-  // whole assembly only, so a cut one does not open it. The held frame is the state route's and
+  // so CSS never holds or hides the board without the island (#192). "Before the end" is any time
+  // from the first frame until the assembly's last timer, whatever the overlay shows (review of
+  // batch b-16, finding 1). The drawer's welcome follows a whole assembly only, so a cut one does
+  // not open it. A still replay only marks the boot seen; the held frame is the state route's and
   // stays.
   const unmount = (): void => {
     clear();
     const { phase } = view;
-    if (phase !== "play" && phase !== "fade" && phase !== "still") return;
-    if (phase !== "still") {
+    if (running) {
+      running = false;
       markSeen();
       setBoot(null);
-    }
-    cut = phase === "play";
+      cut = phase === "play";
+    } else if (phase !== "still") return;
     deps.setUi({ bootSeen: true });
     show(OFF);
   };
