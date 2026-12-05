@@ -1,4 +1,3 @@
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { isStepCount, streamText } from "ai";
 import { env, isLocalDevelopment } from "@/env";
 import { createEvaluate } from "@/lib/agent/evaluator";
@@ -7,6 +6,7 @@ import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
+import { liveModel } from "@/lib/agent/provider";
 import { checkLiveRequest, readCappedBody } from "@/lib/agent/request-guard";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { registry } from "@/lib/content/registry";
@@ -128,7 +128,8 @@ export async function POST(request: Request): Promise<Response> {
         });
 
         const result = streamText({
-          model: createAnthropic({ apiKey })(config.model.id),
+          // Anthropic's own URL, whatever `ANTHROPIC_BASE_URL` says (security M4).
+          model: liveModel(apiKey, config.model.id),
           // `instructions`: AI SDK 7.1 deprecates `system` in its favour (read from the installed
           // package's types, 2026-12-05).
           instructions: SYSTEM_PROMPT,

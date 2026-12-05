@@ -15,7 +15,7 @@ Relies on: **D-001** with **D-028** (one union; gate, context and step events), 
 - Finish reasons: `stop`, `length`, `content-filter`, `tool-calls`, `error`, `other`.
 - On the result object, `result.usage` is now the total across steps and `result.totalUsage` is deprecated; the `finish` **part's** field is still named `totalUsage`. This spec reads the parts only.
 
-**Confirmed by S-1 against the installed packages** (`ai` 7.1.0 and `@ai-sdk/anthropic` 4.0.114, pinned exactly, read in their `.d.ts` on 2026-12-05): the `tool-error` part's field is `error`; the call form is `createAnthropic({ apiKey })(modelId)`; `streamText`'s `system` is deprecated in favour of `instructions`, which the route uses; `FinishReason` also has `interrupted`, which the adapter maps to `other`; a `tool-result` part may be `preliminary`, and the adapter reads only the final one. `ai/test` exports `MockLanguageModelV4` and `ai` exports `simulateReadableStream`, which the tests script the model with. **Still not verified:** the Resend client's method name (S-5).
+**Confirmed by S-1 against the installed packages** (`ai` 7.1.0 and `@ai-sdk/anthropic` 4.0.114, pinned exactly, read in their `.d.ts` on 2026-12-05): the `tool-error` part's field is `error`; the call form is `createAnthropic({ apiKey })(modelId)`, and without a `baseURL` the provider reads `ANTHROPIC_BASE_URL` from `process.env` (default `https://api.anthropic.com/v1`), so `liveModel()` in `src/lib/agent/provider.ts` passes that default explicitly (D-065, security M4); `streamText`'s `system` is deprecated in favour of `instructions`, which the route uses; `FinishReason` also has `interrupted`, which the adapter maps to `other`; a `tool-result` part may be `preliminary`, and the adapter reads only the final one. `ai/test` exports `MockLanguageModelV4` and `ai` exports `simulateReadableStream`, which the tests script the model with. **Still not verified:** the Resend client's method name (S-5).
 
 This spec uses **no** AI SDK UI package: no `@ai-sdk/react`, no `useChat`, no `toUIMessageStream`, and no `toolApproval` (D-018). The response is a stream of `AgentEvent`s and nothing else.
 
@@ -56,7 +56,8 @@ One request, one run, one reader of the stream. Everything that emits an event r
 
 ```
 const result = streamText({
-  model: createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(config.model.id),
+  model: liveModel(env.ANTHROPIC_API_KEY, config.model.id),
+                    // createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1' })(id), D-065
   instructions: SYSTEM_PROMPT,                    // `system` is deprecated in ai 7.1
   prompt: trimmedPrompt,
   tools: liveTools(ledger),                       // section 4
