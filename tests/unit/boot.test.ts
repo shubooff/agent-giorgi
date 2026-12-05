@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { BootScript } from "@/components/shell/BootScript";
 import {
   ASSEMBLY_ELEMENTS,
   BOOT_FRAME,
@@ -13,6 +16,7 @@ import {
   lineAt,
 } from "@/lib/boot";
 import { registry } from "@/lib/content/registry";
+import { STATE_NAMES } from "@/lib/replay/fixture-states";
 import { tokens } from "@/lib/motion/tokens";
 import { releaseOf } from "@/lib/release";
 
@@ -191,5 +195,18 @@ describe("the head script", () => {
     expect(runScript(["boot"], { search: "?state=idle" }).boot).toBeNull();
     expect(runScript(["boot"], { search: "?state=nonsense" }).boot).toBeNull();
     expect(runScript(["boot"], {}).boot).toBe("");
+  });
+
+  // Rule 17: the layout renders the script as the element's string child, not raw HTML. React
+  // writes that child unescaped but rewrites a `<script` or `</script` inside it (to `<\u0073cript`),
+  // which would change the code and fail hydration, so the script must never hold one, with or
+  // without the state names.
+  it("holds no <script or </script, so React writes it into the page unchanged", () => {
+    for (const states of [null, [...STATE_NAMES]]) {
+      expect(bootScript(states)).not.toMatch(/<\/?script/i);
+    }
+    expect(renderToStaticMarkup(createElement(BootScript))).toBe(
+      `<script>${bootScript(null)}</script>`,
+    );
   });
 });
