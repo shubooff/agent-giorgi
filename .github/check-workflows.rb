@@ -103,6 +103,18 @@ check("check:routes and test:design reuse the job's builds: no --build, and no N
     [browser, *steps].none? { |x| (x["env"] || {}).key?("NEXT_PUBLIC_E2E") } &&
     !(ci["env"] || {}).key?("NEXT_PUBLIC_E2E")
 end
+check("the smoke runs as pnpm test:e2e, with no arguments that could narrow or skip it") do
+  smoke = steps_of(jobs["browser"]).select { |s| s["run"].to_s.strip.start_with?("pnpm test:e2e") }
+  smoke.length == 1 && smoke.first["run"].strip == "pnpm test:e2e"
+end
+check("no job or step sets continue-on-error, so no failure can turn a job green") do
+  jobs.values.none? { |j| j.key?("continue-on-error") } &&
+    all_steps(ci).none? { |s| s.key?("continue-on-error") }
+end
+check("NEXT_PUBLIC_SITE_ORIGIN is set nowhere in the workflow: test:e2e owns the origin it builds with") do
+  envs = [ci["env"], *jobs.values.map { |j| j["env"] }, *all_steps(ci).map { |s| s["env"] }]
+  envs.compact.none? { |e| e.key?("NEXT_PUBLIC_SITE_ORIGIN") }
+end
 check("test:design serves test:e2e's flagged build on test:e2e's port, the origin built into it") do
   e2e_port = read("playwright.config.ts")[/^const port = (\d+);/, 1]
   step = steps_of(jobs["browser"]).find { |s| s["run"].to_s.start_with?("pnpm test:design") }
