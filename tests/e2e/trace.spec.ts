@@ -232,6 +232,12 @@ test.describe("the live region", () => {
 
   test("is the page's only aria-live element, polite and empty at rest", async ({ page }) => {
     await page.goto("/");
+    // Next.js appends its announcer to <body> in an effect after hydration, so a read straight
+    // after `goto` can come before it exists (#187). Wait for its shadow root, then read the
+    // hydrated page once: both lists must be exact, nothing is retried into passing.
+    await page.waitForFunction(
+      () => document.querySelector("next-route-announcer")?.shadowRoot instanceof ShadowRoot,
+    );
     // `querySelectorAll` stays out of shadow roots: Next.js's own route announcer
     // (`<next-route-announcer>`, an assertive region in a shadow root that announces client-side
     // navigations, which this one-page site never makes) is the framework's, not the page's (D-051).

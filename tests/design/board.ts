@@ -22,6 +22,7 @@ import {
   stateOf,
   type Waiver,
 } from "../../design/manifest.ts";
+import { SUITE_BOUNDS, inContext } from "./bound.ts";
 
 export type Origins = { app: string; boards: string };
 
@@ -103,21 +104,25 @@ export async function extractBoard(
   board: Board,
   regions: readonly Region[],
   origins: Origins,
+  deadline?: number | undefined,
 ): Promise<BoardExtract> {
-  const open = async (url: string, request: ExtractRequest): Promise<RegionExtract[]> => {
-    const context = await browser.newContext({ viewport: board.viewport, colorScheme: "dark" });
-    try {
-      const page = await context.newPage();
-      await page.goto(url, { waitUntil: "networkidle" });
-      await settle(page);
-      return await page.evaluate<RegionExtract[]>(extractScript(request));
-    } finally {
-      await context.close();
-    }
-  };
+  // Each side's context open, page work and context close are bounded and named, and cut to the
+  // test's `deadline` (#195, section 5.7).
+  const open = (side: Side, url: string, request: ExtractRequest): Promise<RegionExtract[]> =>
+    inContext(
+      () => browser.newContext({ viewport: board.viewport, colorScheme: "dark" }),
+      `${board.id} · extract the ${side}`,
+      async (context) => {
+        const page = await context.newPage();
+        await page.goto(url, { waitUntil: "networkidle" });
+        await settle(page);
+        return await page.evaluate<RegionExtract[]>(extractScript(request));
+      },
+      { ...SUITE_BOUNDS, deadline },
+    );
   const [b, p] = await Promise.all([
-    open(`${origins.boards}/${board.board}`, requestFor(board, regions, "board")),
-    open(`${origins.app}${board.route}`, requestFor(board, regions, "page")),
+    open("board", `${origins.boards}/${board.board}`, requestFor(board, regions, "board")),
+    open("page", `${origins.app}${board.route}`, requestFor(board, regions, "page")),
   ]);
   return { board: b, page: p };
 }
