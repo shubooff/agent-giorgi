@@ -569,7 +569,8 @@ const UNTAGGED: readonly Waiver[] = [
 /**
  * W-3's waiver (D-070). Spec 05 section 3 (D-011) links the plain résumé from the top bar; the
  * boards predate it and draw no such link. It sits after the spacer, before the source link, so
- * every element the boards draw keeps its box; on a phone it takes the second row's free end.
+ * every element the boards draw keeps its box; on a phone it sits on the second row right after
+ * the run state, and the REPLAY badge still ends that row.
  */
 const RESUME_LINK: Waiver = {
   region: "top-bar",

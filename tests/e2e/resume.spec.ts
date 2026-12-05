@@ -137,6 +137,16 @@ for (const viewport of [
           sameAs: config.links.filter((link) => link.kind !== "email").map((link) => link.href),
         },
       });
+      // The descriptions search results and link previews show say SAMPLE CONTENT first while
+      // samples remain, as the JSON-LD does (D-016; the review of batch b-21, security 1).
+      const description = `${registry.hasSamples ? "SAMPLE CONTENT — " : ""}${config.identity.summary}`;
+      for (const selector of [
+        'meta[name="description"]',
+        'meta[property="og:description"]',
+        'meta[name="twitter:description"]',
+      ]) {
+        await expect(page.locator(selector), selector).toHaveAttribute("content", description);
+      }
       const image = page.locator('meta[property="og:image"]');
       await expect(image).toHaveAttribute("content", /\/opengraph-image(\?|$)/);
       await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
@@ -160,3 +170,53 @@ test.describe("the top bar without JavaScript", () => {
     await expect(page.locator("h1")).toHaveText(config.identity.name);
   });
 });
+
+// Spec 07 sections 3.1 and 5: on a phone the résumé link sits on the top bar's second row, under the
+// brand's 40 px box (the boards' own `padding: 12px 0; margin: -12px 0`). Its hit area must not
+// take any of the brand's (review of batch b-21, correctness 1: a tap on the brand's lower part
+// opened /resume), and it must still be a 24 × 24 px target. Measured as the review measured it:
+// `elementFromPoint` over every pixel of each box, with no boot overlay in the way.
+for (const width of [390, 360]) {
+  test(`the résumé link's tap area leaves the brand's whole box to the brand at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const hits = await page.evaluate(() => {
+      const brand = document.querySelector('[data-region="top-bar"] .brand');
+      const link = document.querySelector('[data-region="top-bar"] [data-part="resume"]');
+      if (brand === null || link === null) throw new Error("no brand or résumé link");
+      const b = brand.getBoundingClientRect();
+      const stolen: string[] = [];
+      for (let y = Math.ceil(b.top); y < b.bottom; y += 1) {
+        for (let x = Math.ceil(b.left); x < b.right; x += 1) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit === null || !brand.contains(hit)) stolen.push(`${String(x)},${String(y)}`);
+        }
+      }
+      // The link's own hit area: the points around its box that resolve into it.
+      const l = link.getBoundingClientRect();
+      const xs = new Set<number>();
+      const ys = new Set<number>();
+      for (let y = Math.floor(l.top) - 20; y < l.bottom + 20; y += 1) {
+        for (let x = Math.floor(l.left) - 20; x < l.right + 20; x += 1) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit !== null && link.contains(hit)) {
+            xs.add(x);
+            ys.add(y);
+          }
+        }
+      }
+      return {
+        stolen: stolen.length,
+        first: stolen.slice(0, 3),
+        width: xs.size === 0 ? 0 : Math.max(...xs) - Math.min(...xs) + 1,
+        height: ys.size === 0 ? 0 : Math.max(...ys) - Math.min(...ys) + 1,
+      };
+    });
+    expect(hits.stolen, `brand points that hit something else: ${hits.first.join(" ")}`).toBe(0);
+    expect(hits.width).toBeGreaterThanOrEqual(24);
+    expect(hits.height).toBeGreaterThanOrEqual(24);
+  });
+}

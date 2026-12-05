@@ -16,10 +16,16 @@ import { registry } from "@/lib/content/registry";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
+// Built once, here at module load: `mcp-handler` calls the callback below for every request (a
+// fresh server each time), so a config that would serve `draft_contact` or a tool with no read
+// implementation must throw now, failing `next build` and the route's first import, rather than on
+// every request (D-069 item 2).
+const tools = mcpTools();
+
 const handler = cappedMcp(
   createMcpHandler(
     (server) => {
-      for (const tool of mcpTools()) server.registerTool(tool.name, tool.meta, tool.run);
+      for (const tool of tools) server.registerTool(tool.name, tool.meta, tool.run);
     },
     {
       serverInfo: { name: registry.config.mcp.name, version: mcpServerVersion() },
@@ -29,4 +35,16 @@ const handler = cappedMcp(
   ),
 );
 
-export { handler as GET, handler as POST };
+// The handler answers every method but POST with the SDK's own 405 (`Allow: POST`), which `cappedMcp`
+// marks `no-store` and `nosniff`. A method not exported here would get Next.js's bare 405, and
+// OPTIONS its automatic 204, without either header (spec 05 section 1, D-069 item 5), so every
+// method goes to it; HEAD takes GET's. The server sets no CORS headers, so a preflight fails either
+// way.
+export {
+  handler as GET,
+  handler as POST,
+  handler as PUT,
+  handler as DELETE,
+  handler as PATCH,
+  handler as OPTIONS,
+};
