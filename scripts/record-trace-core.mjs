@@ -38,6 +38,37 @@ export function parseRecordArgs(args) {
   return { ok: true, all: false, queryId: only };
 }
 
+/**
+ * The featured queries a call records, in config order. `--all` is every featured query but the
+ * contact one; that one is refused by id too. The page plays the scripted contact sequence for it
+ * whatever `traces/` holds (spec 03 section 8.1, #174), so a recording would cost a model run and
+ * never play, and its live run fails the grounding check today (#248). Spec 04 section 9, D-074.
+ *
+ * @param {{ all: true } | { all: false, queryId: string }} args what `parseRecordArgs` accepted
+ * @param {readonly { id: string }[]} featured the registry's featured queries
+ * @param {string} contactId the contact query's id (`contactQuery` in src/lib/replay)
+ */
+export function queriesToRecord(args, featured, contactId) {
+  const recordable = featured.filter((query) => query.id !== contactId);
+  if (args.all) return { ok: true, queries: recordable };
+  if (args.queryId === contactId) {
+    return {
+      ok: false,
+      error:
+        `'${contactId}' is not recorded: the page plays the scripted contact sequence for it ` +
+        "(#174, spec 03 section 8.1), and its live run fails the grounding check (#248)",
+    };
+  }
+  const queries = recordable.filter((query) => query.id === args.queryId);
+  if (queries.length === 0) {
+    return {
+      ok: false,
+      error: `'${args.queryId}' is not a featured query; one of: ${recordable.map((query) => query.id).join(", ")}`,
+    };
+  }
+  return { ok: true, queries };
+}
+
 // The files `next dev` reads, highest precedence first, after the process's own environment
 // (Next.js's `@next/env`: `.env.development.local`, `.env.local`, `.env.development`, `.env`).
 const DEV_ENV_FILES = [".env.development.local", ".env.local", ".env.development", ".env"];

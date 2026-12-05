@@ -7,6 +7,7 @@ import {
   isoDay,
   localEnv,
   parseRecordArgs,
+  queriesToRecord,
   recordAndWrite,
   TARGET,
   traceText,
@@ -16,6 +17,7 @@ import { resultFacts } from "../../src/lib/agent/results";
 import { getSkills } from "../../src/lib/agent/tools";
 import { registry } from "../../src/lib/content/registry";
 import { traceProblems } from "../../src/lib/content/traces";
+import { contactQuery } from "../../src/lib/replay/contact-query";
 import {
   AgentEventSchema,
   AgentRefusalSchema,
@@ -104,6 +106,52 @@ describe("the target", () => {
     for (const args of [[], ["fit", "about"], ["--host", "http://evil.test"], ["--url=x"]]) {
       expect(parseRecordArgs(args).ok).toBe(false);
     }
+  });
+});
+
+describe("the queries it records", () => {
+  const contactId = contactQuery(registry.config).id;
+  const recordable = registry.featured.filter((one) => one.id !== contactId);
+
+  it("--all records every featured query but contact's, in config order", () => {
+    // The page plays the scripted sequence for the contact query whatever traces/ holds (spec 03
+    // section 8.1, #174), so recording it would spend a model run on a file nothing plays.
+    expect(contactId).toBe("contact");
+    expect(queriesToRecord({ ok: true, all: true }, registry.featured, contactId)).toEqual({
+      ok: true,
+      queries: recordable,
+    });
+  });
+
+  it("records one featured query by id", () => {
+    expect(
+      queriesToRecord({ ok: true, all: false, queryId: "fit" }, registry.featured, contactId),
+    ).toEqual({ ok: true, queries: [query("fit")] });
+  });
+
+  it("refuses the contact query by id, saying why", () => {
+    const picked = queriesToRecord(
+      { ok: true, all: false, queryId: contactId },
+      registry.featured,
+      contactId,
+    );
+    expect(picked.ok).toBe(false);
+    if (picked.ok) return;
+    expect(picked.error).toContain(`'${contactId}' is not recorded`);
+    expect(picked.error).toContain("#174");
+    expect(picked.error).toContain("#248");
+  });
+
+  it("refuses an id that is not featured, naming the ones it records", () => {
+    const picked = queriesToRecord(
+      { ok: true, all: false, queryId: "nope" },
+      registry.featured,
+      contactId,
+    );
+    expect(picked).toEqual({
+      ok: false,
+      error: `'nope' is not a featured query; one of: ${recordable.map((one) => one.id).join(", ")}`,
+    });
   });
 });
 
