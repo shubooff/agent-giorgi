@@ -1,6 +1,6 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { isStepCount, streamText } from "ai";
-import { env } from "@/env";
+import { env, isLocalDevelopment } from "@/env";
 import { createEvaluate } from "@/lib/agent/evaluator";
 import { lengthOnlyGate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
@@ -36,10 +36,12 @@ const LIVE_OFF = { error: "live-off", message: "Live mode is off. The chips play
 export async function POST(request: Request): Promise<Response> {
   // Before the body is read: production runs with LIVE_AGENT=off and pays one comparison (D-013).
   if (env.LIVE_AGENT !== "on") return refuse(LIVE_OFF, 503);
-  // The deployed guard (spec 04 section 2 step 2, finding R1): until Y-1's limits exist, live runs
-  // happen on the owner's machine only, so a Vercel preview or production deployment answers
-  // live-off whatever the switch says.
-  if (env.VERCEL_ENV === "preview" || env.VERCEL_ENV === "production") {
+  // The deployed guard (spec 04 section 2 step 2, finding R1, D-065): until Y-1's limits exist,
+  // live runs happen under `next dev` on the owner's machine only. It is an allow-list and fails
+  // closed: a Vercel deployment of any kind, `next start` and any host that is not known to be a
+  // local development server answer live-off whatever the switch says (security M1).
+  if (!isLocalDevelopment(env)) {
+    logInfo("api/agent", "live run refused: this is not a local development server (D-065)");
     return refuse(LIVE_OFF, 503);
   }
   const apiKey = env.ANTHROPIC_API_KEY;

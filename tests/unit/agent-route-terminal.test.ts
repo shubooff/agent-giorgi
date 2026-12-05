@@ -20,12 +20,18 @@ const state = vi.hoisted(() => ({
     LIVE_AGENT: "on" as "on" | "off",
     ANTHROPIC_API_KEY: "test-key" as string | undefined,
     VERCEL_ENV: undefined as "development" | "preview" | "production" | undefined,
+    // A local development server, the one place a live run is allowed (D-065).
+    VERCEL: undefined as string | undefined,
+    NODE_ENV: "development" as string | undefined,
   },
   model: null as unknown,
   hostile: null as readonly unknown[] | null,
 }));
 
-vi.mock("../../src/env", () => ({ env: state.env }));
+vi.mock("../../src/env", async (importOriginal) => ({
+  env: state.env,
+  isLocalDevelopment: (await importOriginal<typeof import("../../src/env")>()).isLocalDevelopment,
+}));
 vi.mock("@ai-sdk/anthropic", () => ({ createAnthropic: () => () => state.model }));
 vi.mock("ai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("ai")>();
@@ -87,6 +93,8 @@ beforeEach(() => {
   state.env.LIVE_AGENT = "on";
   state.env.ANTHROPIC_API_KEY = "test-key";
   state.env.VERCEL_ENV = undefined;
+  state.env.VERCEL = undefined;
+  state.env.NODE_ENV = "development";
   state.hostile = null;
 });
 

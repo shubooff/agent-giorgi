@@ -22,6 +22,12 @@ const ServerEnvSchema = z.strictObject({
   LIVE_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().optional(),
   VERCEL_ENV: z.enum(["development", "preview", "production"]).optional(),
   VERCEL_URL: z.string().min(1).optional(),
+  // The two facts the live guard reads (security M1 of the review of batch b-19, D-065). Vercel sets
+  // `VERCEL=1` on every build and function, with or without `VERCEL_ENV`. Next.js sets `NODE_ENV`
+  // itself: `development` under `next dev` only, `production` under `next build` and `next start`.
+  // Any other value is kept rather than refused, so it fails the guard instead of the whole table.
+  VERCEL: z.string().min(1).optional(),
+  NODE_ENV: z.string().min(1).optional(),
 });
 
 const PublicEnvSchema = z.strictObject({
@@ -69,6 +75,8 @@ const serverSource: Source = {
   LIVE_DAILY_TOKEN_BUDGET: process.env.LIVE_DAILY_TOKEN_BUDGET,
   VERCEL_ENV: process.env.VERCEL_ENV,
   VERCEL_URL: process.env.VERCEL_URL,
+  VERCEL: process.env.VERCEL,
+  NODE_ENV: process.env.NODE_ENV,
 };
 
 // Inlined at build time, so each one is written out in full rather than read from a loop.
@@ -121,6 +129,23 @@ export function parseSiteOrigin(value: string | undefined): string | null {
 
 export function siteOrigin(): string | null {
   return parseSiteOrigin(publicSource.NEXT_PUBLIC_SITE_ORIGIN);
+}
+
+/**
+ * Whether this server may run a live model call at all (security M1 of the review of batch b-19,
+ * D-065): only a known-local development server, `next dev` on the owner's machine, which is where
+ * the S-6 recorder posts. It fails closed: a Vercel build or function (`VERCEL` or `VERCEL_ENV` set,
+ * whatever their value), `next start`, a test runner and an unset `NODE_ENV` are all refused. Until
+ * Y-1's limits exist there is no deployment on which a live run is allowed (spec 04 section 2).
+ */
+export function isLocalDevelopment(
+  source: Pick<ServerEnv, "NODE_ENV" | "VERCEL" | "VERCEL_ENV">,
+): boolean {
+  return (
+    source.NODE_ENV === "development" &&
+    source.VERCEL === undefined &&
+    source.VERCEL_ENV === undefined
+  );
 }
 
 export const env: ServerEnv = onFirstRead(

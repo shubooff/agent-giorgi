@@ -16,12 +16,18 @@ const state = vi.hoisted(() => ({
     LIVE_AGENT: "on" as "on" | "off",
     ANTHROPIC_API_KEY: "test-key" as string | undefined,
     VERCEL_ENV: undefined as "development" | "preview" | "production" | undefined,
+    // A local development server, the one place a live run is allowed (D-065).
+    VERCEL: undefined as string | undefined,
+    NODE_ENV: "development" as string | undefined,
   },
   model: null as unknown,
   modelCalls: 0,
 }));
 
-vi.mock("../../src/env", () => ({ env: state.env }));
+vi.mock("../../src/env", async (importOriginal) => ({
+  env: state.env,
+  isLocalDevelopment: (await importOriginal<typeof import("../../src/env")>()).isLocalDevelopment,
+}));
 vi.mock("@ai-sdk/anthropic", () => ({
   createAnthropic: () => () => {
     state.modelCalls += 1;
@@ -58,6 +64,8 @@ beforeEach(() => {
   state.env.LIVE_AGENT = "on";
   state.env.ANTHROPIC_API_KEY = "test-key";
   state.env.VERCEL_ENV = undefined;
+  state.env.VERCEL = undefined;
+  state.env.NODE_ENV = "development";
   state.modelCalls = 0;
   state.model = scriptedModel([
     toolStep([{ id: "call-1", tool: "get_projects", input: {} }]),
@@ -78,6 +86,22 @@ describe("POST /api/agent", () => {
       state.env.VERCEL_ENV = deployment;
       const response = await post({ prompt: "What has he built?" });
       expect(response.status).toBe(503);
+      expect((await refusal(response)).error).toBe("live-off");
+    }
+    expect(state.modelCalls).toBe(0);
+  });
+
+  it("fails closed: only `next dev` with no Vercel variable may run live (security M1, D-065)", async () => {
+    for (const [vercel, nodeEnv] of [
+      ["1", "development"],
+      [undefined, "production"],
+      [undefined, "test"],
+      [undefined, undefined],
+    ] as const) {
+      state.env.VERCEL = vercel;
+      state.env.NODE_ENV = nodeEnv;
+      const response = await post({ prompt: "What has he built?" });
+      expect(response.status, `${String(vercel)} ${String(nodeEnv)}`).toBe(503);
       expect((await refusal(response)).error).toBe("live-off");
     }
     expect(state.modelCalls).toBe(0);
