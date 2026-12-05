@@ -109,8 +109,8 @@ jobs:
   # budget, the browser smoke and the design suite. The repository is public (D-023), so this runs
   # on every push; `!github.event.repository.private` fails closed on a payload that lacks the
   # field, and `repository` is absent from a workflow_dispatch payload, so if a manual trigger is
-  # ever added this job would skip on it. Twenty minutes: on the runner it took 6 min 55 s (spec 10
-  # section 10).
+  # ever added this job would skip on it. Twenty minutes: on the runner it took 7 min 37 s with the
+  # byte budget, pull request #247's run (spec 10 section 10).
   browser:
     name: browser
     if: ${{ !github.event.repository.private }}
