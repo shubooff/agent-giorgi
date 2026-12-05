@@ -50,18 +50,18 @@ Every variable the code reads is listed, with a comment, in [`.env.example`](.en
 | Variable | What it does |
 |---|---|
 | `LIVE_AGENT` | `on` lets `POST /api/agent` call the model. Off by default. |
-| `ANTHROPIC_API_KEY` | The model key. Local only. |
+| `ANTHROPIC_API_KEY` | The model key. Local only until live prompts open. |
 | `CONTACT_TO` | The one contact recipient. Absent: contact is not configured. |
 | `RESEND_API_KEY` | The mail provider's key. Absent: a labelled mock. |
 | `CONTACT_SEND` | `on` sends real mail. Off by default, which answers the mock even with a key. |
 | `NEXT_PUBLIC_SITE_ORIGIN` | The absolute origin the MCP tab and the metadata print. Required on a deployment. |
 | `NEXT_PUBLIC_E2E` | `1` enables the test-only routes. Test runs only. |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | The shared limit store, from milestone Y. Absent: in memory. |
-| `LIVE_DAILY_TOKEN_BUDGET` | Output tokens a day across all visitors, from milestone Y. |
-| `OVERRIDE_BOTID_SERVER_URL`, `RESEND_DEBUG` | Never set. While either is set, `/api/contact` refuses to send. |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | The shared limit store (Upstash, through the Vercel Marketplace). Both or neither. Required for live mode on a deployment; absent locally, the limits are in memory. |
+| `LIVE_DAILY_TOKEN_BUDGET` | Output tokens a day across all visitors, after which live mode rests. Required for live mode on a deployment. |
+| `OVERRIDE_BOTID_SERVER_URL`, `RESEND_DEBUG` | Never set. While either is set, `/api/contact` refuses to send; while the first is set, `/api/agent` refuses to run. |
 | `VERCEL`, `VERCEL_ENV`, `VERCEL_URL`, `NODE_ENV` | Set by Vercel and Next.js, never by hand. |
 
-**The live agent runs only under local `next dev`** ([D-065](docs/DECISIONS.md)): `POST /api/agent` calls the model only with `LIVE_AGENT=on` and a key, under `corepack pnpm dev` with neither `VERCEL` nor `VERCEL_ENV` set, for a same-origin request from a loopback host. Every deployment answers `live-off`. A `.env.local` written by `vercel env pull` sets `VERCEL` and `VERCEL_ENV`, so live mode stays off locally too until those two lines are removed. Public live prompts are milestone Y.
+**The live agent runs only under local `next dev`** ([D-065](docs/DECISIONS.md)): `POST /api/agent` calls the model only with `LIVE_AGENT=on` and a key, under `corepack pnpm dev` with neither `VERCEL` nor `VERCEL_ENV` set, for a same-origin request from a loopback host. A deployment answers `live-off` unless it is production and holds the switch, the key, the shared store and the daily budget ([D-076](docs/DECISIONS.md)); none of those is set before milestone Y's owner step. A `.env.local` written by `vercel env pull` sets `VERCEL` and `VERCEL_ENV`, so live mode stays off locally too until those two lines are removed.
 
 ## Checks
 

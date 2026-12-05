@@ -11,9 +11,12 @@ import { initBotId } from "botid/client/core";
 // without the other breaks the check; tests/unit/botid-registration.test.ts asserts the pair, and
 // tests/e2e/contact.spec.ts that the built page's contact request carries the challenge header.
 //
-// `/api/agent` is not here: it answers live-off on every deployment until Y-1, which adds it with
-// its own `checkBotId()` (spec 06 section 5).
+// `/api/agent` is here since Y-1, which gave it its own `checkBotId()` (spec 06 section 5, D-076).
+// It answers live-off on every deployment until the owner switches live prompts on (Y-4).
 
 initBotId({
-  protect: [{ path: "/api/contact", method: "POST" }],
+  protect: [
+    { path: "/api/contact", method: "POST" },
+    { path: "/api/agent", method: "POST" },
+  ],
 });

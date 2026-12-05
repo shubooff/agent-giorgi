@@ -1,13 +1,17 @@
 import { isStepCount, streamText } from "ai";
-import { env, isLocalDevelopment } from "@/env";
+import { checkBotId } from "botid/server";
+import { env, isLocalDevelopment, liveHost } from "@/env";
+import { BOT_CHECK_TIMEOUT_MS, botVerdict, withDeadline } from "@/lib/agent/bot-check";
 import { createEvaluate } from "@/lib/agent/evaluator";
 import { gate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
+import { checkLimits, type LimitVerdict, recordUsage } from "@/lib/agent/limits";
+import type { AdapterStreamPart } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
 import { liveModel } from "@/lib/agent/provider";
-import { checkLiveRequest, readCappedBody } from "@/lib/agent/request-guard";
+import { checkLiveRequest, clientKey, readCappedBody } from "@/lib/agent/request-guard";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { registry } from "@/lib/content/registry";
 import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/schema";
@@ -19,6 +23,14 @@ import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/s
 // Nothing reachable from this file imports a mail sender: `draft_contact` returns a draft, the
 // adapter raises `approval-request`, and only POST /api/contact sends (D-018, rule 5).
 // tests/unit/agent-module-graph.test.ts walks this file's module graph and proves it (finding R2).
+//
+// The order (spec 04 sections 1 and 2, spec 06 section 5, D-076): the switch and the deployed
+// guard, which read only the environment; BotID, before anything of the request is read; the
+// request's headers and capped body; the shared limits; then the gate and the model. A refused
+// request costs no tokens, and every refusal before the limits costs no store call.
+//
+// The route is listed in `initBotId({ protect: [...] })` in `src/instrumentation-client.ts`; that
+// registration is load-bearing (tests/unit/botid-registration.test.ts asserts the pair).
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -27,32 +39,100 @@ export const maxDuration = 60;
 // type than the one it says (security L3 of the review of batch b-19).
 const COMMON = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
 
-function refuse(body: unknown, status: number): Response {
+function refuse(
+  body: unknown,
+  status: number,
+  extra: Readonly<Record<string, string>> = {},
+): Response {
   return new Response(JSON.stringify(AgentRefusalSchema.parse(body)), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...COMMON },
+    headers: { "Content-Type": "application/json; charset=utf-8", ...COMMON, ...extra },
   });
 }
 
+// The model's stream, passed through unchanged, with the `finish` part's total output tokens kept
+// for the budget (spec 06 section 5: "recordUsage runs from the finish part with the real output
+// tokens"). The adapter reads the same parts it always did.
+async function* metered(
+  stream: AsyncIterable<AdapterStreamPart>,
+  seen: { outputTokens: number | null },
+): AsyncGenerator<AdapterStreamPart> {
+  for await (const part of stream) {
+    if (part.type === "finish") {
+      const tokens = part.totalUsage.outputTokens;
+      seen.outputTokens = typeof tokens === "number" ? tokens : null;
+    }
+    yield part;
+  }
+}
+
 const LIVE_OFF = { error: "live-off", message: "Live mode is off. The chips play recorded runs." };
+const BOT_CHECK_DOWN = {
+  error: "live-off",
+  message: "Live mode is off: the bot check could not run.",
+};
+const LIMITS_DOWN = {
+  error: "live-off",
+  message: "Live mode is off: the limits could not be checked.",
+};
+const RESTING = {
+  error: "resting",
+  message: "Live mode is resting until tomorrow (UTC). The chips still play recorded runs.",
+};
 
 export async function POST(request: Request): Promise<Response> {
   // Before the body is read: production runs with LIVE_AGENT=off and pays one comparison (D-013).
   if (env.LIVE_AGENT !== "on") return refuse(LIVE_OFF, 503);
-  // The deployed guard (spec 04 section 2 step 2, finding R1, D-065): until Y-1's limits exist,
-  // live runs happen under `next dev` on the owner's machine only. It is an allow-list and fails
-  // closed: a Vercel deployment of any kind, `next start` and any host that is not known to be a
-  // local development server answer live-off whatever the switch says (security M1).
-  if (!isLocalDevelopment(env)) {
-    logInfo("api/agent", "live run refused: this is not a local development server (D-065)");
+  // The deployed guard (spec 04 section 2 step 2, finding R1, D-065 as amended by D-076). It is an
+  // allow-list and fails closed: a live run happens on a known-local development server, or on a
+  // production deployment on Vercel with the shared store and the daily budget both configured.
+  // Anything else, a preview, `next start` and a deployment missing a piece included, answers
+  // live-off whatever the switch says, before the request is read.
+  const host = liveHost(env);
+  if (host.kind === "off") {
+    logInfo("api/agent", `live run refused by the deployed guard (${host.reason})`);
     return refuse(LIVE_OFF, 503);
   }
+  const where = host.kind;
   const apiKey = env.ANTHROPIC_API_KEY;
   if (apiKey === undefined) {
     return refuse({ error: "live-off", message: "Live mode is off: there is no model key." }, 503);
   }
-  // Security M2 (D-065): a same-origin request from a loopback host, with a JSON body, or nothing.
-  const refused = checkLiveRequest(request);
+  // `botid/server` would send the deployment's OIDC token to the URL this names (D-066).
+  if (env.OVERRIDE_BOTID_SERVER_URL !== undefined) {
+    logInfo("api/agent", "bot check refused: OVERRIDE_BOTID_SERVER_URL is set");
+    return refuse(BOT_CHECK_DOWN, 503);
+  }
+
+  // BotID Basic (spec 06 section 5, D-076), before the request's headers or body are read, as on
+  // `/api/contact` (D-066): it answers human without checking only where `isLocalDevelopment()`
+  // says so, a check that throws or does not answer in time could not run, and only `isBot: false`
+  // with `isHuman: true` is a human. Every refusal here is before the limits and the model.
+  let verdict: ReturnType<typeof botVerdict>;
+  try {
+    verdict = botVerdict(
+      await withDeadline(
+        checkBotId({ developmentOptions: { isDevelopment: isLocalDevelopment(env) } }),
+        BOT_CHECK_TIMEOUT_MS,
+      ),
+    );
+  } catch (cause) {
+    logError("api/agent", "the bot check could not run", cause);
+    return refuse(BOT_CHECK_DOWN, 503);
+  }
+  if (verdict === "bot") {
+    logInfo("api/agent", "live run refused: a bot");
+    await request.body?.cancel().catch(() => {});
+    return refuse({ error: "bad-request", field: "bot", message: "Access denied." }, 403);
+  }
+  if (verdict !== "human") {
+    logInfo("api/agent", "the bot check could not run (no usable verdict)");
+    return refuse(BOT_CHECK_DOWN, 503);
+  }
+
+  // Security M2 (D-065): locally, a same-origin request from a loopback host with a JSON body; on a
+  // deployment, a request from this site's own page with a JSON body (D-076).
+  const refused = checkLiveRequest(request, where);
   if (refused !== null) {
     logInfo("api/agent", `live run refused: the request's ${refused.field} is not allowed`);
     return refuse(
@@ -83,6 +163,39 @@ export async function POST(request: Request): Promise<Response> {
     return refuse({ error: "bad-request", field, message: "The body must be { prompt }." }, 400);
   }
 
+  // The shared limits (Y-1, spec 06 section 5), last before any run: a refusal here costs no tokens.
+  // The key is the client's address as Vercel's edge set it, or the one local key; a request
+  // without a usable address, or a store that does not answer, is refused, never let through.
+  const ip = clientKey(request, where);
+  if (ip === null) {
+    logInfo("api/agent", "live run refused: the client address is unknown");
+    return refuse(LIMITS_DOWN, 503);
+  }
+  let limit: LimitVerdict;
+  try {
+    limit = await checkLimits({ ip });
+  } catch (cause) {
+    logError("api/agent", "the limits could not be checked", cause);
+    return refuse(LIMITS_DOWN, 503);
+  }
+  if (!limit.ok) {
+    if (limit.reason === "daily-budget") {
+      // Not the visitor's fault, so not an error status: the ask box says live mode is resting and
+      // the chips still play recorded runs (spec 01 section 1.8, Y-2).
+      logInfo("api/agent", "live run refused: the daily budget is spent");
+      return refuse(RESTING, 200);
+    }
+    logInfo("api/agent", "live run refused: the per-IP limit");
+    return refuse(
+      {
+        error: "rate-limited",
+        message: "Too many live questions from here. Try again in a few minutes.",
+      },
+      429,
+      { "Retry-After": String(limit.retryAfterSec) },
+    );
+  }
+
   const config = registry.config;
   const prompt = parsed.data.prompt;
   const trimmed = prompt.trim();
@@ -91,6 +204,9 @@ export async function POST(request: Request): Promise<Response> {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      // Set when the model is called: null until its `finish` part says otherwise, and a run that
+      // ends without one is counted as the most it could have spent (src/lib/agent/limits.ts).
+      let meter: { outputTokens: number | null } | null = null;
       const write = (event: AgentEvent): void => {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       };
@@ -130,6 +246,8 @@ export async function POST(request: Request): Promise<Response> {
           toolCount: Object.keys(tools).length,
         });
 
+        const usage: { outputTokens: number | null } = { outputTokens: null };
+        meter = usage;
         const result = streamText({
           // Anthropic's own URL, whatever `ANTHROPIC_BASE_URL` says (security M4).
           model: liveModel(apiKey, config.model.id),
@@ -150,7 +268,7 @@ export async function POST(request: Request): Promise<Response> {
         // after the model's `finish` part, and a producer that closed without waiting would drop
         // them (old ruling R11). The evaluator gets the limits this call was made with (S-3).
         await runAdapter({
-          stream: result.stream,
+          stream: metered(result.stream, usage),
           emitter,
           ledger,
           evaluate: createEvaluate({
@@ -169,6 +287,15 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
       } finally {
+        // After the stream ended, however it ended: once the model was called, its output counts
+        // against the day's budget. A store that fails here is logged; the run already happened.
+        if (meter !== null) {
+          try {
+            await recordUsage(meter.outputTokens);
+          } catch (cause) {
+            logError("api/agent", `run ${runId} usage could not be recorded`, cause);
+          }
+        }
         controller.close();
       }
     },

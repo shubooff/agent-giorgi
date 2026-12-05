@@ -31,11 +31,12 @@ const routes = routeFiles(path.join(repoRoot, "src", "app"));
 const client = readFileSync(CLIENT, "utf8");
 
 describe("BotID registration", () => {
-  it("protects /api/contact, so this suite is not vacuous", () => {
+  it("protects /api/agent and /api/contact, so this suite is not vacuous", () => {
     const protectedRoutes = routes
       .filter((file) => readFileSync(file, "utf8").includes("checkBotId("))
-      .map(pathOf);
-    expect(protectedRoutes).toEqual(["/api/contact"]);
+      .map(pathOf)
+      .sort();
+    expect(protectedRoutes).toEqual(["/api/agent", "/api/contact"]);
   });
 
   for (const file of routes) {
@@ -58,10 +59,6 @@ describe("BotID registration", () => {
       });
     }
   }
-
-  it("does not list /api/agent, which answers live-off on every deployment until Y-1", () => {
-    expect(client).not.toContain('path: "/api/agent"');
-  });
 
   it("calls initBotId from botid/client/core, in the one file Next.js loads first", () => {
     expect(client).toContain('from "botid/client/core"');

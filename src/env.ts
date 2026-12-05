@@ -149,11 +149,11 @@ export function siteOrigin(): string | null {
 }
 
 /**
- * Whether this server may run a live model call at all (security M1 of the review of batch b-19,
- * D-065): only a known-local development server, `next dev` on the owner's machine, which is where
- * the S-6 recorder posts. It fails closed: a Vercel build or function (`VERCEL` or `VERCEL_ENV` set,
- * whatever their value), `next start`, a test runner and an unset `NODE_ENV` are all refused. Until
- * Y-1's limits exist there is no deployment on which a live run is allowed (spec 04 section 2).
+ * Whether this is a known-local development server, `next dev` on the owner's machine, which is
+ * where the S-6 recorder posts (security M1 of the review of batch b-19, D-065). It fails closed: a
+ * Vercel build or function (`VERCEL` or `VERCEL_ENV` set, whatever their value), `next start`, a
+ * test runner and an unset `NODE_ENV` are all refused. BotID's development bypass follows it on both
+ * routes (D-066, D-076); whether a live run may happen at all is `liveHost()` below.
  */
 export function isLocalDevelopment(
   source: Pick<ServerEnv, "NODE_ENV" | "VERCEL" | "VERCEL_ENV">,
@@ -163,6 +163,89 @@ export function isLocalDevelopment(
     source.VERCEL === undefined &&
     source.VERCEL_ENV === undefined
   );
+}
+
+/** The shared limit store's connection, from Vercel's Upstash integration (spec 06 section 5). */
+export type StoreConfig = { readonly url: string; readonly token: string };
+
+/**
+ * Where a live model call may run, and with which limits (spec 04 section 2, spec 06 section 5,
+ * D-076, amending D-065). It is an allow-list and fails closed; every case it does not name is
+ * `off`, and the route answers `live-off` before it reads the request.
+ *
+ * - `local`: the switch on and `isLocalDevelopment()`. One process is the whole server, so the
+ *   in-memory limiter is correct when no store is configured; a store, when both of its variables
+ *   are set, is used instead. A daily budget applies only when it is set.
+ * - `deployed`: the switch on, a production deployment on Vercel (`VERCEL` set, `VERCEL_ENV` is
+ *   `production`, `NODE_ENV` is `production`), the store's URL (`https:`) and token both set, and
+ *   `LIVE_DAILY_TOKEN_BUDGET` set. No in-memory fallback: Vercel serves one deployment from many
+ *   processes, so a limit held in one of them limits nothing (spec 06 section 5).
+ *
+ * A preview is never `deployed`, whatever its variables say: it is unlisted, not protected (spec 06
+ * section 2), and Y-4 switches production only. Widening that is a decision, not a variable.
+ */
+export type LiveHost =
+  | {
+      readonly kind: "local";
+      readonly store: StoreConfig | null;
+      readonly dailyTokenBudget: number | null;
+    }
+  | { readonly kind: "deployed"; readonly store: StoreConfig; readonly dailyTokenBudget: number }
+  | { readonly kind: "off"; readonly reason: LiveOffReason };
+
+export type LiveOffReason =
+  | "switch-off"
+  | "not-local-or-production"
+  | "store-missing"
+  | "store-half-set"
+  | "store-not-https"
+  | "budget-missing";
+
+type LiveHostSource = Pick<
+  ServerEnv,
+  | "LIVE_AGENT"
+  | "NODE_ENV"
+  | "VERCEL"
+  | "VERCEL_ENV"
+  | "KV_REST_API_URL"
+  | "KV_REST_API_TOKEN"
+  | "LIVE_DAILY_TOKEN_BUDGET"
+>;
+
+// Both variables or neither: half a store is a misconfiguration, and it is refused rather than
+// read as "no store", which would put a deployment on the in-memory limiter.
+function storeOf(source: LiveHostSource): StoreConfig | "missing" | "half-set" | "not-https" {
+  const url = source.KV_REST_API_URL;
+  const token = source.KV_REST_API_TOKEN;
+  if (url === undefined && token === undefined) return "missing";
+  if (url === undefined || token === undefined) return "half-set";
+  // The token is sent to this URL on every limit check, so it must be a TLS URL. `z.url()` in the
+  // table has already refused anything that is not a URL.
+  if (new URL(url).protocol !== "https:") return "not-https";
+  return { url, token };
+}
+
+export function liveHost(source: LiveHostSource): LiveHost {
+  if (source.LIVE_AGENT !== "on") return { kind: "off", reason: "switch-off" };
+  const store = storeOf(source);
+  if (store === "half-set") return { kind: "off", reason: "store-half-set" };
+  if (store === "not-https") return { kind: "off", reason: "store-not-https" };
+  if (isLocalDevelopment(source)) {
+    return {
+      kind: "local",
+      store: store === "missing" ? null : store,
+      dailyTokenBudget: source.LIVE_DAILY_TOKEN_BUDGET ?? null,
+    };
+  }
+  const production =
+    source.VERCEL !== undefined &&
+    source.VERCEL_ENV === "production" &&
+    source.NODE_ENV === "production";
+  if (!production) return { kind: "off", reason: "not-local-or-production" };
+  if (store === "missing") return { kind: "off", reason: "store-missing" };
+  const budget = source.LIVE_DAILY_TOKEN_BUDGET;
+  if (budget === undefined) return { kind: "off", reason: "budget-missing" };
+  return { kind: "deployed", store, dailyTokenBudget: budget };
 }
 
 export const env: ServerEnv = onFirstRead(
