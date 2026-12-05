@@ -27,6 +27,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.114",
     "@modelcontextprotocol/server": "2.4.0",
+    "@upstash/redis": "1.41.1",
     "ai": "7.1.0",
     "botid": "1.5.14",
     "geist": "1.9.2",

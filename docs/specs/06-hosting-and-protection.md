@@ -17,19 +17,19 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 
 | Name | Where it is set | Required when | What it does |
 |---|---|---|---|
-| `LIVE_AGENT` | Vercel (all), `.env.local` | always; defaults to `off` | `on` or `off`. `off` makes `/api/agent` answer 503 `live-off` before reading the body (D-013). Production stays `off` until Y-4. Until Y-1, `on` is refused everywhere but a local `next dev` as well (spec 04 §2, D-065) |
+| `LIVE_AGENT` | Vercel (all), `.env.local` | always; defaults to `off` | `on` or `off`. `off` makes `/api/agent` answer 503 `live-off` before reading the body (D-013). Production stays `off` until Y-4. `on` is honoured only on a local `next dev`, or on production with the store and the budget below set (`liveHost()`, spec 04 §2, D-065, D-076); everywhere else, previews included, it is still `live-off` |
 | `ANTHROPIC_API_KEY` | `.env.local` only, until Y-4 | when `LIVE_AGENT=on` | the model key, used for recording traces locally. Never in a deployment before Y-4 |
 | `CONTACT_TO` | Vercel (preview, production), `.env.local` | where mail is sent | the fixed recipient, an e-mail address (`z.email()`), the only place a recipient comes from (D-006). Absent: `/api/contact` answers "contact is not configured" |
 | `RESEND_API_KEY` | Vercel (preview, production), `.env.local` | never; absent or blank means the labelled mock | the mail provider key (D-015). The client is built with Resend's URL pinned, so `RESEND_BASE_URL` and `RESEND_USER_AGENT`, which `resend` would otherwise read from `process.env`, are never set and never read (D-066). `RESEND_DEBUG` must not be set either (its own row) |
 | `CONTACT_SEND` | Vercel (preview, production), `.env.local` | always; defaults to `off` | `on` or `off`. `off` makes `/api/contact` answer the labelled mock even with `RESEND_API_KEY` set, and builds no mail client (D-067). Until the WAF rule of section 4 exists nothing limits how often a page can post, so a deployment keeps it `off` until the owner has added that rule; set it `on` in `.env.local` for a local test send (section 3) |
-| `OVERRIDE_BOTID_SERVER_URL` | nowhere | never | read here only so `/api/contact` can refuse it: `botid/server` would send the deployment's OIDC token to the URL it names, so while it is set the route answers 503 and sends nothing (D-066) |
+| `OVERRIDE_BOTID_SERVER_URL` | nowhere | never | read here only so `/api/contact` and `/api/agent` can refuse it: `botid/server` would send the deployment's OIDC token to the URL it names, so while it is set both routes answer 503, and send or run nothing (D-066, D-076) |
 | `RESEND_DEBUG` | nowhere | never | read here only so `dispatchContact()` can refuse it: `resend` reads it when its client is built and then hands every provider error object to `console.error`, and those objects can quote addresses. While it is set, whatever its value, `/api/contact` answers 503 "not configured" and builds no client (security L3 of batch b-20's review) |
-| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Vercel (production), from the Marketplace integration | from Y-1 | the shared store for section 5's limits |
-| `LIVE_DAILY_TOKEN_BUDGET` | Vercel (production) | from Y-1 | output tokens a day across all visitors, after which live mode rests |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Vercel (production), from the Marketplace integration (Y-4); `.env.local` only to test against a real store | for a live run on a deployment (D-076) | the shared store for section 5's limits: the REST URL (`https:` only) and its token. Both or neither: one without the other is `live-off` on every host. Absent locally, the limits live in memory |
+| `LIVE_DAILY_TOKEN_BUDGET` | Vercel (production); `.env.local` optionally | for a live run on a deployment (D-076) | a positive whole number: output tokens a day (UTC) across all visitors, after which live mode rests. Absent locally, there is no daily cap |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Vercel (all), `.env.local`, `pnpm test:e2e` (its test server's origin unless set) | always on a deployment | the absolute origin the MCP tab and the metadata print (spec 05). No fallback: a wrong origin in a copyable MCP snippet is worse than a refusal to start. The MCP tab reads it through `siteOrigin()`, which does not demand it, because the build step takes no environment (here and in CI): the value is trimmed first; absent, blank or whitespace only, the tab prints no command and says so; set but not an http(s) URL once trimmed, the build fails (D-052, #193). `publicEnv` still demands it on its first read |
 | `NEXT_PUBLIC_E2E` | test runs only | never | `1` enables the test-only routes, `/?state=<name>&pause=<index\|last>` and `/e2e/states` (D-032). Never set on a preview or production deployment. Without it `/e2e/states` is built and answers 404, and `pnpm check:routes` asserts that, that the flag is not inlined as on, and that none of the test pages' text reaches `.next/static/` (rule 19) |
-| `VERCEL_ENV`, `VERCEL_URL`, `VERCEL` | Vercel, automatically | never | read here and only here; `VERCEL` and `VERCEL_ENV` drive the deployed guard of spec 04 §2: either one set means "not local", and a live run is refused (D-065) |
-| `NODE_ENV` | Next.js, automatically (`development` under `next dev`, `production` under `next build` and `next start`) | never | read here and only here; a live run needs `development` (spec 04 §2, D-065) |
+| `VERCEL_ENV`, `VERCEL_URL`, `VERCEL` | Vercel, automatically | never | read here and only here; `VERCEL` and `VERCEL_ENV` drive the deployed guard of spec 04 §2: either one set means "not local"; a live run off the owner's machine needs `VERCEL` set and `VERCEL_ENV` `production` (D-065, D-076) |
+| `NODE_ENV` | Next.js, automatically (`development` under `next dev`, `production` under `next build` and `next start`) | never | read here and only here; a local live run needs `development`, a deployed one `production` (spec 04 §2, D-065, D-076) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub repository secret | for the review workflow | read by Actions, never by the app; not in `src/env.ts` (spec 10) |
 
 Removed from the old table: `GITHUB_TOKEN`, because there is no GitHub tool (D-029), and `NEXT_PUBLIC_RUNTIME_LABEL`, because the v18 top bar shows the version tag (D-035) and no runtime label. The version is not an environment variable: the build writes `src/lib/version.ts` from `git describe --tags --abbrev=0`, fetching tags first on Vercel's shallow clone, and writes `untagged` if that fails.
@@ -75,7 +75,7 @@ B-7's other steps (the project's workflows, the design merge) are spec 10's. Sec
 
 ## 4. Launch protection (D-014)
 
-`POST /api/contact` is the only path in the system that can send anything, on the replay path and the live path alike (D-018). Everything else is cheap or off: `/` and `/resume` are static, `/api/mcp` is a few comparisons over data in memory, and `/api/agent` takes a 300-character string and is off in every deployment (D-013, spec 04 §2).
+`POST /api/contact` is the only path in the system that can send anything, on the replay path and the live path alike (D-018). Everything else is cheap or off: `/` and `/resume` are static, `/api/mcp` is a few comparisons over data in memory, and `/api/agent` takes a 300-character string and is off in every deployment until Y-4 (D-013, spec 04 §2); from Y-1 it has its own BotID check, per-IP limit and daily budget (section 5, D-076).
 
 Four layers on that one path, cheapest first:
 
@@ -99,9 +99,9 @@ Deliberately not done at launch: a shared store, a per-IP limit in code, a daily
 
 ## 5. Y-1 · Shared limits, and live mode's resting state
 
-This arrives with public live prompts (milestone Y), not before. Until then, spec 04 §2's deployed guard keeps `/api/agent` off on every deployment.
+Built in Y-1 (#130, D-076). It does not open live prompts: production has none of the variables below until Y-4, and spec 04 §2's guard answers `live-off` without them.
 
-`src/lib/agent/limits.ts` exports one function pair and an in-memory fallback — the one module-level `let` rule 18 allows in `src/lib/`:
+`src/lib/agent/limits.ts` exports one function pair; its limiter is built on first use and held in the one module-level `let` rule 18 allows in `src/lib/` (`current`, spec 00 §4):
 
 ```
 checkLimits(req: { ip: string }): Promise<
@@ -111,14 +111,20 @@ checkLimits(req: { ip: string }): Promise<
 recordUsage(outputTokens: number | null): Promise<void>
 ```
 
-- **Store.** Upstash Redis through the Vercel Marketplace (`KV_REST_API_URL`, `KV_REST_API_TOKEN`). Two keys: a per-IP counter with a short expiry, and a daily output-token counter keyed by the UTC date.
-- **BotID on `/api/agent`.** Y-1 adds `checkBotId()` first in the handler, after the `LIVE_AGENT` check, and registers the route in `initBotId`.
+- **The guard (D-076, amending D-065).** `liveHost()` in `src/env.ts` lifts `/api/agent` off a local development server only when every piece is there: `LIVE_AGENT=on`, `VERCEL` set, `VERCEL_ENV=production`, `NODE_ENV=production`, `KV_REST_API_URL` an `https:` URL, `KV_REST_API_TOKEN` set, and `LIVE_DAILY_TOKEN_BUDGET` a positive whole number. Any one missing is `live-off`, logged with its reason (never a value). A preview is `live-off` whatever it holds: live mode is a production feature, and Y-3 may widen that by decision, not by configuration. Half a store is `live-off` on every host, the owner's machine included, so a typo cannot fall back to memory silently.
+- **Store.** Upstash Redis through the Vercel Marketplace (`KV_REST_API_URL`, `KV_REST_API_TOKEN`), with `@upstash/redis` 1.41.1 (MIT, `fetch` only, runs in the Node runtime). The client is built from the two variables only (never `Redis.fromEnv()`), with telemetry off, so it reads nothing from `process.env`; one retry, and a 2 s deadline (`STORE_TIMEOUT_MS`). Two counters, under `agent-giorgi:limits:`:
+  - **per IP**: `ip:<hash>`, ten runs (`PER_IP_MAX_RUNS`) in a fixed window of 600 s (`PER_IP_WINDOW_SEC`) from the first. Created with `SET NX EX` and counted with `INCRBY` in one `MULTI`, so the window is never extended and a key can never be left without its expiry. The key is the first 128 bits of a SHA-256 of the address, so the store never holds an address in clear; that is a pseudonym, not anonymity, and the key expires with its window. An IPv6 address is cut to its /64 first, the block one subscriber is given, so a visitor cannot walk the addresses of their own block.
+  - **per day**: `tokens:<YYYY-MM-DD>`, the UTC date, the output tokens recorded that day; it expires after two days.
+- **Where the address comes from.** On a deployment, `x-vercel-forwarded-for`, which Vercel's edge sets on every request from the connection it accepted and overwrites if the visitor sent one; Vercel documents that it overwrites the forwarding headers "to prevent IP spoofing". `X-Forwarded-For` and `X-Real-IP` are never read. A value that is not exactly one IPv4 or IPv6 address (a list, an IPv4-mapped IPv6 address, anything else) is a 503 `live-off`, not a shared bucket. Locally every request is the same key, `loopback`. The address only keys the counter: it is not logged, not stored in clear and not passed to the model.
+- **BotID on `/api/agent`.** `checkBotId()` comes after the `LIVE_AGENT` check and the guard, and before the request's headers or body are read; the route is registered in `initBotId`. Its development bypass is asked for only where `isLocalDevelopment()` holds. The rules of section 4, layer 1 apply unchanged: an override URL, a check that throws or does not answer in 5 s, and any answer that is not `isBot: false` with `isHuman: true` refuse the run.
 - **The per-IP limit on `/api/agent` comes from this store, never from a second WAF rule.** Hobby's one rate-limit rule is spent on `/api/contact`. A second edge rule would replace the contact rule, and that is a decision to write down, not a configuration change.
-- **Without a store** — local development, a fork — the limiter is in memory, which is correct only where one process is the whole deployment. The deployed guard is lifted only when the store is configured.
-- **Order.** `checkLimits` runs after the `LIVE_AGENT` check and BotID and before the gate and `streamText`, so a refused request costs no tokens. `recordUsage` runs from the `finish` part with the real output tokens, so the budget counts what was spent.
-- **Refusals.** `per-ip` is a 429 `rate-limited` with `Retry-After`. `daily-budget` is a 200 `{ error: 'resting' }` (spec 01 §1.8), because it is not the visitor's fault: the ask box says live mode is resting and the chips still play recorded runs (Y-2, spec 03).
+- **Without a store** — local development only — the limiter is in memory, which is correct only where one process is the whole server. A deployment never uses it: the guard refuses a deployment without the store before the limiter is built.
+- **Order.** LIVE_AGENT → guard → model key → BotID → the request's checks → the body → `checkLimits` → the gate → `streamText` (spec 04 §2). A refused request costs no tokens. The budget is read before the per-IP counter is counted, so a resting endpoint does not spend a visitor's allowance.
+- **What a run costs.** `recordUsage` runs once the model's stream has ended, from the `finish` part's `totalUsage.outputTokens`. A run that never reached the model records nothing; a run whose usage did not arrive (an abort, a provider error, a missing field) is counted as the most a run can write, `maxSteps × maxOutputTokens` (4 × 1,200), so ending runs early cannot dodge the budget. A failure to record is logged and does not change the visitor's answer.
+- **Refusals.** `per-ip` is a 429 `rate-limited` with `Retry-After` (the window's seconds left). `daily-budget` is a 200 `{ error: 'resting' }` (spec 01 §1.8), because it is not the visitor's fault: the ask box says live mode is resting and the chips still play recorded runs (Y-2, spec 03). A store that cannot be reached is a 503 `live-off`: the limits fail closed.
+- **Known limits (D-076).** The budget is checked before a run and recorded after it, so runs that start together can overshoot it by up to one worst-case run each; the Anthropic spend cap (section 8) is the hard stop, and the budget is the soft one. The per-IP limit is per address, so a visitor with many addresses gets many allowances; BotID and the daily budget bound that.
 
-Y-1's "done when": a test sets the budget to one run, runs against a mocked model, and asserts the second response is `resting`.
+Y-1's "done when": a test sets the budget to one run, runs against a mocked model, and asserts the second response is `resting` (`tests/unit/limits.test.ts`).
 
 ## 6. Y-3 · Abuse pass
 
@@ -155,12 +161,13 @@ W-8's "done when": the site is public with recorded runs and contact.
 
 ## 8. Y-4 · Owner: switch live prompts on
 
-1. Create the Upstash Redis store through the Vercel Marketplace and let it write `KV_REST_API_URL` and `KV_REST_API_TOKEN` into production.
-2. Set a spend cap on the Anthropic key.
+1. Create the Upstash Redis store through the Vercel Marketplace and connect it to production only. **Check the names it writes**: the route reads `KV_REST_API_URL` and `KV_REST_API_TOKEN` (the names Upstash documents for the Vercel integration, D-076; not confirmed against the dashboard). If the integration writes another prefix, set a custom prefix of `KV` when connecting, or change `src/env.ts` in a pull request; never copy the token by hand into another variable.
+2. Set a spend cap on the Anthropic key, in Anthropic's console: it is the hard stop the daily budget is not (section 5, known limits).
 3. Add `ANTHROPIC_API_KEY` to production.
-4. Set `LIVE_DAILY_TOKEN_BUDGET`.
-5. Set `LIVE_AGENT=on` in production and redeploy.
-6. Set `features.livePrompts` to true in `agent.config.ts`: the interface switch is content, so it travels with a pull request and a review.
+4. Set `LIVE_DAILY_TOKEN_BUDGET` in production: output tokens a day, a positive whole number. One run writes at most 4,800.
+5. Set `LIVE_AGENT=on` in production and redeploy. Until steps 1, 3 and 4 are all in place the route still answers `live-off`, and the function log names the missing piece.
+6. Post once to `/api/agent` from a non-browser client and record that BotID refused it.
+7. Set `features.livePrompts` to true in `agent.config.ts`: the interface switch is content, so it travels with a pull request and a review. Y-2's ask box shows `resting` and `rate-limited`.
 
 Y-4's "done when": a question from a phone on mobile data gets a live answer, checked by the owner and recorded in the session log. Rollback is one variable: `LIVE_AGENT=off` returns the site to its launch behaviour with no code deployed.
 
@@ -174,10 +181,13 @@ Y-4's "done when": a question from a phone on mobile data gets a live answer, ch
 | The test-only routes serve nothing without the flag | `pnpm check:routes` builds without `NEXT_PUBLIC_E2E` and asserts `/e2e/states` and `/?state=` serve nothing test-only, the flag is not inlined as on, and no test page text reaches `.next/static/` (rule 19, D-032); plus the variable's absence from the Vercel project in every environment, checked by hand at W-8. |
 | Only `main` and `batch/**` deploy | `tests/unit/vercel-config.test.ts` reads `vercel.json` and asserts the `deploymentEnabled` map and the two commands; B-2's "done when" includes it. |
 | The version tag comes from git | `tests/unit/version.test.ts` runs the generator in a temporary repository with and without a tag and asserts the tag and `untagged`. |
-| `/api/agent` is off on every deployment | `tests/unit/agent-route.test.ts` with `LIVE_AGENT` off, and with it on and `VERCEL_ENV=preview`; a `curl` against production at W-8, recorded in the log. |
+| `/api/agent` is off on every deployment until Y-4 | `tests/unit/agent-route.test.ts` with `LIVE_AGENT` off, and with it on and `VERCEL_ENV=preview`; `tests/unit/agent-route-env.test.ts` with the real environment module, production as it is today and with each of Y-4's pieces missing (D-076); `liveHost()`'s matrix in `tests/unit/limits.test.ts`; a `curl` against production at W-8, recorded in the log. |
+| BotID guards `/api/agent` before any limit or model work | `tests/unit/limits.test.ts`, with `botid/server` mocked: a bot, an error body, no answer, a check that throws and an override URL are each refused with no store command and no model call; the route is in `initBotId` (`tests/unit/botid-registration.test.ts`). Real BotID on a deployment: Y-4 step 6. |
+| The per-IP limit answers 429 with `Retry-After`, keyed on an address the visitor cannot choose | `tests/unit/limits.test.ts`: the eleventh request in a window is a 429 with `Retry-After: 600` and another address still runs; a forged `X-Forwarded-For` or `X-Real-IP` changes nothing; a doubled or malformed `x-vercel-forwarded-for` is a 503; no key holds the address in clear. That Vercel overwrites the header is its documentation, not a test. |
+| The limits fail closed | `tests/unit/limits.test.ts`: a store that throws is a 503 `live-off` with no model call; a run whose usage is unknown records the worst case. |
 | BotID rejects a bot on `/api/contact` | not verifiable locally. `tests/unit/contact-route.test.ts` asserts `checkBotId()` is the first call with the module mocked, that `isDevelopment` follows `isLocalDevelopment()`, and that a check that throws or a set `OVERRIDE_BOTID_SERVER_URL` is a 503 with no send; `tests/e2e/contact.spec.ts` shows the built client attaching the challenge header and the built route failing closed under `next start`; W-8 step 8 checks the deployment by hand. |
 | `/api/contact` reads only a same-origin JSON request with a bounded body | `tests/unit/contact-route.test.ts`: eleven header refusals, a 200 MB `Content-Length` and an endless chunked body (413, the second cancelled), each before any send; `no-store` and `nosniff` on every answer (D-066). |
 | The WAF rule is in place and covers previews | by hand in the dashboard at W-8, with the rule's settings recorded in the launch issue. Not checkable from code. |
-| The daily budget rests the endpoint | `tests/unit/limits.test.ts` with a budget of one run (Y-1). |
+| The daily budget rests the endpoint | `tests/unit/limits.test.ts` with a budget of one run, against the store fake (deployed) and the in-memory store (local) (Y-1). |
 | Every abuse attempt has a recorded result | Y-3's session log, one row per attack of section 6. |
 | Hobby's limits are what this spec says | Vercel documentation, read 2026-11-28: one rate-limit rule per project inside three custom firewall rules, and the SDK's rule is that same rule. |

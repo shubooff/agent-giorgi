@@ -101,8 +101,29 @@ function isJson(contentType: string | null): boolean {
   return media === "application/json";
 }
 
-/** Null when the request may start a live run; otherwise what to answer, before the body is read. */
-export function checkLiveRequest(request: Request): RequestRefusal | null {
+const OWN_PAGE_ONLY = "The live endpoint answers only this site's own page.";
+
+/**
+ * Null when the request may start a live run; otherwise what to answer, before the body is read.
+ *
+ * `local` (D-065): a loopback `Host`, an `Origin` that is absent or the request's own, a
+ * `Sec-Fetch-Site` that is absent, `same-origin` or `none`, and a JSON body; the recorder posts
+ * without `Origin` from Node.
+ *
+ * `deployed` (D-076): there is no loopback host to ask for, so the request must come from this
+ * site's page, as on `/api/contact` (D-066): an `Origin` that is present and is `https://` and the
+ * request's `Host` (on Vercel the domain the visitor reached, which routes only to this project), no
+ * `Sec-Fetch-Site` other than `same-origin`, and a JSON body. A page on another site cannot forge
+ * `Origin`; a client that can is a non-browser client, which BotID has already refused.
+ */
+export function checkLiveRequest(
+  request: Request,
+  where: "local" | "deployed" = "local",
+): RequestRefusal | null {
+  return where === "local" ? checkLocal(request) : checkDeployed(request);
+}
+
+function checkLocal(request: Request): RequestRefusal | null {
   const host = loopbackHost(request.headers.get("host"));
   if (host === null) return { status: 403, field: "host", message: LOCAL_ONLY };
 
@@ -117,9 +138,77 @@ export function checkLiveRequest(request: Request): RequestRefusal | null {
   if (site !== null && !SAME_SITE.has(site.trim().toLowerCase())) {
     return { status: 403, field: "sec-fetch-site", message: LOCAL_ONLY };
   }
+  return checkJson(request);
+}
 
+// A host name with an optional port, and nothing a URL parser would rewrite: lower-case letters,
+// digits, dots and hyphens. Vercel's `Host` is a domain of this project; anything else is refused.
+const HOST_NAME = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::[1-9][0-9]{0,4})?$/;
+
+function checkDeployed(request: Request): RequestRefusal | null {
+  const host = request.headers.get("host")?.trim().toLowerCase() ?? "";
+  if (!HOST_NAME.test(host)) return { status: 403, field: "host", message: OWN_PAGE_ONLY };
+
+  const origin = request.headers.get("origin")?.trim().toLowerCase();
+  if (origin !== `https://${host}`) {
+    return { status: 403, field: "origin", message: OWN_PAGE_ONLY };
+  }
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null && site.trim().toLowerCase() !== "same-origin") {
+    return { status: 403, field: "sec-fetch-site", message: OWN_PAGE_ONLY };
+  }
+  return checkJson(request);
+}
+
+function checkJson(request: Request): RequestRefusal | null {
   if (!isJson(request.headers.get("content-type"))) {
     return { status: 415, field: "content-type", message: "The body must be application/json." };
   }
   return null;
+}
+
+// The one header the per-IP limit reads on a deployment (spec 06 section 5, D-076). Vercel's edge
+// sets `x-vercel-forwarded-for` to the address the connection came from and overwrites whatever
+// the visitor sent ("we currently overwrite the X-Forwarded-For header and do not forward external
+// IPs. This restriction is in place to prevent IP spoofing", Vercel's request-headers page, read
+// 2026-12-05); unlike `x-forwarded-for`, a proxy in front of Vercel cannot replace it. Anything
+// that is not exactly one address is refused, not guessed at: on Vercel it does not happen, and a
+// guess would put every such request in one bucket or none.
+const CLIENT_IP_HEADER = "x-vercel-forwarded-for";
+const IPV4 =
+  /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$/;
+const IPV6 = /^[0-9a-f:]{2,39}$/;
+
+/**
+ * The limit key's source for this request, or null when it is unknown. Locally the server is
+ * loopback-only (D-065), so every request is the owner's and shares one key. On a deployment it is
+ * the client's address from Vercel's header; an IPv6 address is cut to its /64, the block one
+ * subscriber is usually given, so a visitor cannot step through the addresses of their own block.
+ */
+export function clientKey(request: Request, where: "local" | "deployed"): string | null {
+  if (where === "local") return "loopback";
+  const value = request.headers.get(CLIENT_IP_HEADER)?.trim().toLowerCase() ?? "";
+  if (IPV4.test(value)) return value;
+  if (IPV6.test(value)) return ipv6Block(value);
+  return null;
+}
+
+/** The first four groups of an IPv6 address written in full, or null when it is not one. */
+export function ipv6Block(address: string): string | null {
+  const halves = address.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] === "" ? [] : (halves[0] ?? "").split(":");
+  const tail = halves.length === 2 ? (halves[1] === "" ? [] : (halves[1] ?? "").split(":")) : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [
+    ...head,
+    ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => "0"),
+    ...tail,
+  ];
+  if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return null;
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.padStart(4, "0"))
+    .join(":")}::/64`;
 }

@@ -59,8 +59,9 @@
 //            value) in src/components/shell/JsonLd.tsx alone
 //   rule 18  at module scope under src/lib/ and in route handler files, no `let` or `var` and no
 //            `const` holding an empty mutable collection unless typed read-only; the replay
-//            player's play count is exempt while no route handler reaches it; a file the source
-//            scanner cannot read is reported, because its module scope is then unknown
+//            player's play count is exempt while no route handler reaches it, and the `let
+//            current` of src/lib/agent/limits.ts by name (D-076); a file the source scanner
+//            cannot read is reported, because its module scope is then unknown
 //   rule 19  NEXT_PUBLIC_E2E is read in src/env.ts alone, and tests/fixtures/ is imported
 //            by src/lib/replay/fixture-states.ts alone
 //   rule 22  no TODO or FIXME without a #<number>
@@ -1230,6 +1231,12 @@ const RECIPIENT_FROM_INPUT =
 const MODULE_STATE_EXEMPT = new Map([
   ["src/lib/replay/player.ts", "the browser page's play count (D-043)"],
 ]);
+// And one server-side `let`, by file and name (Y-1, spec 06 section 5, D-076): the agent route's
+// limiter, built once per process from the environment. On a deployment it holds the store's
+// client; on a local development server without a store it holds the in-memory counters, which
+// are per process by design. Only that one name is exempt: any other `let` or empty collection in
+// the file is still reported.
+const MODULE_LET_EXEMPT = new Map([["src/lib/agent/limits.ts", "current"]]);
 const MODULE_LET = /^[ \t]*(?:export\s+)?(let|var)\s+([\w$]+)/gm;
 const MODULE_COLLECTION =
   /^[ \t]*(?:export\s+)?const\s+([\w$]+)\s*(:[^=\n]*)?=\s*(new\s+(?:Map|Set|WeakMap|WeakSet|Array)\s*(?:<[^()]*>)?\s*\(\s*\)|\[\s*\]|\{\s*\})/gm;
@@ -1271,6 +1278,7 @@ const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
     }
     for (const match of masked.code.matchAll(MODULE_LET)) {
       if (!moduleScope(match)) continue;
+      if (match[1] === "let" && MODULE_LET_EXEMPT.get(relative) === match[2]) continue;
       report(
         file,
         18,

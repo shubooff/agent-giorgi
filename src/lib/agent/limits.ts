@@ -1,0 +1,234 @@
+// Y-1 · the shared limits of `POST /api/agent` (spec 06 section 5, D-076): a per-IP counter with a
+// short expiry, and a daily output-token counter keyed by the UTC date, both in one store. The
+// route asks `checkLimits` after BotID and the request's checks and before the gate and the model,
+// so a refused request costs no tokens; it calls `recordUsage` once the model's stream has ended,
+// with the `finish` part's real output tokens, so the budget counts what was spent.
+//
+// The store is Upstash Redis through Vercel's Marketplace (`KV_REST_API_URL`, `KV_REST_API_TOKEN`,
+// read in `src/env.ts` only). Without one, on a local development server only, the counters live
+// in this process's memory, which is correct only where one process is the whole server; on a
+// deployment `liveHost()` refuses a live run before this module is reached (spec 04 section 2).
+
+import "server-only";
+import { Redis } from "@upstash/redis";
+import * as z from "zod";
+import { env, liveHost, type LiveHost, type StoreConfig } from "@/env";
+import { registry } from "@/lib/content/registry";
+
+export type LimitVerdict =
+  | { readonly ok: true; readonly remaining: number }
+  | {
+      readonly ok: false;
+      readonly reason: "per-ip" | "daily-budget";
+      readonly retryAfterSec: number;
+    };
+
+/** A counter store: what the limits need of Redis, and what a test fakes. */
+export type LimitStore = {
+  /**
+   * Adds `by` to the counter at `key`, creating it at 0 with an expiry of `ttlSec` first when it
+   * does not exist, in one atomic step. The counter's new value and its seconds to expiry.
+   */
+  readonly add: (
+    key: string,
+    by: number,
+    ttlSec: number,
+  ) => Promise<{ readonly value: number; readonly ttlSec: number }>;
+  /** The counter at `key`, 0 when it does not exist. */
+  readonly read: (key: string) => Promise<number>;
+};
+
+// The per-IP window: ten runs in ten minutes. A visitor asking questions by hand does not reach it;
+// the S-6 recorder, which posts the featured queries one after another from the owner's machine,
+// does not either. The daily budget, not this, is what bounds the owner's spend.
+export const PER_IP_MAX_RUNS = 10;
+export const PER_IP_WINDOW_SEC = 600;
+
+// The daily counter outlives its day by one, so a run that ends just after midnight UTC still
+// finds the key it read; nothing reads a day that old.
+const DAY_TTL_SEC = 2 * 86_400;
+// How long a limit check waits for the store before the route answers live-off (fail closed).
+export const STORE_TIMEOUT_MS = 2_000;
+const PREFIX = "agent-giorgi:limits";
+
+const AddReplySchema = z.tuple([z.unknown(), z.number().int(), z.number().int()]);
+const CountSchema = z.number().int().nonnegative().nullable();
+
+/** The Upstash store. The token goes only to `url`, which `liveHost()` has checked is `https:`. */
+export function redisStore(config: StoreConfig): LimitStore {
+  const redis = new Redis({
+    url: config.url,
+    token: config.token,
+    // One retry, then the deadline: a limit check that cannot reach the store refuses the run.
+    retry: { retries: 1, backoff: () => 100 },
+    signal: () => AbortSignal.timeout(STORE_TIMEOUT_MS),
+    // `@upstash/redis` adds telemetry headers by default and reads `process.env` to fill them; off,
+    // it sends none. The URL and token come from here only, never from `Redis.fromEnv()`.
+    enableTelemetry: false,
+    automaticDeserialization: true,
+  });
+  return {
+    add: async (key, by, ttlSec) => {
+      // `SET … NX EX` creates the key with its expiry only when it is absent, and `INCRBY` keeps an
+      // existing expiry, so the window is fixed from the first request and never extended. In one
+      // MULTI, so a crash between the two cannot leave a counter that never expires.
+      const reply = await redis
+        .multi()
+        .set(key, 0, { nx: true, ex: ttlSec })
+        .incrby(key, by)
+        .ttl(key)
+        .exec();
+      const [, value, ttl] = AddReplySchema.parse(reply);
+      return { value, ttlSec: ttl };
+    },
+    read: async (key) => CountSchema.parse(await redis.get(key)) ?? 0,
+  };
+}
+
+type Clock = () => number;
+
+/** This process's counters: correct only where one process is the whole server (spec 06 §5). */
+export function memoryStore(now: Clock = Date.now): LimitStore {
+  const counters = new Map<string, { value: number; expiresAtMs: number }>();
+  const live = (key: string): { value: number; expiresAtMs: number } | undefined => {
+    const entry = counters.get(key);
+    if (entry !== undefined && entry.expiresAtMs <= now()) {
+      counters.delete(key);
+      return undefined;
+    }
+    return entry;
+  };
+  return {
+    add: (key, by, ttlSec) => {
+      const entry = live(key) ?? { value: 0, expiresAtMs: now() + ttlSec * 1000 };
+      entry.value += by;
+      counters.set(key, entry);
+      return Promise.resolve({
+        value: entry.value,
+        ttlSec: Math.ceil((entry.expiresAtMs - now()) / 1000),
+      });
+    },
+    read: (key) => Promise.resolve(live(key)?.value ?? 0),
+  };
+}
+
+export type LimitsOptions = {
+  readonly store: LimitStore;
+  // Output tokens a day across all visitors; null (local development only) is no daily cap.
+  readonly dailyTokenBudget: number | null;
+  // What a run is counted as when its output tokens are unknown: the most it could have spent.
+  readonly worstCaseRunTokens: number;
+  readonly now?: Clock;
+};
+
+export type Limits = {
+  readonly checkLimits: (req: { readonly ip: string }) => Promise<LimitVerdict>;
+  readonly recordUsage: (outputTokens: number | null) => Promise<void>;
+};
+
+/** `2026-12-05`, the UTC date of `ms`. */
+export function utcDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Whole seconds from `ms` to the next midnight UTC, at least 1. */
+export function secondsToUtcMidnight(ms: number): number {
+  const date = new Date(ms);
+  const next = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1);
+  return Math.max(1, Math.ceil((next - ms) / 1000));
+}
+
+// The store never holds an address in clear: the key is a SHA-256 of it. That is a pseudonym, not
+// anonymity (the IPv4 space can be enumerated), and the key expires with its window.
+// Web Crypto rather than `node:crypto`, so the route's module graph gains no built-in to allow.
+async function ipKey(ip: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0"));
+  return `${PREFIX}:ip:${hex.join("").slice(0, 32)}`;
+}
+
+function dayKey(ms: number): string {
+  return `${PREFIX}:tokens:${utcDay(ms)}`;
+}
+
+export function createLimits(options: LimitsOptions): Limits {
+  const { store, dailyTokenBudget, worstCaseRunTokens } = options;
+  const now = options.now ?? Date.now;
+  return {
+    checkLimits: async ({ ip }) => {
+      const at = now();
+      // The budget first: a resting endpoint does not spend a visitor's per-IP allowance.
+      let used = 0;
+      if (dailyTokenBudget !== null) {
+        used = await store.read(dayKey(at));
+        if (used >= dailyTokenBudget) {
+          return { ok: false, reason: "daily-budget", retryAfterSec: secondsToUtcMidnight(at) };
+        }
+      }
+      const { value, ttlSec } = await store.add(await ipKey(ip), 1, PER_IP_WINDOW_SEC);
+      if (value > PER_IP_MAX_RUNS) {
+        // A key without an expiry (-1) or already gone (-2) would be a store fault; the whole window
+        // is the honest wait then.
+        const wait = ttlSec > 0 ? ttlSec : PER_IP_WINDOW_SEC;
+        return { ok: false, reason: "per-ip", retryAfterSec: wait };
+      }
+      return {
+        ok: true,
+        remaining: dailyTokenBudget === null ? Number.POSITIVE_INFINITY : dailyTokenBudget - used,
+      };
+    },
+    recordUsage: async (outputTokens) => {
+      // Unknown is not zero: a run whose usage did not arrive (an abort, a provider error, a usage
+      // field the provider left out) is counted as the most it could have spent, so the budget
+      // cannot be dodged by ending runs early. Fails closed for the owner's money, not the visitor.
+      const tokens =
+        outputTokens === null || !Number.isFinite(outputTokens) || outputTokens < 0
+          ? worstCaseRunTokens
+          : Math.ceil(outputTokens);
+      if (tokens === 0) return;
+      await store.add(dayKey(now()), tokens, DAY_TTL_SEC);
+    },
+  };
+}
+
+// The most one run can write: every step at its output cap (spec 04 section 2).
+const WORST_CASE_RUN_TOKENS =
+  registry.config.model.maxSteps * registry.config.model.maxOutputTokens;
+
+function limitsFor(host: LiveHost): Limits {
+  if (host.kind === "off") {
+    // The route never asks when the guard is off; if it ever did, it gets no limiter and refuses.
+    throw new Error(`no limits: live mode is off (${host.reason})`);
+  }
+  const store =
+    host.store !== null
+      ? redisStore(host.store)
+      : host.kind === "local"
+        ? memoryStore()
+        : undefined;
+  if (store === undefined) throw new Error("no limits: a deployment needs the shared store");
+  return createLimits({
+    store,
+    dailyTokenBudget: host.dailyTokenBudget,
+    worstCaseRunTokens: WORST_CASE_RUN_TOKENS,
+  });
+}
+
+// The one module-level `let` rule 18 allows outside the browser (spec 00 section 4, spec 06
+// section 5): this server's limiter, built on first use from the environment, which does not change
+// while a process lives. With a store it holds only the client; on a local development server
+// without one it holds the in-memory counters, which are per process by design.
+let current: Limits | undefined;
+
+function limits(): Limits {
+  current ??= limitsFor(liveHost(env));
+  return current;
+}
+
+export function checkLimits(req: { readonly ip: string }): Promise<LimitVerdict> {
+  return limits().checkLimits(req);
+}
+
+export function recordUsage(outputTokens: number | null): Promise<void> {
+  return limits().recordUsage(outputTokens);
+}
