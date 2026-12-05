@@ -343,6 +343,38 @@ async function tabPastAsk(page: Page): Promise<void> {
   throw new Error("Tab never left the ask box");
 }
 
+// Chromium animates a keyboard scroll, and a key pressed before that animation has ended is folded
+// into it rather than scrolling on its own: an `ArrowUp` pressed in the frames after `End` reached
+// the bottom, but before its scroll ended, left the lanes at the bottom (#231). A bare scrolling
+// element with no page code loses the key the same way, so the page is not at fault, and a person's
+// next key comes after the scroll they watched. The test waits as they do: after each key it waits
+// for the scroll the key started to end (`scrollend`), never for a time.
+type ScrollWatch = { lanesScrolling: boolean };
+
+async function watchScrolling(lanes: Locator): Promise<void> {
+  await lanes.evaluate((el) => {
+    const watch = window as unknown as ScrollWatch;
+    watch.lanesScrolling = false;
+    el.addEventListener("scroll", () => {
+      watch.lanesScrolling = true;
+    });
+    el.addEventListener("scrollend", () => {
+      watch.lanesScrolling = false;
+    });
+  });
+}
+
+// Called once the key's target position is reached, which a `scroll` event has already reported,
+// so a key that scrolled is waited for and a key that could not scroll (`End` at the bottom) is not.
+async function scrollEnded(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as ScrollWatch).lanesScrolling),
+      "the keyboard scroll has ended",
+    )
+    .toBe(false);
+}
+
 function hexToRgb(hex: string): string {
   const value = hex.trim().replace("#", "");
   const [r, g, b] = [0, 2, 4].map((at) => Number.parseInt(value.slice(at, at + 2), 16));
@@ -383,16 +415,20 @@ for (const viewport of [
       expect(ring.color).toBe(hexToRgb(ring.token));
 
       expect(await lanes.evaluate((el) => el.scrollTop)).toBe(0);
+      await watchScrolling(lanes);
       await page.keyboard.press("ArrowDown");
       await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await scrollEnded(page);
       await page.keyboard.press("End");
       await expect
         .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
         .toBeLessThanOrEqual(1);
+      await scrollEnded(page);
       await page.keyboard.press("ArrowUp");
       await expect
         .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
         .toBeGreaterThan(1);
+      await scrollEnded(page);
       await page.keyboard.press("Home");
       await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBe(0);
 
