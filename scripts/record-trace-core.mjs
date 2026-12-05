@@ -44,7 +44,7 @@ export function parseRecordArgs(args) {
  * whatever `traces/` holds (spec 03 section 8.1, #174), so a recording would cost a model run and
  * never play, and its live run fails the grounding check today (#248). Spec 04 section 9, D-074.
  *
- * @param {{ all: true } | { all: false, queryId: string }} args what `parseRecordArgs` accepted
+ * @param {{ ok: true, all: true } | { ok: true, all: false, queryId: string }} args what `parseRecordArgs` accepted
  * @param {readonly { id: string }[]} featured the registry's featured queries
  * @param {string} contactId the contact query's id (`contactQuery` in src/lib/replay)
  */
