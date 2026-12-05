@@ -10,7 +10,9 @@ Branch `248-contact-grounding`, cut from `batch/b-24` at `88c90c2` (the status c
 - **MCP** (D-069): `get_about` over `/api/mcp` returns the same output, so its JSON gains the two ids. No trace stores a tool output, only `sourceIds`, which do not change; the MCP trace calls `get_skills`.
 - **Documents**: D-075; spec 01 §1.9 and §4; spec 04 §6, §9 (the #248 note), §10 and §12; spec 05 §1.
 
-## Tests, written first
+## How it was verified
+
+### Tests, written first
 
 Each failed before the change (9 failing, run with `vitest run` over the four files) and passes after:
 
@@ -19,7 +21,7 @@ Each failed before the change (9 failing, run with `vitest run` over the four fi
 - `tests/unit/schema.test.ts`: the output refuses `id: "about"` with only the contact block, `id: null` beside the story, a contact block whose id is not `contact`, and one with no id.
 - `tests/unit/system-prompt.test.ts`: instruction 8 carries the contact question and instruction 4 the `[contact]` example.
 
-## Live runs
+### Live runs
 
 Against `LIVE_AGENT=on corepack pnpm dev` on `127.0.0.1:3000` in this worktree, the owner's key reached through a symlink to the main checkout's env file (approved by the owner on 2026-12-05 for this work; never read; the link was removed afterwards and never showed in `git status`). Posted with `curl -X POST -H 'Content-Type: application/json' --data '{"prompt":"…"}'` and read as NDJSON. Code at `2102bf8`. **Three model runs**, the brief's limit. Model `claude-haiku-5-5`. Nothing was recorded or committed from them.
 
@@ -31,7 +33,7 @@ Against `LIVE_AGENT=on corepack pnpm dev` on `127.0.0.1:3000` in this worktree, 
 
 Run 2 is the case the bug hid behind: this time the model asked for the story and the now line only, so its one returned id was `about`, which no citation could match before this change; the recorded `about` trace passed only because that run also asked for the principles. Run 1's text quoted the address, the GitHub link and the availability line, cited `[contact]` and said the draft goes to Giorgi only once the visitor approves and sends it; run 3 said nothing had been sent.
 
-## Checks
+### Checks
 
 - `corepack pnpm check`: lint, format, type-check, 1,428 unit tests in 72 files, all pass.
 - `corepack pnpm check:rules`: pass.
