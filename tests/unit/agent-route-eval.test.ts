@@ -37,7 +37,7 @@ async function run(): Promise<AgentEvent[]> {
   const response = await POST(
     new Request("http://localhost/api/agent", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Host: "localhost:3000" },
       body: JSON.stringify({ prompt: "What has he built?" }),
     }),
   );

@@ -7,6 +7,7 @@ import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
+import { checkLiveRequest } from "@/lib/agent/request-guard";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { registry } from "@/lib/content/registry";
 import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/schema";
@@ -47,6 +48,15 @@ export async function POST(request: Request): Promise<Response> {
   const apiKey = env.ANTHROPIC_API_KEY;
   if (apiKey === undefined) {
     return refuse({ error: "live-off", message: "Live mode is off: there is no model key." }, 503);
+  }
+  // Security M2 (D-065): a same-origin request from a loopback host, with a JSON body, or nothing.
+  const refused = checkLiveRequest(request);
+  if (refused !== null) {
+    logInfo("api/agent", `live run refused: the request's ${refused.field} is not allowed`);
+    return refuse(
+      { error: "bad-request", field: refused.field, message: refused.message },
+      refused.status,
+    );
   }
 
   let raw: unknown;

@@ -41,7 +41,7 @@ function post(body: unknown, raw = false): Promise<Response> {
   return POST(
     new Request("http://localhost/api/agent", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Host: "localhost:3000" },
       body: raw ? String(body) : JSON.stringify(body),
     }),
   );
@@ -71,6 +71,71 @@ beforeEach(() => {
     toolStep([{ id: "call-1", tool: "get_projects", input: {} }]),
     textStep(["He built things."]),
   ]);
+});
+
+// Security M2 of the review of batch b-19 (D-065): a live run answers only a same-origin request
+// from a loopback host, with a JSON body. Each probe the review sent reached the model; each is
+// refused here before the body is read, and the model is never called.
+function probe(
+  headers: Record<string, string>,
+  body = '{"prompt":"What has he built?"}',
+): Promise<Response> {
+  return POST(new Request("http://localhost:3000/api/agent", { method: "POST", headers, body }));
+}
+
+describe("POST /api/agent · same-origin, loopback, JSON only (security M2)", () => {
+  const LOCAL = { "Content-Type": "application/json", Host: "localhost:3000" };
+
+  it("runs for a plain local request, and for a same-origin browser request on each loopback name", async () => {
+    const fresh = (): void => {
+      state.model = scriptedModel([textStep(["He built things."])]);
+    };
+    fresh();
+    expect((await probe(LOCAL)).status).toBe(200);
+    for (const host of ["localhost:3000", "127.0.0.1:3000", "[::1]:3000", "LOCALHOST:3000"]) {
+      const response = await probe({
+        "Content-Type": "application/json; charset=utf-8",
+        Host: host,
+        Origin: `http://${host.toLowerCase()}`,
+        "Sec-Fetch-Site": "same-origin",
+      });
+      fresh();
+      expect(response.status, host).toBe(200);
+      await response.text();
+    }
+    fresh();
+    expect((await probe({ ...LOCAL, "Sec-Fetch-Site": "none" })).status).toBe(200);
+  });
+
+  it.each([
+    [
+      "text/plain, the cross-site form's type",
+      { "Content-Type": "text/plain" },
+      415,
+      "content-type",
+    ],
+    ["no Content-Type", { "Content-Type": "" }, 415, "content-type"],
+    ["a JSON look-alike", { "Content-Type": "application/jsonp" }, 415, "content-type"],
+    ["a foreign Origin", { Origin: "https://evil.example" }, 403, "origin"],
+    ["an Origin on another port", { Origin: "http://localhost:4000" }, 403, "origin"],
+    ["the opaque Origin null", { Origin: "null" }, 403, "origin"],
+    ["Sec-Fetch-Site cross-site", { "Sec-Fetch-Site": "cross-site" }, 403, "sec-fetch-site"],
+    ["Sec-Fetch-Site same-site", { "Sec-Fetch-Site": "same-site" }, 403, "sec-fetch-site"],
+    ["a foreign Host", { Host: "evil.example:3000" }, 403, "host"],
+    ["a LAN address as Host", { Host: "192.168.1.20:3000" }, 403, "host"],
+    ["a loopback look-alike Host", { Host: "localhost.evil.example" }, 403, "host"],
+    ["a Host with credentials", { Host: "user@localhost:3000" }, 403, "host"],
+    ["no Host", { Host: "" }, 403, "host"],
+  ])("refuses %s", async (_name, change, status, field) => {
+    const headers: Record<string, string> = { ...LOCAL, ...change };
+    for (const [name, value] of Object.entries(change)) if (value === "") delete headers[name];
+    const response = await probe(headers, "not read");
+    expect(response.status).toBe(status);
+    const parsed = await refusal(response);
+    expect(parsed.error).toBe("bad-request");
+    expect(parsed.field).toBe(field);
+    expect(state.modelCalls).toBe(0);
+  });
 });
 
 describe("POST /api/agent", () => {

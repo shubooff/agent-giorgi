@@ -31,7 +31,7 @@ These eighteen are the whole set, the same eighteen as before the restart. CI, t
 
 | Script | What it does |
 |---|---|
-| `dev` | writes `src/lib/version.ts` offline (D-048), then `next dev` on port 3000 (the preview pane starts this) |
+| `dev` | writes `src/lib/version.ts` offline (D-048), then `next dev` on `127.0.0.1:3000`, loopback only (D-065; the preview pane starts this) |
 | `build` | writes `src/lib/version.ts` from the latest release tag (D-035 as amended by D-048, `scripts/write-version.mjs`), then `next build` |
 | `start` | `next start` |
 | `lint` | `oxlint` over `src`, `agent.config.ts`, `tests` |
