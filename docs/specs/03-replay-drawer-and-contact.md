@@ -274,7 +274,7 @@ The page also registers `/api/contact` with BotID (`initBotId` in `src/instrumen
 | `tool-error-run` | a `tool-error` mid-run; the run continues and ends with its verdict |
 | `contact-run` | the contact run of section 8.1, written down from the scripted sequence (#174): one `draft_contact` call with `{ intent: 'question' }`, an empty draft, `step-finish` with every usage field `null`, `eval-result` verified, the run ending `awaiting-approval`. The page plays the sequence itself; the sheet and the unit tests play this file |
 
-Every featured query but `contact` has a recording in `traces/` (S-6, D-074), served as section 1 says; none is hand-written, and none carries `sample`. The contact query plays its scripted sequence (section 8.1) and has no file: recording it is blocked by #248.
+Every featured query but `contact` has a recording in `traces/` (S-6, D-074), served as section 1 says; none is hand-written, and none carries `sample`. `tests/unit/traces.test.ts` fails a featured query without one, so a chip added without a recording fails CI rather than playing `no recorded run yet` on production. The contact query plays its scripted sequence (section 8.1) and has no file, which the same test checks: the recorder never records it (spec 04 §9, D-074 item 3), and its live run fails grounding today (#248).
 
 ### 9.2 The state route
 

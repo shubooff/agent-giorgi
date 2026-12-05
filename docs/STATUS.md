@@ -31,7 +31,7 @@ Batch b-22 (#237) reached `main` on 2026-12-05 as aa3dd6c: W-4 (#125, the perfor
 
 **The current batch is `batch/b-23`** (milestones S and W): S-6 (#120, recorded traces: the recorder, `traces/` and the chips playing them, recorded with the owner's key in the main checkout's `.env.local`, which the owner approved on 2026-12-05) and #233 (rule 17's check). The traces answer from the sample content until W-6; re-recording after W-6 is part of W-8 (spec 04 §9).
 
-Open beside it: S-7, W-6 (the owner's real content), W-7, #239 (the byte budget in CI, a `.github/` task outside the batch), #229 and #242 (both wait on an owner decision), #197, #184 and #152.
+Open beside it: S-7, W-6 (the owner's real content), W-7, #248 (the contact query's live run fails grounding), #229 and #242 (both wait on an owner decision), #197, #184 and #152. #239 (the byte budget in CI, D-073) reached `main` through #247 as 7a21d59, and the batch carries it.
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 

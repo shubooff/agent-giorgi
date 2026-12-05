@@ -2,20 +2,23 @@
 // against the local live endpoint and writes `traces/<queryId>.json`, so a chip plays a run that
 // really happened, with its measured durations and token counts.
 //
-// - The target is `TARGET` in scripts/record-trace-core.mjs, `http://localhost:3000`, and nothing
+// - The target is `TARGET` in scripts/record-trace-core.mjs, `http://127.0.0.1:3000`, and nothing
 //   changes it. Start `corepack pnpm dev` first, with `LIVE_AGENT=on` and the model key in
 //   `.env.local`: the script refuses to start without either and names which is missing, never a
 //   value.
 // - A web query costs one model run; the MCP query (`mcp-skills`) runs no model.
 // - A refused gate, a `run-error`, a verdict other than `verified`, an MCP error or a trace that
 //   fails `TraceSchema` or the registry-aware checks writes nothing: the old file stays and the
-//   reason is printed. `--all` records every featured query in config order, writes those that
-//   worked and exits 1 if any did not.
-// - The written file is formatted by the project's formatter, so a commit's pre-commit hook has
-//   nothing to change in it. Nothing else edits it.
+//   reason is printed. `--all` records every featured query but the contact one in config order,
+//   writes those that worked and exits 1 if any did not.
+// - The contact query is never recorded: the page plays the scripted sequence for it (#174), and
+//   its live run fails the grounding check (#248). Asked for by id, it exits 2 saying so (D-074).
+// - The text is formatted by the project's formatter before it is written, so a commit's
+//   pre-commit hook has nothing to change in it. A formatter that fails writes nothing and says
+//   why. Nothing else edits it.
 //
 // Exit 0 when every requested query was written, 1 when one was not or the gate refused, 2 on a
-// bad argument or an unknown query id.
+// bad argument, an unknown query id or the contact query's id.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -23,8 +26,10 @@ import process from "node:process";
 import {
   describeTrace,
   envGate,
+  formatTrace,
   localEnv,
   parseRecordArgs,
+  queriesToRecord,
   recordAndWrite,
   TARGET,
 } from "./record-trace-core.mjs";
@@ -42,17 +47,15 @@ const { AgentEventSchema, AgentRefusalSchema, TraceSchema } = await import(
 );
 const { traceProblems } = await import(moduleUrl("src/lib/content/traces.ts"));
 const { resultFacts } = await import(moduleUrl("src/lib/agent/results.ts"));
+const { contactQuery } = await import(moduleUrl("src/lib/replay/contact-query.ts"));
 const registry = await loadRegistry();
 
-const queries = args.all
-  ? registry.featured
-  : registry.featured.filter((query) => query.id === args.queryId);
-if (queries.length === 0) {
-  console.error(
-    `trace:record: '${args.queryId}' is not a featured query; one of: ${registry.featured.map((q) => q.id).join(", ")}`,
-  );
+const picked = queriesToRecord(args, registry.featured, contactQuery(registry.config).id);
+if (!picked.ok) {
+  console.error(`trace:record: ${picked.error}`);
   process.exit(2);
 }
+const { queries } = picked;
 
 const missing = envGate(localEnv(process.env, repoRoot));
 if (missing.length > 0) {
@@ -80,10 +83,11 @@ const io = {
   today: () => new Date(),
   newRunId: () => crypto.randomUUID(),
   dir,
-  writeFile: (file, text) => {
-    writeFileSync(file, text);
-    spawnSync(oxfmt, [file], { stdio: "ignore" });
-  },
+  format: (file, text) =>
+    formatTrace(file, text, (formatArgs, input) =>
+      spawnSync(oxfmt, formatArgs, { input, encoding: "utf8", cwd: repoRoot }),
+    ),
+  writeFile: (file, text) => writeFileSync(file, text),
 };
 
 console.log(`trace:record: target ${TARGET}`);

@@ -4,6 +4,7 @@ import { gate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter } from "@/lib/agent/live-adapter";
 import { draftContact } from "@/lib/agent/tools";
+import { contactQuery } from "@/lib/replay/contact-query";
 import {
   type AgentConfig,
   type AgentEvent,
@@ -35,13 +36,7 @@ export type ContactSequenceOptions = {
   readonly today?: () => Date;
 };
 
-/** The contact chip's query: the featured query the `draft_contact` tool names in the config. */
-export function contactQuery(config: AgentConfig): FeaturedQuery {
-  const id = config.tools.find((tool) => tool.name === "draft_contact")?.query ?? null;
-  const query = config.featuredQueries.find((candidate) => candidate.id === id);
-  if (query === undefined) throw new Error("the config names no featured query for draft_contact");
-  return query;
-}
+export { contactQuery };
 
 export async function contactSequence(
   config: AgentConfig,

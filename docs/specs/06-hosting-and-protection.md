@@ -144,7 +144,7 @@ In order:
 
 1. Add the WAF rate-limit rule on `/api/contact` (section 4, layer 2), and confirm in the dashboard that it covers previews (section 2). Only then set `CONTACT_SEND=on` in production (section 4, D-067).
 2. Confirm `pnpm check:content` passes with no flag: no sample remains (W-6, D-016).
-3. Re-record every featured trace against the final content (`pnpm trace:record --all`, spec 04 §9) and merge them through a batch.
+3. Re-record every featured trace but the contact query's, which is never recorded, against the final content (`pnpm trace:record --all`, spec 04 §9) and merge them through a batch.
 4. Confirm `LIVE_AGENT=off` in production, and `CONTACT_TO`, `RESEND_API_KEY` and `CONTACT_SEND=on` set in production (the last after step 1).
 5. Point the production domain or keep the Vercel alias, and set `NEXT_PUBLIC_SITE_ORIGIN` to it.
 6. Confirm the deep QA pass (W-7) has no open blocking finding.

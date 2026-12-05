@@ -584,7 +584,7 @@ Unit tests (`tests/unit/tools.test.ts`, `tests/unit/cards.test.ts`): each tool w
 
 `scripts/check-content.mjs`, run as `pnpm check:content`. Carried from the archived script with the new kinds.
 
-1. Parse `agent.config.ts`, every `content/**/*.ts` and every file in `traces/`, and make the registry-aware trace checks of section 1.6 by calling `traceProblems`. Print the file path and `z.prettifyError` output on failure. A featured query with no file is not a failure (the contact query has none, spec 03 §9.1); `traces/` holds S-6's recordings.
+1. Parse `agent.config.ts`, every `content/**/*.ts` and every file in `traces/`, and make the registry-aware trace checks of section 1.6 by calling `traceProblems`. Print the file path and `z.prettifyError` output on failure. A featured query with no file is not a failure here (the contact query has none, spec 03 §9.1); `traces/` holds S-6's recordings, and that every other featured query has one is checked by `tests/unit/traces.test.ts`.
 2. Count items with `sample: true`, and `config.identity.sample`. Above zero, print each id and exit non-zero.
 3. Check the cross-references by calling `buildRegistry` itself rather than restating them (rule 12).
 

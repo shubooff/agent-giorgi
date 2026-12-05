@@ -15,9 +15,10 @@ import * as z from "zod";
 /**
  * Where the recorder posts, and nowhere else. A constant with no flag, variable or argument that
  * changes it (spec 04 section 9): `pnpm dev` listens on 127.0.0.1:3000 only (D-065), and the live
- * endpoint answers only a loopback host. The test asserts it.
+ * endpoint answers only a loopback host. The address itself, not `localhost`, so no name is resolved:
+ * on macOS `localhost` tries `::1` first, where another listener could answer. The test asserts it.
  */
-export const TARGET = "http://localhost:3000";
+export const TARGET = "http://127.0.0.1:3000";
 
 /** The MCP protocol revision the recorder speaks, as an MCP client does over Streamable HTTP. */
 export const MCP_PROTOCOL = "2025-06-18";
@@ -36,6 +37,37 @@ export function parseRecordArgs(args) {
     return { ok: false, error: `unknown argument '${only}'\n${USAGE}` };
   }
   return { ok: true, all: false, queryId: only };
+}
+
+/**
+ * The featured queries a call records, in config order. `--all` is every featured query but the
+ * contact one; that one is refused by id too. The page plays the scripted contact sequence for it
+ * whatever `traces/` holds (spec 03 section 8.1, #174), so a recording would cost a model run and
+ * never play, and its live run fails the grounding check today (#248). Spec 04 section 9, D-074.
+ *
+ * @param {{ ok: true, all: true } | { ok: true, all: false, queryId: string }} args what `parseRecordArgs` accepted
+ * @param {readonly { id: string }[]} featured the registry's featured queries
+ * @param {string} contactId the contact query's id (`contactQuery` in src/lib/replay)
+ */
+export function queriesToRecord(args, featured, contactId) {
+  const recordable = featured.filter((query) => query.id !== contactId);
+  if (args.all) return { ok: true, queries: recordable };
+  if (args.queryId === contactId) {
+    return {
+      ok: false,
+      error:
+        `'${contactId}' is not recorded: the page plays the scripted contact sequence for it ` +
+        "(#174, spec 03 section 8.1), and its live run fails the grounding check (#248)",
+    };
+  }
+  const queries = recordable.filter((query) => query.id === args.queryId);
+  if (queries.length === 0) {
+    return {
+      ok: false,
+      error: `'${args.queryId}' is not a featured query; one of: ${recordable.map((query) => query.id).join(", ")}`,
+    };
+  }
+  return { ok: true, queries };
 }
 
 // The files `next dev` reads, highest precedence first, after the process's own environment
@@ -370,14 +402,44 @@ export async function recordQuery(query, deps, io) {
 }
 
 /**
- * Record one query and, only if it worked, write `<dir>/<queryId>.json`. A failure writes nothing
- * and the old file stays.
+ * The project's formatter over a trace's text, through stdin, so nothing reaches the disk until it
+ * worked: `oxfmt --stdin-filepath <file>` picks the parser and the config from the file's name.
+ * A formatter that does not start, exits non-zero or prints nothing is a failure, never a pass
+ * with the unformatted text (spec 04 section 9: the pre-commit hook has nothing to change).
+ *
+ * @param {string} file the path the text will be written to
+ * @param {string} text
+ * @param {(args: readonly string[], input: string) => { error?: Error, status: number | null, stdout: string, stderr: string }} spawn
+ *   runs the formatter with those arguments and that stdin, as `spawnSync` does
+ * @returns {{ ok: true, text: string } | { ok: false, message: string }}
+ */
+export function formatTrace(file, text, spawn) {
+  const result = spawn(["--stdin-filepath", file], text);
+  if (result.error !== undefined) {
+    return fail(`the formatter did not run: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    return fail(`the formatter exited ${result.status}:\n${result.stderr.trimEnd()}`);
+  }
+  if (result.stdout.trim() === "") return fail("the formatter printed nothing");
+  return { ok: true, text: result.stdout };
+}
+
+/**
+ * Record one query and, only if it worked and was formatted, write `<dir>/<queryId>.json`. A
+ * failure writes nothing and the old file stays.
  */
 export async function recordAndWrite(query, deps, io) {
   const result = await recordQuery(query, deps, io);
   if (!result.ok) return result;
   const file = path.join(io.dir, `${query.id}.json`);
-  io.writeFile(file, traceText(result.trace));
+  const formatted = io.format(file, traceText(result.trace));
+  if (!formatted.ok) {
+    return fail(
+      `traces/${query.id}.json was not formatted, so nothing was written: ${formatted.message}`,
+    );
+  }
+  io.writeFile(file, formatted.text);
   return { ok: true, trace: result.trace, file };
 }
 

@@ -4,9 +4,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   envGate,
+  formatTrace,
   isoDay,
   localEnv,
   parseRecordArgs,
+  queriesToRecord,
   recordAndWrite,
   TARGET,
   traceText,
@@ -16,6 +18,7 @@ import { resultFacts } from "../../src/lib/agent/results";
 import { getSkills } from "../../src/lib/agent/tools";
 import { registry } from "../../src/lib/content/registry";
 import { traceProblems } from "../../src/lib/content/traces";
+import { contactQuery } from "../../src/lib/replay/contact-query";
 import {
   AgentEventSchema,
   AgentRefusalSchema,
@@ -82,6 +85,7 @@ function harness(
     today: () => new Date(2026, 11, 5, 12, 0, 0),
     newRunId: () => "run-under-test",
     dir,
+    format: (_file: string, text: string) => ({ ok: true, text }),
     writeFile: (file: string, text: string) => {
       written.push(file);
       writeFileSync(file, text);
@@ -91,11 +95,11 @@ function harness(
 }
 
 describe("the target", () => {
-  it("is a constant: http://localhost:3000, and every request goes there", async () => {
-    expect(TARGET).toBe("http://localhost:3000");
+  it("is a constant: http://127.0.0.1:3000, the address pnpm dev binds (D-065), and every request goes there", async () => {
+    expect(TARGET).toBe("http://127.0.0.1:3000");
     const { io, urls } = harness(() => ndjson(asLive(fixture("fit-run").events)));
     await recordAndWrite(query("fit"), deps, io);
-    expect(urls).toEqual(["http://localhost:3000/api/agent"]);
+    expect(urls).toEqual(["http://127.0.0.1:3000/api/agent"]);
   });
 
   it("takes a query id or --all and nothing else: no host can be passed", () => {
@@ -104,6 +108,52 @@ describe("the target", () => {
     for (const args of [[], ["fit", "about"], ["--host", "http://evil.test"], ["--url=x"]]) {
       expect(parseRecordArgs(args).ok).toBe(false);
     }
+  });
+});
+
+describe("the queries it records", () => {
+  const contactId = contactQuery(registry.config).id;
+  const recordable = registry.featured.filter((one) => one.id !== contactId);
+
+  it("--all records every featured query but contact's, in config order", () => {
+    // The page plays the scripted sequence for the contact query whatever traces/ holds (spec 03
+    // section 8.1, #174), so recording it would spend a model run on a file nothing plays.
+    expect(contactId).toBe("contact");
+    expect(queriesToRecord({ ok: true, all: true }, registry.featured, contactId)).toEqual({
+      ok: true,
+      queries: recordable,
+    });
+  });
+
+  it("records one featured query by id", () => {
+    expect(
+      queriesToRecord({ ok: true, all: false, queryId: "fit" }, registry.featured, contactId),
+    ).toEqual({ ok: true, queries: [query("fit")] });
+  });
+
+  it("refuses the contact query by id, saying why", () => {
+    const picked = queriesToRecord(
+      { ok: true, all: false, queryId: contactId },
+      registry.featured,
+      contactId,
+    );
+    expect(picked.ok).toBe(false);
+    if (picked.ok) return;
+    expect(picked.error).toContain(`'${contactId}' is not recorded`);
+    expect(picked.error).toContain("#174");
+    expect(picked.error).toContain("#248");
+  });
+
+  it("refuses an id that is not featured, naming the ones it records", () => {
+    const picked = queriesToRecord(
+      { ok: true, all: false, queryId: "nope" },
+      registry.featured,
+      contactId,
+    );
+    expect(picked).toEqual({
+      ok: false,
+      error: `'nope' is not a featured query; one of: ${recordable.map((one) => one.id).join(", ")}`,
+    });
   });
 });
 
@@ -270,7 +320,7 @@ describe("the MCP query", () => {
     });
     const result = await recordAndWrite(mcp, deps, io);
     expect(result.ok).toBe(true);
-    expect(urls).toEqual(["http://localhost:3000/api/mcp"]);
+    expect(urls).toEqual(["http://127.0.0.1:3000/api/mcp"]);
     expect(body).toEqual({
       jsonrpc: "2.0",
       id: 1,
@@ -309,6 +359,69 @@ describe("the MCP query", () => {
     const result = await recordAndWrite(mcp, deps, io);
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining("error") });
     expect(written).toEqual([]);
+  });
+});
+
+describe("the formatter", () => {
+  const file = "/repo/traces/fit.json";
+
+  it("formats the text over stdin, naming the file so it picks the parser", () => {
+    const calls: { args: readonly string[]; input: string }[] = [];
+    const result = formatTrace(file, '{"a":1}\n', (args, input) => {
+      calls.push({ args, input });
+      return { status: 0, stdout: '{ "a": 1 }\n', stderr: "" };
+    });
+    expect(result).toEqual({ ok: true, text: '{ "a": 1 }\n' });
+    expect(calls).toEqual([{ args: ["--stdin-filepath", file], input: '{"a":1}\n' }]);
+  });
+
+  it("fails when the formatter cannot start, exits non-zero or prints nothing", () => {
+    const missing = formatTrace(file, "{}", () => ({
+      error: new Error("spawnSync oxfmt ENOENT"),
+      status: null,
+      stdout: "",
+      stderr: "",
+    }));
+    expect(missing).toEqual({
+      ok: false,
+      message: "the formatter did not run: spawnSync oxfmt ENOENT",
+    });
+    const refused = formatTrace(file, "{}", () => ({
+      status: 2,
+      stdout: "",
+      stderr: "  x Expected `,`\n",
+    }));
+    expect(refused).toEqual({
+      ok: false,
+      message: "the formatter exited 2:\n  x Expected `,`",
+    });
+    const empty = formatTrace(file, "{}", () => ({ status: 0, stdout: "", stderr: "" }));
+    expect(empty).toEqual({ ok: false, message: "the formatter printed nothing" });
+  });
+
+  it("writes nothing when formatting fails, and says so", async () => {
+    const { io, written } = harness(() => ndjson(asLive(fixture("fit-run").events)));
+    const result = await recordAndWrite(query("fit"), deps, {
+      ...io,
+      format: () => ({ ok: false, message: "the formatter exited 2:\n  x boom" }),
+    });
+    expect(result).toEqual({
+      ok: false,
+      message:
+        "traces/fit.json was not formatted, so nothing was written: the formatter exited 2:\n  x boom",
+    });
+    expect(written).toEqual([]);
+  });
+
+  it("writes what the formatter returned", async () => {
+    const { io, written, dir } = harness(() => ndjson(asLive(fixture("fit-run").events)));
+    const result = await recordAndWrite(query("fit"), deps, {
+      ...io,
+      format: (_file: string, text: string) => ({ ok: true, text: `${text.trimEnd()} \n` }),
+    });
+    expect(result.ok).toBe(true);
+    expect(written).toEqual([path.join(dir, "fit.json")]);
+    expect(readFileSync(path.join(dir, "fit.json"), "utf8").endsWith("} \n")).toBe(true);
   });
 });
 
