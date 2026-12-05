@@ -24,7 +24,13 @@ describe("next.config.ts", () => {
       {
         source: "/",
         destination: "/api/markdown",
-        has: [{ type: "header", key: "accept", value: "(.*)text/markdown(.*)" }],
+        has: [
+          {
+            type: "header",
+            key: "accept",
+            value: "(.*)[tT][eE][xX][tT]/[mM][aA][rR][kK][dD][oO][wW][nN](.*)",
+          },
+        ],
       },
     ]);
     expect(afterFiles).toEqual([]);
@@ -36,6 +42,13 @@ describe("next.config.ts", () => {
     expect(matches(value, "text/markdown")).toBe(true);
     expect(matches(value, "text/markdown;q=0.1")).toBe(true);
     expect(matches(value, "text/html, text/markdown;q=0.9")).toBe(true);
+    // A media type is case-insensitive (RFC 9110 section 8.3.1), and Next.js compiles the value
+    // with no flags, so the pattern spells each letter both ways (the review of batch b-21,
+    // correctness 5).
+    expect(matches(value, "Text/Markdown")).toBe(true);
+    expect(matches(value, "TEXT/MARKDOWN;q=0.5")).toBe(true);
+    expect(matches(value, "text/html, tExT/mArKdOwN")).toBe(true);
+    expect(matches(value, "text/markdowx")).toBe(false);
     expect(matches(value, "*/*")).toBe(false);
     expect(matches(value, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")).toBe(
       false,

@@ -14,7 +14,13 @@ function varyNames(value: string | undefined): string[] {
 }
 
 test.describe("Markdown content negotiation on /", () => {
-  for (const accept of [MARKDOWN, `${MARKDOWN};q=0.1`, `text/html, ${MARKDOWN};q=0.5`]) {
+  // `Text/Markdown`: a media type is case-insensitive (RFC 9110 section 8.3.1).
+  for (const accept of [
+    MARKDOWN,
+    `${MARKDOWN};q=0.1`,
+    `text/html, ${MARKDOWN};q=0.5`,
+    "Text/Markdown",
+  ]) {
     test(`Accept: ${accept} gets the Markdown view, cacheable and varying on Accept`, async ({
       request,
     }) => {
