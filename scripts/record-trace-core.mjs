@@ -15,9 +15,10 @@ import * as z from "zod";
 /**
  * Where the recorder posts, and nowhere else. A constant with no flag, variable or argument that
  * changes it (spec 04 section 9): `pnpm dev` listens on 127.0.0.1:3000 only (D-065), and the live
- * endpoint answers only a loopback host. The test asserts it.
+ * endpoint answers only a loopback host. The address itself, not `localhost`, so no name is resolved:
+ * on macOS `localhost` tries `::1` first, where another listener could answer. The test asserts it.
  */
-export const TARGET = "http://localhost:3000";
+export const TARGET = "http://127.0.0.1:3000";
 
 /** The MCP protocol revision the recorder speaks, as an MCP client does over Streamable HTTP. */
 export const MCP_PROTOCOL = "2025-06-18";

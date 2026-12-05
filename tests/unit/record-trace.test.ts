@@ -95,11 +95,11 @@ function harness(
 }
 
 describe("the target", () => {
-  it("is a constant: http://localhost:3000, and every request goes there", async () => {
-    expect(TARGET).toBe("http://localhost:3000");
+  it("is a constant: http://127.0.0.1:3000, the address pnpm dev binds (D-065), and every request goes there", async () => {
+    expect(TARGET).toBe("http://127.0.0.1:3000");
     const { io, urls } = harness(() => ndjson(asLive(fixture("fit-run").events)));
     await recordAndWrite(query("fit"), deps, io);
-    expect(urls).toEqual(["http://localhost:3000/api/agent"]);
+    expect(urls).toEqual(["http://127.0.0.1:3000/api/agent"]);
   });
 
   it("takes a query id or --all and nothing else: no host can be passed", () => {
@@ -320,7 +320,7 @@ describe("the MCP query", () => {
     });
     const result = await recordAndWrite(mcp, deps, io);
     expect(result.ok).toBe(true);
-    expect(urls).toEqual(["http://localhost:3000/api/mcp"]);
+    expect(urls).toEqual(["http://127.0.0.1:3000/api/mcp"]);
     expect(body).toEqual({
       jsonrpc: "2.0",
       id: 1,

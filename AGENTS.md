@@ -101,7 +101,7 @@ The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On t
 - `check:secrets` — gitleaks, pinned by checksum; `--range <a>..<b>` scans only that range. Pre-push, and in CI over the full history.
 - `design:source` — `--record` (the default) pins the design source's sha256 into `design/source/source.json`; `--check` fails on drift.
 - `design:tokens` — regenerates the token files from the pinned design source; `--check` fails on a difference, and the generator refuses a source that breaks spec 07 §2.8.
-- `trace:record` — `<queryId>` or `--all`: records featured queries, all but `contact` (it plays a scripted run; its id exits 2), into `traces/` against the local live endpoint, `http://localhost:3000` (spec 04 §9, D-074). Start `corepack pnpm dev` with `LIVE_AGENT=on` and the model key first; it writes nothing for a run that did not end verified.
+- `trace:record` — `<queryId>` or `--all`: records featured queries, all but `contact` (it plays a scripted run; its id exits 2), into `traces/` against the local live endpoint, `http://127.0.0.1:3000` (spec 04 §9, D-074). Start `corepack pnpm dev` with `LIVE_AGENT=on` and the model key first; it writes nothing for a run that did not end verified.
 
 The hooks (lefthook, spec 00 §1): **pre-commit** runs `format` and `lint` on the staged files plus `design:source --check` and `design:tokens --check`; **pre-push** runs `typecheck` and `check:secrets`.
 

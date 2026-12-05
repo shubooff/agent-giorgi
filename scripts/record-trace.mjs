@@ -2,7 +2,7 @@
 // against the local live endpoint and writes `traces/<queryId>.json`, so a chip plays a run that
 // really happened, with its measured durations and token counts.
 //
-// - The target is `TARGET` in scripts/record-trace-core.mjs, `http://localhost:3000`, and nothing
+// - The target is `TARGET` in scripts/record-trace-core.mjs, `http://127.0.0.1:3000`, and nothing
 //   changes it. Start `corepack pnpm dev` first, with `LIVE_AGENT=on` and the model key in
 //   `.env.local`: the script refuses to start without either and names which is missing, never a
 //   value.
