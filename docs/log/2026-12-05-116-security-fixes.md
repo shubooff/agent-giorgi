@@ -41,6 +41,11 @@ This session took S-2 on `116-security-fixes`, cut from `batch/b-19` at 383ee54 
   - **L3:** the emitter refuses after `run-finish` and after `run-error`; the adapter stops reading at the first part after the end (it pulls 3 of 6 parts).
   - **L4:** a ledger holding a dropped call; the kept result and the failed call each keep their own duration and message.
   - **L6:** nine scripted and five fed runs, including a second `finish`, an error after it, text after it, and a step after it. Each ends `eval-result`, `run-finish`, with one terminal event and contiguous `seq`. Failing runs end on `run-error` alone, and every `FIXTURE_NAMES` stream has exactly one terminal event, last.
+- **L3 and L6 at the route, with the evaluator.** S-3 merged into `batch/b-19` (9e2fb86) while this was open, and the branch merged it. `tests/unit/agent-route-terminal.test.ts` runs the real route, evaluator, adapter and ledger:
+  - over five scripted model runs, with the real `streamText`;
+  - over four streams with parts after `finish`, handed to the route by a replaced `streamText`, because a real provider cannot be made to send them.
+
+  Each body ends `eval-result`, `run-finish`, with one terminal event; the hostile ones carry no late text or step.
 - **Specs.**
   - Spec 04 §11 has a Status column for every finding. §12 names the new test files. §2 step 1 says what R4 means now.
   - Spec 00: the rows for rules 1, 4, 5 and 18 are updated, and §4.1 and §4.3 name the lexer.
@@ -63,10 +68,12 @@ Every finding's test was seen failing with its fix reverted in the working tree,
 | L3 | the same | the emitter's terminal guard removed; the adapter's read-loop guard removed | 1; 1 |
 | L4 | the same | the ledger matched by order instead of `toolCallId` | 1 |
 | L6 | the same | `run-finish` written before `eval-result` | 16 |
+| L6, route | `agent-route-terminal.test.ts` | `run-finish` written before `eval-result`; the route's `evaluate` removed | 9 of 9; 9 of 9 |
+| L3, route | the same | both terminal guards removed (either alone is caught by the other, so the route test is silent) | 4 of 4 |
 
-These ran on the final code, in the worktree, on Node 24:
+These ran on the final code, after merging `origin/batch/b-19` (9e2fb86, with S-3), in the worktree, on Node 24:
 
-- **`corepack pnpm check`**: lint, format and typecheck clean; 916 unit tests pass in 47 files.
+- **`corepack pnpm check`**: lint, format and typecheck clean; 969 unit tests pass in 51 files.
 - **`corepack pnpm check:rules`**: rules 1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 19 and 22 pass on the repository.
 - **`corepack pnpm build`**: passes.
 - **`corepack pnpm check:routes --build --port 3561`**: 11 of 11.
@@ -74,5 +81,4 @@ These ran on the final code, in the worktree, on Node 24:
 #### Not verified
 
 - No live run against the model; nothing here needed the key.
-- The route's last two lines being `eval-result` and `run-finish`: the route does not pass an evaluator to the adapter until S-3. The adapter-level L6 tests cover the order, and the existing route test asserts `run-finish` last.
 - The lexer was checked on this repository and the planted cases only. Syntax this code does not use is untested: JSX text containing `/` or quotes, decorators, and a regular expression after `)` of an `if`. A wrong guess hides an import inside a literal; the R2 walk's non-literal and unresolved lists are the backstop.
