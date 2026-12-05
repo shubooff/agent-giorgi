@@ -86,17 +86,14 @@ const LOCAL_ONLY = "The live endpoint answers only a same-origin request on this
 export function loopbackHost(host: string | null): string | null {
   if (host === null) return null;
   const value = host.trim().toLowerCase();
-  if (value.length === 0 || /[\s/@\\?#]/.test(value)) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(`http://${value}`);
-  } catch {
-    return null;
-  }
-  // The round trip refuses anything the URL parser would have rewritten (a trailing dot, a
-  // percent-encoded name, an IPv4 address in another notation).
-  if (parsed.host !== value || !LOOPBACK.has(parsed.hostname)) return null;
-  return value;
+  // An exact match, not a parse: a name in the set, then at most a port without a leading zero.
+  // Anything a URL parser would rewrite (a trailing dot, a percent-encoded name, an IPv4 address in
+  // another notation, credentials, a path) is simply not in the set.
+  const match = /^(localhost|127\.0\.0\.1|\[::1\])(?::([1-9][0-9]{0,4}))?$/.exec(value);
+  if (match === null) return null;
+  const port = match[2];
+  if (port !== undefined && Number(port) > 65535) return null;
+  return LOOPBACK.has(match[1] ?? "") ? value : null;
 }
 
 function isJson(contentType: string | null): boolean {
