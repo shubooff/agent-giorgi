@@ -72,6 +72,7 @@ async function post(body: unknown, init: Init = {}): Promise<Response> {
   vi.resetModules();
   vi.stubEnv("CONTACT_TO", "owner@example.test");
   vi.stubEnv("RESEND_API_KEY", "re_dummy_not_a_key");
+  vi.stubEnv("CONTACT_SEND", "on");
   vi.stubEnv("OVERRIDE_BOTID_SERVER_URL", undefined);
   vi.stubEnv("VERCEL", undefined);
   vi.stubEnv("VERCEL_ENV", undefined);
@@ -163,6 +164,19 @@ describe("POST /api/contact · it sends", () => {
     expect(body.state).toBe("mocked");
     expect(body.message).toMatch(/^Mock: no message was sent/);
     expect(state.order).toEqual(["checkBotId"]);
+  });
+
+  it("answers 200 mocked with a key while CONTACT_SEND is not on, and builds no client (D-067)", async () => {
+    for (const value of [undefined, "off"]) {
+      state.order = [];
+      const response = await post(REQUEST, { env: { CONTACT_SEND: value } });
+      expect(response.status).toBe(200);
+      const body = await read(response);
+      expect(body.state).toBe("mocked");
+      expect(body.message).toMatch(/^Mock: no message was sent, because sending is switched off/);
+      expect(state.order).toEqual(["checkBotId"]);
+    }
+    expect(state.sends).toEqual([]);
   });
 
   it("answers 502 when the provider refuses, without its text", async () => {

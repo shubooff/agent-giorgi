@@ -21,6 +21,7 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 | `ANTHROPIC_API_KEY` | `.env.local` only, until Y-4 | when `LIVE_AGENT=on` | the model key, used for recording traces locally. Never in a deployment before Y-4 |
 | `CONTACT_TO` | Vercel (preview, production), `.env.local` | where mail is sent | the fixed recipient, an e-mail address (`z.email()`), the only place a recipient comes from (D-006). Absent: `/api/contact` answers "contact is not configured" |
 | `RESEND_API_KEY` | Vercel (preview, production), `.env.local` | never; absent or blank means the labelled mock | the mail provider key (D-015). The client is built with Resend's URL pinned, so `RESEND_BASE_URL` and `RESEND_USER_AGENT`, which `resend` would otherwise read from `process.env`, are never set and never read (D-066). `RESEND_DEBUG` must not be set either: the package then logs the provider's error objects, which can quote addresses |
+| `CONTACT_SEND` | Vercel (preview, production), `.env.local` | always; defaults to `off` | `on` or `off`. `off` makes `/api/contact` answer the labelled mock even with `RESEND_API_KEY` set, and builds no mail client (D-067). Until the WAF rule of section 4 exists nothing limits how often a page can post, so a deployment keeps it `off` until the owner has added that rule; set it `on` in `.env.local` for a local test send (section 3) |
 | `OVERRIDE_BOTID_SERVER_URL` | nowhere | never | read here only so `/api/contact` can refuse it: `botid/server` would send the deployment's OIDC token to the URL it names, so while it is set the route answers 503 and sends nothing (D-066) |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Vercel (production), from the Marketplace integration | from Y-1 | the shared store for section 5's limits |
 | `LIVE_DAILY_TOKEN_BUDGET` | Vercel (production) | from Y-1 | output tokens a day across all visitors, after which live mode rests |
@@ -67,7 +68,7 @@ Already in place from the first plan (D-033): the Vercel project with `LIVE_AGEN
 
 1. **Resend.** Create the account and an API key; add it to Vercel's preview and production environments and to `.env.local`. No domain is verified (D-015): the account's own address is the only allowed recipient, so it must be the same address as `CONTACT_TO`.
 2. **`CONTACT_TO`** in Vercel's preview and production environments and in `.env.local`.
-3. **Check it** once S-5 exists: send a test message from `pnpm dev` with the key present and confirm it arrives.
+3. **Check it** once S-5 exists: with the key, `CONTACT_TO` and `CONTACT_SEND=on` in `.env.local`, send a test message from `pnpm dev` and confirm it arrives. Without `CONTACT_SEND=on` the route answers the labelled mock, key or not (D-067). Do not set `CONTACT_SEND` in Vercel at this step: that waits for section 4's WAF rule.
 
 B-7's other steps (the project's workflows, the design merge) are spec 10's. Secrets never reach the repository, a transcript or a log line. A session that needs a key says which variable is missing and stops; it never asks for the value in chat.
 
@@ -81,6 +82,13 @@ Four layers on that one path, cheapest first:
 2. **One WAF rate-limit rule** on `/api/contact`, keyed by IP, for example 3 requests in 10 minutes. Hobby allows one rate-limit rule per project, inside three custom firewall rules, with a fixed window of 10 s to 10 min. The owner adds it in the dashboard at W-8; it is not in code.
 3. **A same-origin JSON request with a capped body, then Zod validation and length caps** (D-066, the public share of D-065's hardening). An `Origin` that is the request's own, no `Sec-Fetch-Site` other than `same-origin`, and `Content-Type: application/json`, each checked before the body is read (403 or 415); the body read through `readCappedBody()` at 8,896 bytes, never whole (413); then `ContactRequestSchema`, strict: a message of 10 to 1,200 characters, a name of at most 80, an address of at most 160. Every answer carries `no-store` and `nosniff`, and no log line carries an error object, the visitor's words or the recipient.
 4. **The fixed recipient.** There is no recipient field, so the worst a visitor can do is e-mail the owner (D-006).
+
+**The send switch, and the owner's order (D-067).** BotID Basic does not stop a `fetch` loop run from the browser's console on the site's own page (security M2 of batch b-20's review): until layer 2 exists, such a loop could fill the owner's inbox and spend the Resend quota. So `dispatchContact()` sends only while `CONTACT_SEND` is `on`; while it is `off`, which is its default, every deployment answers the labelled mock, key or not. The owner's order on a deployment is fixed:
+
+1. Add the WAF rate-limit rule on `/api/contact` (layer 2), and confirm it covers previews (section 2).
+2. Then set `CONTACT_SEND=on` in Vercel's production (and, if wanted, preview) environment, and redeploy.
+
+Rollback is the same variable: `CONTACT_SEND=off` stops all sending with no code deployed. A local `pnpm dev` is not public, so the local test send of section 3 sets it `on` in `.env.local` without the rule.
 
 Deliberately not done at launch: a shared store, a per-IP limit in code, a daily budget, Deep Analysis. None has work to do while the model endpoint is off. S-5 kept to this: the rate limit on `/api/contact` is layer 2's WAF rule, added by the owner at W-8, and there is none in code (D-014, D-066).
 
@@ -133,10 +141,10 @@ An adversarial session against the live endpoint, the system prompt (spec 04 §1
 
 In order:
 
-1. Add the WAF rate-limit rule on `/api/contact` (section 4, layer 2), and confirm in the dashboard that it covers previews (section 2).
+1. Add the WAF rate-limit rule on `/api/contact` (section 4, layer 2), and confirm in the dashboard that it covers previews (section 2). Only then set `CONTACT_SEND=on` in production (section 4, D-067).
 2. Confirm `pnpm check:content` passes with no flag: no sample remains (W-6, D-016).
 3. Re-record every featured trace against the final content (`pnpm trace:record --all`, spec 04 §9) and merge them through a batch.
-4. Confirm `LIVE_AGENT=off` in production, and `CONTACT_TO` and `RESEND_API_KEY` set in production.
+4. Confirm `LIVE_AGENT=off` in production, and `CONTACT_TO`, `RESEND_API_KEY` and `CONTACT_SEND=on` set in production (the last after step 1).
 5. Point the production domain or keep the Vercel alias, and set `NEXT_PUBLIC_SITE_ORIGIN` to it.
 6. Confirm the deep QA pass (W-7) has no open blocking finding.
 7. Tag the first release, so the version tag reads it (D-035).

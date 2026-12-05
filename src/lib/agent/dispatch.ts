@@ -49,7 +49,9 @@ export type DispatchResult = {
 
 const MESSAGES = {
   sent: "The message was sent to Giorgi.",
-  mocked:
+  mockedOff:
+    "Mock: no message was sent, because sending is switched off on this server. The form and the server's checks ran for real.",
+  mockedNoKey:
     "Mock: no message was sent, because this server has no mail provider key. The form and the server's checks ran for real.",
   notConfigured: "Contact is not configured on this server, so nothing was sent.",
   refused: "The mail provider refused the message. Nothing was sent.",
@@ -72,22 +74,30 @@ export function fieldOf(error: z.ZodError): string {
 // it is parsed (src/env.ts) and again here, where it is used (finding L5): a value that is absent,
 // not an address, or that makes the server table fail to parse is "not configured", answered with
 // a line that names neither the value nor the parse error, and logged without either.
+// `send` is `CONTACT_SEND` (D-067): while it is not `on`, the key is never used.
 type Config =
-  | { readonly ok: true; readonly to: string; readonly key: string | undefined }
+  | {
+      readonly ok: true;
+      readonly to: string;
+      readonly key: string | undefined;
+      readonly send: boolean;
+    }
   | { readonly ok: false; readonly note: string };
 
 function contactConfig(): Config {
   let to: string | undefined;
   let key: string | undefined;
+  let send: boolean;
   try {
     to = env.CONTACT_TO;
     key = env.RESEND_API_KEY;
+    send = env.CONTACT_SEND === "on";
   } catch {
     return { ok: false, note: "the server environment does not parse" };
   }
   if (to === undefined) return { ok: false, note: "CONTACT_TO is not set" };
   if (!z.email().safeParse(to).success) return { ok: false, note: "CONTACT_TO is not an address" };
-  return { ok: true, to, key };
+  return { ok: true, to, key, send };
 }
 
 /** The message as the owner reads it: plain text, the visitor's address in Reply-To only. */
@@ -110,7 +120,8 @@ function providerNote(error: { readonly name?: unknown; readonly statusCode?: un
 }
 
 /**
- * Validate, then send to `env.CONTACT_TO` through Resend, or answer the labelled mock without a key.
+ * Validate, then send to `env.CONTACT_TO` through Resend, or answer the labelled mock while
+ * `CONTACT_SEND` is not `on` or there is no key.
  * Never throws. Logs the request id, the outcome and the duration, and never the message, the name
  * or the visitor's address.
  */
@@ -139,9 +150,15 @@ export async function dispatchContact(
     log("not-configured", config.note);
     return result("not-configured", "refused", MESSAGES.notConfigured);
   }
+  // Sending is off until the owner has added the WAF rule and set CONTACT_SEND on (D-067); a key on
+  // its own sends nothing.
+  if (!config.send) {
+    log("mocked", "CONTACT_SEND is not on");
+    return result("mocked", "mocked", MESSAGES.mockedOff);
+  }
   if (config.key === undefined) {
-    log("mocked");
-    return result("mocked", "mocked", MESSAGES.mocked);
+    log("mocked", "no provider key");
+    return result("mocked", "mocked", MESSAGES.mockedNoKey);
   }
 
   const request = parsed.data;

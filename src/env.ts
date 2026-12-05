@@ -17,6 +17,11 @@ const ServerEnvSchema = z.strictObject({
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   CONTACT_TO: z.email().optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
+  // Whether `/api/contact` may use the key at all (security M2 of the review of batch b-20, D-067).
+  // Off by default: until the owner's WAF rule on the route exists (W-8) nothing limits how often a
+  // page can post, so a deployment with a key still answers the labelled mock. The owner adds the
+  // rule first, then sets this on (spec 06 section 4).
+  CONTACT_SEND: onOff.default("off"),
   KV_REST_API_URL: z.url().optional(),
   KV_REST_API_TOKEN: z.string().min(1).optional(),
   LIVE_DAILY_TOKEN_BUDGET: z.coerce.number().int().positive().optional(),
@@ -74,6 +79,7 @@ const serverSource: Source = {
   ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
   CONTACT_TO: process.env.CONTACT_TO,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
+  CONTACT_SEND: process.env.CONTACT_SEND,
   KV_REST_API_URL: process.env.KV_REST_API_URL,
   KV_REST_API_TOKEN: process.env.KV_REST_API_TOKEN,
   LIVE_DAILY_TOKEN_BUDGET: process.env.LIVE_DAILY_TOKEN_BUDGET,

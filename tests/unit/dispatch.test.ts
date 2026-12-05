@@ -55,6 +55,7 @@ async function load(env: Record<string, string | undefined> = {}) {
   vi.resetModules();
   vi.stubEnv("CONTACT_TO", "owner@example.test");
   vi.stubEnv("RESEND_API_KEY", "re_dummy_not_a_key");
+  vi.stubEnv("CONTACT_SEND", "on");
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const loaded = await import("@/lib/agent/dispatch");
   return (input: unknown) => loaded.dispatchContact(input, { requestId: "req-1" });
@@ -217,6 +218,56 @@ describe("dispatchContact · without a provider key", () => {
   it("treats a blank key as no key", async () => {
     const dispatch = await load({ RESEND_API_KEY: "" });
     expect((await dispatch(REQUEST)).outcome).toBe("mocked");
+  });
+});
+
+// Security M2 of batch b-20's review: no rate limit exists until the owner's WAF rule (W-8), so a
+// deployment sends real mail only once CONTACT_SEND is on, which the owner sets after adding the
+// rule. Off, or unset, the key is never used (D-067).
+describe("dispatchContact · the send switch, with a provider key set", () => {
+  it.each([
+    ["unset", undefined],
+    ["blank", ""],
+    ["off", "off"],
+  ])(
+    "answers the labelled mock while CONTACT_SEND is %s, and builds no client",
+    async (_, value) => {
+      const dispatch = await load({ CONTACT_SEND: value });
+      const result = await dispatch(REQUEST);
+      expect(result).toEqual({
+        outcome: "mocked",
+        response: {
+          state: "mocked",
+          message:
+            "Mock: no message was sent, because sending is switched off on this server. The form and the server's checks ran for real.",
+        },
+      });
+      expect(provider.built).toEqual([]);
+      expect(provider.calls).toEqual([]);
+      expect(logged.join("\n")).toContain("req-1 mocked");
+      expectQuietLogs();
+    },
+  );
+
+  it("sends once CONTACT_SEND is on", async () => {
+    const dispatch = await load({ CONTACT_SEND: "on" });
+    expect((await dispatch(REQUEST)).outcome).toBe("sent");
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  it("is not configured when CONTACT_SEND is neither on nor off", async () => {
+    const dispatch = await load({ CONTACT_SEND: "yes" });
+    expect((await dispatch(REQUEST)).outcome).toBe("not-configured");
+    expect(provider.built).toEqual([]);
+  });
+
+  it("still answers the no-key mock when CONTACT_SEND is on without a key", async () => {
+    const dispatch = await load({ CONTACT_SEND: "on", RESEND_API_KEY: undefined });
+    const result = await dispatch(REQUEST);
+    expect(result.outcome).toBe("mocked");
+    expect(result.response.message).toBe(
+      "Mock: no message was sent, because this server has no mail provider key. The form and the server's checks ran for real.",
+    );
   });
 });
 

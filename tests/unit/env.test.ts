@@ -21,6 +21,13 @@ describe("src/env.ts", () => {
     expect(Object.isFrozen(parsed)).toBe(true);
   });
 
+  it("defaults CONTACT_SEND to off, and takes only on or off (security M2 of batch b-20)", () => {
+    expect(parseServerEnv({}).CONTACT_SEND).toBe("off");
+    expect(parseServerEnv({ CONTACT_SEND: "" }).CONTACT_SEND).toBe("off");
+    expect(parseServerEnv({ CONTACT_SEND: "on" }).CONTACT_SEND).toBe("on");
+    expect(() => parseServerEnv({ CONTACT_SEND: "yes" })).toThrowError(/CONTACT_SEND/);
+  });
+
   it("lets a route that sends no mail run without CONTACT_TO (finding R4)", () => {
     expect(parseServerEnv({ LIVE_AGENT: "off" }).CONTACT_TO).toBeUndefined();
   });
