@@ -6,6 +6,7 @@
     { "file": "src/lib/agent/division.ts", "rule": 4 },
     { "file": "src/lib/agent/glob-target/sdk.ts", "rule": 4 },
     { "file": "src/lib/agent/inline-type.ts", "rule": 4 },
+    { "file": "src/lib/agent/label.tsx", "rule": 4 },
     { "file": "src/lib/agent/live-source.ts", "rule": 4 },
     { "file": "src/lib/replay/bare.ts", "rule": 4 },
     { "file": "src/lib/replay/dynamic.ts", "rule": 4 },

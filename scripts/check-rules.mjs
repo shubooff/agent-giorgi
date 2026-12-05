@@ -68,6 +68,7 @@ import path from "node:path";
 import process from "node:process";
 import {
   importsOf,
+  isJsxFile,
   lineAt,
   maskSource,
   moduleGraph,
@@ -814,14 +815,14 @@ function source(file) {
   let entry = sourceCache.get(file);
   if (entry === undefined) {
     const text = readFileSync(file, "utf8");
-    entry = { text, masked: maskSource(text), imports: null };
+    entry = { text, masked: maskSource(text, { jsx: isJsxFile(file) }), imports: null };
     sourceCache.set(file, entry);
   }
   return entry;
 }
 function importsIn(file) {
   const entry = source(file);
-  entry.imports ??= importsOf(entry.text);
+  entry.imports ??= importsOf(entry.text, { jsx: isJsxFile(file) });
   return entry.imports;
 }
 const srcCode = allFiles.filter((file) => CODE_FILE.test(file) && rel(file).startsWith("src/"));
@@ -969,6 +970,23 @@ const SCHEMA_PARSE =
   }
 }
 
+// The lexer's backstop (review of batch b-19, correctness finding 7). Every import a file of src/
+// makes is read by scripts/source-scan.mjs, and compared with a plain regular expression over the
+// file with its comments removed. An import the expression finds and the lexer missed means the
+// lexer misread the file, so every check above and below that reads its imports or its code is
+// reading the wrong thing: it is reported here, under rule 4, whose client walk is built on those
+// imports. (The import is still followed and checked as one.)
+for (const file of srcCode) {
+  for (const ref of importsIn(file)) {
+    if (ref.form !== "backstop") continue;
+    report(
+      file,
+      4,
+      `line ${ref.line}: the source scanner missed the import of ${ref.specifier}, which its backstop found; the scanner misread this file`,
+    );
+  }
+}
+
 // Rule 5 — write actions go through dispatchContact() only (spec 00 section 4, D-006, D-018).
 //
 // Four facts. `resend` is imported, in any form, by the one sender; that sender is called by the
@@ -1080,6 +1098,18 @@ const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
     if (/\.(?:tsx|jsx)$/.test(relative)) continue;
     const { text, masked } = source(file);
     const depth = depthAt(masked.code);
+    // A misread shifts the depth for the rest of the file, which could put a module-level `let`
+    // inside a block: the lexer's problems are reported instead of trusting the depth, and a
+    // declaration at column 0 is module scope whatever the depth says, because the formatter puts
+    // nothing nested there (correctness finding 7).
+    for (const found of masked.problems) {
+      report(
+        file,
+        18,
+        `line ${lineAt(text, found.offset)}: the source scanner cannot read this file (${found.message}), so module scope is unknown`,
+      );
+    }
+    const moduleScope = (match) => depth[match.index] === 0 || !/^[ \t]/.test(match[0]);
     const exempt = MODULE_STATE_EXEMPT.get(relative);
     if (exempt !== undefined) {
       if (serverReach.has(file)) {
@@ -1092,7 +1122,7 @@ const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
       continue;
     }
     for (const match of masked.code.matchAll(MODULE_LET)) {
-      if (depth[match.index] !== 0) continue;
+      if (!moduleScope(match)) continue;
       report(
         file,
         18,
@@ -1100,7 +1130,7 @@ const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
       );
     }
     for (const match of masked.code.matchAll(MODULE_COLLECTION)) {
-      if (depth[match.index] !== 0) continue;
+      if (!moduleScope(match)) continue;
       if (match[2] !== undefined && READONLY_TYPE.test(match[2])) continue;
       report(
         file,

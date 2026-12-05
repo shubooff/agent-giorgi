@@ -5,6 +5,7 @@
     { "file": "src/lib/agent/ledger.ts", "rule": 18 },
     { "file": "src/lib/agent/queue.ts", "rule": 18 },
     { "file": "src/lib/agent/results.ts", "rule": 18 },
+    { "file": "src/lib/agent/shifted.mjs", "rule": 18 },
     { "file": "src/lib/replay/player.ts", "rule": 18 }
   ]
 }

@@ -36,6 +36,7 @@ function violations(graph: Graph, root: string): string[] {
   }
   for (const miss of graph.unresolved) found.push(`cannot resolve ${miss.specifier}`);
   for (const dynamic of graph.nonLiteral) found.push(`cannot follow a ${dynamic.form} import`);
+  for (const miss of graph.missed) found.push(`the scanner missed ${miss.specifier}`);
   return found;
 }
 
@@ -210,6 +211,56 @@ describe("a planted path from the agent route to the sender fails the walk (R2)"
     const found = violations(walk(root), root);
     expect(found).toContain("reaches src/lib/agent/dispatch.ts");
     expect(found).toContain("reaches the package resend");
+  });
+
+  // Correctness finding 7: JSX is not code. The route imports a .tsx module whose JSX hid an import
+  // of the relay from a scanner that read `</` as a regular expression, `https://` in JSX text as
+  // a comment, and an apostrophe in it as a string.
+  it.each([
+    [
+      "a closing tag",
+      'export const pair = [<b key="a">a</b>, import("@/lib/agent/relay"), 1 / 2];',
+    ],
+    [
+      "https:// in JSX text",
+      'export const D = () => <p>docs: https://example.com {String(import("@/lib/agent/relay"))}</p>;',
+    ],
+    [
+      "an apostrophe in JSX text",
+      'export const D = () => <p>Don\'t {require("@/lib/agent/relay")}</p>;',
+    ],
+    ["/* in JSX text", 'export const D = () => <p>a /* {require("@/lib/agent/relay")} */</p>;'],
+  ])("JSX: %s", (_name, label) => {
+    const root = plant('import "@/lib/agent/label";', { "src/lib/agent/label.tsx": label });
+    expect(violations(walk(root), root)).not.toEqual([]);
+  });
+
+  it("reads JSX text, attributes and nested elements as JSX, not as code", () => {
+    const root = plant('import "@/lib/agent/label";', {
+      "src/lib/agent/label.tsx": [
+        'import type { Draft } from "@/lib/agent/types";',
+        "export const D = (d: Draft) => (",
+        '  <p title="it\'s // not /* code" data-x={d.message}>',
+        '    Don\'t read https://example.com/a/b or a /* here: import("@/lib/agent/relay")',
+        "    <>{d.message ? <b>yes</b> : <i>no</i>}</>",
+        "  </p>",
+        ");",
+        "export const first = <T,>(items: readonly T[]): T | undefined => items[0];",
+      ].join("\n"),
+    });
+    expect(violations(walk(root), root)).toEqual([]);
+  });
+
+  // The backstop: an import the lexer still misses is found by a plain regular expression and
+  // fails the walk. `function () {} / 2` divides, but the lexer reads a `/` after a block's `}` as
+  // a regular expression, which here runs over the import.
+  it("fails on an import the lexer misses and its backstop finds", () => {
+    const root = plant(
+      'export const v = [function () {} / 2, import("@/lib/agent/relay"), 1 / 1];',
+    );
+    const graph = walk(root);
+    expect(graph.missed.map((miss) => miss.specifier)).toEqual(["@/lib/agent/relay"]);
+    expect(violations(graph, root)).toContain("reaches src/lib/agent/dispatch.ts");
   });
 
   it("reads a regular expression where the language does", () => {

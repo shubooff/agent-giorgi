@@ -75,7 +75,7 @@ function cook(raw) {
       k += 2;
       continue;
     }
-    if (d === "\n" || d === "\r" || d === " " || d === " ") {
+    if (d === "\n" || d === "\r" || d === "\u2028" || d === "\u2029") {
       k += 1;
       continue;
     }
@@ -105,17 +105,41 @@ function cook(raw) {
 }
 
 const ID_START = /[\p{ID_Start}$_]/u;
-const ID_PART = /[\p{ID_Continue}$‌‍]/u;
+const ID_PART = /[\p{ID_Continue}$\u200c\u200d]/u;
 
 /**
- * Blank comments, literal text and regular-expression bodies, keeping offsets and newlines.
+ * Blank comments, literal text, JSX text and regular-expression bodies, keeping offsets and
+ * newlines.
+ *
+ * `options.jsx` reads JSX, for `.tsx` and `.jsx` files: an element in an expression position is
+ * read tag by tag, its text is blanked like a string's (so `don't`, `https://` and `a /* b` in it
+ * are text, not a quote, a comment or a regular expression), and each `{…}` in it is code. `</` is
+ * a closing tag there, never a regular expression (review of batch b-19, correctness finding 7).
+ *
+ * `problems` lists what valid code never has: a string or regular expression that does not close
+ * on its line, a comment, template or JSX element that does not close, a `}` with nothing open,
+ * and braces still open at the end. Each means this reader misread the file, so a check that
+ * counts braces or reads imports from it must not trust it; the checks report it instead of
+ * reading on (finding 7: a misread must not quietly shift the brace depth for the rest of a file).
  * @param {string} text
- * @returns {{ code: string, literals: { start: number, end: number, value: string, template: boolean, substitutions: boolean }[] }}
+ * @param {{ jsx?: boolean }} [options]
+ * @returns {{
+ *   code: string,
+ *   literals: { start: number, end: number, value: string, template: boolean, substitutions: boolean, closed: boolean }[],
+ *   regexes: { start: number, end: number, certain: boolean }[],
+ *   jsxText: { start: number, end: number, closed: boolean }[],
+ *   problems: { offset: number, message: string }[],
+ * }}
  */
-export function maskSource(text) {
+export function maskSource(text, options = {}) {
+  const jsx = options.jsx === true;
   const n = text.length;
   const out = text.split("");
   const literals = [];
+  const regexes = [];
+  const jsxText = [];
+  const problems = [];
+  const problem = (offset, message) => problems.push({ offset, message });
   const blank = (from, to) => {
     for (let k = from; k < to; k += 1) if (out[k] !== "\n") out[k] = " ";
   };
@@ -173,6 +197,7 @@ export function maskSource(text) {
     }
     const closed = text[k] === quote;
     const end = closed ? k + 1 : k;
+    if (!closed) problem(i, "a string that does not close on its line");
     blank(i + 1, k);
     literals.push({
       start: i,
@@ -180,6 +205,7 @@ export function maskSource(text) {
       value: cook(text.slice(i + 1, k)),
       template: false,
       substitutions: false,
+      closed,
     });
     return end;
   };
@@ -199,7 +225,14 @@ export function maskSource(text) {
       if (c === "`") {
         blank(partStart, k);
         head ??= cook(text.slice(partStart, k));
-        literals.push({ start: i, end: k + 1, value: head, template: true, substitutions });
+        literals.push({
+          start: i,
+          end: k + 1,
+          value: head,
+          template: true,
+          substitutions,
+          closed: true,
+        });
         return k + 1;
       }
       if (c === "$" && text[k + 1] === "{") {
@@ -216,7 +249,8 @@ export function maskSource(text) {
     }
     blank(partStart, n);
     head ??= cook(text.slice(partStart, n));
-    literals.push({ start: i, end: n, value: head, template: true, substitutions });
+    problem(i, "a template literal that does not close");
+    literals.push({ start: i, end: n, value: head, template: true, substitutions, closed: false });
     return n;
   };
 
@@ -258,6 +292,7 @@ export function maskSource(text) {
       }
       if (c === "/" && next === "*") {
         const end = text.indexOf("*/", i + 2);
+        if (end === -1) problem(i, "a block comment that does not close");
         const stop = end === -1 ? n : end + 2;
         blank(i, stop);
         i = stop;
@@ -282,6 +317,7 @@ export function maskSource(text) {
       if (c === "}") {
         if (braces.length === 0) {
           if (untilBrace) return i;
+          problem(i, "a `}` with nothing open");
           prev = { kind: "punct", text: "}", block: true };
           i += 1;
           continue;
@@ -314,18 +350,28 @@ export function maskSource(text) {
       }
       if (c === "/") {
         if (expressionStart()) {
+          // After a `}` the guess between a block and an object literal is a guess; every other
+          // place a regular expression starts is certain.
+          const certain = !(prev.kind === "punct" && prev.text === "}");
           const close = regexClose(i);
           if (close !== -1) {
             blank(i + 1, close);
             let end = close + 1;
             while (end < n && ID_PART.test(text[end])) end += 1;
+            regexes.push({ start: i, end, certain });
             i = end;
             prev = { kind: "literal", text: "" };
             continue;
           }
+          if (certain) problem(i, "a regular expression that does not close on its line");
         }
         prev = { kind: "punct", text: "/" };
         i += 1;
+        continue;
+      }
+      if (c === "<" && jsx && expressionStart() && startsJsx(i)) {
+        i = readJsxElement(i);
+        prev = { kind: "literal", text: "" };
         continue;
       }
       if ((c === "+" || c === "-") && next === c) {
@@ -390,6 +436,142 @@ export function maskSource(text) {
       if (!/\s/.test(c)) prev = { kind: "punct", text: c };
       i += 1;
     }
+    if (untilBrace) problem(n, "a `${` or JSX `{` that does not close");
+    else if (braces.length > 0) problem(n, `${braces.length} brace(s) still open at the end`);
+    return n;
+  }
+
+  /** Whitespace and comments inside a JSX tag; returns the offset after them. */
+  const skipTagSpace = (k) => {
+    for (;;) {
+      while (k < n && /\s/.test(text[k])) k += 1;
+      if (text[k] === "/" && text[k + 1] === "/") {
+        const end = text.indexOf("\n", k);
+        const stop = end === -1 ? n : end;
+        blank(k, stop);
+        k = stop;
+      } else if (text[k] === "/" && text[k + 1] === "*") {
+        const end = text.indexOf("*/", k + 2);
+        const stop = end === -1 ? n : end + 2;
+        blank(k, stop);
+        k = stop;
+      } else return k;
+    }
+  };
+
+  /** A JSX name (`div`, `Foo.Bar`, `svg:use`, `data-x`); returns the offset after it. */
+  const readJsxName = (k) => {
+    while (
+      k < n &&
+      (ID_PART.test(text[k]) || text[k] === "." || text[k] === ":" || text[k] === "-")
+    )
+      k += 1;
+    return k;
+  };
+
+  /**
+   * Whether the `<` at `i` opens a JSX element rather than TypeScript's type parameters: `<>`,
+   * or a name that is not followed by `,` or `extends` (`<T,>` and `<T extends U>` are generics).
+   */
+  function startsJsx(i) {
+    let k = i + 1;
+    while (k < n && text[k] === " ") k += 1;
+    if (text[k] === ">") return true;
+    if (!ID_START.test(text[k] ?? "")) return false;
+    k = readJsxName(k);
+    while (k < n && /\s/.test(text[k])) k += 1;
+    if (text[k] === ",") return false;
+    return !/^extends\b/.test(text.slice(k, k + 8));
+  }
+
+  /** A `{…}` inside JSX, read as code; returns the offset after its `}`. */
+  const readJsxExpression = (k) => {
+    prev = { kind: "punct", text: "{" };
+    const close = scanCode(k + 1, true);
+    return Math.min(close + 1, n);
+  };
+
+  /** A JSX element from its `<`, children and closing tag included; returns the offset after it. */
+  function readJsxElement(i) {
+    let k = skipTagSpace(i + 1);
+    if (text[k] !== ">") k = readJsxName(k);
+    // The opening tag's attributes.
+    for (;;) {
+      k = skipTagSpace(k);
+      if (k >= n) {
+        problem(i, "a JSX tag that does not close");
+        return n;
+      }
+      const c = text[k];
+      if (c === "/" && text[k + 1] === ">") return k + 2;
+      if (c === ">") {
+        k += 1;
+        break;
+      }
+      if (c === "{") k = readJsxExpression(k);
+      else if (c === '"' || c === "'") {
+        const close = text.indexOf(c, k + 1);
+        const end = close === -1 ? n : close + 1;
+        if (close === -1) problem(k, "a JSX attribute string that does not close");
+        blank(k + 1, close === -1 ? n : close);
+        literals.push({
+          start: k,
+          end,
+          value: text.slice(k + 1, close === -1 ? n : close),
+          template: false,
+          substitutions: false,
+          closed: close !== -1,
+        });
+        k = end;
+      } else if (c === "<") k = readJsxElement(k);
+      else if (c === "=") k += 1;
+      else if (ID_START.test(c)) k = readJsxName(k);
+      else {
+        problem(k, "a JSX tag this reader cannot read");
+        return k + 1;
+      }
+    }
+    // The children: text, `{…}` and elements, up to the closing tag.
+    const spans = [];
+    let textStart = k;
+    const endText = (at) => {
+      if (at > textStart) {
+        blank(textStart, at);
+        spans.push({ start: textStart, end: at });
+      }
+    };
+    while (k < n) {
+      const c = text[k];
+      if (c === "{") {
+        endText(k);
+        k = readJsxExpression(k);
+        textStart = k;
+        continue;
+      }
+      if (c === "<") {
+        const after = skipTagSpace(k + 1);
+        if (text[after] === "/") {
+          endText(k);
+          const close = text.indexOf(">", after);
+          for (const span of spans) jsxText.push({ ...span, closed: close !== -1 });
+          if (close === -1) {
+            problem(k, "a JSX closing tag that does not close");
+            return n;
+          }
+          return close + 1;
+        }
+        if (text[after] === ">" || ID_START.test(text[after] ?? "")) {
+          endText(k);
+          k = readJsxElement(k);
+          textStart = k;
+          continue;
+        }
+      }
+      k += 1;
+    }
+    endText(n);
+    for (const span of spans) jsxText.push({ ...span, closed: false });
+    problem(i, "a JSX element that does not close");
     return n;
   }
 
@@ -401,7 +583,8 @@ export function maskSource(text) {
   }
   scanCode(start, false);
   literals.sort((a, b) => a.start - b.start);
-  return { code: out.join(""), literals };
+  problems.sort((a, b) => a.offset - b.offset);
+  return { code: out.join(""), literals, regexes, jsxText, problems };
 }
 
 /** Line number (from 1) of an offset. */
@@ -446,13 +629,79 @@ export function tokensOf(masked) {
   return tokens;
 }
 
+// The backstop of `importsOf` (correctness finding 7): a plain regular expression over the text with
+// its comments removed, independent of the lexer. A specifier it finds that the lexer did not is
+// returned with the form "backstop", unless it sits inside a string or a JSX text that closed, or a
+// regular expression read with certainty, which is where the lexer is right to see no import.
+const BACKSTOP =
+  /\b(?:import|require)\s*\(\s*(["'`])((?:\\.|(?!\1)[^\\\n])*)\1|\bfrom\s*(["'`])((?:\\.|(?!\3)[^\\\n])*)\3|\bimport\s*(["'`])((?:\\.|(?!\5)[^\\\n])*)\5|\bglob\s*\(\s*(["'`])((?:\\.|(?!\7)[^\\\n])*)\7/g;
+
+/**
+ * The text with its comments blanked, offsets kept, by a reader much simpler than the lexer's: it
+ * knows quotes, backticks and comments and nothing else (no regular expressions, no JSX, no `${`),
+ * so it does not share the lexer's guesses. A `//` right after `:` is kept, as in `https://`.
+ */
+function commentsBlanked(text) {
+  const out = text.split("");
+  let k = 0;
+  while (k < text.length) {
+    const c = text[k];
+    if (c === '"' || c === "'" || c === "`") {
+      let j = k + 1;
+      while (j < text.length && text[j] !== c && (c === "`" || text[j] !== "\n")) {
+        j += text[j] === "\\" ? 2 : 1;
+      }
+      k = j + 1;
+      continue;
+    }
+    if (c === "/" && text[k + 1] === "/" && text[k - 1] !== ":") {
+      while (k < text.length && text[k] !== "\n") out[k++] = " ";
+      continue;
+    }
+    if (c === "/" && text[k + 1] === "*") {
+      const close = text.indexOf("*/", k + 2);
+      const stop = close === -1 ? text.length : close + 2;
+      for (; k < stop; k += 1) if (out[k] !== "\n") out[k] = " ";
+      continue;
+    }
+    k += 1;
+  }
+  return out.join("");
+}
+
+/** Specifiers the backstop finds that `found` lacks, outside the spans the lexer read surely. */
+function backstop(text, masked, found) {
+  const known = new Set(found.map((ref) => ref.specifier));
+  const sure = [
+    ...masked.literals.filter((literal) => literal.closed),
+    ...masked.regexes.filter((regex) => regex.certain),
+    ...masked.jsxText.filter((span) => span.closed),
+  ];
+  const inside = (offset) => sure.some((span) => offset > span.start && offset < span.end);
+  const missed = [];
+  for (const match of commentsBlanked(text).matchAll(BACKSTOP)) {
+    const raw = match[2] ?? match[4] ?? match[6] ?? match[8];
+    if (raw === undefined || raw.includes("${")) continue;
+    const specifier = cook(raw);
+    if (known.has(specifier) || inside(match.index)) continue;
+    known.add(specifier);
+    missed.push({ specifier, form: "backstop", typeOnly: false, line: lineAt(text, match.index) });
+  }
+  return missed;
+}
+
 /**
  * Every import a module makes, in every form, and every load it makes that cannot be read.
+ *
+ * An entry with the form "backstop" is an import the lexer missed and the backstop's regular
+ * expression found: it is still followed, and a caller reports it, because the lexer misread the
+ * file and the rest of what it read is not to be trusted either.
  * @param {string} text the module's source
- * @returns {{ specifier: string | null, form: "import" | "side-effect" | "export-from" | "dynamic" | "require" | "glob" | "eval" | "function", typeOnly: boolean, line: number }[]}
+ * @param {{ jsx?: boolean }} [options] `jsx` for `.tsx` and `.jsx` files
+ * @returns {{ specifier: string | null, form: "import" | "side-effect" | "export-from" | "dynamic" | "require" | "glob" | "eval" | "function" | "backstop", typeOnly: boolean, line: number }[]}
  */
-export function importsOf(text) {
-  const masked = maskSource(text);
+export function importsOf(text, options = {}) {
+  const masked = maskSource(text, options);
   const tokens = tokensOf(masked);
   const found = [];
   const at = (k) => tokens[k];
@@ -603,8 +852,11 @@ export function importsOf(text) {
       }
     }
   }
-  return found;
+  return [...found, ...backstop(text, masked, found)];
 }
+
+/** Whether a file is read as JSX. */
+export const isJsxFile = (file) => /\.(?:tsx|jsx)$/.test(file);
 
 const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
 const CODE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -755,7 +1007,8 @@ export function globFiles(fromFile, pattern, root) {
 }
 
 /**
- * Every module reachable from the entries, following every import form.
+ * Every module reachable from the entries, following every import form. `missed` lists the
+ * imports the lexer missed and the backstop found (they are followed too); a caller fails on them.
  * @param {string[]} entries absolute paths
  * @param {{ aliases: ReturnType<typeof readAliases>, root?: string, followTypeOnly?: boolean }} options
  *   `root` is the project root, where an `import.meta.glob` pattern that starts with `/` begins.
@@ -766,6 +1019,7 @@ export function moduleGraph(entries, options) {
   const packages = new Map();
   const unresolved = [];
   const nonLiteral = [];
+  const missed = [];
   const queue = [];
   const reach = (file, from) => {
     if (files.has(file)) return;
@@ -776,8 +1030,9 @@ export function moduleGraph(entries, options) {
   while (queue.length > 0) {
     const file = queue.shift();
     if (!CODE.test(file)) continue;
-    for (const ref of importsOf(readFileSync(file, "utf8"))) {
+    for (const ref of importsOf(readFileSync(file, "utf8"), { jsx: isJsxFile(file) })) {
       if (ref.typeOnly && !followTypeOnly) continue;
+      if (ref.form === "backstop") missed.push({ file, specifier: ref.specifier, line: ref.line });
       if (ref.specifier === null) {
         nonLiteral.push({ file, form: ref.form, line: ref.line });
         continue;
@@ -803,5 +1058,5 @@ export function moduleGraph(entries, options) {
       }
     }
   }
-  return { files, packages, unresolved, nonLiteral };
+  return { files, packages, unresolved, nonLiteral, missed };
 }
