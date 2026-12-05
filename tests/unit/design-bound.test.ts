@@ -6,8 +6,12 @@ import {
   BoundExceeded,
   CLOSE_MS,
   LATE_MS,
+  MARGIN_MS,
+  OPEN_MS,
   PAGE_WORK_MS,
   boundMessage,
+  capped,
+  deadlineOf,
   inContext,
   within,
 } from "../design/bound.ts";
@@ -62,7 +66,7 @@ describe("boundMessage", () => {
 });
 
 describe("inContext", () => {
-  const bounds = { page: 60, close: 40 };
+  const bounds = { open: 60, page: 60, close: 40 };
 
   function fakeContext(close: () => Promise<void>) {
     const calls = { close: 0 };
@@ -77,8 +81,8 @@ describe("inContext", () => {
     };
   }
 
-  it("keeps the suite's bounds inside the 60 s test timeout", () => {
-    expect(PAGE_WORK_MS + CLOSE_MS).toBeLessThan(60_000);
+  it("keeps one context's three bounds inside the 60 s test timeout", () => {
+    expect(OPEN_MS + PAGE_WORK_MS + CLOSE_MS).toBeLessThan(60_000);
   });
 
   it("returns the work's value and closes the context", async () => {
@@ -148,5 +152,138 @@ describe("inContext", () => {
     );
     expect(String(error)).toContain("axe: browser.newContext: did not settle within 60 ms");
     expect(ms).toBeLessThan(1_000);
+  });
+});
+
+describe("inContext with a context that opens late", () => {
+  const bounds = { open: 30, page: 1_000, close: 1_000 };
+  const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("closes a context that opens after its bound fired, and does not run the work", async () => {
+    const calls = { close: 0, work: 0 };
+    const context = {
+      close: () => {
+        calls.close += 1;
+        return Promise.resolve();
+      },
+    };
+    const { error } = await timed(
+      inContext(
+        () => later(80).then(() => context),
+        "axe",
+        async () => {
+          calls.work += 1;
+        },
+        bounds,
+      ),
+    );
+    expect(String(error)).toContain("axe: browser.newContext: did not settle within 30 ms");
+    expect(calls.close).toBe(0);
+    await later(150);
+    expect(calls.close).toBe(1);
+    expect(calls.work).toBe(0);
+  });
+
+  it("swallows the late context's close failure and an open that fails after its bound", async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", record);
+    try {
+      const closing = timed(
+        inContext(
+          () => later(60).then(() => ({ close: () => Promise.reject(new Error("closed")) })),
+          "board",
+          async () => 1,
+          bounds,
+        ),
+      );
+      const failing = timed(
+        inContext(
+          () => later(60).then(() => Promise.reject(new Error("no browser"))),
+          "page",
+          async () => 1,
+          bounds,
+        ),
+      );
+      expect(String((await closing).error)).toContain("board: browser.newContext");
+      expect(String((await failing).error)).toContain("page: browser.newContext");
+      await later(150);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
+});
+
+describe("capped", () => {
+  it("keeps a step's own bound when the test has time for it, or no deadline", () => {
+    expect(capped(40_000, 1_000 + 60_000, 1_000)).toBe(40_000);
+    expect(capped(40_000, undefined, 1_000)).toBe(40_000);
+  });
+
+  it("cuts a step's bound to the time left before the deadline, less the margin", () => {
+    // 45 s into a 60 s test: 15 s left, of which the margin is kept for the failure to land.
+    expect(capped(40_000, 60_000, 45_000)).toBe(15_000 - MARGIN_MS);
+  });
+
+  it("never goes below zero", () => {
+    expect(capped(40_000, 60_000, 60_000)).toBe(0);
+  });
+});
+
+describe("deadlineOf", () => {
+  it("is the start plus the test's timeout, and none for a timeout of 0", () => {
+    expect(deadlineOf(60_000, 1_000)).toBe(61_000);
+    expect(deadlineOf(0, 1_000)).toBeUndefined();
+  });
+});
+
+describe("inContext under a deadline", () => {
+  const bounds = { open: 5_000, page: 5_000, close: 5_000 };
+  const context = { close: () => Promise.resolve() };
+
+  it("cuts a second context's page work to the time left, naming it, before the deadline", async () => {
+    // Two contexts chained in one test, as a region test with its axe run: the first takes
+    // 60 ms, the second never settles. Its 5 s bound is cut to what is left of the test.
+    const started = performance.now();
+    const deadline = started + MARGIN_MS + 150;
+    await inContext(
+      async () => context,
+      "extract",
+      () => new Promise((resolve) => setTimeout(resolve, 60)),
+      { ...bounds, deadline },
+    );
+    const { error } = await timed(
+      inContext(
+        async () => context,
+        "axe",
+        () => never(),
+        { ...bounds, deadline },
+      ),
+    );
+    const ended = performance.now();
+    expect(error).toBeInstanceOf(BoundExceeded);
+    expect(String(error)).toContain("axe: did not settle within");
+    expect(String(error)).toContain("the time left in the test");
+    expect(ended).toBeLessThan(deadline - MARGIN_MS + 500);
+    expect(ended - started).toBeGreaterThanOrEqual(140);
+  });
+
+  it("does not mention the deadline when the step's own bound is shorter", async () => {
+    const { error } = await timed(
+      inContext(
+        async () => context,
+        "axe",
+        () => never(),
+        {
+          open: 50,
+          page: 50,
+          close: 50,
+          deadline: performance.now() + 60_000,
+        },
+      ),
+    );
+    expect(String(error)).toContain("axe: did not settle within 50 ms");
+    expect(String(error)).not.toContain("the time left in the test");
   });
 });

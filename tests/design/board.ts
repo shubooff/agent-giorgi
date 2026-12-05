@@ -22,7 +22,7 @@ import {
   stateOf,
   type Waiver,
 } from "../../design/manifest.ts";
-import { inContext } from "./bound.ts";
+import { SUITE_BOUNDS, inContext } from "./bound.ts";
 
 export type Origins = { app: string; boards: string };
 
@@ -104,8 +104,10 @@ export async function extractBoard(
   board: Board,
   regions: readonly Region[],
   origins: Origins,
+  deadline?: number | undefined,
 ): Promise<BoardExtract> {
-  // Each side's page work and its context close are bounded and named (#195, section 5.7).
+  // Each side's context open, page work and context close are bounded and named, and cut to the
+  // test's `deadline` (#195, section 5.7).
   const open = (side: Side, url: string, request: ExtractRequest): Promise<RegionExtract[]> =>
     inContext(
       () => browser.newContext({ viewport: board.viewport, colorScheme: "dark" }),
@@ -116,6 +118,7 @@ export async function extractBoard(
         await settle(page);
         return await page.evaluate<RegionExtract[]>(extractScript(request));
       },
+      { ...SUITE_BOUNDS, deadline },
     );
   const [b, p] = await Promise.all([
     open("board", `${origins.boards}/${board.board}`, requestFor(board, regions, "board")),
