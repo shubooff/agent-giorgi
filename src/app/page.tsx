@@ -35,7 +35,7 @@ export default async function Page(): Promise<ReactNode> {
         <UiStoreProvider>
           <TraceMetaProvider>
             <StageProvider>
-              {/* A query plays its recording from `/traces/<queryId>` (S-6, D-073); in a build made with
+              {/* A query plays its recording from `/traces/<queryId>` (S-6, D-074); in a build made with
               the flag, a query a fixture covers plays the fixture (rule 19, `query-source.ts`). The
               contact query plays the scripted run (#174, #248). */}
               <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null} contactRun={contactRun}>

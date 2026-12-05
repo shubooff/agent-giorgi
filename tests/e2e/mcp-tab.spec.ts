@@ -6,7 +6,7 @@ import config from "../../agent.config";
 
 // U-12 (spec 03 section 5.4, spec 05 sections 6 and 7, D-052): the MCP tab against a local
 // production build made with `NEXT_PUBLIC_E2E=1`, so the featured MCP query plays its fixture
-// (`mcp-run`) rather than its recording (D-073). Every expected value is read from the config or the
+// (`mcp-run`) rather than its recording (D-074). Every expected value is read from the config or the
 // fixture, never typed here: the registry loads content through the bundler, which Playwright's
 // loader does not provide, so the rows' `exposed` is the registry's rule over the config.
 

@@ -5,7 +5,7 @@ import { type Trace, TraceSchema } from "@/lib/schema";
 // D-053 and D-056, U-15's "done when": during a paced replay the timeline's meta line and now line
 // move between two released events and never pass the next one's recorded atMs; the think line and
 // the Answer tab's line type the run's own text; under reduced motion every timing and every text
-// shows at once. In the flagged build the `fit` chip plays its fixture, `fit-run` (D-047, D-073),
+// shows at once. In the flagged build the `fit` chip plays its fixture, `fit-run` (D-047, D-074),
 // so every bound here is read from that fixture file, never from the page's own code.
 
 const FIT = TraceSchema.parse(

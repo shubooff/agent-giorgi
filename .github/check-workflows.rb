@@ -89,16 +89,18 @@ check("static calls pnpm check:rules directly, so a removed script fails the ste
   step = steps_of(jobs["static"]).find { |s| s["run"].to_s.include?("pnpm check:rules") }
   step && step["run"].strip == "pnpm check:rules"
 end
-check("browser runs build, check:routes, the Chromium install, test:e2e and test:design, in that order") do
+check("browser runs build, check:routes, the byte budget, the Chromium install, test:e2e and test:design, in that order") do
   runs = steps_of(jobs["browser"]).map { |s| s["run"].to_s.strip }
-  order = ["pnpm build", "pnpm check:routes", "pnpm exec playwright install --with-deps chromium",
-           "pnpm test:e2e", "pnpm test:design"]
+  order = ["pnpm build", "pnpm check:routes", "node scripts/perf-budget.mjs",
+           "pnpm exec playwright install --with-deps chromium", "pnpm test:e2e", "pnpm test:design"]
   at = order.map { |w| runs.index { |r| r == w || r.start_with?("#{w} ") } }
   at.none?(&:nil?) && at == at.sort && at.each_cons(2).all? { |a, b| b == a + 1 }
 end
-check("check:routes and test:design reuse the job's builds: no --build, and no NEXT_PUBLIC_E2E set") do
+check("check:routes, the byte budget and test:design reuse the job's builds: no --build, and no NEXT_PUBLIC_E2E set") do
   browser = jobs["browser"]
-  steps = steps_of(browser).select { |s| s["run"].to_s.match?(/pnpm (build|check:routes|test:design)/) }
+  steps = steps_of(browser).select do |s|
+    s["run"].to_s.match?(/pnpm (build|check:routes|test:design)|perf-budget\.mjs/)
+  end
   steps.none? { |s| s["run"].include?("--build") } &&
     [browser, *steps].none? { |x| (x["env"] || {}).key?("NEXT_PUBLIC_E2E") } &&
     !(ci["env"] || {}).key?("NEXT_PUBLIC_E2E")
@@ -106,6 +108,18 @@ end
 check("the smoke runs as pnpm test:e2e, with no arguments that could narrow or skip it") do
   smoke = steps_of(jobs["browser"]).select { |s| s["run"].to_s.strip.start_with?("pnpm test:e2e") }
   smoke.length == 1 && smoke.first["run"].strip == "pnpm test:e2e"
+end
+check("the byte budget runs exactly node scripts/perf-budget.mjs: the byte form, no Lighthouse, no network (#239)") do
+  budget = steps_of(jobs["browser"]).select { |s| s["run"].to_s.include?("perf-budget") }
+  budget.length == 1 && budget.first["run"].strip == "node scripts/perf-budget.mjs"
+end
+check("the byte budget's if is exactly: after a red check:routes, only with the app and on the unflagged build's success") do
+  steps = steps_of(jobs["browser"])
+  build = steps.find { |s| s["run"].to_s.strip == "pnpm build" }
+  budget = steps.find { |s| s["run"].to_s.include?("perf-budget") }
+  # The whole expression, whitespace normalised, so `always() || (...)` or `... || true` fails.
+  want = "${{ !cancelled() && steps.setup.outputs.app == 'true' && steps.#{build && build["id"]}.outcome == 'success' }}"
+  build && budget && build["id"] && budget["if"].to_s.split.join(" ") == want
 end
 check("no job or step sets continue-on-error, so no failure can turn a job green") do
   jobs.values.none? { |j| j.key?("continue-on-error") } &&

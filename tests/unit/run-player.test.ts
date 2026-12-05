@@ -91,7 +91,7 @@ function slowTrace(): Trace {
   };
 }
 
-// The recorded traces' route (`/traces/<queryId>`, D-073): what it serves, by path. Empty unless a
+// The recorded traces' route (`/traces/<queryId>`, D-074): what it serves, by path. Empty unless a
 // test serves one, so every other query answers 404, "no recorded run yet".
 const served = vi.hoisted(() => new Map<string, unknown>());
 

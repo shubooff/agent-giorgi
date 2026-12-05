@@ -1,7 +1,7 @@
 import { registry } from "@/lib/content/registry";
 import { readRecordedTrace, recordedQueryIds } from "@/lib/replay/trace-file";
 
-// S-6 · `/traces/<queryId>`: a featured query's recorded run (spec 03 section 1, D-005, D-073),
+// S-6 · `/traces/<queryId>`: a featured query's recorded run (spec 03 section 1, D-005, D-074),
 // what a chip, a follow-up, a tool card and `/whoami` play. Prerendered at build time, one static
 // file per recording, so a trace is fetched only when its query is played and nothing of it is in
 // `/`'s first load or a client bundle (rules 9 and 19). Only the queries `traces/` holds a file

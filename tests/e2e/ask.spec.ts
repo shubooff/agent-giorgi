@@ -40,7 +40,7 @@ for (const javaScriptEnabled of [true, false]) {
 // cards as controls, against a local production build made with `NEXT_PUBLIC_E2E=1`. In that build
 // a query a fixture covers plays the fixture (`QUERY_FIXTURES`): `fit` plays `fit-run`. Every other
 // featured query plays its recording, `traces/<queryId>.json`, from the prerendered route
-// `/traces/<queryId>` (S-6, D-073), and its badge names the day it was recorded. A query with no
+// `/traces/<queryId>` (S-6, D-074), and its badge names the day it was recorded. A query with no
 // recording shows the loader's run-error and plays nothing else; every featured query now has one,
 // so that path is reached by making the route answer 404.
 

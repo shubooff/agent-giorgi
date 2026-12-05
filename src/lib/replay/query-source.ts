@@ -5,7 +5,7 @@ import type { TraceSource } from "./load";
 // and `/whoami` name a query, and this answers its trace.
 //
 // In every build, a query plays `traces/<queryId>.json`, recorded by `pnpm trace:record` (S-6,
-// D-005), fetched from the prerendered route `/traces/<queryId>` when it is played (D-073). A query
+// D-005), fetched from the prerendered route `/traces/<queryId>` when it is played (D-074). A query
 // with no recording answers 404 there, and the source fails with "no recorded run yet", which the
 // loader turns into the `run-error` the board shows (spec 03 section 2): nothing plays in a query's
 // place, least of all another query's run (D-031).
