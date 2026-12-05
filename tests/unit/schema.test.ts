@@ -1221,6 +1221,7 @@ describe("tool inputs and outputs (spec 01 §1.9)", () => {
     get_about: {
       input: { fields: ["story", "principles"] },
       output: {
+        id: "about",
         story: about.story,
         principles: about.principles,
         now: null,
@@ -1316,6 +1317,35 @@ describe("tool inputs and outputs (spec 01 §1.9)", () => {
       "itemCount is 1 but 0 came back",
     );
     ok(toolSchemas.get_skills.output, { skills: [], itemCount: 0 });
+  });
+
+  // #248, D-075: get_about shows the ids resultFacts reports, so `id` is `about` exactly when the
+  // story, the principles or the now line came back, and the contact block carries `contact`.
+  it("get_about's id is about exactly when a section of the about item came back", () => {
+    const contact = { id: "contact", email: null, availability: "Open to talk.", links: [] };
+    const onlyContact = {
+      id: null,
+      story: null,
+      principles: null,
+      now: null,
+      contact,
+      sample: true,
+      itemCount: 1,
+    };
+    ok(toolSchemas.get_about.output, onlyContact);
+    bad(
+      toolSchemas.get_about.output,
+      { ...onlyContact, id: "about" },
+      "id is about only when the story, the principles or the now line came back",
+    );
+    bad(
+      toolSchemas.get_about.output,
+      { ...(valid.get_about.output as object), id: null },
+      "id is about only when the story, the principles or the now line came back",
+    );
+    bad(toolSchemas.get_about.output, { ...onlyContact, contact: { ...contact, id: "about" } });
+    const { id: _dropped, ...noId } = contact;
+    bad(toolSchemas.get_about.output, { ...onlyContact, contact: noId });
   });
 
   it("get_projects defaults detail to false; draft_contact's message is optional but never empty", () => {

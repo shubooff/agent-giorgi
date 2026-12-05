@@ -18,7 +18,24 @@ const INSTRUCTIONS: readonly [string, RegExp][] = [
   ["9 no invented numbers", /never state a number[\s\S]*that a tool did not return/i],
 ];
 
+// #248: asked "How do I contact him?", the model answered from get_about and drafted nothing,
+// because the prompt said what draft_contact does and never when to call it, while get_about's
+// description offers "how to reach him". Spec 04 section 5 expects both calls for a contact
+// question, and instruction 4 names the about item's and the contact block's ids (D-075).
+const CONTACT_QUESTION =
+  /wants to contact or reach giorgi[\s\S]*call get_about for the contact section and draft_contact/i;
+
 describe("SYSTEM_PROMPT", () => {
+  it("tells the model to draft for a contact question, inside instruction 8", () => {
+    const eight = SYSTEM_PROMPT.split("\n").find((line) => line.startsWith("8. "));
+    expect(eight).toMatch(CONTACT_QUESTION);
+  });
+
+  it("shows [contact] as a citation, so the contact block is cited like any item", () => {
+    const four = SYSTEM_PROMPT.split("\n").find((line) => line.startsWith("4. "));
+    expect(four).toMatch(/\[contact\]/);
+  });
+
   it.each(INSTRUCTIONS)("carries instruction %s", (_name, pattern) => {
     expect(SYSTEM_PROMPT).toMatch(pattern);
   });
