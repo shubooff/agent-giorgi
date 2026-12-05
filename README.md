@@ -25,7 +25,7 @@ The site plays recorded runs; a recorded run is labelled `REPLAY`. While the con
 
 ## Run it locally
 
-Requirements: git, Node 24 or newer (`.nvmrc` says 24, `package.json`'s `engines` says `>=24`) and Corepack, which ships with Node 24. pnpm is pinned in `package.json` (`packageManager`); `corepack pnpm` runs that exact version, so call every script through it.
+Requirements: git, Node 24 (`.nvmrc`; CI runs 24) and Corepack. Corepack ships with Node 24 but not with Node 25 or later, so on a later Node install it first (`npm install -g corepack`): `package.json`'s `engines` says `>=24`, a range that does not promise Corepack. pnpm is pinned in `package.json` (`packageManager`); `corepack pnpm` runs that exact version, so call every script through it.
 
 ```sh
 git clone https://github.com/shubooff/agent-giorgi.git
@@ -35,7 +35,7 @@ corepack pnpm install
 corepack pnpm dev
 ```
 
-`nvm use` reads `.nvmrc`; without nvm, any Node 24 or newer will do. Open <http://localhost:3000>. The dev server listens on `127.0.0.1` only. To move it, `corepack pnpm dev --port 3520`.
+`nvm use` reads `.nvmrc`; without nvm, use Node 24, or a later Node with Corepack installed as above. Open <http://localhost:3000>. The dev server listens on `127.0.0.1` only. To move it, `corepack pnpm dev --port 3520`.
 
 The install may end with `Run "pnpm approve" to review the packages awaiting approval`: leave them unapproved. Only `lefthook` and `agent-browser` may run install scripts, and no package may add a skill ([`pnpm-workspace.yaml`](pnpm-workspace.yaml)).
 
