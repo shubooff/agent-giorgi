@@ -8,6 +8,12 @@ Branch `b19-review-fixes-scanner`, from `batch/b-19` at `9bb4a34`, for the secur
 2. **Correctness 7** (`2fe9bff`). `.tsx` and `.jsx` are lexed with a JSX mode, so `</`, an apostrophe, `/*`, `//` and `https://` in JSX text are text. A misread is reported, not passed: the scanner returns the problems it met (an unclosed string, template, comment, regular expression or JSX element; a stray `}`; braces open at the end), and rule 18 reports each, because module scope is then unknown. `importsOf` is checked by a backstop, a plain regular expression over the comment-stripped text. An import only the backstop finds fails the R2 walk and is reported under rule 4.
 3. **Security L1** (`7a8e3ea`). Rule 4's first half reads imports through the scanner. Rule 5 adds four checks under `src/`. No literal may hold an absolute URL, except the SVG namespace. `fetch(` and `new Request(` may not take a value that is not a literal or a same-origin template. No load the scanner cannot read is allowed. The sender's module may not be imported, nor `dispatchContact` named, outside the sender and the contact route. Rule 10 now covers `.js` and `.mjs`, from tokens: `process`, `globalThis` and `global` only as `<name>.<member>`, `typeof` or `declare global`. The scanner reads `eval` as the global only, because the run state has a field called `eval`.
 
+4. **The merge of #219** (`4cdea6e`, then `641661f`). `origin/batch/b-19` moved while this branch was open, and was merged in. The conflict was spec 04 §11, where #219 changed R1's row and this branch changed R2's; both rows were kept. #219 brought two absolute URL literals into `src/`, both on purpose:
+   - the provider's pinned base URL (`src/lib/agent/provider.ts`, D-065);
+   - the loopback origins `src/lib/agent/request-guard.ts` compares.
+
+   Rule 5's allow-list is now keyed by file and exact value, each entry with its reason.
+
 Spec 04 §11 (R2's status) and §12, spec 00 §2's `check:routes` row, §4.1 and the rows of rules 4, 5, 10 and 18, and `AGENTS.md`'s `check:routes` line say the same.
 
 **How it was verified**
@@ -18,6 +24,10 @@ Spec 04 §11 (R2's status) and §12, spec 00 §2's `check:routes` row, §4.1 and
   - the L1 fixture plants failed with the Correctness 7 commit's rules script;
   - the `eval` field control failed with the Correctness 7 commit's scanner.
 - **unit test:** `corepack pnpm check` (lint, format, type-check, 1023 unit tests) passes on `7a8e3ea`. `corepack pnpm check:rules` passes on the real tree, with no new report in `src/`.
+- **unit test, on the merged tree:**
+  - before `641661f`, `check:rules` reported the two URLs #219 brought;
+  - on `641661f`, `corepack pnpm check` (1089 unit tests) and `check:rules` pass.
+- **build, on the merged tree:** `corepack pnpm build`, then `check:routes --port 3157`, passes (6 chunks, 719 map sources, no failure).
 - **build:** `corepack pnpm build`, then `corepack pnpm check:routes --port 3157`, passes: 6 chunks, 716 map sources, no failure. A scratch copy of the tree, outside the repository, was built with `next build` after its `src/app/api/agent/route.ts` imported a planted `src/lib/agent/dispatch.ts`. `agentRouteBuild` then failed it: "bundles the sender (../../../src/lib/agent/dispatch.ts)".
 - **script run:** the review's probes, re-run:
   - `scan-probe`: every case reads the load or refuses it. Postincrement, `x.of`, a name called `of`, glob, the unicode escape, the require alias, `module.require`, `createRequire`, `eval` and `Function` are read or refused by the lexer. Its three JSX cases are read in JSX mode. "Block then regex-like division" is found by the backstop.
