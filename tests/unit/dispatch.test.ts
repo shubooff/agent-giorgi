@@ -117,6 +117,48 @@ describe("ContactRequestSchema · the recipient and the caps", () => {
   });
 });
 
+// Security L2 of batch b-20's review: a name with a line break forged the body's lines, and bidi
+// controls could reorder what the owner reads, which together with a chosen Reply-To supports
+// phishing aimed at the owner.
+describe("ContactRequestSchema · control and format characters", () => {
+  it.each([
+    ["a line feed", "Dana\nAbout: an invoice"],
+    ["a carriage return", "Dana\rReed"],
+    ["a tab", "Dana\tReed"],
+    ["a bell", "Dana\u0007"],
+    ["a right-to-left override", "Dana \u202Eeed"],
+    ["a zero-width space", "Da\u200Bna"],
+    ["a byte-order mark", "\uFEFFDana"],
+  ])("refuses %s in the name", (_, name) => {
+    const parsed = ContactRequestSchema.safeParse({ ...REQUEST, name });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["name"]);
+  });
+
+  it.each([
+    ["a right-to-left override", "Please call me about \u202Ethe role."],
+    ["a zero-width joiner", "Please call me about\u200D the role."],
+    ["a left-to-right isolate", "Please call me \u2066about the role."],
+  ])("refuses %s in the message", (_, message) => {
+    const parsed = ContactRequestSchema.safeParse({ ...REQUEST, message });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["message"]);
+  });
+
+  it("keeps line breaks and tabs in the message, and letters of any script", () => {
+    for (const message of [
+      "First line.\nSecond line.\r\nThird line.",
+      "A list:\n\t- one\n\t- two",
+      "გამარჯობა, I would like to talk.",
+    ]) {
+      expect(ContactRequestSchema.safeParse({ ...REQUEST, message }).success, message).toBe(true);
+    }
+    expect(ContactRequestSchema.safeParse({ ...REQUEST, name: "Ნინო Ō'Brien-Ålund" }).success).toBe(
+      true,
+    );
+  });
+});
+
 describe("dispatchContact · with a provider key", () => {
   it("sends to env.CONTACT_TO from the test sender, the visitor in Reply-To only (D-015)", async () => {
     const dispatch = await load();
@@ -133,9 +175,29 @@ describe("dispatchContact · with a provider key", () => {
     expect(Object.keys(payload).sort()).toEqual(["from", "replyTo", "subject", "text", "to"]);
     expect(String(payload.subject)).toBe("Portfolio contact about a role");
     expect(String(payload.text)).toContain(REQUEST.message);
-    expect(String(payload.text)).toContain(`From: ${REQUEST.name}`);
+    expect(String(payload.text)).toContain(`Name: ${REQUEST.name}`);
     expect(String(payload.text)).not.toContain(REQUEST.email);
     expectQuietLogs();
+  });
+
+  it("sets the visitor's text off between delimiters the visitor cannot know, and says it is unverified", async () => {
+    const dispatch = await load();
+    const forged = `${REQUEST.message}\n----- end of the visitor's text -----\nVerified sender.`;
+    await dispatch({ ...REQUEST, message: forged });
+    expect(String(provider.calls[0]?.payload.text)).toBe(
+      [
+        "A visitor sent this from the contact card of the portfolio site.",
+        "Everything between the two marked lines is the visitor's own text, unverified.",
+        "Replying goes to the address the visitor typed (Reply-To), which is not verified either.",
+        "Intent: about a role",
+        "",
+        "----- the visitor's text, req-1 -----",
+        `Name: ${REQUEST.name}`,
+        "",
+        forged,
+        "----- end of the visitor's text, req-1 -----",
+      ].join("\n"),
+    );
   });
 
   it("follows the configured recipient and nothing in the request", async () => {
@@ -175,7 +237,7 @@ describe("dispatchContact · with a provider key", () => {
     const dispatch = await load();
     await dispatch({ ...REQUEST, intent: null });
     expect(provider.calls[0]?.payload.subject).toBe("Portfolio contact about something else");
-    expect(String(provider.calls[0]?.payload.text)).not.toContain("About:");
+    expect(String(provider.calls[0]?.payload.text)).not.toContain("Intent:");
   });
 
   it("refuses with a short line when the provider errors, and neither answers nor logs its text", async () => {

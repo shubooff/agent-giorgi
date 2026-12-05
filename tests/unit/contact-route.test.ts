@@ -387,6 +387,12 @@ describe("POST /api/contact · the body", () => {
     ["a message too short", { message: "hi" }, "message"],
     ["an oversized name", { name: "x".repeat(81) }, "name"],
     ["an empty name", { name: "  " }, "name"],
+    ["a name with a line break", { name: "Dana\nAbout: an invoice" }, "name"],
+    [
+      "a message with a bidi override",
+      { message: "Please call me \u202Eabout the role." },
+      "message",
+    ],
     ["an oversized address", { email: `${"x".repeat(160)}@example.com` }, "email"],
     ["an address that is not one", { email: "not-an-address" }, "email"],
     ["an unknown intent", { intent: "spam" }, "intent"],

@@ -108,11 +108,30 @@ function contactConfig(): Config {
   return { ok: true, to, key, send };
 }
 
-/** The message as the owner reads it: plain text, the visitor's address in Reply-To only. */
-function bodyOf(request: ContactRequest): string {
-  const lines = [`From: ${request.name}`];
-  if (request.intent !== null) lines.push(`About: ${request.intent}`);
-  lines.push("", request.message, "", "Sent from the contact card of the portfolio site.");
+/**
+ * The message as the owner reads it: plain text, the visitor's address in Reply-To only.
+ *
+ * Everything the visitor typed sits between two marked lines that carry the request id, which the
+ * visitor never sees, so a message cannot close the block early and add lines that read as this
+ * site's (security L2 of the review of batch b-20). The lines above the block are this site's own
+ * and say that the text and the Reply-To address are the visitor's and unverified. The name cannot
+ * hold a line break (`ContactRequestSchema`), so it stays on its own line.
+ */
+function bodyOf(request: ContactRequest, requestId: string): string {
+  const lines = [
+    "A visitor sent this from the contact card of the portfolio site.",
+    "Everything between the two marked lines is the visitor's own text, unverified.",
+    "Replying goes to the address the visitor typed (Reply-To), which is not verified either.",
+  ];
+  if (request.intent !== null) lines.push(`Intent: ${SUBJECT_OF[request.intent]}`);
+  lines.push(
+    "",
+    `----- the visitor's text, ${requestId} -----`,
+    `Name: ${request.name}`,
+    "",
+    request.message,
+    `----- end of the visitor's text, ${requestId} -----`,
+  );
   return lines.join("\n");
 }
 
@@ -178,7 +197,7 @@ export async function dispatchContact(
         to: config.to,
         replyTo: request.email,
         subject: `Portfolio contact ${SUBJECT_OF[request.intent ?? "other"]}`,
-        text: bodyOf(request),
+        text: bodyOf(request, meta.requestId),
       },
       { signal: AbortSignal.timeout(SEND_TIMEOUT_MS) },
     );

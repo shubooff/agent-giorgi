@@ -438,9 +438,9 @@ ContactDraftSchema = z.strictObject({        // the draft as proposed: what draf
 })
 
 ContactRequestSchema = z.strictObject({      // the form as the human sent it: the whole body of POST /api/contact, validated strictly
-  name:    z.string().trim().min(1).max(80),
+  name:    z.string().regex(/^[^\p{Cc}\p{Cf}]*$/u).trim().min(1).max(80),  // one line: no control or format character (security L2, batch b-20)
   email:   z.email().max(160),
-  message: z.string().trim().min(10).max(1200),
+  message: z.string().regex(/^\P{Cf}*$/u).trim().min(10).max(1200),      // line breaks kept; no format character
   intent:  DraftIntentSchema.nullable(),
 })
 

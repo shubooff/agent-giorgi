@@ -387,9 +387,9 @@ const agentConfig: AgentConfig = parseOrThrow(
         title: "A message to Giorgi",
         fields: { name: "Your name", email: "Your email", message: "Message" },
         errors: {
-          name: "Add your name.",
+          name: "Add your name, on one line, without hidden characters.",
           email: "Add an email address he can reply to.",
-          message: "Write at least 10 characters.",
+          message: "Write at least 10 characters, without hidden formatting characters.",
         },
         approve: "Approve and send",
         deny: "Deny",
