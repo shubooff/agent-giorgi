@@ -1,0 +1,344 @@
+{
+  "queryId": "about",
+  "recordedAt": "2026-12-05",
+  "model": "claude-haiku-5-5",
+  "prompt": "Who is Giorgi?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "19bb1fb9-20e9-4d8a-8ca7-899b2beb97f0",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "Who is Giorgi?",
+      "queryId": "about"
+    },
+    {
+      "type": "gate-result",
+      "seq": 1,
+      "atMs": 0,
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "14 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: giorgi"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "type": "context-ready",
+      "seq": 2,
+      "atMs": 0,
+      "promptChars": 14,
+      "toolCount": 5
+    },
+    {
+      "type": "step-start",
+      "seq": 3,
+      "atMs": 544,
+      "step": 1
+    },
+    {
+      "type": "tool-call",
+      "seq": 4,
+      "atMs": 668,
+      "callId": "toolu_01TtKZH1ZugCDrZJHGu22Jv6",
+      "step": 1,
+      "tool": "get_about",
+      "input": {
+        "fields": ["story", "principles", "now"]
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 5,
+      "atMs": 670,
+      "callId": "toolu_01TtKZH1ZugCDrZJHGu22Jv6",
+      "tool": "get_about",
+      "summary": "story · 3 principles · now",
+      "durationMs": 1,
+      "itemCount": 3,
+      "sourceIds": ["about", "principle-contract", "principle-small", "principle-sources"]
+    },
+    {
+      "type": "block",
+      "seq": 6,
+      "atMs": 671,
+      "block": {
+        "card": "story",
+        "id": "toolu_01TtKZH1ZugCDrZJHGu22Jv6-0",
+        "sourceIds": ["about"],
+        "sample": true,
+        "story": "Giorgi began as a developer, went on to lead the team behind a large e-commerce platform, and works today as a solutions architect. He designs systems around their seams and builds AI whose answers have to show their sources."
+      }
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 671,
+      "block": {
+        "card": "principles",
+        "id": "toolu_01TtKZH1ZugCDrZJHGu22Jv6-1",
+        "sourceIds": ["about", "principle-contract", "principle-small", "principle-sources"],
+        "sample": true,
+        "principles": [
+          {
+            "id": "principle-contract",
+            "text": "Agree on the contract before anyone writes the code."
+          },
+          {
+            "id": "principle-small",
+            "text": "Ship the smallest thing that proves the idea."
+          },
+          {
+            "id": "principle-sources",
+            "text": "If an answer cannot show its sources, it is not done."
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 8,
+      "atMs": 671,
+      "block": {
+        "card": "now",
+        "id": "toolu_01TtKZH1ZugCDrZJHGu22Jv6-2",
+        "sourceIds": ["about"],
+        "sample": true,
+        "now": "Building this site · learning .NET Aspire"
+      }
+    },
+    {
+      "type": "step-finish",
+      "seq": 9,
+      "atMs": 671,
+      "step": 1,
+      "finishReason": "tool-calls",
+      "usage": {
+        "inputTokens": 1650,
+        "outputTokens": 58,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "step-start",
+      "seq": 10,
+      "atMs": 1051,
+      "step": 2
+    },
+    {
+      "type": "text-delta",
+      "seq": 11,
+      "atMs": 1566,
+      "text": "Giorgi"
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 1595,
+      "text": " began as a developer, went"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 1609,
+      "text": " on to lead the team behind"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 1632,
+      "text": " a large e-commerce plat"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 1653,
+      "text": "form, and now"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 1676,
+      "text": " works as a solutions architect"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 1697,
+      "text": ". He designs systems around their"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 1720,
+      "text": " seams and builds AI wh"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 1742,
+      "text": "ose answers have to show their s"
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 1763,
+      "text": "ources. His working"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 1784,
+      "text": " principles include ag"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 1808,
+      "text": "reeing on the contract before"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 1828,
+      "text": " writ"
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 2094,
+      "text": "ing code ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 2094,
+      "text": "principle-contract], sh"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 2095,
+      "text": "ipping the smallest thing"
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 2095,
+      "text": " that proves the idea [princip"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 2095,
+      "text": "le-small], and treating an"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 2095,
+      "text": " answer that"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 2095,
+      "text": " cannot show its sources as"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 2095,
+      "text": " not done [principle-sources"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 2095,
+      "text": "]. He is currently building"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 2095,
+      "text": " this site and learning .NET"
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 2096,
+      "text": " Aspire."
+    },
+    {
+      "type": "step-finish",
+      "seq": 35,
+      "atMs": 2096,
+      "step": 2,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 1921,
+        "outputTokens": 261,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "eval-result",
+      "seq": 36,
+      "atMs": 2096,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 output and 3 cards re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited principle-contract, principle-small, principle-sources; all returned"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 2 / 4 steps · largest step 261 / 1200 tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 37,
+      "atMs": 2096,
+      "usage": {
+        "inputTokens": 3571,
+        "outputTokens": 319,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 2096
+    }
+  ]
+}

@@ -1,0 +1,592 @@
+{
+  "queryId": "skills",
+  "recordedAt": "2026-12-05",
+  "model": "claude-haiku-5-5",
+  "prompt": "What are his skills?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "f0ab79c5-2c5a-467c-8684-30935b54c3b8",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "What are his skills?",
+      "queryId": "skills"
+    },
+    {
+      "type": "gate-result",
+      "seq": 1,
+      "atMs": 0,
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "20 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: his, skills"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "type": "context-ready",
+      "seq": 2,
+      "atMs": 0,
+      "promptChars": 20,
+      "toolCount": 5
+    },
+    {
+      "type": "step-start",
+      "seq": 3,
+      "atMs": 443,
+      "step": 1
+    },
+    {
+      "type": "tool-call",
+      "seq": 4,
+      "atMs": 489,
+      "callId": "toolu_01LnhyMbyPF5gvRYk5AnFpe5",
+      "step": 1,
+      "tool": "get_skills",
+      "input": {}
+    },
+    {
+      "type": "tool-result",
+      "seq": 5,
+      "atMs": 493,
+      "callId": "toolu_01LnhyMbyPF5gvRYk5AnFpe5",
+      "tool": "get_skills",
+      "summary": "5 areas · 15 skills",
+      "durationMs": 0,
+      "itemCount": 5,
+      "sourceIds": [
+        "skill-ai-systems",
+        "project-harness",
+        "skill-architecture",
+        "project-migration",
+        "project-checkout",
+        "skill-backend",
+        "skill-frontend",
+        "skill-platform"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 6,
+      "atMs": 493,
+      "block": {
+        "card": "skill",
+        "id": "toolu_01LnhyMbyPF5gvRYk5AnFpe5-0",
+        "sourceIds": ["skill-ai-systems", "project-harness"],
+        "sample": true,
+        "area": "AI systems",
+        "items": [
+          {
+            "name": "Claude and tool use",
+            "level": "strong"
+          },
+          {
+            "name": "Evals",
+            "level": "working"
+          },
+          {
+            "name": "Agent UX",
+            "level": "strong"
+          }
+        ],
+        "proof": [
+          {
+            "id": "project-harness",
+            "title": "Scored agent harness",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 493,
+      "block": {
+        "card": "skill",
+        "id": "toolu_01LnhyMbyPF5gvRYk5AnFpe5-1",
+        "sourceIds": ["skill-architecture", "project-migration", "project-checkout"],
+        "sample": true,
+        "area": "Architecture",
+        "items": [
+          {
+            "name": "System design",
+            "level": "expert"
+          },
+          {
+            "name": "Service contracts",
+            "level": "expert"
+          },
+          {
+            "name": "Migrations",
+            "level": "strong"
+          }
+        ],
+        "proof": [
+          {
+            "id": "project-migration",
+            "title": "Platform migration",
+            "sample": true
+          },
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 8,
+      "atMs": 493,
+      "block": {
+        "card": "skill",
+        "id": "toolu_01LnhyMbyPF5gvRYk5AnFpe5-2",
+        "sourceIds": ["skill-backend", "project-checkout"],
+        "sample": true,
+        "area": "Backend",
+        "items": [
+          {
+            "name": ".NET / C#",
+            "level": "expert"
+          },
+          {
+            "name": "Node.js",
+            "level": "strong"
+          },
+          {
+            "name": "PostgreSQL",
+            "level": "strong"
+          },
+          {
+            "name": "Redis",
+            "level": "working"
+          }
+        ],
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 9,
+      "atMs": 493,
+      "block": {
+        "card": "skill",
+        "id": "toolu_01LnhyMbyPF5gvRYk5AnFpe5-3",
+        "sourceIds": ["skill-frontend", "project-checkout"],
+        "sample": true,
+        "area": "Frontend",
+        "items": [
+          {
+            "name": "Next.js / React",
+            "level": "strong"
+          },
+          {
+            "name": "TypeScript",
+            "level": "expert"
+          }
+        ],
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 10,
+      "atMs": 493,
+      "block": {
+        "card": "skill",
+        "id": "toolu_01LnhyMbyPF5gvRYk5AnFpe5-4",
+        "sourceIds": ["skill-platform", "project-migration"],
+        "sample": true,
+        "area": "Platform",
+        "items": [
+          {
+            "name": "Docker",
+            "level": "strong"
+          },
+          {
+            "name": "Vercel",
+            "level": "strong"
+          },
+          {
+            "name": ".NET Aspire",
+            "level": "learning"
+          }
+        ],
+        "proof": [
+          {
+            "id": "project-migration",
+            "title": "Platform migration",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "step-finish",
+      "seq": 11,
+      "atMs": 494,
+      "step": 1,
+      "finishReason": "tool-calls",
+      "usage": {
+        "inputTokens": 1647,
+        "outputTokens": 27,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "step-start",
+      "seq": 12,
+      "atMs": 950,
+      "step": 2
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 1432,
+      "text": "Giorgi's"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 1453,
+      "text": " skills span five areas."
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 1475,
+      "text": " Architecture is his"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 1496,
+      "text": " de"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 1517,
+      "text": "epest, with system design and service"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 1539,
+      "text": " contracts at expert level ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 1561,
+      "text": "skill-architecture]."
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 1582,
+      "text": " Backend includ"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 1603,
+      "text": "es .NET / C#"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 1625,
+      "text": " at expert level, pl"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 1647,
+      "text": "us Node.js and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 1668,
+      "text": " PostgreSQL at"
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 1689,
+      "text": " strong ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 1711,
+      "text": "skill-backend]."
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 1733,
+      "text": " Frontend has"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 1755,
+      "text": " TypeScript at expert"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 1775,
+      "text": " and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 1797,
+      "text": " Next.js / React at str"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 1818,
+      "text": "ong [skill-frontend"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 1841,
+      "text": "]. AI systems cov"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 1862,
+      "text": "ers Claude and tool use"
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 1883,
+      "text": " and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 35,
+      "atMs": 1904,
+      "text": " ag"
+    },
+    {
+      "type": "text-delta",
+      "seq": 36,
+      "atMs": 1925,
+      "text": "ent UX at strong,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 37,
+      "atMs": 1948,
+      "text": " and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 38,
+      "atMs": 1968,
+      "text": " evals at working [skill-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 39,
+      "atMs": 1990,
+      "text": "ai-systems]."
+    },
+    {
+      "type": "text-delta",
+      "seq": 40,
+      "atMs": 2013,
+      "text": " Platform includes Docker and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 41,
+      "atMs": 2033,
+      "text": " Vercel at strong and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 42,
+      "atMs": 2055,
+      "text": " .NET Aspire at"
+    },
+    {
+      "type": "text-delta",
+      "seq": 43,
+      "atMs": 2078,
+      "text": " learning [skill-platform"
+    },
+    {
+      "type": "text-delta",
+      "seq": 44,
+      "atMs": 2098,
+      "text": "].\n\nThe skill records are mar"
+    },
+    {
+      "type": "text-delta",
+      "seq": 45,
+      "atMs": 2119,
+      "text": "ked as sam"
+    },
+    {
+      "type": "text-delta",
+      "seq": 46,
+      "atMs": 2141,
+      "text": "ples, so tre"
+    },
+    {
+      "type": "text-delta",
+      "seq": 47,
+      "atMs": 2163,
+      "text": "at these"
+    },
+    {
+      "type": "text-delta",
+      "seq": 48,
+      "atMs": 2183,
+      "text": " levels as prov"
+    },
+    {
+      "type": "text-delta",
+      "seq": 49,
+      "atMs": 2205,
+      "text": "isional. The"
+    },
+    {
+      "type": "text-delta",
+      "seq": 50,
+      "atMs": 2227,
+      "text": " proof proj"
+    },
+    {
+      "type": "text-delta",
+      "seq": 51,
+      "atMs": 2248,
+      "text": "ects list"
+    },
+    {
+      "type": "text-delta",
+      "seq": 52,
+      "atMs": 2269,
+      "text": "ed under"
+    },
+    {
+      "type": "text-delta",
+      "seq": 53,
+      "atMs": 2290,
+      "text": " them"
+    },
+    {
+      "type": "text-delta",
+      "seq": 54,
+      "atMs": 2312,
+      "text": " are [project-checkout],"
+    },
+    {
+      "type": "text-delta",
+      "seq": 55,
+      "atMs": 2333,
+      "text": " [project-migration]"
+    },
+    {
+      "type": "text-delta",
+      "seq": 56,
+      "atMs": 2356,
+      "text": " and [project-harness]."
+    },
+    {
+      "type": "step-finish",
+      "seq": 57,
+      "atMs": 2380,
+      "step": 2,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 2292,
+        "outputTokens": 353,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "eval-result",
+      "seq": 58,
+      "atMs": 2380,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 output and 5 cards re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited skill-architecture, skill-backend, skill-frontend, skill-ai-systems, skill-platform, project-checkout, project-migration, project-harness; all returned"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 2 / 4 steps · largest step 353 / 1200 tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 59,
+      "atMs": 2380,
+      "usage": {
+        "inputTokens": 3939,
+        "outputTokens": 380,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 2380
+    }
+  ]
+}

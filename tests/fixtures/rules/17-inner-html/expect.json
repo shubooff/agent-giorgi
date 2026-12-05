@@ -1,0 +1,10 @@
+{
+  "rule": 17,
+  "reports": [
+    { "file": "src/components/answer/Spread.tsx", "rule": 17 },
+    { "file": "src/components/drawer/Pieces.tsx", "rule": 17 },
+    { "file": "src/components/shell/BootScript.tsx", "rule": 17 },
+    { "file": "src/lib/markup.ts", "rule": 17 },
+    { "file": "src/lib/legacy.mjs", "rule": 17 }
+  ]
+}

@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "./helpers/boot-seen";
+import { TraceSchema } from "@/lib/schema";
 import config from "../../agent.config";
 
 // Spec 03 section 3 and D-031 (review of batch b-6, finding 3): with live questions off, submitting
@@ -35,9 +37,12 @@ for (const javaScriptEnabled of [true, false]) {
 }
 
 // U-9 (spec 03 sections 3 and 4, D-047): the ask box, its chips, the slash commands and the tool
-// cards as controls, against a local production build made with `NEXT_PUBLIC_E2E=1`. Until S-6
-// records `traces/`, a featured query plays the fixture recorded for it (`QUERY_FIXTURES`): `fit`
-// plays `fit-run`. A query with no recording shows the loader's run-error and plays nothing else.
+// cards as controls, against a local production build made with `NEXT_PUBLIC_E2E=1`. In that build
+// a query a fixture covers plays the fixture (`QUERY_FIXTURES`): `fit` plays `fit-run`. Every other
+// featured query plays its recording, `traces/<queryId>.json`, from the prerendered route
+// `/traces/<queryId>` (S-6, D-074), and its badge names the day it was recorded. A query with no
+// recording shows the loader's run-error and plays nothing else; every featured query now has one,
+// so that path is reached by making the route answer 404.
 
 const ask = '[data-region="ask"]';
 const board = 'main[data-region="board"]';
@@ -45,6 +50,12 @@ const drawerSel = '[data-region="drawer"]';
 const verdict = '[data-part="gate-verdict"]';
 const commandNames = config.commands.map((command) => `/${command.name}`);
 const suggestionIds = config.ui.ask.chips;
+
+// The badge a recorded query shows, read from its trace file, never typed here.
+function recordedBadge(queryId: string): string {
+  const trace = TraceSchema.parse(JSON.parse(readFileSync(`traces/${queryId}.json`, "utf8")));
+  return `${config.ui.top.badge} · recorded ${trace.recordedAt}`;
+}
 
 // The island has hydrated once React has attached its props to the input: keys typed before that
 // reach no handler.
@@ -104,24 +115,39 @@ for (const viewport of WIDTHS) {
       await page.waitForTimeout(300);
       await expect(page.locator(board)).toHaveAttribute("data-run", "idle");
 
-      // get_skills plays `skills`, which has no recording yet: the loader's run-error, nothing else.
+      // get_skills plays `skills`, which no fixture covers: its recording, end to end.
       await page.locator('[data-tool="get_skills"]').focus();
       await page.keyboard.press("Space");
-      await expect(page.locator(board)).toHaveAttribute("data-run", "error");
-      await expect(page.getByText("no recorded run yet").first()).toBeVisible();
+      await expect(page.locator(board)).toHaveAttribute("data-run", "finished", {
+        timeout: 30_000,
+      });
+      await expect(page.locator('[data-part="replay-badge"]')).toHaveText(recordedBadge("skills"));
     });
   });
 }
 
 // #161 and D-049: a query with no recording, played after a run has finished, is a run of its own.
 // Its run-error carries a runId of its own, so the board leaves the finished run and shows the
-// loader's message, rather than keeping the old answer with no sign the click did anything.
+// loader's message, rather than keeping the old answer with no sign the click did anything. Every
+// featured query has a recording since S-6, so the trace route is made to answer 404 for one.
 test.describe("after a finished run at 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a follow-up chip plays its recording after a finished run", async ({ page }) => {
+    await open(page);
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 30_000 });
+    const followUp = page.locator(`${drawerSel} #panel-answer [data-chip-id="projects"]`);
+    await expect(followUp).toBeVisible();
+    await followUp.click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 30_000 });
+    await expect(page.locator('[data-part="replay-badge"]')).toHaveText(recordedBadge("projects"));
+  });
 
   test("a follow-up chip with no recording ends in error with the loader's message", async ({
     page,
   }) => {
+    await page.route("**/traces/projects", (route) => route.fulfill({ status: 404 }));
     await open(page);
     await page.locator(`${ask} [data-chip-id="fit"]`).click();
     await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 30_000 });
@@ -193,9 +219,11 @@ test.describe("slash commands at 1440", () => {
       await input.press("Enter");
       await expect(input).toHaveValue("");
       await expect(input).toBeFocused();
-      // `about` has no recording until S-6: the loader's run-error says so.
-      await expect(page.locator(board)).toHaveAttribute("data-run", "error");
-      await expect(page.getByText("trace 'about' could not be loaded").first()).toBeVisible();
+      // `about` plays its recording.
+      await expect(page.locator(board)).toHaveAttribute("data-run", "finished", {
+        timeout: 30_000,
+      });
+      await expect(page.locator('[data-part="replay-badge"]')).toHaveText(recordedBadge("about"));
     }
   });
 

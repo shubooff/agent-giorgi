@@ -27,9 +27,11 @@ Batch b-20 (#221) reached `main` on 2026-12-05 as 2b1e5bd: S-4 (the input gate, 
 
 Batch b-21 (#226) reached `main` on 2026-12-05 as 77de494: W-1 (the MCP server at `/api/mcp`), W-2 (`/llms.txt` and Markdown negotiation of `/`), W-3 (`/resume`, JSON-LD and the OG image) and #217 (the boot's skip rule), reviewed with `/code-review high` and `/security-review`. All of it answers on production (checked with curl; #228 closed).
 
-**The current batch is `batch/b-22`** (milestone W): W-4 (#125, performance budgets), W-5 (#126, the README), #231 (a flaky timeline test at 820) and #213 (the gate's check row overflows at 820 on Linux).
+Batch b-22 (#237) reached `main` on 2026-12-05 as aa3dd6c: W-4 (#125, the performance budgets of spec 09 §9, D-071, checked by `node scripts/perf-budget.mjs`), W-5 (#126, the README), #231 (a flaky timeline test at 820) and #213 (the gate's check row, D-072), reviewed with `/code-review high`.
 
-Open beside it: S-6 (recorded traces, which need a real model call with the owner's key), S-7, W-6 (the owner's real content), W-7, #229, #233, #197, #184 and #152.
+**The current batch is `batch/b-23`** (milestones S and W): S-6 (#120, recorded traces: the recorder, `traces/` and the chips playing them, recorded with the owner's key in the main checkout's `.env.local`, which the owner approved on 2026-12-05) and #233 (rule 17's check). The traces answer from the sample content until W-6; re-recording after W-6 is part of W-8 (spec 04 §9).
+
+Open beside it: S-7, W-6 (the owner's real content), W-7, #248 (the contact query's live run fails grounding), #229 and #242 (both wait on an owner decision), #197, #184 and #152. #239 (the byte budget in CI, D-073) reached `main` through #247 as 7a21d59, and the batch carries it.
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 
@@ -56,8 +58,8 @@ The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent
 
 1. **Accept milestone U's pass** (#189): the proposed severities of its findings (none proposed blocking), its eight clips (`fit`, `contact`, `mcp-skills` and the boot at 1440 and 390, recorded at about 25 fps), and then the tag `milestone/u` on the accepted commit, which the next pass diffs from (spec 10 §8; #189 called it `u-done`).
 2. **#184**: publish b-13's and b-14's design changes (D-060, D-062) back to the claude.ai design artifacts; the pinned source leads them.
-3. **S-6's first real model request**: `corepack pnpm trace:record` against the local live endpoint, with the key in the main checkout's `.env.local`.
-4. **Real content** in place of the samples (W-6).
+3. **Real content** in place of the samples (W-6).
+4. **#229 and #242**: whether the head script handles a key pressed before hydration, and the gate row's layout where even the narrowest gaps do not fit.
 5. **The batches' open questions**:
    - whether `get_lab`'s "after launch" card should also recede during a run, as a quiet card does (#179, review finding 6; spec 07 §3.7);
    - whether the open timeline bar, the one part of the board that does not recede behind the drawer, should (#185, D-062 item 2);

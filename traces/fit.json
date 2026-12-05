@@ -1,0 +1,341 @@
+{
+  "queryId": "fit",
+  "recordedAt": "2026-12-05",
+  "model": "claude-haiku-5-5",
+  "prompt": "Is he a fit for a tech lead role?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "175aa6e0-609d-4eba-8d27-03739fddf9ca",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "Is he a fit for a tech lead role?",
+      "queryId": "fit"
+    },
+    {
+      "type": "gate-result",
+      "seq": 1,
+      "atMs": 1,
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "33 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: he, fit, tech, lead, role"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "type": "context-ready",
+      "seq": 2,
+      "atMs": 2,
+      "promptChars": 33,
+      "toolCount": 5
+    },
+    {
+      "type": "step-start",
+      "seq": 3,
+      "atMs": 597,
+      "step": 1
+    },
+    {
+      "type": "tool-call",
+      "seq": 4,
+      "atMs": 1368,
+      "callId": "toolu_01H7PyvBaQnYkZK722SeER5e",
+      "step": 1,
+      "tool": "get_roles",
+      "input": {
+        "role": "tech lead"
+      }
+    },
+    {
+      "type": "tool-call",
+      "seq": 5,
+      "atMs": 1453,
+      "callId": "toolu_01PmmDzqwGRbuBWneiPAptvG",
+      "step": 1,
+      "tool": "get_skills",
+      "input": {
+        "area": "leadership"
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 6,
+      "atMs": 1457,
+      "callId": "toolu_01H7PyvBaQnYkZK722SeER5e",
+      "tool": "get_roles",
+      "summary": "1 role",
+      "durationMs": 0,
+      "itemCount": 1,
+      "sourceIds": ["role-tech-lead", "project-checkout"]
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 1457,
+      "block": {
+        "card": "role",
+        "id": "toolu_01H7PyvBaQnYkZK722SeER5e-0",
+        "sourceIds": ["role-tech-lead", "project-checkout"],
+        "sample": true,
+        "title": "Tech lead",
+        "period": {
+          "from": "2021",
+          "to": "2024"
+        },
+        "scope": "e-commerce, teams of 4–8",
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 8,
+      "atMs": 1458,
+      "callId": "toolu_01PmmDzqwGRbuBWneiPAptvG",
+      "tool": "get_skills",
+      "summary": "0 areas · 0 skills",
+      "durationMs": 0,
+      "itemCount": 0,
+      "sourceIds": []
+    },
+    {
+      "type": "step-finish",
+      "seq": 9,
+      "atMs": 1460,
+      "step": 1,
+      "finishReason": "tool-calls",
+      "usage": {
+        "inputTokens": 1655,
+        "outputTokens": 246,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "step-start",
+      "seq": 10,
+      "atMs": 1946,
+      "step": 2
+    },
+    {
+      "type": "text-delta",
+      "seq": 11,
+      "atMs": 2503,
+      "text": "Giorgi held"
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 2513,
+      "text": " a"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 2534,
+      "text": " Tech lead role from "
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 2556,
+      "text": "2021 to 2024,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 2576,
+      "text": " sc"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 2599,
+      "text": "oped to e-commerce"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 2622,
+      "text": " with teams of 4–8"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 2642,
+      "text": " [role-tech-l"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 2666,
+      "text": "ead]. His"
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 2686,
+      "text": " Checkout rebuild project"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 2706,
+      "text": " is list"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 2728,
+      "text": "ed as the proof for that role"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 2750,
+      "text": " [project-checkout]."
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 2793,
+      "text": " Those records are marked as samples"
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 2816,
+      "text": ", so check"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 2835,
+      "text": " them before"
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 2857,
+      "text": " relying on them. No"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 2876,
+      "text": " le"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 2898,
+      "text": "adership-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 2920,
+      "text": "specific skills were returned,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 2942,
+      "text": " so I can't say"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 2962,
+      "text": " more about his f"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 2984,
+      "text": "it beyond this role"
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 3006,
+      "text": " record."
+    },
+    {
+      "type": "step-finish",
+      "seq": 35,
+      "atMs": 3010,
+      "step": 2,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 2086,
+        "outputTokens": 270,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "eval-result",
+      "seq": 36,
+      "atMs": 3011,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "2 outputs and 1 card re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited role-tech-lead, project-checkout; all returned"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "2 tool results"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 2 / 4 steps · largest step 270 / 1200 tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 37,
+      "atMs": 3011,
+      "usage": {
+        "inputTokens": 3741,
+        "outputTokens": 516,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 3011
+    }
+  ]
+}
