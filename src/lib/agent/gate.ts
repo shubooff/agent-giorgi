@@ -81,8 +81,10 @@ export const CARD_RUN_PATTERN = /\d(?:[ -]?\d)*/gu;
 const CARD_MIN_DIGITS = 13;
 const CARD_MAX_DIGITS = 19;
 
-// An optional `+`, then digits with single spaces, hyphens, dots or parentheses between them.
-export const PHONE_RUN_PATTERN = /\+?\(?\d(?:\)?[ .-]?\(?\d)*\)?/gu;
+// An optional `+`, then digits with single spaces, hyphens, dots or parentheses between them, or a
+// slash with at most one space on each side (the German `030 / 1234 5678`; correctness 4 of the
+// review of batch b-20).
+export const PHONE_RUN_PATTERN = /\+?\(?\d(?:\)?(?: ?\/ ?|[ .-])?\(?\d)*\)?/gu;
 const PHONE_MIN_DIGITS = 9;
 const PHONE_MAX_DIGITS = 15;
 
@@ -104,14 +106,37 @@ function digitsOf(run: string): string {
   return run.replace(/\D/gu, "");
 }
 
+// An ISBN-13: 978 or 979, then its check digit (weights 1 and 3). It is neither a card nor a phone
+// (correctness 4 of the review of batch b-20); a 13-digit phone or card number that starts so and
+// happens to carry a valid check digit passes with it, one in ten of those.
+export function isIsbn13(digits: string): boolean {
+  if (!/^97[89]\d{10}$/u.test(digits)) return false;
+  let sum = 0;
+  for (let index = 0; index < 13; index += 1)
+    sum += Number(digits[index]) * (index % 2 === 0 ? 1 : 3);
+  return sum % 10 === 0;
+}
+
 function isCardLike(run: string): boolean {
   const digits = digitsOf(run);
-  return digits.length >= CARD_MIN_DIGITS && digits.length <= CARD_MAX_DIGITS && luhn(digits);
+  return (
+    digits.length >= CARD_MIN_DIGITS &&
+    digits.length <= CARD_MAX_DIGITS &&
+    luhn(digits) &&
+    !isIsbn13(digits)
+  );
 }
+
+// A number grouped in thousands, `100 000 000` or `100.000.000` (correctness 4): no `+` or `(`, one
+// kind of separator, a space or a dot, a first group of one to three digits that does not start
+// with 0, then at least two groups of exactly three. A phone written so is missed (spec 04 section
+// 7.4); one with a `+`, a trunk `0` or a group of another length is still a phone.
+const THOUSANDS = /^[1-9]\d{0,2}(?:( |\.)\d{3})(?:\1\d{3})+$/u;
 
 function isPhone(run: string): boolean {
   const digits = digitsOf(run);
   if (digits.length < PHONE_MIN_DIGITS || digits.length > PHONE_MAX_DIGITS) return false;
+  if (THOUSANDS.test(run) || isIsbn13(digits)) return false;
   // `2019 2020 2021` is a list of years, not a number.
   const groups = run.split(/\D+/u).filter((group) => group.length > 0);
   return !groups.every((group) => group.length === 4);
