@@ -303,6 +303,25 @@ describe("topic keywords", () => {
     );
   });
 
+  // Correctness 7 of batch b-20's review: the gate compares against NFKC-normalised words, so a
+  // content word in a compatibility form never matched.
+  it("are normalised as the gate normalises a question: NFKC, invisible characters dropped", () => {
+    const folded = {
+      ...valid.project,
+      title: "Ｋａｆｋａ re\u00ADplay",
+      tags: ["ﬁnance", "Ⅻ-scale"],
+    };
+    const keywords = build(
+      modules({ ...fiveKinds, "/content/projects/checkout.ts": folded }),
+    ).topicKeywords;
+    for (const word of ["kafka", "replay", "finance", "xii", "scale"]) {
+      expect(keywords, word).toContain(word);
+    }
+    for (const word of ["ｋａｆｋａ", "re\u00ADplay", "ﬁnance"]) {
+      expect(keywords, word).not.toContain(word);
+    }
+  });
+
   it("leave out function words, so 'and' or 'use' never makes a question on-topic (review of batch b-3)", () => {
     // content/skills/ai-systems.ts names "Claude and tool use"; the topic words are "claude" and
     // "tool", not "and" or "use".

@@ -101,8 +101,10 @@ describe("normalisation (spec 04 section 7.1)", () => {
   });
 
   // Correctness 6: the class is written with escapes, so a reader can see what it holds.
-  it("writes the invisible characters in gate.ts as escapes, never raw", () => {
-    const source = readFileSync(new URL("../../src/lib/agent/gate.ts", import.meta.url), "utf8");
+  it("writes the invisible characters as escapes, never raw", () => {
+    const source = ["../../src/lib/normalise.ts", "../../src/lib/agent/gate.ts"]
+      .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
+      .join("\n");
     const raw = /[\p{Cf}\u00AD\u115F\u1160\u180E\u3164\uFFA0]|\u034F|[\uFE00-\uFE0F]/u;
     expect(raw.test(source)).toBe(false);
   });
