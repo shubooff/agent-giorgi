@@ -73,7 +73,7 @@
 //
 // W-1 (#122) built `/api/mcp`, so the version module says the route is in the tree and
 // `mcp-handler` 2 is installed: the MCP tab no longer prints the not-deployed note and the
-// Colophon prints its "mcp" row as the boards draw it. Both waivers are gone (D-068), and so is
+// Colophon prints its "mcp" row as the boards draw it. Both waivers are gone (D-069), and so is
 // the "agent" row's (S-1, #115): the AI SDK was installed by S-1, and that waiver was kept from
 // going stale only by the missing "mcp" row, which moved the rows after it.
 //

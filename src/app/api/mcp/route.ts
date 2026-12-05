@@ -3,7 +3,7 @@ import { cappedMcp } from "@/lib/agent/mcp-request";
 import { mcpServerVersion, mcpTools } from "@/lib/agent/mcp-tools";
 import { registry } from "@/lib/content/registry";
 
-// W-1 · the remote MCP server (spec 05 section 1, D-068): `mcp-handler` 2 over stateless
+// W-1 · the remote MCP server (spec 05 section 1, D-069): `mcp-handler` 2 over stateless
 // Streamable HTTP, a fresh server per request and no store, mounted at this route. It serves the
 // registry's read tools and nothing else; `draft_contact` is never among them (D-029). Public on
 // every deployment: a call is a few comparisons over the registry built at module load, and no

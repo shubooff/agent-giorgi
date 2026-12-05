@@ -112,7 +112,7 @@ describe("the built agent route holds no mail client or sender (R2, M5)", () => 
   });
 });
 
-describe("the same check over the MCP server's route (W-1, D-068)", () => {
+describe("the same check over the MCP server's route (W-1, D-069)", () => {
   const route = "app/api/mcp/route";
   const own = "../../../src/app/api/mcp/route.ts";
 

@@ -20,7 +20,7 @@
 // - the traced files include the `resend` package.
 //
 // `route` names another route to read the same way: `pnpm check:routes` also runs it over the MCP
-// server's (W-1, D-068), which is public on every deployment and must reach no sender either.
+// server's (W-1, D-069), which is public on every deployment and must reach no sender either.
 //
 // `RESEND_API_KEY` is not the package: src/env.ts reads it, and the route bundles src/env.ts.
 

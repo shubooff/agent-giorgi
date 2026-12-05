@@ -280,7 +280,7 @@ check(
       agent.failures.length > 0 ? `: ${agent.failures.join("; ")}` : ""
     })`,
   );
-  // The MCP server's route (W-1, D-068) is public everywhere and only reads: the same holds for it.
+  // The MCP server's route (W-1, D-069) is public everywhere and only reads: the same holds for it.
   const mcp = agentRouteBuild(nextDir, "app/api/mcp/route");
   check(
     mcp.failures.length === 0,

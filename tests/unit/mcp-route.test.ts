@@ -7,7 +7,7 @@ import { mcpServerVersion } from "../../src/lib/agent/mcp-tools";
 import { registry } from "../../src/lib/content/registry";
 import { type ToolName, toolSchemas } from "../../src/lib/schema";
 
-// W-1 (spec 05 section 1, D-068): `/api/mcp` end to end in process — the route, `mcp-handler` 2 and
+// W-1 (spec 05 section 1, D-069): `/api/mcp` end to end in process — the route, `mcp-handler` 2 and
 // the SDK — with the JSON-RPC requests an MCP client sends over Streamable HTTP. Claude Code against
 // a local production build is the by-hand half (docs/log/2026-12-05-122-mcp-server.md).
 

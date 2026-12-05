@@ -1,4 +1,4 @@
-// What `/api/mcp` does around `mcp-handler` (spec 05 section 1, D-068). The route is public on every
+// What `/api/mcp` does around `mcp-handler` (spec 05 section 1, D-069). The route is public on every
 // deployment and reads no secret, so what it guards is the function's memory and the client's
 // cache, not a key:
 //

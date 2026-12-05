@@ -3,9 +3,9 @@
 This spec covers the ways in that are not the board: the remote MCP server, `/llms.txt`, Markdown content negotiation on `/`, the plain `/resume` page, the JSON-LD and Open Graph metadata, and the data the drawer's MCP tab shows. Every surface here reads the content registry (spec 01 §2) and nothing else, and none of them calls a model.
 
 Serves: **W-1** MCP server, **W-2** `/llms.txt` and Markdown, **W-3** résumé page, JSON-LD and OG image, and the data half of **U-12** the MCP tab (spec 03 owns the tab's interface).
-Relies on: **D-003** with **D-029** (one content source; six tools, `draft_contact` never exposed, `get_lab` later), **D-009** (Markdown by `rewrites()`, no proxy file), **D-011** (a plain `/resume` page), **D-016** (samples tagged everywhere), **D-018** (only `/api/contact` sends), **D-027** (no graph and no layout module), **D-035** (the version comes from the latest git tag).
+Relies on: **D-003** with **D-029** (one content source; six tools, `draft_contact` never exposed, `get_lab` later), **D-009** as amended by **D-068** (Markdown by `rewrites()`, no proxy file; what `Vary` reaches), **D-011** (a plain `/resume` page), **D-016** (samples tagged everywhere), **D-018** (only `/api/contact` sends), **D-027** (no graph and no layout module), **D-035** (the version comes from the latest git tag).
 
-**Library facts**, checked on 2026-11-28 and not re-read for this rewrite: `mcp-handler` 2's `createMcpHandler(initializeServer, options?)` returns a `(request: Request) => Promise<Response>` exported as both `GET` and `POST`; `server.registerTool(name, { title, description, inputSchema }, handler)` with a handler returning `{ content: [{ type: 'text', text }] }`; a fresh `McpServer` per request over stateless Streamable HTTP, with no Redis; the mount point is the route itself. The Next.js 16.4 `rewrites()` form with `has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }]` in `beforeFiles`. **Verified by W-1** (2026-12-05, against the installed `mcp-handler` 2.5.0 and `@modelcontextprotocol/server` 2.4.0, D-068): `inputSchema` is a full `z.object(...)` (the SDK's `StandardSchemaWithJSON`), the SDK validates arguments itself and answers an unknown tool with JSON-RPC `-32602`, and the SDK's server is the package `@modelcontextprotocol/server`, the one required peer of `mcp-handler` 2. **Not verified:** `next/og`'s `ImageResponse`, and `export const dynamic = 'force-static'` on a route handler in 16.4; W-2 and W-3 confirm them against `node_modules/next/dist/docs/`. `structuredContent` is deliberately not used: the output is one JSON text block every client can read, and a second typed channel would be a second place for the same data to drift.
+**Library facts**, checked on 2026-11-28 and not re-read for this rewrite: `mcp-handler` 2's `createMcpHandler(initializeServer, options?)` returns a `(request: Request) => Promise<Response>` exported as both `GET` and `POST`; `server.registerTool(name, { title, description, inputSchema }, handler)` with a handler returning `{ content: [{ type: 'text', text }] }`; a fresh `McpServer` per request over stateless Streamable HTTP, with no Redis; the mount point is the route itself. The Next.js 16.4 `rewrites()` form with `has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }]` in `beforeFiles`; W-2 read it in `node_modules/next/dist/docs/` and ran it on 16.4.6 (Next.js anchors the value as `^…$` and reads the header's raw text). `export const dynamic = 'force-static'` on a route handler: W-2 read it in the route-handler guide and the build lists both routes as static (`○`). **Verified by W-1** (2026-12-05, against the installed `mcp-handler` 2.5.0 and `@modelcontextprotocol/server` 2.4.0, D-069): `inputSchema` is a full `z.object(...)` (the SDK's `StandardSchemaWithJSON`), the SDK validates arguments itself and answers an unknown tool with JSON-RPC `-32602`, and the SDK's server is the package `@modelcontextprotocol/server`, the one required peer of `mcp-handler` 2. **Not verified:** `next/og`'s `ImageResponse`, which W-3 confirms against `node_modules/next/dist/docs/`. `structuredContent` is deliberately not used: the output is one JSON text block every client can read, and a second typed channel would be a second place for the same data to drift.
 
 ## 1. W-1 · MCP server
 
@@ -21,7 +21,7 @@ const handler = cappedMcp(
 export { handler as GET, handler as POST }
 ```
 
-`mcpTools()` and `mcpServerVersion()` are in `src/lib/agent/mcp-tools.ts`, `cappedMcp()` in `src/lib/agent/mcp-request.ts` (D-068).
+`mcpTools()` and `mcpServerVersion()` are in `src/lib/agent/mcp-tools.ts`, `cappedMcp()` in `src/lib/agent/mcp-request.ts` (D-069).
 
 - **Which tools.** `mcpTools()` returns one entry per name in `registry.mcpTools` (spec 01 §2): a tool whose config `status` is `built` and `mcp` is `exposed`, and none at all when `features.mcp` is false. At launch that is `get_about`, `get_skills`, `get_projects` and `get_roles`. `get_lab` joins only once it is built and its config says `exposed` (D-029). `draft_contact` is never served: the config schema refuses `mcp` other than `never` for it (spec 01 §1.3), so a machine client cannot even prepare a message.
 - **One source.** Name, `title`, `description` and input schema come from the config and `toolSchemas`, the same as the live model's tools (spec 04 §4), so the two surfaces cannot drift. Names are the snake_case tool names. Every served tool carries the annotations `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`.
@@ -29,7 +29,7 @@ export { handler as GET, handler as POST }
 - **`serverInfo.name`** is the config's `mcp.name` (`agent-giorgi`), the name the install snippet uses.
 - **`serverInfo.version`** is the release tag from the generated `src/lib/version.ts` (D-035, parsed by `currentTag()`), or the config's word for none, `ui.top.untagged`. One version on every surface; a client shows it during initialisation. It is a version string, never a URI.
 - **Errors.** An input that fails its schema returns the SDK's validation error (`isError`, "Input validation error: …"); an unknown tool, `draft_contact` included, is JSON-RPC `-32602` "Tool … not found". A tool that throws returns the fixed text `<tool> failed on the server. Nothing about the error is returned.` with `isError`, and the server log names the tool and the error's class only (`logError`, spec 04).
-- **Input limits** (D-068). `mcp-handler` reads a JSON body whole before the SDK's own limit, so the route refuses a body over 16 KiB first: a declared `Content-Length` over it before a byte is read, a chunked body as soon as it passes it, with 413 and a JSON-RPC error. Every input string is capped by its tool schema (spec 01 §4). The SDK caps a batch at 100 messages.
+- **Input limits** (D-069). `mcp-handler` reads a JSON body whole before the SDK's own limit, so the route refuses a body over 16 KiB first: a declared `Content-Length` over it before a byte is read, a chunked body as soon as it passes it, with 413 and a JSON-RPC error. Every input string is capped by its tool schema (spec 01 §4). The SDK caps a batch at 100 messages.
 - **Caching.** Every answer, the 405 and the 413 included, carries `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. `GET` (the server-to-client stream) is refused with 405: the server is stateless and has nothing to push, and `maxSubscriptions: 0` and `telemetry: false` are set.
 - **No rate limit in code**, as for the other routes (D-014): a WAF rule on `/api/mcp` is the owner's, if one is ever needed.
 - **Statelessness and cost.** A fresh server per request, no store. The tools read the registry built at module load, so a call is a few comparisons and no I/O.
@@ -41,7 +41,7 @@ W-1's "done when": `claude mcp add` against a local build lists exactly the expo
 
 ### 2.1 `/llms.txt`
 
-`src/app/llms.txt/route.ts`, static, generated from the registry. Plain text with Markdown headings, in this order:
+`src/app/llms.txt/route.ts`, static (`force-static`), served as `text/plain; charset=utf-8`, generated by `llmsTxt()` in `src/lib/content/machine-text.ts` from the registry. Plain text with Markdown headings, in this order:
 
 1. `# <name>` and the summary as a quote line; the role and location.
 2. **Links**: `config.links` and the repository.
@@ -50,9 +50,9 @@ W-1's "done when": `claude mcp add` against a local build lists exactly the expo
 5. **Projects**: one block per project with its id, title, where, role, year, summary and figures as written.
 6. **Roles**: one line per role with its id, title, years and scope, and its proof ids.
 7. **Lab**: one line per item; with none, the single line `Nothing yet.`
-8. **Machine access**: the MCP endpoint and its exposed tools, `/resume`, and the Markdown view with the header to send.
+8. **Machine access**: the MCP endpoint and its exposed tools, `/resume`, and the Markdown view with the header to send. A URL carries the build's site origin when it had one and is a bare path otherwise, never a guessed host (spec 06 §1). The endpoint is named as served only when the version module says `src/app/api/mcp/route.ts` was in the built tree, as the MCP tab does (D-052); otherwise the line says this build does not serve it, and with `features.mcp` false it says the server is off.
 
-Every sample item's line ends with ` (SAMPLE)`. The order is the registry's stable order (spec 01 §2), so the bytes do not change between builds unless the content does.
+Every sample item's line ends with ` (SAMPLE)` (a project's on its heading line), and while any sample remains, one line under the identity says what the marker means. The order is the registry's stable order (spec 01 §2), so the bytes do not change between builds unless the content does.
 
 ### 2.2 Markdown for `/`
 
@@ -72,9 +72,9 @@ async rewrites() {
 
 `beforeFiles` is required: an `afterFiles` rewrite is tried after the static `/` has already been served.
 
-`src/app/api/markdown/route.ts` returns the page's content as Markdown with `Content-Type: text/markdown; charset=utf-8`, `Vary: Accept` and `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400`. The body: the identity and summary; the featured queries as the questions a visitor can ask; then the same sections as `/llms.txt` 3 to 7, with fuller text (projects with their detail, skills as tables). A `SAMPLE` marker on every sample item.
+`src/app/api/markdown/route.ts` (`force-static`, `markdownView()` in the same module) returns the page's content as Markdown with `Content-Type: text/markdown; charset=utf-8`, `Vary: Accept` and `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400`. The body: the identity and summary; the featured queries as the questions a visitor can ask (the `web` ones: an MCP query's prompt is a method, not a question); then the same sections as `/llms.txt` 3 to 7, with fuller text (projects with their detail, skills as tables). A `SAMPLE` marker on every sample item.
 
-**Both halves carry `Vary: Accept`**: the route sets it, and `/`'s static HTML gets it from a `headers()` entry in `next.config.ts`. On Vercel the negotiation is already safe, because Vercel's CDN includes `Accept` in its cache key; the header is for every other cache, which could otherwise store the HTML of `/` and serve it to a Markdown request (D-009's known limits).
+**`Vary: Accept`**: the route sets it, and `next.config.ts` has a `headers()` entry that names it for `/`'s static HTML. Under `next start` that entry does not reach the HTML: Next.js 16.4.6's page handler replaces `Vary` with its own (D-068, measured by W-2). The Markdown half carries it everywhere, so no cache hands Markdown to a browser; off Vercel a shared cache that stored the HTML first can hand it to a Markdown request, which is harmless. On Vercel the CDN includes `Accept` in its cache key, so neither direction is open there (D-009); whether Vercel's routing adds the `headers()` value to the HTML is not verified (#228).
 
 Edge cases: `Accept: */*` gets HTML, which is right. `text/markdown;q=0.1` gets Markdown, because the pattern does not read `q` values (D-009). `/llms.txt` is not negotiated.
 
@@ -127,11 +127,11 @@ The tab's layout, copy button and replay control are spec 03's (U-12). What it s
 | `serverInfo.version` is the generated version | the same suite asserts it equals `VERSION` and does not start with a URI scheme. |
 | Each tool's MCP output parses and carries the sample flag | the same suite calls every handler and parses the JSON after the first line with the tool's output schema, and finds `"sample": true` for a sample row. |
 | The route answers as an MCP server, refuses what it should and caches nothing | `tests/unit/mcp-route.test.ts` drives the route in process with JSON-RPC: `initialize`'s `serverInfo`, `tools/list` equal to `registry.mcpTools` with read-only annotations, a call to each parsing with its output schema, `draft_contact` and `get_lab` not found, an over-long argument refused by the SDK, a declared and an endless chunked body over the cap answered 413 and cancelled, `GET` 405, and `no-store` and `nosniff` on every answer. |
-| The built MCP route holds no sender | `check:routes` reads the built `/api/mcp` route's chunks, source maps and traced files as it does `/api/agent`'s (spec 04 §11, R2; D-068). |
+| The built MCP route holds no sender | `check:routes` reads the built `/api/mcp` route's chunks, source maps and traced files as it does `/api/agent`'s (spec 04 §11, R2; D-069). |
 | Claude Code connects and calls each tool | W-1, by hand against a local build; the transcript goes in the session log. |
-| Both halves of the negotiation carry `Vary: Accept` | `tests/e2e/markdown.spec.ts` asserts the header on the Markdown response and on `/`'s HTML. |
-| `curl -H "Accept: text/markdown"` gets Markdown and a browser gets HTML | the same test makes both requests against the built app and asserts content type and first heading; `/` is prerendered in the build output. |
-| `/llms.txt` is stable and complete | `tests/unit/llms-txt.test.ts` compares the output with a committed snapshot and asserts a line for every item id; a content change updates the snapshot in the same pull request. |
+| The negotiation names `Accept` in `Vary` | `tests/e2e/markdown.spec.ts` asserts the header on the Markdown response, and `tests/unit/markdown-negotiation.test.ts` the rewrite, its pattern and the `headers()` entry; the HTML's own `Vary` is not asserted, because `next start` overwrites it (D-068). |
+| `curl -H "Accept: text/markdown"` gets Markdown and a browser gets HTML | the same test makes both requests (and `*/*`, and a low `q`) against the built app and asserts content type, cache header and first line; `/` is prerendered in the build output and answers with `x-nextjs-prerender`. |
+| `/llms.txt` is stable and complete | `tests/unit/llms-txt.test.ts` compares the output with a committed snapshot (`tests/unit/__snapshots__/llms.txt`, and `markdown-view.md` for the view) and asserts a line for every item id with its marker; a content change updates the snapshots in the same pull request. |
 | `/resume` reads with JavaScript disabled | `tests/e2e/resume.spec.ts` with `javaScriptEnabled: false`: every section, no empty one, the `SAMPLE` tags. |
 | JSON-LD is safe and marked while samples remain | `tests/unit/json-ld.test.ts`: a content string holding `</script>` is escaped, and `description` starts with `SAMPLE CONTENT` while `hasSamples` is true. |
 | The OG image renders | `tests/e2e/og.spec.ts` asserts a PNG of 1200 × 630; a link preview is checked by hand on a preview deployment at W-7. |
