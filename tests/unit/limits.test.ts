@@ -33,6 +33,8 @@ const state = vi.hoisted(() => ({
   ops: [] as Op[],
   redisOptions: [] as unknown[],
   storeDown: false,
+  // When set, a MULTI that adds to the day's token counter never answers: a store that hangs.
+  hangTokens: false,
   bot: { calls: [] as unknown[], answer: null as unknown, throws: false },
   model: null as unknown,
   modelCalls: 0,
@@ -83,6 +85,8 @@ vi.mock("@upstash/redis", () => {
         },
         exec: () => {
           if (state.storeDown) return Promise.reject(new Error("store down"));
+          const touchesTokens = queued.some((op) => String(op[1]).includes(":tokens:"));
+          if (state.hangTokens && touchesTokens) return new Promise<unknown[]>(() => {});
           const replies: unknown[] = [];
           for (const op of queued) {
             state.ops.push(op);
@@ -160,6 +164,7 @@ beforeEach(() => {
   state.ops.length = 0;
   state.redisOptions.length = 0;
   state.storeDown = false;
+  state.hangTokens = false;
   state.bot.calls.length = 0;
   state.bot.answer = { isHuman: true, isBot: false, isVerifiedBot: false };
   state.bot.throws = false;
@@ -523,6 +528,17 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     expect(finish?.type === "run-finish" ? finish.usage.outputTokens : "missing").toBeNull();
     // config.model: four steps of at most 1,200 output tokens each.
     expect(state.counters.get(tokensKey())).toBe(4 * 1200);
+  });
+
+  it("ends the response without waiting for the store to record the run (review of b-24, 7)", async () => {
+    state.hangTokens = true;
+    const POST = await freshRoute();
+    const response = await POST(deployedRequest());
+    const ended = await Promise.race([
+      events(response).then((run) => run.at(-1)?.type),
+      new Promise<string>((resolve) => setTimeout(() => resolve("still open"), 1_000)),
+    ]);
+    expect(ended).toBe("run-finish");
   });
 
   it("does not record usage for a run the gate refused, which never called the model", async () => {

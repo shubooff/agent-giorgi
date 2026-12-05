@@ -287,8 +287,16 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
       } finally {
-        // After the stream ended, however it ended: once the model was called, its output counts
-        // against the day's budget. A store that fails here is logged; the run already happened.
+        // The response ends first: the visitor, and the recorder, never wait on the store (review
+        // of batch b-24, finding 7). Then, however the run ended: once the model was called, its
+        // output counts against the day's budget. A store that fails here is logged; the run
+        // already happened. A reader that cancelled has closed the stream already, and `close()`
+        // throws then; that must not skip the record.
+        try {
+          controller.close();
+        } catch {
+          // Already closed by a cancelled reader.
+        }
         if (meter !== null) {
           try {
             await recordUsage(meter.outputTokens);
@@ -296,7 +304,6 @@ export async function POST(request: Request): Promise<Response> {
             logError("api/agent", `run ${runId} usage could not be recorded`, cause);
           }
         }
-        controller.close();
       }
     },
   });
