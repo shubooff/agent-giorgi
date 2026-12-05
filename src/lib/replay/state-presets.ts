@@ -78,6 +78,7 @@ export const SHEET_RUNS = {
   // An MCP client's run: no gate, no context, one call.
   mcp: "?state=mcp",
   // The contact run, ended awaiting approval: the draft card and the awaiting statuses (U-13).
+  // `contact-run` is the scripted sequence written down (#174), so the sheet plays the same events.
   contact: "?state=answer&fixture=contact-run",
 } as const;
 
@@ -86,10 +87,9 @@ export const SHEET_RUNS = {
 // `fit-run` is the main run's own prompt and `mcp-run` the MCP query's call, so each plays the query
 // it is a recording of. A query with no entry plays nothing and the board shows the loader's
 // `run-error` (`query-source.ts`). Read by the server only, like the presets above.
+// The contact query has no entry: it plays the scripted sequence in every build
+// (`contact-sequence.ts`, #174).
 export const QUERY_FIXTURES: QueryFixtures = {
   fit: "fit-run",
   "mcp-skills": "mcp-run",
-  // The contact run (spec 03 section 8.1) until the scripted sequence runs the real gate and
-  // evaluator (D-057).
-  contact: "contact-run",
 };

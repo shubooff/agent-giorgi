@@ -42,9 +42,8 @@ import {
 // outputs and never return such a value, so the test breaks the real output's `itemCount`, which is
 // the value the adapter would have read.
 //
-// `contact-run` is not here: its details are written by hand until #174 builds the scripted contact
-// sequence from the real gate and evaluator (spec 03 section 8.1, D-057), and its call input is the
-// empty object the tool would refuse.
+// `contact-run` is here too: it is the scripted contact sequence written down (#174,
+// `tests/unit/contact-sequence.test.ts`), whose gate and evaluator results are the functions' own.
 
 const OUTPUT_MISMATCH = "the tool's output did not match its schema";
 
@@ -210,6 +209,7 @@ describe("rule 24 · the gate", () => {
   it.each([
     "fit-run",
     "tool-error-run",
+    "contact-run",
     ...EvalCheckNameSchema.options.map((c) => `eval-${c}-run`),
   ])("%s: a fixture whose gate passed is what the gate returns too", (name) => {
     const events = trace(name);
@@ -248,7 +248,7 @@ describe("rule 24 · the evaluator", () => {
     },
   );
 
-  it.each(["fit-run", "tool-error-run"])(
+  it.each(["fit-run", "tool-error-run", "contact-run"])(
     "%s: a verified fixture is what the evaluator returns too",
     async (name) => {
       const events = trace(name);

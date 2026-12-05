@@ -9,6 +9,7 @@ import { e2e } from "@/env";
 import { bootLines } from "@/lib/boot";
 import { registry } from "@/lib/content/registry";
 import { currentRelease } from "@/lib/release";
+import { contactSequence } from "@/lib/replay/contact-sequence";
 import { QUERY_FIXTURES, STATE_PRESETS } from "@/lib/replay/state-presets";
 import { StageProvider } from "@/lib/replay/stage-store";
 import { RunStoreProvider } from "@/lib/run/store";
@@ -20,16 +21,19 @@ import { UiStoreProvider } from "@/lib/ui/store";
 // selectors read.
 export const dynamic = "error";
 
-export default function Page(): ReactNode {
+export default async function Page(): Promise<ReactNode> {
   const { model, tools, contextCards, identity, repository, ui } = registry.config;
+  // The scripted contact run (spec 03 section 8.1, #174): the real gate and evaluator, run here as
+  // `/` prerenders, in every build. It runs on the server because the gate reads the content.
+  const contactRun = await contactSequence(registry.config);
   return (
     <RunStoreProvider config={{ model, tools, contextCards }}>
       <UiStoreProvider>
         <TraceMetaProvider>
           <StageProvider>
             {/* Until S-6 records traces, a query plays its fixture, and only in a build made with the
-              flag (rule 19, `query-source.ts`). */}
-            <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null}>
+              flag (rule 19, `query-source.ts`). The contact query plays the scripted run. */}
+            <RunPlayer queryFixtures={e2e ? QUERY_FIXTURES : null} contactRun={contactRun}>
               <TopBar />
               <Board stateRoute={e2e} />
               {/* Spec 02 section 12: rendered hidden and empty; the head script and the island show it. */}
