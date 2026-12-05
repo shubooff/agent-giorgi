@@ -28,6 +28,10 @@ const ServerEnvSchema = z.strictObject({
   // Any other value is kept rather than refused, so it fails the guard instead of the whole table.
   VERCEL: z.string().min(1).optional(),
   NODE_ENV: z.string().min(1).optional(),
+  // Read by `botid/server` itself, which sends the deployment's OIDC token to the URL it names
+  // instead of Vercel's. This project never sets it; `POST /api/contact` reads it only to refuse to
+  // run its bot check while it is set (S-5, D-066), as `liveModel()` pins the model's URL (D-065).
+  OVERRIDE_BOTID_SERVER_URL: z.string().min(1).optional(),
 });
 
 const PublicEnvSchema = z.strictObject({
@@ -77,6 +81,7 @@ const serverSource: Source = {
   VERCEL_URL: process.env.VERCEL_URL,
   VERCEL: process.env.VERCEL,
   NODE_ENV: process.env.NODE_ENV,
+  OVERRIDE_BOTID_SERVER_URL: process.env.OVERRIDE_BOTID_SERVER_URL,
 };
 
 // Inlined at build time, so each one is written out in full rather than read from a loop.

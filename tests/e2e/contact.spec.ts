@@ -5,10 +5,19 @@ import { tokens } from "../../src/lib/motion/tokens";
 
 // U-13 (spec 03 section 8, D-057): the contact run's draft card, by keyboard, to every outcome.
 // The contact chip plays the scripted sequence (spec 03 section 8.1, #174), which the page builds
-// from the real gate and evaluator as it prerenders, in every build. Until S-5 the card sends to the mock, which makes no request; under
-// `?contact=endpoint` that build posts to `/api/contact` instead, which each test intercepts with
-// `page.route` to answer a 200 or a 502. Every request the page makes is recorded, so a test can
-// say that nothing reached `/api/contact` or `/api/agent` when nothing should have.
+// from the real gate and evaluator as it prerenders, in every build. Since S-5 the card posts to
+// `/api/contact` in every build (D-066); each test that approves intercepts it with `page.route` to
+// answer a 200 or a 502, and one lets the request reach this build's own route. Every request the page makes is recorded, so a test can say that
+// nothing reached `/api/contact` or `/api/agent` when nothing should have.
+//
+// The page registers `/api/contact` with BotID (`src/instrumentation-client.ts`), whose client wraps
+// `fetch` in a production build: before a protected request it loads the challenge script from the
+// site's own origin and sends what that script hands back as the `x-is-human` header. Only Vercel's
+// edge serves that script, so `next start` answers it 404 and the wrapped fetch rejects. The tests
+// serve a stand-in that hands back a fixed challenge (`STUB_CHALLENGE`), in the way botid 1.5.14's
+// client reads it (`window.V_C.push`); that coupling to the vendor's script protocol is test-only
+// and pinned by the exact version. The header arriving on the request is the proof that the build
+// registered the route.
 
 const words = config.ui.contact;
 const board = 'main[data-region="board"]';
@@ -23,19 +32,43 @@ const FORM = {
   message: "We are hiring a principal architect for our platform.",
 };
 
-type Sent = { readonly url: string; readonly body: string | null };
+type Sent = {
+  readonly url: string;
+  readonly body: string | null;
+  // The BotID challenge the wrapped fetch attached, or null when it attached none.
+  readonly human: string | null;
+};
 
-// Opens the page, records every request to the two API routes, and plays the contact run from its
-// chip by keyboard. Resolves once the run has finished awaiting approval.
-async function contactRun(page: Page, search = ""): Promise<Sent[]> {
+const STUB_CHALLENGE = { b: 1, v: "e2e", e: "", d: 0 };
+
+// Serves the stand-in for BotID's challenge script (see the header).
+async function stubBotIdChallenge(page: Page): Promise<void> {
+  await page.route(/\/a-4-a\/c\.js(\?|$)/, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/javascript",
+      body: `window.V_C.push(${JSON.stringify(STUB_CHALLENGE)});`,
+    }),
+  );
+}
+
+// Opens the page with BotID's challenge stubbed, records every request to the two API routes, and
+// plays the contact run from its chip by keyboard. Resolves once the run has finished awaiting
+// approval.
+async function contactRun(page: Page): Promise<Sent[]> {
   const sent: Sent[] = [];
+  await stubBotIdChallenge(page);
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
     if (pathname === "/api/contact" || pathname === "/api/agent") {
-      sent.push({ url: pathname, body: request.postData() });
+      sent.push({
+        url: pathname,
+        body: request.postData(),
+        human: request.headers()["x-is-human"] ?? null,
+      });
     }
   });
-  await page.goto(`/${search}`);
+  await page.goto("/");
   await page.waitForFunction(() => {
     const chip = document.querySelector('[data-region="ask"] [data-chip-id="contact"]');
     return chip !== null && Object.keys(chip).some((key) => key.startsWith("__reactProps"));
@@ -102,7 +135,7 @@ test.describe("the contact draft", () => {
   test("opens on Answer with focus on the first empty field; Approve waits for a valid form", async ({
     page,
   }) => {
-    const sent = await contactRun(page, "?contact=endpoint");
+    const sent = await contactRun(page);
     await expect(page.locator(drawer)).toHaveAttribute("data-drawer", "open");
     await expect(page.locator(`${drawer} [role="tab"][aria-selected="true"]`)).toHaveAttribute(
       "id",
@@ -137,7 +170,7 @@ test.describe("the contact draft", () => {
   });
 
   test("Esc while the approval is pending changes nothing and sends nothing", async ({ page }) => {
-    const sent = await contactRun(page, "?contact=endpoint");
+    const sent = await contactRun(page);
     // From a field, and from Deny, which is no text field.
     await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
@@ -159,7 +192,7 @@ test.describe("the contact draft", () => {
   }) => {
     const message = "Sent. He will reply by email.";
     await intercept(page, 200, { state: "sent", message });
-    const sent = await contactRun(page, "?contact=endpoint");
+    const sent = await contactRun(page);
     await typeForm(page);
     const approve = page.getByRole("button", { name: words.approve });
     await expect(approve).toBeFocused();
@@ -180,6 +213,8 @@ test.describe("the contact draft", () => {
     await expect(page.getByRole("button", { name: words.again })).toHaveCount(0);
     expect(sent.map((request) => request.url)).toEqual(["/api/contact"]);
     expect(JSON.parse(sent[0]?.body ?? "null")).toEqual({ ...FORM, intent: "question" });
+    // The build registered the route with BotID: the wrapped fetch attached the challenge.
+    expect(JSON.parse(sent[0]?.human ?? "null")).toEqual(STUB_CHALLENGE);
   });
 
   test("approve with a 502: Not sent with the message; Start again keeps the text", async ({
@@ -187,7 +222,7 @@ test.describe("the contact draft", () => {
   }) => {
     const message = "The mail service is down. Nothing was sent.";
     await intercept(page, 502, { state: "refused", message });
-    const sent = await contactRun(page, "?contact=endpoint");
+    const sent = await contactRun(page);
     await typeForm(page);
     await page.keyboard.press("Enter");
     await expect(page.locator(card)).toHaveAttribute("data-approval", "failed");
@@ -216,7 +251,7 @@ test.describe("the contact draft", () => {
   });
 
   test("deny: no request, Not sent, the run done and never awaiting approval", async ({ page }) => {
-    const sent = await contactRun(page, "?contact=endpoint");
+    const sent = await contactRun(page);
     await typeForm(page);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: words.deny })).toBeFocused();
@@ -289,16 +324,28 @@ test.describe("the contact draft", () => {
     expect(fetched).toEqual([]);
   });
 
-  test("without the test endpoint the mock answers Not sent and no request is made", async ({
+  // No interception: the request reaches this build's own route. `next start` is not on Vercel, so
+  // BotID has no request context to check and the route fails closed with a 503 before it reads the
+  // body (spec 06 section 4, D-066); the card says so in the server's words.
+  test("approve against the build's own route: the bot check cannot run here, so Not sent", async ({
     page,
   }) => {
     const sent = await contactRun(page);
     await typeForm(page);
+    const answered = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/contact",
+    );
     await page.keyboard.press("Enter");
+    const response = await answered;
+    expect(response.status()).toBe(503);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+    const message = "The bot check could not run, so nothing was sent.";
+    expect(await response.json()).toEqual({ state: "refused", message });
     await expect(page.locator(card)).toHaveAttribute("data-approval", "failed");
-    await expect(page.locator(`${card} .dnote`)).toHaveText(`${words.notSent} ${words.mock}`);
+    await expect(page.locator(`${card} .dnote`)).toHaveText(`${words.notSent} ${message}`);
     await expect(page.locator(board)).toHaveAttribute("data-run", "finished");
-    expect(sent).toEqual([]);
+    expect(sent.map((request) => request.url)).toEqual(["/api/contact"]);
   });
 
   test("the pending card passes axe once it has landed", async ({ page }) => {
