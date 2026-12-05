@@ -38,9 +38,11 @@ export type LimitStore = {
   readonly read: (key: string) => Promise<number>;
 };
 
-// The per-IP window: ten runs in ten minutes. A visitor asking questions by hand does not reach it;
-// the S-6 recorder, which posts the featured queries one after another from the owner's machine,
-// does not either. The daily budget, not this, is what bounds the owner's spend.
+// The per-IP window: ten runs in ten minutes. A visitor asking questions by hand does not reach it.
+// The S-6 recorder can (review of batch b-24, finding 6): locally every request shares the one key
+// `loopback`, so a `--all` pass followed within ten minutes by re-runs or retries is answered 429
+// `rate-limited` until the window ends or `next dev` restarts (spec 04 section 9). The daily
+// budget, not this, is what bounds the owner's spend.
 export const PER_IP_MAX_RUNS = 10;
 export const PER_IP_WINDOW_SEC = 600;
 
