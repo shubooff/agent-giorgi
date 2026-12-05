@@ -7,7 +7,7 @@ import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
-import { checkLiveRequest } from "@/lib/agent/request-guard";
+import { checkLiveRequest, readCappedBody } from "@/lib/agent/request-guard";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { registry } from "@/lib/content/registry";
 import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/schema";
@@ -59,9 +59,15 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  // Security M3: never more than the largest valid body is read, chunked or not, then parsed.
+  const body = await readCappedBody(request);
+  if (!body.ok) {
+    const { status, field, message } = body.refusal;
+    return refuse({ error: "bad-request", field, message }, status);
+  }
   let raw: unknown;
   try {
-    raw = await request.json();
+    raw = JSON.parse(body.text);
   } catch {
     return refuse({ error: "bad-json", message: "The body is not JSON." }, 400);
   }

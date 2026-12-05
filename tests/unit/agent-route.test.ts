@@ -36,6 +36,7 @@ vi.mock("@ai-sdk/anthropic", () => ({
 }));
 
 const { POST } = await import("../../src/app/api/agent/route");
+const { BODY_MAX_BYTES } = await import("../../src/lib/agent/request-guard");
 
 function post(body: unknown, raw = false): Promise<Response> {
   return POST(
@@ -135,6 +136,91 @@ describe("POST /api/agent · same-origin, loopback, JSON only (security M2)", ()
     expect(parsed.error).toBe("bad-request");
     expect(parsed.field).toBe(field);
     expect(state.modelCalls).toBe(0);
+  });
+});
+
+// Security M3 of the review of batch b-19: `request.json()` read any body whole, and three 200 MB
+// bodies took the dev server from 219 MB to 1.3 GB. The body is now capped at what the largest
+// valid body can be, a 300-character prompt with every character escaped, and read through a
+// reader that stops at the cap, which also covers a chunked body with no Content-Length.
+describe("POST /api/agent · the body is capped (security M3)", () => {
+  const LOCAL = { "Content-Type": "application/json", Host: "localhost:3000" };
+
+  // A body that never ends on its own, counting how much was pulled and whether it was cancelled.
+  function endless(): {
+    stream: ReadableStream<Uint8Array>;
+    pulled: () => number;
+    cancelled: () => boolean;
+  } {
+    let bytes = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = new TextEncoder().encode(bytes === 0 ? '{"prompt":"' : "a".repeat(512));
+        bytes += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return { stream, pulled: () => bytes, cancelled: () => cancelled };
+  }
+
+  it("the cap holds the largest valid body: 300 characters, each escaped as \\uXXXX", async () => {
+    expect(BODY_MAX_BYTES).toBeLessThan(4096);
+    const body = JSON.stringify({ prompt: "\u0001".repeat(300) });
+    expect(new TextEncoder().encode(body).byteLength).toBeLessThanOrEqual(BODY_MAX_BYTES);
+    const response = await POST(
+      new Request("http://localhost:3000/api/agent", { method: "POST", headers: LOCAL, body }),
+    );
+    expect(response.status).toBe(200);
+    await response.text();
+  });
+
+  it("refuses a Content-Length over the cap with 413, before reading a byte", async () => {
+    const source = endless();
+    const response = await POST(
+      new Request("http://localhost:3000/api/agent", {
+        method: "POST",
+        headers: { ...LOCAL, "Content-Length": String(200 * 1024 * 1024) },
+        body: source.stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    const parsed = await refusal(response);
+    expect(parsed).toMatchObject({ error: "bad-request", field: "body" });
+    expect(source.pulled()).toBeLessThanOrEqual(BODY_MAX_BYTES + 512);
+    expect(state.modelCalls).toBe(0);
+  });
+
+  it("refuses a chunked body that runs past the cap with 413, and stops reading it there", async () => {
+    const source = endless();
+    const response = await POST(
+      new Request("http://localhost:3000/api/agent", {
+        method: "POST",
+        headers: LOCAL,
+        body: source.stream,
+        duplex: "half",
+      } as RequestInit),
+    );
+    expect(response.status).toBe(413);
+    expect((await refusal(response)).field).toBe("body");
+    expect(source.cancelled()).toBe(true);
+    expect(source.pulled()).toBeLessThan(BODY_MAX_BYTES + 2048);
+    expect(state.modelCalls).toBe(0);
+  });
+
+  it("refuses an over-long body that says nothing of its length, sent as one string", async () => {
+    const response = await POST(
+      new Request("http://localhost:3000/api/agent", {
+        method: "POST",
+        headers: LOCAL,
+        body: JSON.stringify({ prompt: "x".repeat(BODY_MAX_BYTES) }),
+      }),
+    );
+    expect(response.status).toBe(413);
   });
 });
 
