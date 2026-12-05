@@ -40,6 +40,7 @@ describe("only POST /api/contact reaches the sender (rule 5)", () => {
     expect(names).toEqual(
       expect.arrayContaining([
         "src/app/api/agent/route.ts",
+        "src/app/api/mcp/route.ts",
         "src/app/page.tsx",
         "src/instrumentation-client.ts",
         "src/components/drawer/DraftCard.tsx",

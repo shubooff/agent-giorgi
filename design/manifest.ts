@@ -71,6 +71,12 @@
 // printed without a JSON-RPC envelope, the stack rows of packages not installed yet, the version
 // row's `untagged`, the house rules' heading and their numbers from spec 00.
 //
+// W-1 (#122) built `/api/mcp`, so the version module says the route is in the tree and
+// `mcp-handler` 2 is installed: the MCP tab no longer prints the not-deployed note and the
+// Colophon prints its "mcp" row as the boards draw it. Both waivers are gone (D-069), and so is
+// the "agent" row's (S-1, #115): the AI SDK was installed by S-1, and that waiver was kept from
+// going stale only by the missing "mcp" row, which moved the rows after it.
+//
 // With U-8 and U-12 both in the batch no region is `expected-fail` any more, so the `region()`
 // helper that wrote one is gone; the type keeps the status for a region a later change breaks.
 //
@@ -698,8 +704,9 @@ function shortBars(
 /**
  * U-12's waivers (D-052), from comparing the MCP and Colophon tabs by hand against a flagged local
  * production build at every width, with effective opacity. Each says what the page draws
- * differently on purpose; the first two of the MCP tab and the Colophon's two stack rows end with
- * the task named, the rest are meant to last.
+ * differently on purpose, and each is meant to last. The three that ended with a task are gone:
+ * the MCP tab's note that the server is not deployed and the Colophon's "agent" and "mcp" rows
+ * (S-1, #115, and W-1, #122).
  */
 const U12_WAIVER = {
   approvedBy: "Claude under D-052 (delegated by the owner, D-037)",
@@ -718,20 +725,6 @@ const MCP_TAB: readonly Waiver[] = [
   },
   {
     region: "drawer",
-    element: "#panel-mcp p.mcp-note, and what follows it in the panel",
-    property: "presence and y",
-    reason:
-      "until the MCP route is in the built tree the tab says the command does not work yet (rule 3); the note is 32 px plus the pane's gap, and what follows sits that much lower",
-    match: {
-      selector:
-        "#panel-mcp .mcp-note, #panel-mcp .mcp-note ~ *, #panel-mcp .mcp-note ~ * *, #panel-mcp #mcp-out",
-      properties: ["presence", "y"],
-    },
-    issue: 122,
-    ...U12_WAIVER,
-  },
-  {
-    region: "drawer",
     element: "#panel-mcp pre#mcp-out, the pane and, at 390, the drawer",
     property: "text and height",
     reason:
@@ -745,34 +738,6 @@ const MCP_TAB: readonly Waiver[] = [
 ];
 
 const COLOPHON_TAB: readonly Waiver[] = [
-  {
-    region: "drawer",
-    element: '#panel-colophon .col-rows: the "agent" row',
-    property: "presence",
-    reason:
-      "a stack row prints the major installed at build; the AI SDK is not installed until S-1, so the row is not shown (rule 3) and the rows and the pane are one row shorter",
-    match: {
-      selector:
-        ".drawer, .drawer__b, #panel-colophon, #panel-colophon .col-rows, #panel-colophon .col-rows > :nth-child(7), #panel-colophon .col-rows > :nth-child(8), #panel-colophon .col-rows > :nth-child(n + 11), #panel-colophon .col-rows ~ *, #panel-colophon .col-rows ~ * *",
-      properties: ["presence", "y", "height"],
-    },
-    issue: 115,
-    ...U12_WAIVER,
-  },
-  {
-    region: "drawer",
-    element: '#panel-colophon .col-rows: the "mcp" row',
-    property: "presence",
-    reason:
-      "mcp-handler is not installed until W-1, so its row is not shown (rule 3) and the rows and the pane are one row shorter",
-    match: {
-      selector:
-        "#panel-colophon .col-rows > :nth-child(9), #panel-colophon .col-rows > :nth-child(10)",
-      properties: ["presence"],
-    },
-    issue: 122,
-    ...U12_WAIVER,
-  },
   {
     region: "drawer",
     element: '#panel-colophon .col-rows: the "version" row, and the .sig line',

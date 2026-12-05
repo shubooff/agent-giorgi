@@ -19,6 +19,9 @@
 //   `dispatchContact`;
 // - the traced files include the `resend` package.
 //
+// `route` names another route to read the same way: `pnpm check:routes` also runs it over the MCP
+// server's (W-1, D-069), which is public on every deployment and must reach no sender either.
+//
 // `RESEND_API_KEY` is not the package: src/env.ts reads it, and the route bundles src/env.ts.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -103,7 +106,7 @@ export function agentRouteBuild(nextDir, route = "app/api/agent/route") {
     for (const source of sourcesOf(JSON.parse(readFileSync(mapFile, "utf8")))) {
       sourceCount += 1;
       const posix = decodeURIComponent(String(source)).split("\\").join("/");
-      if (posix.endsWith("src/app/api/agent/route.ts")) routeSourceSeen = true;
+      if (posix.endsWith(`src/${route}.ts`)) routeSourceSeen = true;
       if (SENDER_SOURCE.test(posix)) failures.push(`${name} bundles the sender (${source})`);
       if (CONTACT_SOURCE.test(posix))
         failures.push(`${name} bundles the contact route (${source})`);
@@ -111,9 +114,7 @@ export function agentRouteBuild(nextDir, route = "app/api/agent/route") {
     }
   }
   if (!routeSourceSeen && chunks.size > 0) {
-    failures.push(
-      "no chunk's source map lists src/app/api/agent/route.ts, so these are not its chunks",
-    );
+    failures.push(`no chunk's source map lists src/${route}.ts, so these are not its chunks`);
   }
   return { failures, chunks: chunks.size, sources: sourceCount };
 }

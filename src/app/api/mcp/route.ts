@@ -1,0 +1,32 @@
+import { createMcpHandler } from "mcp-handler";
+import { cappedMcp } from "@/lib/agent/mcp-request";
+import { mcpServerVersion, mcpTools } from "@/lib/agent/mcp-tools";
+import { registry } from "@/lib/content/registry";
+
+// W-1 · the remote MCP server (spec 05 section 1, D-069): `mcp-handler` 2 over stateless
+// Streamable HTTP, a fresh server per request and no store, mounted at this route. It serves the
+// registry's read tools and nothing else; `draft_contact` is never among them (D-029). Public on
+// every deployment: a call is a few comparisons over the registry built at module load, and no
+// model, network or secret is reached.
+//
+// `maxSubscriptions: 0` refuses `subscriptions/listen` without opening a stream, because this
+// server has nothing to notify; `telemetry: false` writes no spans. `cappedMcp` caps the body and
+// marks every answer `no-store` (src/lib/agent/mcp-request.ts).
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+const handler = cappedMcp(
+  createMcpHandler(
+    (server) => {
+      for (const tool of mcpTools()) server.registerTool(tool.name, tool.meta, tool.run);
+    },
+    {
+      serverInfo: { name: registry.config.mcp.name, version: mcpServerVersion() },
+      maxSubscriptions: 0,
+      telemetry: false,
+    },
+  ),
+);
+
+export { handler as GET, handler as POST };

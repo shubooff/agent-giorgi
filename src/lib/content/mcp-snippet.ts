@@ -7,7 +7,8 @@ import type { AgentConfig, ToolName } from "@/lib/schema";
 export const MCP_PATH = "/api/mcp";
 
 // The install command, v18's form with the endpoint interpolated: the one template (spec 05 section
-// 6). Its flag spelling is not verified against Claude Code; W-1 pastes it and fixes it here.
+// 6). W-1 ran it as printed with Claude Code 2.1.325 against a local production build: it adds the
+// server, which connects and lists its tools.
 export function mcpSnippet(name: string, origin: string): string {
   return `claude mcp add --transport http ${name} ${origin}${MCP_PATH}`;
 }
