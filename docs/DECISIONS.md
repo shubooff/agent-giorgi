@@ -10,7 +10,7 @@ Each heading is `D-NNN · date · status · who decided`.
 
 ## Index
 
-`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics), D-024 and D-034 by D-036 (Copilot on task pull requests), D-057 and D-058 by D-059 (the review fixes of batch b-12), D-042 by D-060 (a quiet card's look), D-045 by D-062 (how the board recedes behind the open drawer), D-059 by D-063 (a contrast waiver's use), D-057 and D-059 by D-066 (the contact send target).
+`Supersedes` names what an entry replaces, usually a section of `docs/research/00-original-spec.md` (written `spec §N`). **Wholly superseded:** D-017 by D-023; D-002, D-012, D-020 and D-026 by D-027. **Amended in part:** D-004 by D-019 (which four checks), D-006 and D-007 by D-018 (how contact runs on the live path), D-010 by D-026 (the camera is a second exception to CSS and WAAPI), D-012 by D-026 (pan and zoom now exist), D-020 by D-026 (the single scaled layer is the camera's layer), D-001 by D-027 and D-028 (run state, not graph state; new events), D-003 by D-027 and D-029 (answer cards), D-006 and D-018 by D-029 (`draft_contact`), D-010 by D-027 (no camera exception), D-013 by D-031 (the ask box with live mode off), D-021 and D-022 by D-032 (named states, new boards), D-025 by D-034 (batch mechanics), D-024 and D-034 by D-036 (Copilot on task pull requests), D-057 and D-058 by D-059 (the review fixes of batch b-12), D-042 by D-060 (a quiet card's look), D-045 by D-062 (how the board recedes behind the open drawer), D-059 by D-063 (a contrast waiver's use), D-057 and D-059 by D-066 (the contact send target), D-071 by D-073 (the byte budget in CI).
 
 `docs/research/00-original-spec.md`, which the early entries cite as `spec §N`, was removed from the tree by D-033; it is in the history at commit `e371530`.
 
@@ -87,6 +87,7 @@ Each heading is `D-NNN · date · status · who decided`.
 | D-070 | W-3's off-board choices: the top bar links `/resume` though no board draws it (a `presence` waiver on every top-bar board; after the spacer, on a phone the second row right after the run state); the Open Graph image reads the tokens from the generated `tokens.css` and draws them at 2x; `metadataBase` only from `NEXT_PUBLIC_SITE_ORIGIN`; `https://schema.org` joins rule 5's URL list; the page's words are `ui.top.resume` and `ui.resume` | amends spec 00 rule 5's list; spec 01 §1 (UiSchema); spec 05 §3, §4, §5 and §7; spec 07 §3.1 | — |
 | D-071 | The performance budgets (W-4): lab mobile LCP ≤ 2.0 s and CLS ≤ 0.05, the JavaScript of `/` ≤ 760,000 bytes uncompressed and ≤ 240,000 transferred, checked by `node scripts/perf-budget.mjs` at the milestone level | amends ARCHITECTURE §10 and spec 09 §2; adds spec 09 §9 | — |
 | D-072 | The gate's check row fits its chips by narrowing its gaps down to `space-2`, never by squeezing a chip (#213); where even that does not fit (a refusal at 820, some off-board widths) it clips, and #242 asks the owner for a layout | amends spec 07 §3.4 and spec 08 §5.1's hinting note | — |
+| D-073 | CI's `browser` job checks D-071's byte budget per push: `node scripts/perf-budget.mjs`, the byte form with no arguments, over its unflagged build, after `check:routes` and before `test:e2e` replaces `.next/` (#239); LCP, CLS and the transferred bytes stay at the milestone level | amends D-071 item 4; spec 09 §2 and §9; spec 10 §4 | — |
 
 ---
 
@@ -1295,3 +1296,15 @@ Known limits: a chunk a dynamic import loads after the document is not in the `.
 Why: the issue's first question (give the row room, or clip) is answered by giving it room only where it has none, which leaves every board as drawn; the second (match the board's chips) by making the page's chips as rigid as the board's. Both use the design's own values and tokens; nothing new is drawn.
 
 Known limits: Windows and other hinting have not been measured; the formula follows whatever advance the browser reports for `ch`, and a label in a face without a monospaced advance would be measured wrong (the config's labels are ASCII in Geist Mono). Safari and Firefox have not run.
+
+## D-073 · 2026-12-05 · Accepted · Claude (delegated by the owner)
+
+**The byte form of D-071's budget runs per push in CI's `browser` job (#239). Amends D-071 item 4, which said it was not in CI and named the step that would put it there; spec 09 §2 and §9 and spec 10 §4 change with it. Supersedes nothing else.**
+
+`browser` runs `node scripts/perf-budget.mjs` with no arguments over its unflagged `pnpm build`, after `check:routes` and before `test:e2e` replaces `.next/` with the flagged build: the uncompressed JavaScript of `/` against 760,000 bytes, read from the runner's build, with no second build, no Lighthouse and no network. It runs after a red `check:routes` but not after a failed build (`!cancelled()`, the setup's `app` output and the build step's success), and `.github/check-workflows.rb` holds its position, its exact `run` and its exact gate. LCP, CLS and the transferred bytes need a deployment and stay where D-071 put them: the deep pass, and a pull request that adds client code runs the byte form and reports it.
+
+- Verified: run 47554073870 on pull request #247 (head `277acf9`, 2026-12-05): the step took about a second and printed 721,433 bytes uncompressed, the figure of the same commit built on macOS. See `docs/log/2026-12-05-239-byte-budget-ci.md` and spec 10 §10.
+
+Why: the byte form takes under a second on a build the job already makes, so checking it per push costs nothing and catches a client-side regression in the pull request that causes it instead of at the next deep pass.
+
+Known limits: a chunk a dynamic import loads after the document is still not counted (D-071's limit). A failed build or a red `check:routes` on the runner has not happened yet; the step's behaviour there follows from its gate.
