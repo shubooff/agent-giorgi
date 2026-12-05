@@ -80,9 +80,29 @@ describe("citedIds", () => {
     expect(citedIds("[role-x] and again [role-x]")).toEqual(["role-x"]);
   });
 
+  // Correctness 4 of the review of batch b-19: a markdown link's text and a checkbox were read as
+  // citations, so an honest answer failed grounding. Only a content id, `<kind>-<slug>` with one of
+  // the five kinds, and not a link's text, is a citation.
+  it("does not read a markdown link, a checkbox or a bracketed word as a citation", () => {
+    expect(citedIds("See [the docs](https://example.com) and [project-a](https://x.dev).")).toEqual(
+      [],
+    );
+    expect(citedIds("- [x] done\n- [ ] open\n[note] [todo-list] [a1]")).toEqual([]);
+    expect(
+      citedIds("[principle-a] [skill-b] [project-c] [role-d] [lab-e] [project-f] (link)"),
+    ).toEqual(["principle-a", "skill-b", "project-c", "role-d", "lab-e", "project-f"]);
+  });
+
+  it("an answer with a link and a checkbox beside its citation is grounded", () => {
+    const result = evaluate(
+      input({ text: `Led [${ROLE_ID}]. More at [his site](https://example.com). [x] checked.` }),
+    );
+    expect(named(result.checks, "grounding").pass).toBe(true);
+  });
+
   it("does not read a bracketed word longer than an id can be", () => {
-    expect(citedIds(`[${"a".repeat(65)}]`)).toEqual([]);
-    expect(citedIds(`[${"a".repeat(64)}]`)).toEqual(["a".repeat(64)]);
+    expect(citedIds(`[project-${"a".repeat(57)}]`)).toEqual([]);
+    expect(citedIds(`[project-${"a".repeat(56)}]`)).toEqual([`project-${"a".repeat(56)}`]);
   });
 });
 
