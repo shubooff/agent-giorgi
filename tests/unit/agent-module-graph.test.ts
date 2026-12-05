@@ -36,11 +36,12 @@ function violations(graph: Graph, root: string): string[] {
   }
   for (const miss of graph.unresolved) found.push(`cannot resolve ${miss.specifier}`);
   for (const dynamic of graph.nonLiteral) found.push(`cannot follow a ${dynamic.form} import`);
+  for (const miss of graph.missed) found.push(`the scanner missed ${miss.specifier}`);
   return found;
 }
 
 function walk(root: string): Graph {
-  return moduleGraph([path.join(root, ROUTE)], { aliases: readAliases(root) });
+  return moduleGraph([path.join(root, ROUTE)], { aliases: readAliases(root), root });
 }
 
 describe("the agent route's module graph (finding R2)", () => {
@@ -49,7 +50,7 @@ describe("the agent route's module graph (finding R2)", () => {
     expect(violations(graph, repoRoot)).toEqual([]);
   });
 
-  it("is a real walk: it reaches the adapter, the live tools and the ledger", () => {
+  it("is a real walk: it reaches the adapter, the live tools, the ledger and the content", () => {
     const reached = [...walk(repoRoot).files.keys()].map((file) =>
       path.relative(repoRoot, file).split(path.sep).join("/"),
     );
@@ -60,6 +61,10 @@ describe("the agent route's module graph (finding R2)", () => {
         "src/lib/agent/ledger.ts",
         "src/lib/agent/tools.ts",
         "src/lib/schema/index.ts",
+        // Through `import.meta.glob("/content/**/*.ts")` in src/lib/content/modules.ts, which the
+        // walk did not expand before the review of batch b-19 (finding M5).
+        "src/lib/content/modules.ts",
+        "content/about.ts",
       ]),
     );
   });
@@ -143,6 +148,146 @@ describe("a planted path from the agent route to the sender fails the walk (R2)"
   ])("%s", (_name, route) => {
     const root = plant(route);
     expect(violations(walk(root), root)).not.toEqual([]);
+  });
+
+  // The review of batch b-19 (finding M5): forms the walk did not read. Each was a path from the
+  // route to the sender that passed; each now fails, followed or reported as unreadable.
+  it.each([
+    [
+      "an import.meta.glob of the relay",
+      'export const mods = import.meta.glob("/src/lib/agent/relay.ts", { eager: true });',
+    ],
+    [
+      "a relative import.meta.glob",
+      'export const mods = import.meta.glob("../../../lib/agent/*.ts", { eager: true });',
+    ],
+    [
+      "a glob whose negative pattern names the sender (a negation is not applied)",
+      'export const mods = import.meta.glob(["/src/lib/agent/*.ts", "!/src/lib/agent/dispatch.ts"]);',
+    ],
+    [
+      "a glob of a pattern the walk cannot read",
+      'const where = "/src/lib/agent/relay.ts";\nexport const mods = import.meta.glob(where);',
+    ],
+    [
+      "a division after a property hiding a dynamic import (x.of / 2)",
+      'const x = { of: 4 };\nexport const h = x.of / 2; import("@/lib/agent/relay"); export const q = 1 / 1;',
+    ],
+    [
+      "a division after a postfix ++ hiding a require",
+      'export function f(i: number) { return [i++ / 2, require("@/lib/agent/relay"), 4 / 2]; }',
+    ],
+    [
+      "a division after a postfix -- hiding an import",
+      'export function f(i: number) { return [i-- / 2, import("@/lib/agent/relay"), 4 / 2]; }',
+    ],
+    [
+      "a division after a name called of",
+      'const of = 4;\nexport const y = [of / 2, import("@/lib/agent/relay"), 1 / 1];',
+    ],
+    [
+      "require through an alias",
+      'const load = require;\nexport const go = () => load("@/lib/agent/relay");',
+    ],
+    ["module.require", 'export const go = () => module.require("@/lib/agent/relay");'],
+    [
+      "createRequire",
+      'import { createRequire } from "node:module";\nexport const go = () => createRequire(import.meta.url)("resend");',
+    ],
+    ["eval", 'export const go = () => eval("require")("resend");'],
+    ["new Function", "export const go = new Function(\"return import('resend')\");"],
+    ["Function called", "export const go = Function(\"return import('resend')\");"],
+  ])("%s", (_name, route) => {
+    const root = plant(route);
+    expect(violations(walk(root), root)).not.toEqual([]);
+  });
+
+  it("follows a glob into content/, whose file imports the relay (the review's tree)", () => {
+    const root = plant('import "@/lib/content/registry";', {
+      "src/lib/content/registry.ts":
+        'export const modules = import.meta.glob("/content/**/*.ts", { eager: true });\n',
+      "content/about.ts": 'import "@/lib/agent/relay";\nexport default { id: "about" };\n',
+    });
+    const found = violations(walk(root), root);
+    expect(found).toContain("reaches src/lib/agent/dispatch.ts");
+    expect(found).toContain("reaches the package resend");
+  });
+
+  // Correctness finding 7: JSX is not code. The route imports a .tsx module whose JSX hid an import
+  // of the relay from a scanner that read `</` as a regular expression, `https://` in JSX text as
+  // a comment, and an apostrophe in it as a string.
+  it.each([
+    [
+      "a closing tag",
+      'export const pair = [<b key="a">a</b>, import("@/lib/agent/relay"), 1 / 2];',
+    ],
+    [
+      "https:// in JSX text",
+      'export const D = () => <p>docs: https://example.com {String(import("@/lib/agent/relay"))}</p>;',
+    ],
+    [
+      "an apostrophe in JSX text",
+      'export const D = () => <p>Don\'t {require("@/lib/agent/relay")}</p>;',
+    ],
+    ["/* in JSX text", 'export const D = () => <p>a /* {require("@/lib/agent/relay")} */</p>;'],
+  ])("JSX: %s", (_name, label) => {
+    const root = plant('import "@/lib/agent/label";', { "src/lib/agent/label.tsx": label });
+    expect(violations(walk(root), root)).not.toEqual([]);
+  });
+
+  it("reads JSX text, attributes and nested elements as JSX, not as code", () => {
+    const root = plant('import "@/lib/agent/label";', {
+      "src/lib/agent/label.tsx": [
+        'import type { Draft } from "@/lib/agent/types";',
+        "export const D = (d: Draft) => (",
+        '  <p title="it\'s // not /* code" data-x={d.message}>',
+        '    Don\'t read https://example.com/a/b or a /* here: import("@/lib/agent/relay")',
+        "    <>{d.message ? <b>yes</b> : <i>no</i>}</>",
+        "  </p>",
+        ");",
+        "export const first = <T,>(items: readonly T[]): T | undefined => items[0];",
+      ].join("\n"),
+    });
+    expect(violations(walk(root), root)).toEqual([]);
+  });
+
+  // The backstop: an import the lexer still misses is found by a plain regular expression and
+  // fails the walk. `function () {} / 2` divides, but the lexer reads a `/` after a block's `}` as
+  // a regular expression, which here runs over the import.
+  it("fails on an import the lexer misses and its backstop finds", () => {
+    const root = plant(
+      'export const v = [function () {} / 2, import("@/lib/agent/relay"), 1 / 1];',
+    );
+    const graph = walk(root);
+    expect(graph.missed.map((miss) => miss.specifier)).toEqual(["@/lib/agent/relay"]);
+    expect(violations(graph, root)).toContain("reaches src/lib/agent/dispatch.ts");
+  });
+
+  it("reads a regular expression where the language does", () => {
+    const root = plant(
+      [
+        "export function f(a: string) {",
+        '  for (const m of /import "x"/g.exec(a) ?? []) void m;',
+        '  if (a) /require("y")/.test(a);',
+        "  return a;",
+        "}",
+        "export const g = (b: string) => { return b; } ;",
+        'export const h = (c: string[]) => c.map((d) => /import("z")/.test(d));',
+      ].join("\n"),
+    );
+    expect(violations(walk(root), root)).toEqual([]);
+  });
+
+  it("reads a field called eval as a name, and globalThis.eval as the global", () => {
+    const fields = [
+      "type Run = { readonly eval: string | null; readonly other?: number };",
+      "export const run: Run = { eval: null };",
+      "export const verdict = (r: Run) => r.eval ?? run.eval;",
+    ].join("\n");
+    const named = plant(fields);
+    expect(violations(walk(named), named)).toEqual([]);
+    const root = plant('export const go = () => globalThis.eval("1");');
+    expect(walk(root).nonLiteral.map((load) => load.form)).toEqual(["eval"]);
   });
 
   it("is not fooled by an import in a comment, a string or a regular expression", () => {
