@@ -196,10 +196,15 @@
     color: var(--color-text-muted);
   }
   .gate__checks {
+    --check-gap: var(--space-4);
+    --check-box: 6px;
+    --check-box-gap: 6px;
     flex: 1;
     display: flex;
     justify-content: center;
-    gap: 16px;
+    gap: var(--check-gap);
+    /* The chips' margins below read this list's width (D-072). */
+    container: gate-checks / inline-size;
     white-space: nowrap;
     overflow: hidden;
     font-family: var(--type-mono-telemetry-font-family);
@@ -209,17 +214,38 @@
     color: var(--color-text-faint);
   }
   .gate__checks li {
+    /* A chip is never narrower than its words, as on the boards (#213): the global reset's
+       `min-width: 0` would let the row squeeze it and its text run into the gap. */
+    flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--check-box-gap);
     transition: color var(--duration-status) var(--ease-standard);
+  }
+  /* Where the chips at the board's 16px gaps are wider than the row, each gap narrows by its share
+     of the difference, down to `space-2`, so the row fits instead of clipping both ends; where
+     they fit, the margin is 0 and the row is the board's (D-072). The labels are monospaced, so
+     their width is their characters in `ch` (`--check-chars`, from the config), at whatever advance
+     the platform gives a glyph: 6.6px unhinted, 7px where Chromium hints on Linux. */
+  .gate__checks li + li {
+    margin-inline-start: clamp(
+      var(--space-2) - var(--check-gap),
+      (
+          100cqi - var(--check-chars) * 1ch - var(--check-count) *
+            (var(--check-box) + 2 * var(--border-hairline) + var(--check-box-gap)) -
+            (var(--check-count) - 1) * var(--check-gap)
+        ) /
+        (var(--check-count) - 1),
+      0px
+    );
   }
   .gate__checks li::before {
     /* The board's mark is 6px inside its hairline border, 8px across. */
     content: "";
+    flex: none;
     box-sizing: content-box;
-    width: 6px;
-    height: 6px;
+    width: var(--check-box);
+    height: var(--check-box);
     border-radius: 2px;
     border: var(--border-hairline) solid var(--color-border-active);
     transition:

@@ -1277,3 +1277,18 @@ Known limits: a link preview of the image on a real deployment is not checked he
 Why: a budget nobody can re-measure the same way is a number in a log. Measuring the uncompressed bytes makes the local build and the deployment agree, so the cheap check and the deep pass's check are the same budget.
 
 Known limits: a chunk a dynamic import loads after the document is not in the `.next/` count (Lighthouse's count includes it; none existed on 2026-12-05). The preview deployment is behind Vercel Authentication, so the lab figures came from the production alias, as U-14's did. Lab numbers on one machine; no field data.
+
+## D-072 · 2026-12-05 · Accepted · Claude (delegated by the owner)
+
+**The gate's check row fits its chips by narrowing its gaps, never by squeezing a chip (#213). Settled under the owner's standing rule (D-037, D-040), as #213's two questions asked. Amends spec 07 section 3.4 and spec 08 section 5.1's note on font hinting; supersedes nothing.**
+
+1. **A chip is never narrower than its mark and its words**, as the boards draw it (`flex: none`). The global reset's `min-width: 0` had let the row squeeze the chips, and with them each 8 px mark: by up to 0.6 px on macOS and 5.5 px on Linux, where Chromium hints 11 px Geist Mono to 7 px a character (6.6 px unhinted).
+2. **Where the chips at the board's 16 px gaps (`space-4`) are wider than the row, each gap narrows by its share of the difference, down to `space-2`**; where they fit, the row is the board's. At 820 the row is 340 px while a pass is shown and the chips need 341.6 px unhinted, so the gaps become 15.5 px and every chip lies within the suite's 1 px of its board box; hinted, they need 356 px and the gaps become 10.7 px. The row learns how wide the chips are from the config: `checkRowStyle()` sets the check count and the labels' characters as two custom properties, and since the labels are monospaced their width is that many `ch` at whatever advance the platform gives a glyph (measured: 36 `ch` is 237.6 px unhinted and 252 px hinted on Linux, exactly the labels' widths). The floor, `space-2`, keeps the gap between two chips wider than the 6 px between a mark and its word, so a chip still reads as one.
+3. **A refusal at 820 does not fit even at the floor**, on either platform: its verdict (`refused · personal-data` is 174.4 px) leaves the row 268 to 315 px. The row clips at both ends there, as the boards clip an overflowing row. That needs a layout the design does not have, so it is the owner's: #242.
+
+- The design suite keeps `--font-render-hinting=none` (#207): the boards overflow the row by 1.6 px unhinted and 16 px hinted, so with hinting on the page, which now fits, would differ from them by design. `tests/e2e/gate-row.spec.ts` runs without the flag and measures the row, its chips' boxes, marks and gaps at 1440 and 820 in every state a board draws, so CI's Linux runner measures it hinted.
+- At 390 the chips keep their width inside the list's 1 px clip, so the manifest's hidden list for the gate names the chips beside the list.
+
+Why: the issue's first question (give the row room, or clip) is answered by giving it room only where it has none, which leaves every board as drawn; the second (match the board's chips) by making the page's chips as rigid as the board's. Both use the design's own values and tokens; nothing new is drawn.
+
+Known limits: Windows and other hinting have not been measured; the formula follows whatever advance the browser reports for `ch`, and a label in a face without a monospaced advance would be measured wrong (the config's labels are ASCII in Geist Mono). Safari and Firefox have not run.

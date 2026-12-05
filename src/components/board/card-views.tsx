@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { ErrorIcon } from "@/components/shell/ErrorIcon";
 import { Mark } from "@/components/shell/Mark";
 import { TypedText } from "./TypedText";
@@ -24,6 +24,22 @@ import type {
 // The gate's label and checks only: its injection phrases and topic keywords stay on the server.
 export type GateConfig = Pick<AgentConfig["gate"], "label" | "checks">;
 
+type CheckRowStyle = CSSProperties & {
+  readonly "--check-count": number;
+  readonly "--check-chars": number;
+};
+
+// The check row's two counts, from the config, for board.css to work out how wide the row is at
+// the board's gaps: the labels are set in a monospaced face, so their width is their characters in
+// `ch`, whatever the platform rounds a glyph to. Where the row is narrower than that, its gaps
+// narrow by the difference instead of the chips being squeezed or clipped (#213, D-072).
+export function checkRowStyle(checks: GateConfig["checks"]): CheckRowStyle {
+  return {
+    "--check-count": checks.length,
+    "--check-chars": checks.reduce((sum, check) => sum + [...check.label].length, 0),
+  };
+}
+
 export function GateView(props: { readonly gate: GateConfig; readonly view: GateCard }): ReactNode {
   const { gate, view } = props;
   const pass = (name: string): "true" | "false" | undefined => {
@@ -40,7 +56,7 @@ export function GateView(props: { readonly gate: GateConfig; readonly view: Gate
     >
       <span className="gate__post" aria-hidden="true" />
       <b className="type-mono-badge">{gate.label}</b>
-      <ol className="gate__checks">
+      <ol className="gate__checks" style={checkRowStyle(gate.checks)}>
         {gate.checks.map((check) => (
           <li key={check.name} data-check={check.name} data-pass={pass(check.name)}>
             {check.label}

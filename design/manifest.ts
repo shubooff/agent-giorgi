@@ -380,9 +380,9 @@ const TEXT_FROM_RUN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>
 const HIDDEN: Readonly<Partial<Record<RegionName, readonly RegionNote[]>>> = {
   gate: [
     {
-      selector: "ol.gate__checks",
+      selector: "ol.gate__checks, ol.gate__checks > li",
       reason:
-        "at 390 the page takes the checks out of the layout and keeps them in the accessible tree (spec 02 section 3.4); the phone boards hide them",
+        "at 390 the page takes the checks out of the layout and keeps them in the accessible tree (spec 02 section 3.4); the phone boards hide them. The chips keep their width there (#213), so each lies clipped outside the list's 1px box",
     },
   ],
   timeline: [
