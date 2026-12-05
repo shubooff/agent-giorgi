@@ -16,7 +16,8 @@ Branch `195-design-suite-hang`, from `batch/b-18` at `7333268`.
 - **browser test:** `corepack pnpm test:design --build --port 3471 --boards-port 4471` on this branch: 219 passed in 58.7 s (Playwright's figure; `test:design: 59.1 s`), against a flagged local production build, Chromium 1440, 820 and 390.
 - **Reproduction under load, browser test: not reproduced.** I started `next start --port 3471` on the flagged build. A second Chromium (`@playwright/test`'s, six pages at 1440, 820 and 390) loaded the eight state routes with `networkidle` and took a full-page screenshot of each, for 150 s: 971 loads, 971 screenshots, 0 errors. Twelve `yes > /dev/null` processes ran on the 15-core machine. The suite on the same server passed: 219 passed in 1.0 minute (`test:design: 63.1 s`), and the slowest axe test took 1.7 s.
 - **read only:** Playwright 1.65.1's timeout and teardown code (`TimeoutManager`, `runTest`'s after-hooks and worker cleanup, `_setupArtifacts`), and `pmset -g log` for 2026-12-04 22:15 to 23:28.
-- `corepack pnpm check` and `check:rules`: see the pull request.
+- **unit test:** `corepack pnpm check` (lint, format, type-check, 821 unit tests in 40 files) and `check:rules` pass on `594a287`, this branch merged with `batch/b-18` at `5287245`. The first `check` of the session, before the merge, failed one unit test with Vitest's "Test timed out in 5000ms"; I did not keep its name. Two later runs passed 821 of 821. The machine slept repeatedly that night, so a sleep may explain that failure too, but I did not check it.
+- **browser test:** `corepack pnpm test:design --build --port 3471 --boards-port 4471` on `594a287`: 219 passed in 58.7 s (`test:design: 58.9 s`).
 
 **Not verified**
 
