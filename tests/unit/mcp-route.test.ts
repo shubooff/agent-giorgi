@@ -155,9 +155,9 @@ describe("POST /api/mcp (spec 05 section 1)", () => {
   // Spec 05 section 1 and D-069 item 5: every answer, the 405 included, is `no-store` and `nosniff`.
   // A method the route does not export gets Next.js's bare 405, with neither header (the review of
   // batch b-21, correctness 4), so the route exports one for each.
-  it("refuses PUT, DELETE and PATCH with a 405 that is no-store and nosniff", async () => {
+  it("refuses PUT, DELETE, PATCH and OPTIONS with a 405 that is no-store and nosniff", async () => {
     const handlers: Record<string, unknown> = route;
-    for (const method of ["PUT", "DELETE", "PATCH"]) {
+    for (const method of ["PUT", "DELETE", "PATCH", "OPTIONS"]) {
       const handler = handlers[method];
       expect(typeof handler, method).toBe("function");
       if (typeof handler !== "function") continue;
