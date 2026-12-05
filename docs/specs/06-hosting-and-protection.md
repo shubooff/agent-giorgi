@@ -17,7 +17,7 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 
 | Name | Where it is set | Required when | What it does |
 |---|---|---|---|
-| `LIVE_AGENT` | Vercel (all), `.env.local` | always; defaults to `off` | `on` or `off`. `off` makes `/api/agent` answer 503 `live-off` before reading the body (D-013). Production stays `off` until Y-4. Until Y-1, `on` is refused on any Vercel deployment as well (spec 04 §2) |
+| `LIVE_AGENT` | Vercel (all), `.env.local` | always; defaults to `off` | `on` or `off`. `off` makes `/api/agent` answer 503 `live-off` before reading the body (D-013). Production stays `off` until Y-4. Until Y-1, `on` is refused everywhere but a local `next dev` as well (spec 04 §2, D-065) |
 | `ANTHROPIC_API_KEY` | `.env.local` only, until Y-4 | when `LIVE_AGENT=on` | the model key, used for recording traces locally. Never in a deployment before Y-4 |
 | `CONTACT_TO` | Vercel (preview, production), `.env.local` | where mail is sent | the fixed recipient, an e-mail address (`z.email()`), the only place a recipient comes from (D-006). Absent: `/api/contact` answers "contact is not configured" |
 | `RESEND_API_KEY` | Vercel (preview, production), `.env.local` | never; absent means the labelled mock | the mail provider key (D-015) |
@@ -25,7 +25,8 @@ Hobby plan facts were read from Vercel's documentation on 2026-11-28 and are rep
 | `LIVE_DAILY_TOKEN_BUDGET` | Vercel (production) | from Y-1 | output tokens a day across all visitors, after which live mode rests |
 | `NEXT_PUBLIC_SITE_ORIGIN` | Vercel (all), `.env.local`, `pnpm test:e2e` (its test server's origin unless set) | always on a deployment | the absolute origin the MCP tab and the metadata print (spec 05). No fallback: a wrong origin in a copyable MCP snippet is worse than a refusal to start. The MCP tab reads it through `siteOrigin()`, which does not demand it, because the build step takes no environment (here and in CI): the value is trimmed first; absent, blank or whitespace only, the tab prints no command and says so; set but not an http(s) URL once trimmed, the build fails (D-052, #193). `publicEnv` still demands it on its first read |
 | `NEXT_PUBLIC_E2E` | test runs only | never | `1` enables the test-only routes, `/?state=<name>&pause=<index\|last>` and `/e2e/states` (D-032). Never set on a preview or production deployment. Without it `/e2e/states` is built and answers 404, and `pnpm check:routes` asserts that, that the flag is not inlined as on, and that none of the test pages' text reaches `.next/static/` (rule 19) |
-| `VERCEL_ENV`, `VERCEL_URL` | Vercel, automatically | never | read here and only here; `VERCEL_ENV` drives the deployed guard of spec 04 §2 |
+| `VERCEL_ENV`, `VERCEL_URL`, `VERCEL` | Vercel, automatically | never | read here and only here; `VERCEL` and `VERCEL_ENV` drive the deployed guard of spec 04 §2: either one set means "not local", and a live run is refused (D-065) |
+| `NODE_ENV` | Next.js, automatically (`development` under `next dev`, `production` under `next build` and `next start`) | never | read here and only here; a live run needs `development` (spec 04 §2, D-065) |
 | `CLAUDE_CODE_OAUTH_TOKEN` | GitHub repository secret | for the review workflow | read by Actions, never by the app; not in `src/env.ts` (spec 10) |
 
 Removed from the old table: `GITHUB_TOKEN`, because there is no GitHub tool (D-029), and `NEXT_PUBLIC_RUNTIME_LABEL`, because the v18 top bar shows the version tag (D-035) and no runtime label. The version is not an environment variable: the build writes `src/lib/version.ts` from `git describe --tags --abbrev=0`, fetching tags first on Vercel's shallow clone, and writes `untagged` if that fails.

@@ -1,12 +1,15 @@
 import { isStepCount, streamText, type TextStreamPart, type ToolSet } from "ai";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { createEvaluate } from "../../src/lib/agent/evaluator";
 import { createRunLedger } from "../../src/lib/agent/ledger";
 import {
   type AdapterStreamPart,
   cappedInput,
   createEmitter,
+  type Evaluate,
   finishReasonOf,
   INPUT_REFUSED,
+  ONE_DRAFT,
   runAdapter,
   safeErrorMessage,
   splitText,
@@ -21,7 +24,10 @@ import { scriptedModel, textStep, toolStep, usage } from "./helpers/mock-model";
 // the parts are the SDK's own, the durations come from the real ledger, and nothing reaches a
 // network.
 
-async function live(steps: Parameters<typeof scriptedModel>[0]): Promise<AgentEvent[]> {
+async function live(
+  steps: Parameters<typeof scriptedModel>[0],
+  evaluate?: Evaluate,
+): Promise<AgentEvent[]> {
   const events: AgentEvent[] = [];
   const emitter = createEmitter({ write: (event) => events.push(event), log: () => {} });
   const ledger = createRunLedger();
@@ -40,6 +46,7 @@ async function live(steps: Parameters<typeof scriptedModel>[0]): Promise<AgentEv
     ledger,
     offered: new Set(Object.keys(tools)),
     log: () => {},
+    ...(evaluate === undefined ? {} : { evaluate }),
   });
   return events;
 }
@@ -146,6 +153,34 @@ describe("live-adapter: the SDK's parts", () => {
     });
   });
 
+  it("raises one approval per run: a second draft_contact is a tool-error (correctness 9)", async () => {
+    const events = await live(
+      [
+        toolStep([
+          { id: "d1", tool: "draft_contact", input: { intent: "role" } },
+          { id: "d2", tool: "draft_contact", input: { intent: "question" } },
+        ]),
+        textStep(["A draft is ready for you to review."]),
+      ],
+      createEvaluate({ maxSteps: 4, maxOutputTokens: 1200 }),
+    );
+    expect(events.filter((e) => e.type === "approval-request")).toEqual([
+      expect.objectContaining({ callId: "d1" }),
+    ]);
+    expect(events.filter((e) => e.type === "block")).toHaveLength(1);
+    expect(events.find((e) => e.type === "tool-error")).toMatchObject({
+      callId: "d2",
+      tool: "draft_contact",
+      message: ONE_DRAFT,
+    });
+    const result = events.find((e) => e.type === "eval-result");
+    const toolUse =
+      result?.type === "eval-result"
+        ? result.checks.find((one) => one.name === "tool-use")
+        : undefined;
+    expect(toolUse).toMatchObject({ pass: true, detail: "a draft awaits a person · 1 tool error" });
+  });
+
   it("maps an input the tool refuses to a tool-error on that call", async () => {
     const events = await live([
       toolStep([{ id: "bad", tool: "get_skills", input: { area: 42 } }]),
@@ -157,6 +192,26 @@ describe("live-adapter: the SDK's parts", () => {
       message: INPUT_REFUSED,
       durationMs: 0,
     });
+  });
+
+  it("counts a call the SDK refused in the evaluator's tool-use detail (correctness 6)", async () => {
+    const events = await live(
+      [
+        toolStep([
+          { id: "ok", tool: "get_projects", input: {} },
+          { id: "bad", tool: "get_skills", input: { area: 42 } },
+        ]),
+        textStep(["Nothing to show."]),
+      ],
+      createEvaluate({ maxSteps: 4, maxOutputTokens: 1200 }),
+    );
+    expect(events.filter((e) => e.type === "tool-error")).toHaveLength(1);
+    const result = events.find((e) => e.type === "eval-result");
+    const toolUse =
+      result?.type === "eval-result"
+        ? result.checks.find((one) => one.name === "tool-use")
+        : undefined;
+    expect(toolUse).toMatchObject({ pass: true, detail: "1 tool result · 1 tool error" });
   });
 
   it("emits nothing for a tool that does not exist, and the run goes on", async () => {

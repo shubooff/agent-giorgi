@@ -15,7 +15,7 @@ Relies on: **D-001** with **D-028** (one union; gate, context and step events), 
 - Finish reasons: `stop`, `length`, `content-filter`, `tool-calls`, `error`, `other`.
 - On the result object, `result.usage` is now the total across steps and `result.totalUsage` is deprecated; the `finish` **part's** field is still named `totalUsage`. This spec reads the parts only.
 
-**Confirmed by S-1 against the installed packages** (`ai` 7.1.0 and `@ai-sdk/anthropic` 4.0.114, pinned exactly, read in their `.d.ts` on 2026-12-05): the `tool-error` part's field is `error`; the call form is `createAnthropic({ apiKey })(modelId)`; `streamText`'s `system` is deprecated in favour of `instructions`, which the route uses; `FinishReason` also has `interrupted`, which the adapter maps to `other`; a `tool-result` part may be `preliminary`, and the adapter reads only the final one. `ai/test` exports `MockLanguageModelV4` and `ai` exports `simulateReadableStream`, which the tests script the model with. **Still not verified:** the Resend client's method name (S-5).
+**Confirmed by S-1 against the installed packages** (`ai` 7.1.0 and `@ai-sdk/anthropic` 4.0.114, pinned exactly, read in their `.d.ts` on 2026-12-05): the `tool-error` part's field is `error`; the call form is `createAnthropic({ apiKey })(modelId)`, and without a `baseURL` the provider reads `ANTHROPIC_BASE_URL` from `process.env` (default `https://api.anthropic.com/v1`), so `liveModel()` in `src/lib/agent/provider.ts` passes that default explicitly (D-065, security M4); `streamText`'s `system` is deprecated in favour of `instructions`, which the route uses; `FinishReason` also has `interrupted`, which the adapter maps to `other`; a `tool-result` part may be `preliminary`, and the adapter reads only the final one. `ai/test` exports `MockLanguageModelV4` and `ai` exports `simulateReadableStream`, which the tests script the model with. **Still not verified:** the Resend client's method name (S-5).
 
 This spec uses **no** AI SDK UI package: no `@ai-sdk/react`, no `useChat`, no `toUIMessageStream`, and no `toolApproval` (D-018). The response is a stream of `AgentEvent`s and nothing else.
 
@@ -24,7 +24,8 @@ This spec uses **no** AI SDK UI package: no `@ai-sdk/react`, no `useChat`, no `t
 ```
 POST /api/agent   body { prompt }
   │ LIVE_AGENT === 'on' ?           no → 503 live-off           (D-013)
-  │ deployed without limits ?       yes → 503 live-off          (S-1, until Y-1)
+  │ local `next dev` ?              no → 503 live-off           (D-065, until Y-1)
+  │ loopback, same-origin, JSON ?   no → 403 / 415 bad-request  (D-065)
   │ no model key ?                  yes → 503 live-off
   │ AgentRequestSchema (strict)     no → 400
   │ checkLimits()                   (milestone Y, spec 06 §5)
@@ -47,14 +48,16 @@ One request, one run, one reader of the stream. Everything that emits an event r
 `src/app/api/agent/route.ts`, `export const runtime = 'nodejs'`, `export const maxDuration = 60`.
 
 1. **The switch.** `env.LIVE_AGENT` is `'on'` or `'off'`. When it is `'off'` the handler returns 503 with `{ error: 'live-off' }` before it reads the body, so production pays one comparison (D-013). A missing `CONTACT_TO` must not change that answer (finding R4, section 11): the server schema makes the recipient optional, so the first read of `LIVE_AGENT` parses the table without it. A `CONTACT_TO` that is set but not an address still fails that first read, by spec 06 §1's design (one parse of the whole table); S-5 checks the recipient again where mail is sent (L5).
-2. **The deployed guard (S-1, D-064).** Until Y-1's limits exist, `LIVE_AGENT=on` on a Vercel deployment (`VERCEL_ENV` is `preview` or `production`) is also answered `live-off`. Live runs happen on the owner's machine, for recording, and nowhere else (finding R1). Without `ANTHROPIC_API_KEY` the answer is `live-off` too ("there is no model key"). All three come before the body is read.
-3. **The body.** `AgentRequestSchema`, strictly: `{ prompt }`, a string of at most 300 characters (spec 01 §1.8). There is no `messages`, no `queryId`, no approval and no resume (D-018). A body that fails is a 400 naming the field, not a truncation. **An empty or whitespace-only prompt is not a 400**: it becomes a run, and the gate's `length` check refuses it (section 7.2), so that check can fail on a real run (rule 24). A prompt over 300 characters cannot be a run, because `run-start` cannot carry it; the ask box's own limit keeps a visitor from sending one.
+2. **The deployed guard (S-1, D-064, made an allow-list by D-065).** Until Y-1's limits exist, `LIVE_AGENT=on` is answered `live-off` everywhere but a local development server: a live run needs `NODE_ENV` to be `development` (Next.js sets it under `next dev` only) and neither `VERCEL` nor `VERCEL_ENV` to be set (`isLocalDevelopment()` in `src/env.ts`). It fails closed: a Vercel deployment of any kind, with or without `VERCEL_ENV`, `next start` and any other host are refused. Live runs happen on the owner's machine, for recording, and nowhere else (finding R1; security M1 of the review of batch b-19). Without `ANTHROPIC_API_KEY` the answer is `live-off` too ("there is no model key"). All three come before the body is read.
+   **Then the request (D-065, security M2).** Still before the body is read, `checkLiveRequest()` (`src/lib/agent/request-guard.ts`) refuses, as a `bad-request` naming the field: a `Host` that is not loopback (`localhost`, `127.0.0.1` or `[::1]`, with or without a port; 403 `host`), an `Origin` other than the request's own (`http://` or `https://` and that host; 403 `origin`), a `Sec-Fetch-Site` other than `same-origin` or `none` (403 `sec-fetch-site`), and a `Content-Type` other than `application/json` (415 `content-type`), which a cross-site page cannot send without a preflight. `pnpm dev` listens on `127.0.0.1` only (`next dev --hostname 127.0.0.1`), so nothing on the local network reaches it.
+3. **The body.** It is read through `readCappedBody()` (`src/lib/agent/request-guard.ts`), never `request.json()`: at most `BODY_MAX_BYTES`, the largest valid body (300 characters each escaped as `\uXXXX`, plus 64 bytes), so a `Content-Length` past it is a 413 `bad-request` naming `body` before a byte is read, and a chunked body is cancelled the moment it passes it (D-065, security M3). Then `JSON.parse`, then `AgentRequestSchema`, strictly: `{ prompt }`, a string of at most 300 characters (spec 01 §1.8). There is no `messages`, no `queryId`, no approval and no resume (D-018). A body that fails is a 400 naming the field, not a truncation. **An empty or whitespace-only prompt is not a 400**: it becomes a run, and the gate's `length` check refuses it (section 7.2), so that check can fail on a real run (rule 24). A prompt over 300 characters cannot be a run, because `run-start` cannot carry it; the ask box's own limit keeps a visitor from sending one.
 4. **`run-start`**, then **the gate** (section 7), then, if it passed, **`context-ready`** with `promptChars` (the trimmed prompt's length) and `toolCount` (the number of tools given to the model, `registry.modelTools.length`). Cache reads are not known yet; they arrive per step on `step-finish` (section 3.2).
 5. **The call:**
 
 ```
 const result = streamText({
-  model: createAnthropic({ apiKey: env.ANTHROPIC_API_KEY })(config.model.id),
+  model: liveModel(env.ANTHROPIC_API_KEY, config.model.id),
+                    // createAnthropic({ apiKey, baseURL: 'https://api.anthropic.com/v1' })(id), D-065
   instructions: SYSTEM_PROMPT,                    // `system` is deprecated in ai 7.1
   prompt: trimmedPrompt,
   tools: liveTools(ledger),                       // section 4
@@ -65,13 +68,13 @@ const result = streamText({
 })
 ```
 
-**The response** is newline-delimited JSON, one `AgentEvent` per line, `Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`. The handler builds a `ReadableStream` whose `start` writes the pre-model events, then **awaits** `runAdapter` and closes the controller in `finally`. The await is load-bearing: the adapter writes `eval-result` and `run-finish` after the model's `finish` part, and a producer that closed without waiting would drop them silently (old ruling R11; section 12 names the test that fails without it). A refused gate writes `run-finish` and closes without calling `streamText` at all.
+**The response** is newline-delimited JSON, one `AgentEvent` per line, `Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`. Every response of the route, refusals included, also carries `X-Content-Type-Options: nosniff` (security L3 of the review of batch b-19). The handler builds a `ReadableStream` whose `start` writes the pre-model events, then **awaits** `runAdapter` and closes the controller in `finally`. The await is load-bearing: the adapter writes `eval-result` and `run-finish` after the model's `finish` part, and a producer that closed without waiting would drop them silently (old ruling R11; section 12 names the test that fails without it). A refused gate writes `run-finish` and closes without calling `streamText` at all.
 
 NDJSON rather than server-sent events: each line is one event, the client needs no event-name parsing, and the recorder writes a trace by collecting lines (section 9).
 
 **Cancel.** `request.signal` goes to `streamText`; a closed tab aborts the model call. The `abort` part emits nothing.
 
-**Errors.** Anything thrown becomes one `run-error` with a message safe to show: a 429 from the provider is "rate-limited", a 5xx "the provider is having trouble", a 401 "the model key is not accepted", anything else "the live run failed before it finished". The provider's own text is logged and never streamed (it can carry a request id or a fragment of the prompt).
+**Errors.** Anything thrown becomes one `run-error` with a message safe to show. The status is read from the error, or, once the SDK's retries gave up on a 429 or a 5xx, from the `RetryError`'s `lastError` (correctness 1 of the review of batch b-19; `statusOf()` in `src/lib/agent/errors.ts`): a 429 from the provider is "rate-limited", a 5xx "the provider is having trouble", a 401 "the model key is not accepted", anything else "the live run failed before it finished". The provider's own text is never streamed and never logged (it can carry a request id or a fragment of the prompt): an error object is never logged, only what `describeError()` in `src/lib/agent/log.ts` reads off it, its name, its HTTP status (from `lastError` after a retry) and the provider's request id, beside this project's own note (security L2 and correctness 2 of the review of batch b-19). An `APICallError` carries the system prompt and the visitor's question in `requestBodyValues`.
 
 ## 3. S-1 · The adapter
 
@@ -90,7 +93,7 @@ The handler and the adapter write through one emitter per run, created in the ha
 | `tool-input-start`, `-delta`, `-end` | — | the card reacts to the call, not to the model typing its arguments |
 | `tool-call` | `tool-call` | `callId` from `toolCallId`, `step` the open step, `tool` from `toolName`. A tool name that is not a `ToolName`, or not among the tools offered to the model (`get_lab` at launch), emits nothing, and neither does the SDK's own `tool-error` or `tool-result` for that call: they find no call. `input` as section 3.5 caps it |
 | `tool-result` (a read tool) | `tool-result`, then one `block` per card | `summary`, `itemCount` and `sourceIds` from `resultFacts`, `durationMs` from the ledger entry with this `toolCallId` (section 3.3); cards from `cardsFor` (spec 01 §4). A `preliminary` result emits nothing; an output that fails its schema is a `tool-error` ("the tool's output did not match its schema") |
-| `tool-result` (`draft_contact`) | `approval-request`, then one `block` with the `draft` card | no `tool-result` here: the result is the human's, emitted by the browser after `/api/contact` (D-018, section 5) |
+| `tool-result` (`draft_contact`) | `approval-request`, then one `block` with the `draft` card | no `tool-result` here: the result is the human's, emitted by the browser after `/api/contact` (D-018, section 5). **One per run:** a second `draft_contact` result is a `tool-error` with "only one draft per run: the first awaits a person", counted in the evaluator's `refused`, so the board never has a second approval replace the first (correctness 9) |
 | `tool-error` | `tool-error` | `message` is the tool's own message, or "the input did not match the tool's schema" when the SDK refused it before `execute`; `durationMs` from the ledger, or 0 when `execute` never ran |
 | `text-start`, `text-end` | — | |
 | `text-delta` | `text-delta` | split into events of at most 1,000 characters (section 3.5); an empty delta emits nothing |
@@ -136,12 +139,13 @@ The ledger is created per request (rule 18) and **keyed by `toolCallId`**, which
 
 `src/lib/agent/live-source.ts`, which imports nothing from `ai` (rule 4):
 
-- `startLiveRun(prompt, signal)` posts the body. An `application/x-ndjson` response gives its body; anything else is parsed with `AgentRefusalSchema` for the ask box to show (spec 03), or is a refusal it cannot read.
+- `startLiveRun(prompt, signal)` posts the body. An `application/x-ndjson` response gives its body; anything else is parsed with `AgentRefusalSchema` for the ask box to show (spec 03), or is a refusal it cannot read; an abort is `cancelled`, a result of its own.
 - `eventLines(body)` splits on newlines and buffers a trailing partial line. `parseEventLine(line)` parses each with `AgentEventSchema`; a line that fails is dropped and counted, and `playLive` returns the count. Showing it in the Trace tab is not built yet.
 - `playLive(body, { apply, pacer, onClock, signal })` reads and releases side by side. Each event waits the pacer's cost after the one before it, as on replay, unless it arrived later than that, in which case it is released at once (spec 02 §10); then it goes to the same `apply` as a replay. While an event is held, the stage's clock is `follow` with its `ceilingMs` at that event's `atMs`, so the timeline never runs past an event received and not yet released (D-053); after a terminal event the clock stops.
+- **A body that ends before a terminal event** (a `maxDuration` cut, a dropped connection, a lost last line) is not left `running`: `playLive` stops the clock, applies a `run-error` of its own ("The live run's connection ended before the run finished.", `seq` one past the last event released, at that event's `atMs`, no `runId`), and returns the outcome `cut` (correctness 3 of the review of batch b-19). A cancelled run applies nothing and returns `cancelled`.
 - **No run-error from the live path carries a `runId` (#165, D-049).** The adapter never sets one, and `parseEventLine` strips any that arrives, so a live `run-error` is always the current run's and the reducer drops it once that run has ended.
 
-`RunPlayer` exposes `usePlayLive()`, which cancels a playing replay or live run and plays the new one into the board. The ask box is wired to it by Y-2; S-1 leaves the hook unused. The durations shown are the server's measured ones; the pacer changes when an event is applied, never what it carries.
+`RunPlayer` exposes `usePlayLive()`, which posts the prompt and, **only once the server has accepted the run**, cancels a playing replay or live run, begins the stage and plays the new one into the board; a refusal leaves the board as it was, and a request aborted by a newer start or the unmount resolves `{ ok: false, cancelled: true }`, not a refusal (correctness 5 of the review of batch b-19). The ask box is wired to it by Y-2; S-1 leaves the hook unused. The durations shown are the server's measured ones; the pacer changes when an event is applied, never what it carries.
 
 ## 4. Tools on the live path
 
@@ -191,6 +195,7 @@ evaluate(input: {
   ledger: RunLedgerSnapshot                    // every call: tool, input, output or error, duration
   steps:  readonly { finishReason: FinishReason; outputTokens: number | null }[]   // one per step-finish
   final:  FinishReason                         // the finish part's reason
+  refused: number                              // tool-errors the ledger does not hold as failed: an input the SDK refused, a second draft
   limits: { maxSteps: number; maxOutputTokens: number }   // from the config, not the call site
 }): { checks: EvalCheck[]; verdict: Verdict }
 ```
@@ -208,10 +213,10 @@ evaluate(input: {
 |---|---|---|
 | `schema` | `2 outputs and 3 cards re-parsed` | `2 outputs and 1 card checked; get_skills output c2 failed at itemCount`, or `… card c1-0 failed at sourceIds.0`: the first failure, outputs before cards |
 | `grounding` | `cited role-tech-lead, project-checkout; all returned`, or `nothing cited and no tool returned ids` | `cited role-tech-lead, project-migration; not returned: project-migration`, or `4 ids returned and none cited` |
-| `tool-use` | `4 tool results`, with `· 1 tool error` when a call failed or its output did not parse, and `· a draft awaits a person` beside a validated draft; a contact run alone reads `a draft awaits a person` | `0 tool results and no draft`, with the errors counted |
+| `tool-use` | `4 tool results`, with `· 1 tool error` when a call failed, its output did not parse, or the SDK refused its input before the tool ran (the adapter's `refused` count: such a call never reaches the ledger), and `· a draft awaits a person` beside a validated draft; a contact run alone reads `a draft awaits a person` | `0 tool results and no draft`, with the errors counted |
 | `completion` | `final reason stop · 3 / 4 steps · largest step 96 / 1200 tokens`, with `· 1 count missing` for a `null` count, or `no step reported its output tokens` | the same words; the pass flag says it failed |
 
-A citation is `[id]` with the id's own pattern, at most 64 characters, so a bracketed word the content could not hold as an id is not read as one. Returned ids are read from the ledger's outputs with `resultFacts`, the reader that fills `tool-result.sourceIds`, so the ids a check compares against are the ids the board lit; an output that fails its schema returned nothing, as the adapter shows it as a `tool-error`.
+A citation is `[id]` where the id is a content id: one of the five kinds' prefixes (`principle-`, `skill-`, `project-`, `role-`, `lab-`), then the id's own characters, at most 64 in all, and not followed by `(`. So a bracketed word the content could not hold as an id, a checkbox such as `[x]`, and a markdown link's text such as `[project-a](…)` are not read as one (correctness 4 of the review of batch b-19). Returned ids are read from the ledger's outputs with `resultFacts`, the reader that fills `tool-result.sourceIds`, so the ids a check compares against are the ids the board lit; an output that fails its schema returned nothing, as the adapter shows it as a `tool-error`.
 
 **`schema` is a defence in depth.** With the code as it stands it cannot fail on a live run: every tool parses its own output before returning it (a bad one becomes a `tool-error` through the ledger's `fail`), and the emitter parses every `block` event, so a card that would not parse ends the run in `run-error` before `finish`. The check still re-parses both, because a type says nothing about the value that reached it (rule 1) and the next tool may not parse its own. Its rule-24 fixture shows the case the adapter does handle: an output that did not match its schema, shown as a `tool-error` (`eval-schema-run`).
 
@@ -235,9 +240,11 @@ S-3's "done when": a fixture for each failing check produces its verdict on the 
 **What S-1 ships in its place (D-064).** The run's order needs a `gate-result` before `context-ready`, so S-1 ships the `Gate` type and `lengthOnlyGate`: the `length` check of section 7.2 runs for real, and `injection`, `on-topic` and `personal-data` pass with the detail "not run yet: the input gate arrives with S-4". S-4 replaces the function behind the same type; the route does not change. No trace is recorded until it has.
 
 ```
-gate(prompt: string, lists: { injectionPhrases: readonly string[]; topicKeywords: readonly string[]; maxPromptChars: number })
+gate(prompt: string, limits: { maxPromptChars: number })
   : { verdict: 'pass' | 'refuse'; checks: GateCheck[] }      // exactly the gate-result event's fields
 ```
+
+This is the `Gate` type S-1 ships, unchanged. The lists are not arguments: S-4's gate reads `config.gate.injectionPhrases` and `registry.topicKeywords` itself, from the modules it imports, so the route passes only the limit and does not change when S-4 lands (correctness 8 of batch b-19's review).
 
 ### 7.1 Normalisation
 
@@ -370,7 +377,7 @@ The security review of the archived runtime (pull request #88, branch `archive/a
 
 | # | Finding | Fix in this spec | Task | Status |
 |---|---|---|---|---|
-| R1 | `/api/agent` has no bot check, rate limit or token budget of its own; the switch is its only protection | the deployed guard of section 2, step 2: `LIVE_AGENT=on` is refused on any Vercel deployment until Y-1 adds BotID, the per-IP limit and the daily budget (spec 06 §5) | S-1, with its test (D-064; Y-1 for the limits) | done in S-1 (#115): `tests/unit/agent-route.test.ts`, the deployed guard with `VERCEL_ENV` `preview` and `production` |
+| R1 | `/api/agent` has no bot check, rate limit or token budget of its own; the switch is its only protection | the deployed guard of section 2, step 2: `LIVE_AGENT=on` is refused on any Vercel deployment until Y-1 adds BotID, the per-IP limit and the daily budget (spec 06 §5) | S-1, with its test (D-064, D-065; Y-1 for the limits) | done in S-1 (#115), made an allow-list by the review of batch b-19 (D-065): `tests/unit/agent-route.test.ts` and `tests/unit/agent-route-env.test.ts`, the guard refusing `VERCEL_ENV` `preview` and `production`, `VERCEL=1` without `VERCEL_ENV`, `next start` and an unset `NODE_ENV` |
 | R2 | the test proving the agent route cannot reach the mail function misses bare `import "…"` statements: a planted path passed | the module-graph walk from `src/app/api/agent/route.ts` follows every import form — `import … from`, bare `import '…'`, `export … from`, dynamic `import()` and `require` — and a planted fixture of each form fails it | S-2 | done in S-2 (#116): `tests/unit/agent-module-graph.test.ts` walks the route with `scripts/source-scan.mjs`; eighteen plants (each import form, a second alias, an unresolvable or non-literal specifier, `resend` one module away) fail it, and the archived regular expression lets fourteen of them through. Reopened by the review of batch b-19 (#209; findings M5 and correctness 7), which got a path through the scanner, and closed again there: the walk now also reads `import.meta.glob` (literal patterns expanded and walked, a negation not applied, anything else refused), refuses every load it cannot read (`require` not called by name, `module.require`, `createRequire`, `eval`, `Function`), reads a division after a property, a postfix `++`/`--` or a name called `of`, lexes `.tsx` with a JSX mode, and returns what it misread; a regular-expression backstop over the comment-stripped text fails the walk on any import the lexer missed. Twenty more plants fail it, each passing the scanner it replaced. The build half: `pnpm check:routes` (`scripts/agent-route-build.mjs`) reads the built route's chunks, their source maps and its traced files, and fails if `src/lib/agent/dispatch.*`, `src/app/api/contact/` or the `resend` package is among them; `tests/unit/agent-route-build.test.ts` proves each way it fails |
 | R3 | the completion check compares total output tokens across steps with the per-step limit, failing healthy runs | section 6: per-step counts and finish reasons; a four-step run that stops normally passes | S-3 | done in S-3 (#117): `tests/unit/evaluator.test.ts`, the R3 cases |
 | R4 | a missing `CONTACT_TO` makes `/api/agent` answer 500 instead of "live mode is off", because reading one variable parses them all | `CONTACT_TO` is optional in the server schema and checked where mail is sent (section 8); `/api/agent` never reads it. B-2 ports `src/env.ts` with the change; S-2 adds the route test | S-2 | done in S-2 (#116): `tests/unit/agent-route-env.test.ts`, with nothing mocked; each refusal is a 503 `live-off` with `CONTACT_TO` unset, and all four fail with a required recipient |
@@ -389,7 +396,7 @@ S-1 ports the adapter in its fixed shape where the fix is local to it, with test
 
 | Claim | How |
 |---|---|
-| A local run answers a featured prompt with tools, and a deployment says live mode is off | S-1, by hand with the owner's key against `pnpm dev`, recorded in the session log; the off path and the deployed guard by `tests/unit/agent-route.test.ts` with `LIVE_AGENT` off, and with it on and `VERCEL_ENV=preview`. |
+| A local run answers a featured prompt with tools, and a deployment says live mode is off | S-1, by hand with the owner's key against `pnpm dev`, recorded in the session log; the off path and the deployed guard by `tests/unit/agent-route.test.ts` with `LIVE_AGENT` off, and with it on and `VERCEL_ENV=preview`; the guard's allow-list by `tests/unit/agent-route-env.test.ts`, which refuses `VERCEL=1` without `VERCEL_ENV` and `next start` with neither set (D-065). |
 | The body cannot carry anything but a bounded prompt | `tests/unit/agent-route.test.ts`: bodies with `messages`, `queryId`, an approval or a 301-character prompt are each a 400; an empty and a whitespace-only prompt are **not** a 400 and stream a refused gate. |
 | Cache reads reach `step-finish` | `tests/unit/live-adapter.test.ts`: a `finish-step` part with `inputTokenDetails.cacheReadTokens` set gives that number, and one without it gives `null`. |
 | `/api/agent` answers live-off without `CONTACT_TO` | `tests/unit/agent-route-env.test.ts`, which mocks nothing and stubs `CONTACT_TO` unset for each refusal (R4). |

@@ -1,12 +1,13 @@
-import { createAnthropic } from "@ai-sdk/anthropic";
 import { isStepCount, streamText } from "ai";
-import { env } from "@/env";
+import { env, isLocalDevelopment } from "@/env";
 import { createEvaluate } from "@/lib/agent/evaluator";
 import { lengthOnlyGate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
+import { liveModel } from "@/lib/agent/provider";
+import { checkLiveRequest, readCappedBody } from "@/lib/agent/request-guard";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { registry } from "@/lib/content/registry";
 import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/schema";
@@ -22,12 +23,14 @@ import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/s
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const NO_STORE = { "Cache-Control": "no-store" } as const;
+// On every response of the route, refusal or stream: never cached, and never sniffed as another
+// type than the one it says (security L3 of the review of batch b-19).
+const COMMON = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
 
 function refuse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(AgentRefusalSchema.parse(body)), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE },
+    headers: { "Content-Type": "application/json; charset=utf-8", ...COMMON },
   });
 }
 
@@ -36,20 +39,37 @@ const LIVE_OFF = { error: "live-off", message: "Live mode is off. The chips play
 export async function POST(request: Request): Promise<Response> {
   // Before the body is read: production runs with LIVE_AGENT=off and pays one comparison (D-013).
   if (env.LIVE_AGENT !== "on") return refuse(LIVE_OFF, 503);
-  // The deployed guard (spec 04 section 2 step 2, finding R1): until Y-1's limits exist, live runs
-  // happen on the owner's machine only, so a Vercel preview or production deployment answers
-  // live-off whatever the switch says.
-  if (env.VERCEL_ENV === "preview" || env.VERCEL_ENV === "production") {
+  // The deployed guard (spec 04 section 2 step 2, finding R1, D-065): until Y-1's limits exist,
+  // live runs happen under `next dev` on the owner's machine only. It is an allow-list and fails
+  // closed: a Vercel deployment of any kind, `next start` and any host that is not known to be a
+  // local development server answer live-off whatever the switch says (security M1).
+  if (!isLocalDevelopment(env)) {
+    logInfo("api/agent", "live run refused: this is not a local development server (D-065)");
     return refuse(LIVE_OFF, 503);
   }
   const apiKey = env.ANTHROPIC_API_KEY;
   if (apiKey === undefined) {
     return refuse({ error: "live-off", message: "Live mode is off: there is no model key." }, 503);
   }
+  // Security M2 (D-065): a same-origin request from a loopback host, with a JSON body, or nothing.
+  const refused = checkLiveRequest(request);
+  if (refused !== null) {
+    logInfo("api/agent", `live run refused: the request's ${refused.field} is not allowed`);
+    return refuse(
+      { error: "bad-request", field: refused.field, message: refused.message },
+      refused.status,
+    );
+  }
 
+  // Security M3: never more than the largest valid body is read, chunked or not, then parsed.
+  const body = await readCappedBody(request);
+  if (!body.ok) {
+    const { status, field, message } = body.refusal;
+    return refuse({ error: "bad-request", field, message }, status);
+  }
   let raw: unknown;
   try {
-    raw = await request.json();
+    raw = JSON.parse(body.text);
   } catch {
     return refuse({ error: "bad-json", message: "The body is not JSON." }, 400);
   }
@@ -110,7 +130,8 @@ export async function POST(request: Request): Promise<Response> {
         });
 
         const result = streamText({
-          model: createAnthropic({ apiKey })(config.model.id),
+          // Anthropic's own URL, whatever `ANTHROPIC_BASE_URL` says (security M4).
+          model: liveModel(apiKey, config.model.id),
           // `instructions`: AI SDK 7.1 deprecates `system` in its favour (read from the installed
           // package's types, 2026-12-05).
           instructions: SYSTEM_PROMPT,
@@ -153,6 +174,6 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   return new Response(stream, {
-    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE },
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...COMMON },
   });
 }

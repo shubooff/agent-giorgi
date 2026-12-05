@@ -85,7 +85,7 @@ _Filled in as each command comes into existence. Keep this section current._
 
 The `pnpm` scripts are spec 00 §2's eighteen, and the names do not change. On this machine call each as `corepack pnpm <script>`.
 
-- `dev` — writes `src/lib/version.ts` offline, then `next dev` on port 3000 (the preview pane starts this).
+- `dev` — writes `src/lib/version.ts` offline, then `next dev` on `127.0.0.1:3000`, loopback only (D-065; the preview pane starts this, and `localhost:3000` reaches it).
 - `build` — writes `src/lib/version.ts` (`scripts/write-version.mjs`: the latest `v…` release tag, or `untagged`; a shallow clone fetches its tags once; D-035 as amended by D-048), then `next build`. The module is git-ignored.
 - `start` — `next start`.
 - `lint` — `oxlint` over `src`, `agent.config.ts`, `tests`.
