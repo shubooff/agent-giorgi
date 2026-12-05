@@ -561,6 +561,21 @@ const UNTAGGED: readonly Waiver[] = [
 ];
 
 /**
+ * W-3's waiver (D-068). Spec 05 section 3 (D-011) links the plain résumé from the top bar; the
+ * boards predate it and draw no such link. It sits after the spacer, before the source link, so
+ * every element the boards draw keeps its box; on a phone it takes the second row's free end.
+ */
+const RESUME_LINK: Waiver = {
+  region: "top-bar",
+  element: '[data-part="resume"]',
+  property: "presence",
+  reason: "the boards predate the résumé link spec 05 section 3 (D-011) requires",
+  match: { selector: '[data-part="resume"]', properties: ["presence"] },
+  approvedBy: "Claude under D-068 (delegated by the owner, D-037)",
+  approvedOn: "2026-12-05",
+};
+
+/**
  * U-15's waivers (D-054). The boot boards were drawn before the owner brought colour back to the
  * boot: on them every value is text-primary and the mark is the text colour. The page colours each
  * value by the board part its line names (the agent's amber for identity, model and limits, the
@@ -922,7 +937,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "welcome@1440",
@@ -951,6 +966,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -984,6 +1000,7 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1014,6 +1031,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1037,7 +1055,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "mcp@1440",
@@ -1060,7 +1078,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...UNTAGGED, RESUME_LINK, ...MCP_TAB],
   },
   {
     id: "colophon@1440",
@@ -1087,6 +1105,7 @@ export const boards: readonly Board[] = [
       DRAWER_TOGGLE_GLYPH,
       ...U2_WAIVERS,
       ...UNTAGGED,
+      RESUME_LINK,
       ...COLOPHON_TAB,
       COLOPHON_SOURCE_LINK,
     ],
@@ -1128,7 +1147,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "welcome@820",
@@ -1151,7 +1170,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "running@820",
@@ -1184,6 +1203,7 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1215,6 +1235,7 @@ export const boards: readonly Board[] = [
       ANSWER_CARD_TEXT_HEIGHT,
       ANSWER_CARD_TEXT_Y,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1244,6 +1265,7 @@ export const boards: readonly Board[] = [
       DRAWER_OPEN_HEIGHT,
       ...TRACE_RUN_TEXT,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1267,7 +1289,14 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+      RESUME_LINK,
+      ...MCP_TAB,
+    ],
   },
   {
     id: "colophon@820",
@@ -1295,6 +1324,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ...UNTAGGED,
+      RESUME_LINK,
       ...COLOPHON_TAB,
       COLOPHON_SOURCE_LINK,
     ],
@@ -1336,7 +1366,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
-    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "welcome@390",
@@ -1359,7 +1389,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
-    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "running@390",
@@ -1391,6 +1421,7 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1420,6 +1451,7 @@ export const boards: readonly Board[] = [
       // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
       ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
+      RESUME_LINK,
       ANSWER_CARD_TEXT_HEIGHT_390,
       ANSWER_CARD_TEXT_Y_390,
     ],
@@ -1451,6 +1483,7 @@ export const boards: readonly Board[] = [
       // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
       ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
+      RESUME_LINK,
       ...TRACE_RUN_TEXT,
     ],
   },
@@ -1480,6 +1513,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       ...shortBars(["#1 get_skills · 41 ms (t 3–44 ms)"]),
       ...UNTAGGED,
+      RESUME_LINK,
       ...MCP_TAB,
     ],
   },
@@ -1504,6 +1538,13 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
+    waived: [
+      PHONE_PLACEHOLDER,
+      ...U2_WAIVERS,
+      ...UNTAGGED,
+      RESUME_LINK,
+      ...COLOPHON_TAB,
+      COLOPHON_SOURCE_LINK,
+    ],
   },
 ];
