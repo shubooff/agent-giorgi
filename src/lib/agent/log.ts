@@ -10,40 +10,12 @@
 // A provider's `APICallError` carries `requestBodyValues` (the system prompt and the visitor's
 // question), `responseBody` and every response header, and its message can quote the request; the
 // prompt was hidden only by the depth `console.error` happens to inspect to. So `cause` is reduced
-// to what `describeError` reads off it: the error's name, its HTTP status and the provider's request
+// to what `describeError` reads off it (with `./errors`): the error's name, its HTTP status and the provider's request
 // id, each checked against a narrow pattern, and never its message.
 
+import { field, requestIdOf, statusOf } from "./errors";
+
 const NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
-const REQUEST_ID = /^[A-Za-z0-9_-]{1,128}$/;
-
-function field(value: unknown, key: string): unknown {
-  return typeof value === "object" && value !== null && key in value
-    ? (value as Record<string, unknown>)[key]
-    : undefined;
-}
-
-// The status of a provider error, or of the last error a retry gave up on (AI SDK 7's `RetryError`
-// keeps it as `lastError`).
-export function statusOf(cause: unknown): number | undefined {
-  for (let current = cause, depth = 0; depth < 4 && current !== undefined; depth += 1) {
-    const status = field(current, "statusCode");
-    if (typeof status === "number" && Number.isInteger(status)) return status;
-    current = field(current, "lastError");
-  }
-  return undefined;
-}
-
-function requestIdOf(cause: unknown): string | undefined {
-  for (let current = cause, depth = 0; depth < 4 && current !== undefined; depth += 1) {
-    const headers = field(current, "responseHeaders");
-    for (const key of ["request-id", "x-request-id"]) {
-      const id = field(headers, key);
-      if (typeof id === "string" && REQUEST_ID.test(id)) return id;
-    }
-    current = field(current, "lastError");
-  }
-  return undefined;
-}
 
 /** What may be logged of an error: its name, status and request id, and nothing it says. */
 export function describeError(cause: unknown): string {

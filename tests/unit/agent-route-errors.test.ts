@@ -104,3 +104,22 @@ describe("a provider error in the log (security L2, correctness 2)", () => {
     expect(log).not.toContain("api.anthropic.com");
   });
 });
+
+// Correctness 1 (and the security review's note): after its retries, AI SDK 7.1 hands the adapter a
+// `RetryError` whose status is on `lastError`, so a 429 or 529 read as the generic failure. Each
+// status here is a real `APICallError` thrown by the mock model on every attempt.
+describe("a provider status reaches the visitor's message (correctness 1)", () => {
+  it.each([
+    [429, true, "The model is rate-limited right now. Try again in a moment."],
+    [529, true, "The model provider is having trouble. Try again in a moment."],
+    [500, true, "The model provider is having trouble. Try again in a moment."],
+    [401, false, "The model key is not accepted."],
+  ])("a %i ends the run with its own message", async (status, retryable, message) => {
+    state.model = failingModel(providerError(status, retryable));
+    const events = await run();
+    const last = events.at(-1);
+    expect(last).toMatchObject({ type: "run-error", message });
+    expect(last !== undefined && "runId" in last).toBe(false);
+    expect(JSON.stringify(events)).not.toContain("req_011Test");
+  });
+});

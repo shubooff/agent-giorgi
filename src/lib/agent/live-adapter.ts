@@ -14,6 +14,7 @@ import {
   type Verdict,
 } from "@/lib/schema";
 import { cardsFor } from "./cards";
+import { statusOf } from "./errors";
 import type { RunLedger, RunLedgerSnapshot } from "./ledger";
 import { logError } from "./log";
 import { resultFacts } from "./results";
@@ -120,10 +121,8 @@ export function createEmitter(options: {
  * a fragment of the prompt, so it is logged by the caller and never streamed (spec 04 section 2).
  */
 export function safeErrorMessage(cause: unknown): string {
-  const status =
-    typeof cause === "object" && cause !== null && "statusCode" in cause
-      ? cause.statusCode
-      : undefined;
+  // After the SDK's retries the status is on the RetryError's `lastError` (correctness 1).
+  const status = statusOf(cause);
   if (status === 429) return "The model is rate-limited right now. Try again in a moment.";
   if (typeof status === "number" && status >= 500) {
     return "The model provider is having trouble. Try again in a moment.";
