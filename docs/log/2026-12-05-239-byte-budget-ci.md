@@ -16,9 +16,8 @@ On this branch, on macOS (Apple Silicon, Node 24), 2026-12-05:
 - Each new or widened check made to fail on a mutated `ci.yml`, restored after each (the file compared byte-equal afterwards): `main`'s `ci.yml` failed the order, exact-`run` and gate checks; `--build` added failed the reuse and exact-`run` checks; `--url https://example.com` the exact-`run` check; the build-success condition removed the gate check; `NEXT_PUBLIC_E2E: "1"` on the step the reuse check; the step moved after the Chromium install the order check. Each failed only the checks named.
 - The step's command, locally: `corepack pnpm build` (unflagged), then `node scripts/perf-budget.mjs` with `NEXT_PUBLIC_E2E` unset: 9 scripts, **721,433 bytes uncompressed** (budget 760,000), 218,767 gzip -9, 188,397 brotli 11, exit 0, in 0.64 s. Then `NEXT_PUBLIC_E2E=1 corepack pnpm build` and the same command: "`.next/` is a flagged build", exit 1. With `NEXT_PUBLIC_E2E=1` in the shell: refused, exit 1.
 - `corepack pnpm check` (lint, format check, typecheck, 1,380 unit tests in 70 files) and `corepack pnpm check:rules` pass.
-- CI on the pull request: recorded in the pull request's "How it was verified", with the line of the step's log that carries the byte figure.
+- CI on pull request #247, run 47554073870, head `277acf9`: `static` 21 s, `test` 25 s, `browser` 7 min 37 s, all green. The byte budget's step ran in about 1 s between `check:routes` and the Chromium install and printed 9 scripts, **721,433 bytes uncompressed** (218,767 gzip -9, 188,397 brotli 11) and `ok    JavaScript for /, uncompressed: 721,433 B (budget 760,000 B)`: the same figure as the macOS build, so the Linux runner's build and the local one agree to the byte on this commit.
 
 ## Not verified
 
-- That the runner's figure equals the local one: the runner builds on Linux, so its chunks may differ by a few hundred bytes (D-071 saw 512 between two build environments); the pull request's run says what it measured.
 - The gate's behaviour after a failed build or a red `check:routes` on the runner: it follows from the expression; no run has had either.
