@@ -951,7 +951,7 @@ const SCHEMA_PARSE =
 // kept as a bare import under verbatimModuleSyntax, so it is followed).
 {
   const islands = srcCode.filter((file) => USE_CLIENT.test(withoutComments(source(file).text)));
-  const graph = moduleGraph(islands, { aliases, followTypeOnly: false });
+  const graph = moduleGraph(islands, { aliases, root: scanRoot, followTypeOnly: false });
   for (const [file, from] of graph.files) {
     if (!CODE_FILE.test(file)) continue;
     const sdk = importsIn(file).find(
@@ -1069,7 +1069,11 @@ const MODULE_COLLECTION =
   /^[ \t]*(?:export\s+)?const\s+([\w$]+)\s*(:[^=\n]*)?=\s*(new\s+(?:Map|Set|WeakMap|WeakSet|Array)\s*(?:<[^()]*>)?\s*\(\s*\)|\[\s*\]|\{\s*\})/gm;
 const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
 {
-  const serverReach = moduleGraph(routeFiles, { aliases, followTypeOnly: false }).files;
+  const serverReach = moduleGraph(routeFiles, {
+    aliases,
+    root: scanRoot,
+    followTypeOnly: false,
+  }).files;
   for (const file of srcCode) {
     const relative = rel(file);
     if (!relative.startsWith("src/lib/") && !ROUTE_FILE.test(relative)) continue;

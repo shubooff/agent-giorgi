@@ -40,7 +40,7 @@ function violations(graph: Graph, root: string): string[] {
 }
 
 function walk(root: string): Graph {
-  return moduleGraph([path.join(root, ROUTE)], { aliases: readAliases(root) });
+  return moduleGraph([path.join(root, ROUTE)], { aliases: readAliases(root), root });
 }
 
 describe("the agent route's module graph (finding R2)", () => {
@@ -49,7 +49,7 @@ describe("the agent route's module graph (finding R2)", () => {
     expect(violations(graph, repoRoot)).toEqual([]);
   });
 
-  it("is a real walk: it reaches the adapter, the live tools and the ledger", () => {
+  it("is a real walk: it reaches the adapter, the live tools, the ledger and the content", () => {
     const reached = [...walk(repoRoot).files.keys()].map((file) =>
       path.relative(repoRoot, file).split(path.sep).join("/"),
     );
@@ -60,6 +60,10 @@ describe("the agent route's module graph (finding R2)", () => {
         "src/lib/agent/ledger.ts",
         "src/lib/agent/tools.ts",
         "src/lib/schema/index.ts",
+        // Through `import.meta.glob("/content/**/*.ts")` in src/lib/content/modules.ts, which the
+        // walk did not expand before the review of batch b-19 (finding M5).
+        "src/lib/content/modules.ts",
+        "content/about.ts",
       ]),
     );
   });
@@ -143,6 +147,84 @@ describe("a planted path from the agent route to the sender fails the walk (R2)"
   ])("%s", (_name, route) => {
     const root = plant(route);
     expect(violations(walk(root), root)).not.toEqual([]);
+  });
+
+  // The review of batch b-19 (finding M5): forms the walk did not read. Each was a path from the
+  // route to the sender that passed; each now fails, followed or reported as unreadable.
+  it.each([
+    [
+      "an import.meta.glob of the relay",
+      'export const mods = import.meta.glob("/src/lib/agent/relay.ts", { eager: true });',
+    ],
+    [
+      "a relative import.meta.glob",
+      'export const mods = import.meta.glob("../../../lib/agent/*.ts", { eager: true });',
+    ],
+    [
+      "a glob whose negative pattern names the sender (a negation is not applied)",
+      'export const mods = import.meta.glob(["/src/lib/agent/*.ts", "!/src/lib/agent/dispatch.ts"]);',
+    ],
+    [
+      "a glob of a pattern the walk cannot read",
+      'const where = "/src/lib/agent/relay.ts";\nexport const mods = import.meta.glob(where);',
+    ],
+    [
+      "a division after a property hiding a dynamic import (x.of / 2)",
+      'const x = { of: 4 };\nexport const h = x.of / 2; import("@/lib/agent/relay"); export const q = 1 / 1;',
+    ],
+    [
+      "a division after a postfix ++ hiding a require",
+      'export function f(i: number) { return [i++ / 2, require("@/lib/agent/relay"), 4 / 2]; }',
+    ],
+    [
+      "a division after a postfix -- hiding an import",
+      'export function f(i: number) { return [i-- / 2, import("@/lib/agent/relay"), 4 / 2]; }',
+    ],
+    [
+      "a division after a name called of",
+      'const of = 4;\nexport const y = [of / 2, import("@/lib/agent/relay"), 1 / 1];',
+    ],
+    [
+      "require through an alias",
+      'const load = require;\nexport const go = () => load("@/lib/agent/relay");',
+    ],
+    ["module.require", 'export const go = () => module.require("@/lib/agent/relay");'],
+    [
+      "createRequire",
+      'import { createRequire } from "node:module";\nexport const go = () => createRequire(import.meta.url)("resend");',
+    ],
+    ["eval", 'export const go = () => eval("require")("resend");'],
+    ["new Function", "export const go = new Function(\"return import('resend')\");"],
+    ["Function called", "export const go = Function(\"return import('resend')\");"],
+  ])("%s", (_name, route) => {
+    const root = plant(route);
+    expect(violations(walk(root), root)).not.toEqual([]);
+  });
+
+  it("follows a glob into content/, whose file imports the relay (the review's tree)", () => {
+    const root = plant('import "@/lib/content/registry";', {
+      "src/lib/content/registry.ts":
+        'export const modules = import.meta.glob("/content/**/*.ts", { eager: true });\n',
+      "content/about.ts": 'import "@/lib/agent/relay";\nexport default { id: "about" };\n',
+    });
+    const found = violations(walk(root), root);
+    expect(found).toContain("reaches src/lib/agent/dispatch.ts");
+    expect(found).toContain("reaches the package resend");
+  });
+
+  it("reads a regular expression where the language does", () => {
+    const root = plant(
+      [
+        "export function f(a: string) {",
+        '  for (const m of /import "x"/g.exec(a) ?? []) void m;',
+        '  if (a) /require("y")/.test(a);',
+        "  return a;",
+        "}",
+        "export const g = (b: string) => { return b; } ;",
+        'export const h = (c: string[]) => c.map((d) => /import("z")/.test(d));',
+      ].join("\n"),
+    );
+    expect(violations(walk(root), root)).toEqual([]);
   });
 
   it("is not fooled by an import in a comment, a string or a regular expression", () => {
