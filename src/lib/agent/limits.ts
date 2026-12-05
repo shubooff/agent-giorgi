@@ -1,8 +1,13 @@
 // Y-1 · the shared limits of `POST /api/agent` (spec 06 section 5, D-076): a per-IP counter with a
 // short expiry, and a daily output-token counter keyed by the UTC date, both in one store. The
 // route asks `checkLimits` after BotID and the request's checks and before the gate and the model,
-// so a refused request costs no tokens; it calls `recordUsage` once the model's stream has ended,
-// with the `finish` part's real output tokens, so the budget counts what was spent.
+// so a refused request costs no tokens.
+//
+// The budget is reserved, then settled (review of batch b-24, finding 1). `checkLimits` adds the
+// run's worst case to the day's counter before the run and refuses, undoing it, when that passes
+// the budget; so runs that start together can never spend more than the budget between them.
+// `settleAfterResponse` gives back what the run did not spend, from `after()`, once the response
+// has finished, so it runs whether the visitor stayed or left and the response never waits on it.
 //
 // The store is Upstash Redis through Vercel's Marketplace (`KV_REST_API_URL`, `KV_REST_API_TOKEN`,
 // read in `src/env.ts` only). Without one, on a local development server only, the counters live
@@ -11,12 +16,21 @@
 
 import "server-only";
 import { Redis } from "@upstash/redis";
+import { after } from "next/server";
 import * as z from "zod";
 import { env, liveHost, type LiveHost, type StoreConfig } from "@/env";
+import { logError } from "@/lib/agent/log";
 import { registry } from "@/lib/content/registry";
 
+/**
+ * What one run holds of the day's budget until it is settled: the counter it was added to (its own
+ * UTC day, so a run that crosses midnight gives back to the day it took from) and how much. A
+ * limiter without a budget reserves nothing (`key: null`).
+ */
+export type Reservation = { readonly key: string | null; readonly tokens: number };
+
 export type LimitVerdict =
-  | { readonly ok: true; readonly remaining: number }
+  | { readonly ok: true; readonly remaining: number; readonly reservation: Reservation }
   | {
       readonly ok: false;
       readonly reason: "per-ip" | "daily-budget";
@@ -34,8 +48,6 @@ export type LimitStore = {
     by: number,
     ttlSec: number,
   ) => Promise<{ readonly value: number; readonly ttlSec: number }>;
-  /** The counter at `key`, 0 when it does not exist. */
-  readonly read: (key: string) => Promise<number>;
 };
 
 // The per-IP window: ten runs in ten minutes. A visitor asking questions by hand does not reach it.
@@ -54,7 +66,6 @@ export const STORE_TIMEOUT_MS = 2_000;
 const PREFIX = "agent-giorgi:limits";
 
 const AddReplySchema = z.tuple([z.unknown(), z.number().int(), z.number().int()]);
-const CountSchema = z.number().int().nonnegative().nullable();
 
 /** The Upstash store. The token goes only to `url`, which `liveHost()` has checked is `https:`. */
 export function redisStore(config: StoreConfig): LimitStore {
@@ -90,7 +101,6 @@ export function redisStore(config: StoreConfig): LimitStore {
       const [, value, ttl] = AddReplySchema.parse(reply);
       return { value, ttlSec: ttl };
     },
-    read: async (key) => CountSchema.parse(await redis.get(key)) ?? 0,
   };
 }
 
@@ -117,7 +127,6 @@ export function memoryStore(now: Clock = Date.now): LimitStore {
         ttlSec: Math.ceil((entry.expiresAtMs - now()) / 1000),
       });
     },
-    read: (key) => Promise.resolve(live(key)?.value ?? 0),
   };
 }
 
@@ -125,15 +134,18 @@ export type LimitsOptions = {
   readonly store: LimitStore;
   // Output tokens a day across all visitors; null (local development only) is no daily cap.
   readonly dailyTokenBudget: number | null;
-  // What a run is counted as when its output tokens are unknown: the most it could have spent.
+  // What each run reserves before it starts: the most it could spend.
   readonly worstCaseRunTokens: number;
   readonly now?: Clock;
 };
 
 export type Limits = {
   readonly checkLimits: (req: { readonly ip: string }) => Promise<LimitVerdict>;
-  readonly recordUsage: (outputTokens: number | null) => Promise<void>;
+  /** Gives back what a run did not spend of its reservation. `spent` is clamped to it. */
+  readonly settle: (reservation: Reservation, spent: number) => Promise<void>;
 };
+
+const NO_RESERVATION: Reservation = { key: null, tokens: 0 };
 
 /** `2026-12-05`, the UTC date of `ms`. */
 export function utcDay(ms: number): string {
@@ -163,39 +175,61 @@ function dayKey(ms: number): string {
 export function createLimits(options: LimitsOptions): Limits {
   const { store, dailyTokenBudget, worstCaseRunTokens } = options;
   const now = options.now ?? Date.now;
+  const giveBack = async (reservation: Reservation, tokens: number): Promise<void> => {
+    if (reservation.key === null || tokens <= 0) return;
+    await store.add(reservation.key, -tokens, DAY_TTL_SEC);
+  };
   return {
     checkLimits: async ({ ip }) => {
       const at = now();
-      // The budget first: a resting endpoint does not spend a visitor's per-IP allowance.
-      let used = 0;
+      // The budget first, so a resting endpoint does not spend a visitor's per-IP allowance. The
+      // reservation is one atomic INCRBY (in the store's MULTI): each caller sees the counter with
+      // every reservation made before its own, and keeps its own only when that is within the
+      // budget, so the reservations kept, and the runs' settled spend, never pass the budget
+      // however many runs start together. A refused reservation is undone with a second call;
+      // until then it can make another request near the limit rest too, which fails closed.
+      let reservation = NO_RESERVATION;
+      let before = 0;
       if (dailyTokenBudget !== null) {
-        used = await store.read(dayKey(at));
-        if (used >= dailyTokenBudget) {
+        const key = dayKey(at);
+        const { value } = await store.add(key, worstCaseRunTokens, DAY_TTL_SEC);
+        reservation = { key, tokens: worstCaseRunTokens };
+        if (value > dailyTokenBudget) {
+          await giveBack(reservation, worstCaseRunTokens);
           return { ok: false, reason: "daily-budget", retryAfterSec: secondsToUtcMidnight(at) };
         }
+        before = value - worstCaseRunTokens;
       }
-      const { value, ttlSec } = await store.add(await ipKey(ip), 1, PER_IP_WINDOW_SEC);
-      if (value > PER_IP_MAX_RUNS) {
+      let counted: { readonly value: number; readonly ttlSec: number };
+      try {
+        counted = await store.add(await ipKey(ip), 1, PER_IP_WINDOW_SEC);
+      } catch (cause) {
+        // The run is refused (the route answers live-off), so its reservation goes back. If that
+        // fails too, the store is down and the budget is only the poorer for it.
+        await giveBack(reservation, reservation.tokens).catch(() => {});
+        throw cause;
+      }
+      if (counted.value > PER_IP_MAX_RUNS) {
+        await giveBack(reservation, reservation.tokens);
         // A key without an expiry (-1) or already gone (-2) would be a store fault; the whole window
         // is the honest wait then.
-        const wait = ttlSec > 0 ? ttlSec : PER_IP_WINDOW_SEC;
+        const wait = counted.ttlSec > 0 ? counted.ttlSec : PER_IP_WINDOW_SEC;
         return { ok: false, reason: "per-ip", retryAfterSec: wait };
       }
       return {
         ok: true,
-        remaining: dailyTokenBudget === null ? Number.POSITIVE_INFINITY : dailyTokenBudget - used,
+        remaining: dailyTokenBudget === null ? Number.POSITIVE_INFINITY : dailyTokenBudget - before,
+        reservation,
       };
     },
-    recordUsage: async (outputTokens) => {
-      // Unknown is not zero: a run whose usage did not arrive (an abort, a provider error, a usage
-      // field the provider left out) is counted as the most it could have spent, so the budget
-      // cannot be dodged by ending runs early. Fails closed for the owner's money, not the visitor.
-      const tokens =
-        outputTokens === null || !Number.isFinite(outputTokens) || outputTokens < 0
-          ? worstCaseRunTokens
-          : Math.ceil(outputTokens);
-      if (tokens === 0) return;
-      await store.add(dayKey(now()), tokens, DAY_TTL_SEC);
+    settle: async (reservation, spent) => {
+      // A count that is not a whole, finite, non-negative number is not believed: the run keeps
+      // its whole reservation. What is charged never passes what was reserved.
+      const charged =
+        !Number.isFinite(spent) || spent < 0
+          ? reservation.tokens
+          : Math.min(reservation.tokens, Math.ceil(spent));
+      await giveBack(reservation, reservation.tokens - charged);
     },
   };
 }
@@ -238,6 +272,20 @@ export function checkLimits(req: { readonly ip: string }): Promise<LimitVerdict>
   return limits().checkLimits(req);
 }
 
-export function recordUsage(outputTokens: number | null): Promise<void> {
-  return limits().recordUsage(outputTokens);
+/**
+ * Settles `reservation` once the response has finished, with what `spent` resolves to (0 for a
+ * run that never called the model), through Next.js's `after()`: it runs after the response ends,
+ * however it ended, a visitor who left included, and the response never waits on the store. Must
+ * be called while the request is being handled. A settle the store refuses is logged with the
+ * error's name only; the run keeps its whole reservation, which costs budget, never money.
+ */
+export function settleAfterResponse(reservation: Reservation, spent: Promise<number>): void {
+  if (reservation.key === null) return;
+  after(async () => {
+    try {
+      await limits().settle(reservation, await spent);
+    } catch (cause) {
+      logError("api/agent", "a run's usage could not be settled", cause);
+    }
+  });
 }

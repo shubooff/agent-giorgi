@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { liveHost, type ServerEnv } from "../../src/env";
 import {
   createLimits,
+  type LimitStore,
   memoryStore,
   PER_IP_MAX_RUNS,
   PER_IP_WINDOW_SEC,
@@ -16,6 +17,7 @@ import {
   type AgentEvent,
   type AgentRefusal,
 } from "../../src/lib/schema";
+import { MockLanguageModelV4 } from "ai/test";
 import { scriptedModel, textStep, usage } from "./helpers/mock-model";
 
 // Y-1 (spec 06 sections 5 and 9, D-076): the shared limits of POST /api/agent, the deployed guard
@@ -33,11 +35,22 @@ const state = vi.hoisted(() => ({
   ops: [] as Op[],
   redisOptions: [] as unknown[],
   storeDown: false,
-  // When set, a MULTI that adds to the day's token counter never answers: a store that hangs.
-  hangTokens: false,
+  // When set, a MULTI that gives tokens back to the day's counter never answers: a store that
+  // hangs on the settle.
+  hangRefunds: false,
   bot: { calls: [] as unknown[], answer: null as unknown, throws: false },
   model: null as unknown,
   modelCalls: 0,
+  // What the route handed `after()` (next/server is mocked): run by `runAfter()`, as Next.js runs
+  // them once the response has finished.
+  afterTasks: [] as (() => unknown)[],
+  errors: [] as string[],
+}));
+
+vi.mock("next/server", () => ({
+  after: (task: () => unknown) => {
+    state.afterTasks.push(task);
+  },
 }));
 
 vi.mock("../../src/env", async (importOriginal) => ({
@@ -61,8 +74,8 @@ vi.mock("@ai-sdk/anthropic", () => ({
 }));
 
 // What `redisStore` needs of `@upstash/redis`, and nothing more: `multi()` with `set` (NX, EX),
-// `incrby` and `ttl`, run together by `exec()`, and `get`. Each `exec()` applies its commands in
-// order, which is what MULTI promises.
+// `incrby` and `ttl`, run together by `exec()`. Each `exec()` applies its commands in order, which
+// is what MULTI promises.
 vi.mock("@upstash/redis", () => {
   class FakeRedis {
     constructor(options: unknown) {
@@ -85,8 +98,8 @@ vi.mock("@upstash/redis", () => {
         },
         exec: () => {
           if (state.storeDown) return Promise.reject(new Error("store down"));
-          const touchesTokens = queued.some((op) => String(op[1]).includes(":tokens:"));
-          if (state.hangTokens && touchesTokens) return new Promise<unknown[]>(() => {});
+          const refunds = queued.some((op) => op[0] === "incrby" && Number(op[2]) < 0);
+          if (state.hangRefunds && refunds) return new Promise<unknown[]>(() => {});
           const replies: unknown[] = [];
           for (const op of queued) {
             state.ops.push(op);
@@ -113,11 +126,6 @@ vi.mock("@upstash/redis", () => {
       };
       return chain;
     }
-    get(key: string) {
-      if (state.storeDown) return Promise.reject(new Error("store down"));
-      state.ops.push(["get", key]);
-      return Promise.resolve(state.counters.get(key) ?? null);
-    }
   }
   return { Redis: FakeRedis };
 });
@@ -139,7 +147,8 @@ const PRODUCTION_LIVE: Record<string, unknown> = {
   ANTHROPIC_API_KEY: "dummy-not-a-key",
   KV_REST_API_URL: STORE_URL,
   KV_REST_API_TOKEN: "dummy-store-token",
-  LIVE_DAILY_TOKEN_BUDGET: 60,
+  // One worst-case run (4 × 1,200): the first run is let through, and after it the day rests.
+  LIVE_DAILY_TOKEN_BUDGET: 4800,
 };
 
 const LOCAL: Record<string, unknown> = {
@@ -153,7 +162,7 @@ function setEnv(values: Record<string, unknown>): void {
   Object.assign(state.env, { LIVE_AGENT: "off", CONTACT_SEND: "off" }, values);
 }
 
-// One run of the mocked model writes 60 output tokens: a budget of 60 is a budget of one run.
+// One run of the mocked model writes 60 output tokens.
 function oneRun(): unknown {
   return scriptedModel([textStep(["He built things."], usage(300, 60))]);
 }
@@ -164,14 +173,30 @@ beforeEach(() => {
   state.ops.length = 0;
   state.redisOptions.length = 0;
   state.storeDown = false;
-  state.hangTokens = false;
+  state.hangRefunds = false;
   state.bot.calls.length = 0;
   state.bot.answer = { isHuman: true, isBot: false, isVerifiedBot: false };
   state.bot.throws = false;
   state.modelCalls = 0;
   state.model = oneRun();
+  state.afterTasks.length = 0;
+  state.errors.length = 0;
   setEnv(PRODUCTION_LIVE);
+  vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+    state.errors.push(args.map(String).join(" "));
+  });
+  vi.spyOn(console, "log").mockImplementation(() => {});
 });
+
+/** Runs what the route scheduled with `after()`, as Next.js does once the response is finished. */
+async function runAfter(): Promise<void> {
+  const tasks = state.afterTasks.splice(0);
+  for (const task of tasks) await task();
+}
+
+// The most one run can write, as config.model sets it: four steps of at most 1,200 output tokens.
+const STEP_MAX = 1200;
+const WORST = 4 * STEP_MAX;
 
 // The route keeps one limiter per process, built on first use (rule 18's one exemption), so each
 // case imports it afresh, with the environment that case set.
@@ -242,7 +267,7 @@ describe("liveHost · the deployed guard is lifted only with the store and the b
     expect(liveHost(guardEnv(PRODUCTION_LIVE))).toEqual({
       kind: "deployed",
       store: { url: STORE_URL, token: "dummy-store-token" },
-      dailyTokenBudget: 60,
+      dailyTokenBudget: 4800,
     });
   });
 
@@ -441,6 +466,7 @@ describe("POST /api/agent · a deployment answers its own page only (D-076)", ()
         ),
       );
       await response.text();
+      await runAfter();
     }
     const response = await POST(
       deployedRequest({ prompt: "" }, { "X-Forwarded-For": "192.0.2.1" }),
@@ -457,6 +483,9 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     expect(first.status).toBe(200);
     const run = await events(first);
     expect(run.at(-1)?.type).toBe("run-finish");
+    // Reserved before the run at its worst case, settled to what it wrote once the response ended.
+    expect(state.counters.get(tokensKey())).toBe(WORST);
+    await runAfter();
     expect(state.counters.get(tokensKey())).toBe(60);
 
     state.model = oneRun();
@@ -472,10 +501,11 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
   });
 
   it("rests locally too, with the in-memory store, when a budget is set", async () => {
-    setEnv({ ...LOCAL, LIVE_DAILY_TOKEN_BUDGET: 60 });
+    setEnv({ ...LOCAL, LIVE_DAILY_TOKEN_BUDGET: WORST });
     const POST = await freshRoute();
     const first = await POST(localRequest());
     expect((await events(first)).at(-1)?.type).toBe("run-finish");
+    await runAfter();
     state.model = oneRun();
     expect((await refusal(await POST(localRequest()))).error).toBe("resting");
     expect(state.modelCalls).toBe(1);
@@ -497,6 +527,8 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
       const response = await POST(deployedRequest({ prompt: "" }));
       expect(response.status).toBe(200);
       await response.text();
+      // Next.js runs the settle once each response has finished.
+      await runAfter();
     }
     const limited = await POST(deployedRequest());
     expect(limited.status).toBe(429);
@@ -512,6 +544,9 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     expect(other.status).toBe(200);
     await other.text();
     expect(state.modelCalls).toBe(1);
+    // The refused request's reservation was undone at once; the gate-refused runs' were refunded.
+    await runAfter();
+    expect(state.counters.get(tokensKey())).toBe(60);
   });
 
   it("never writes an address to the store in clear", async () => {
@@ -531,7 +566,7 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     expect(state.modelCalls).toBe(0);
   });
 
-  it("counts a run whose output tokens are unknown as the most a run can write", async () => {
+  it("counts a step whose output tokens are unknown as that step's maximum, not the whole run's", async () => {
     const unknown = usage(300, 0);
     unknown.outputTokens.total = undefined;
     state.model = scriptedModel([textStep(["He built things."], unknown)]);
@@ -540,12 +575,12 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     const run = await events(response);
     const finish = run.at(-1);
     expect(finish?.type === "run-finish" ? finish.usage.outputTokens : "missing").toBeNull();
-    // config.model: four steps of at most 1,200 output tokens each.
-    expect(state.counters.get(tokensKey())).toBe(4 * 1200);
+    await runAfter();
+    expect(state.counters.get(tokensKey())).toBe(STEP_MAX);
   });
 
   it("ends the response without waiting for the store to record the run (review of b-24, 7)", async () => {
-    state.hangTokens = true;
+    state.hangRefunds = true;
     const POST = await freshRoute();
     const response = await POST(deployedRequest());
     const ended = await Promise.race([
@@ -555,10 +590,12 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     expect(ended).toBe("run-finish");
   });
 
-  it("does not record usage for a run the gate refused, which never called the model", async () => {
+  it("refunds the whole reservation of a run the gate refused, which never called the model", async () => {
     const POST = await freshRoute();
     await (await POST(deployedRequest({ prompt: "" }))).text();
-    expect(state.counters.has(tokensKey())).toBe(false);
+    await runAfter();
+    expect(state.counters.get(tokensKey())).toBe(0);
+    expect(state.modelCalls).toBe(0);
   });
 
   it("builds the store's client from the environment's two values, with telemetry off", async () => {
@@ -573,12 +610,131 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
   });
 });
 
+describe("POST /api/agent · reserve before the run, settle after it (review of b-24, finding 1)", () => {
+  type ProviderPart = ReturnType<typeof textStep>[number];
+
+  // A model whose one step writes its first text and then waits: for `release`, or for the run's
+  // abort signal, which ends its stream with an error as a provider's cancelled fetch would.
+  function heldModel(release: Promise<void>, outputTokens = 60): MockLanguageModelV4 {
+    return new MockLanguageModelV4({
+      doStream: ({ abortSignal }) => {
+        const stream = new ReadableStream<ProviderPart>({
+          async start(controller) {
+            controller.enqueue({ type: "stream-start", warnings: [] });
+            controller.enqueue({ type: "text-start", id: "t1" });
+            controller.enqueue({ type: "text-delta", id: "t1", delta: "He built" });
+            const aborted = new Promise<"aborted">((resolve) => {
+              if (abortSignal?.aborted === true) resolve("aborted");
+              abortSignal?.addEventListener("abort", () => resolve("aborted"), { once: true });
+            });
+            const released = release.then(() => "released" as const);
+            if ((await Promise.race([released, aborted])) === "aborted") {
+              controller.error(new DOMException("The operation was aborted.", "AbortError"));
+              return;
+            }
+            controller.enqueue({ type: "text-end", id: "t1" });
+            controller.enqueue({
+              type: "finish",
+              finishReason: { unified: "stop", raw: "stop" },
+              usage: usage(300, outputTokens),
+            });
+            controller.close();
+          },
+        });
+        return Promise.resolve({ stream });
+      },
+    });
+  }
+
+  it("reserves the worst case before the model: a second run while the first is going rests", async () => {
+    let release = (): void => {};
+    state.model = heldModel(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const POST = await freshRoute();
+
+    const first = await POST(deployedRequest());
+    expect(first.status).toBe(200);
+    expect(state.counters.get(tokensKey())).toBe(WORST);
+
+    // Under D-076 as first written, this read 0 and ran: two runs on a budget of one.
+    const second = await POST(
+      deployedRequest(undefined, { "x-vercel-forwarded-for": "198.51.100.9" }),
+    );
+    expect((await refusal(second)).error).toBe("resting");
+    // The refused reservation was undone at once.
+    expect(state.counters.get(tokensKey())).toBe(WORST);
+    expect(state.modelCalls).toBe(1);
+
+    release();
+    expect((await events(first)).at(-1)?.type).toBe("run-finish");
+    await runAfter();
+    expect(state.counters.get(tokensKey())).toBe(60);
+  });
+
+  it("charges an aborted run one step's maximum, not the whole run's, and settles after the visitor left", async () => {
+    state.model = heldModel(new Promise(() => {}));
+    const POST = await freshRoute();
+    const visitor = new AbortController();
+    const response = await POST(new Request(deployedRequest(), { signal: visitor.signal }));
+    expect(response.status).toBe(200);
+    const reader = response.body?.getReader();
+    await reader?.read();
+
+    // The visitor goes: the connection drops and the response is cancelled.
+    visitor.abort();
+    await reader?.cancel();
+
+    // The settle was handed to `after()`, not to the stream, so it runs however the stream ended.
+    expect(state.afterTasks).toHaveLength(1);
+    await runAfter();
+    expect(state.counters.get(tokensKey())).toBe(STEP_MAX);
+  });
+
+  it("leaves the counter at the reservation until the response is finished, then settles it", async () => {
+    const POST = await freshRoute();
+    expect((await events(await POST(deployedRequest()))).at(-1)?.type).toBe("run-finish");
+    expect(state.counters.get(tokensKey())).toBe(WORST);
+    await runAfter();
+    expect(state.counters.get(tokensKey())).toBe(60);
+  });
+
+  it("refuses with `resting` when the reservation would pass the budget, and undoes it", async () => {
+    state.counters.set(tokensKey(), 100);
+    state.ttls.set(tokensKey(), 3600);
+    const POST = await freshRoute();
+    expect((await refusal(await POST(deployedRequest()))).error).toBe("resting");
+    expect(state.counters.get(tokensKey())).toBe(100);
+    expect(state.modelCalls).toBe(0);
+    expect(state.afterTasks).toEqual([]);
+  });
+
+  it("logs a refund the store refused without its values, and the settle never throws", async () => {
+    const POST = await freshRoute();
+    await events(await POST(deployedRequest()));
+    state.storeDown = true;
+    await expect(runAfter()).resolves.toBeUndefined();
+    expect(state.counters.get(tokensKey())).toBe(WORST);
+    expect(state.errors).toHaveLength(1);
+    expect(state.errors[0]).toMatch(/usage could not be settled/);
+    expect(state.errors[0]).not.toMatch(/store down|agent-giorgi|203\.0\.113\.7|limits\.example/);
+  });
+});
+
 describe("createLimits", () => {
   const DAY = Date.UTC(2026, 11, 5, 23, 59, 0);
+  const dayKeyOf = (ms: number): string => `agent-giorgi:limits:tokens:${utcDay(ms)}`;
 
   function clocked(start: number): { now: () => number; advance: (ms: number) => void } {
     let at = start;
     return { now: () => at, advance: (ms) => (at += ms) };
+  }
+
+  // What a counter holds, read through `add` by zero (the store has no other read).
+  async function counter(store: LimitStore, key: string): Promise<number> {
+    return (await store.add(key, 0, 60)).value;
   }
 
   it("lets PER_IP_MAX_RUNS through in a window, refuses the next with the window's rest, then resets", async () => {
@@ -586,7 +742,7 @@ describe("createLimits", () => {
     const limits = createLimits({
       store: memoryStore(clock.now),
       dailyTokenBudget: null,
-      worstCaseRunTokens: 4800,
+      worstCaseRunTokens: WORST,
       now: clock.now,
     });
     for (let run = 0; run < PER_IP_MAX_RUNS; run += 1) {
@@ -603,17 +759,22 @@ describe("createLimits", () => {
     expect((await limits.checkLimits({ ip: "203.0.113.7" })).ok).toBe(true);
   });
 
-  it("rests at the budget until midnight UTC, and the resting check spends no per-IP allowance", async () => {
+  it("reserves the worst case, rests when the next reservation would pass the budget, and spends no per-IP allowance resting", async () => {
     const clock = clocked(DAY);
     const store = memoryStore(clock.now);
     const limits = createLimits({
       store,
-      dailyTokenBudget: 100,
-      worstCaseRunTokens: 4800,
+      dailyTokenBudget: WORST + 100,
+      worstCaseRunTokens: WORST,
       now: clock.now,
     });
-    expect(await limits.checkLimits({ ip: "a" })).toEqual({ ok: true, remaining: 100 });
-    await limits.recordUsage(100);
+    const first = await limits.checkLimits({ ip: "a" });
+    expect(first).toEqual({
+      ok: true,
+      remaining: WORST + 100,
+      reservation: { key: dayKeyOf(DAY), tokens: WORST },
+    });
+    expect(await counter(store, dayKeyOf(DAY))).toBe(WORST);
     for (let tries = 0; tries < PER_IP_MAX_RUNS + 2; tries += 1) {
       expect(await limits.checkLimits({ ip: "a" })).toEqual({
         ok: false,
@@ -621,34 +782,93 @@ describe("createLimits", () => {
         retryAfterSec: 60,
       });
     }
+    // Every refused reservation was undone.
+    expect(await counter(store, dayKeyOf(DAY))).toBe(WORST);
+    if (first.ok) await limits.settle(first.reservation, 100);
+    expect(await counter(store, dayKeyOf(DAY))).toBe(100);
+    expect((await limits.checkLimits({ ip: "a" })).ok).toBe(true);
+    // The next UTC day is a new counter.
     clock.advance(60_000);
-    expect(await limits.checkLimits({ ip: "a" })).toEqual({ ok: true, remaining: 100 });
+    expect(await limits.checkLimits({ ip: "a" })).toMatchObject({
+      ok: true,
+      remaining: WORST + 100,
+    });
+  });
+
+  it("never lets reservations made together pass the budget", async () => {
+    const store = memoryStore();
+    const limits = createLimits({ store, dailyTokenBudget: 2 * WORST, worstCaseRunTokens: WORST });
+    const verdicts = await Promise.all(
+      ["a", "b", "c", "d", "e"].map((ip) => limits.checkLimits({ ip })),
+    );
+    expect(verdicts.filter((verdict) => verdict.ok)).toHaveLength(2);
+    expect(await counter(store, dayKeyOf(Date.now()))).toBe(2 * WORST);
+  });
+
+  it("refunds the reservation of a request the per-IP limit refuses", async () => {
+    const store = memoryStore();
+    const limits = createLimits({
+      store,
+      dailyTokenBudget: 100 * WORST,
+      worstCaseRunTokens: WORST,
+    });
+    for (let run = 0; run < PER_IP_MAX_RUNS; run += 1) await limits.checkLimits({ ip: "a" });
+    expect((await limits.checkLimits({ ip: "a" })).ok).toBe(false);
+    expect(await counter(store, dayKeyOf(Date.now()))).toBe(PER_IP_MAX_RUNS * WORST);
+  });
+
+  it("refunds the reservation when the per-IP count cannot be made, and fails", async () => {
+    const counters = memoryStore();
+    const store: LimitStore = {
+      add: (key, by, ttl) =>
+        key.includes(":ip:") ? Promise.reject(new Error("down")) : counters.add(key, by, ttl),
+    };
+    const limits = createLimits({ store, dailyTokenBudget: WORST, worstCaseRunTokens: WORST });
+    await expect(limits.checkLimits({ ip: "a" })).rejects.toThrow("down");
+    expect(await counter(counters, dayKeyOf(Date.now()))).toBe(0);
+  });
+
+  it("reserves nothing without a budget (local development only)", async () => {
+    const store = memoryStore();
+    const limits = createLimits({ store, dailyTokenBudget: null, worstCaseRunTokens: WORST });
+    const verdict = await limits.checkLimits({ ip: "a" });
+    expect(verdict).toEqual({
+      ok: true,
+      remaining: Number.POSITIVE_INFINITY,
+      reservation: { key: null, tokens: 0 },
+    });
+    if (verdict.ok) await limits.settle(verdict.reservation, 60);
+    expect(await counter(store, dayKeyOf(Date.now()))).toBe(0);
   });
 
   it.each([
-    ["null", null, 4800],
-    ["NaN", Number.NaN, 4800],
-    ["negative", -5, 4800],
-    ["zero", 0, 0],
+    ["nothing", 0, 0],
     ["a fraction", 12.2, 13],
-  ])("records %s output tokens as %s", async (_name, tokens, recorded) => {
+    ["more than was reserved", WORST + 1, WORST],
+    ["NaN", Number.NaN, WORST],
+    ["a negative count", -5, WORST],
+    ["an infinite count", Number.POSITIVE_INFINITY, WORST],
+  ])("settles a run that spent %s at %s", async (_name, spent, charged) => {
     const clock = clocked(DAY);
     const store = memoryStore(clock.now);
     const limits = createLimits({
       store,
-      dailyTokenBudget: 10_000,
-      worstCaseRunTokens: 4800,
+      dailyTokenBudget: 10 * WORST,
+      worstCaseRunTokens: WORST,
       now: clock.now,
     });
-    await limits.recordUsage(tokens);
-    expect(await store.read(`agent-giorgi:limits:tokens:${utcDay(DAY)}`)).toBe(recorded);
+    const verdict = await limits.checkLimits({ ip: "a" });
+    // Settled on the reservation's own day, even when the clock has passed midnight since.
+    clock.advance(3_600_000);
+    if (verdict.ok) await limits.settle(verdict.reservation, spent);
+    expect(await counter(store, dayKeyOf(DAY))).toBe(charged);
   });
 
   it("propagates a store error, so the route can refuse", async () => {
     const limits = createLimits({
-      store: { add: () => Promise.reject(new Error("down")), read: () => Promise.resolve(0) },
+      store: { add: () => Promise.reject(new Error("down")) },
       dailyTokenBudget: 10,
-      worstCaseRunTokens: 4800,
+      worstCaseRunTokens: WORST,
     });
     await expect(limits.checkLimits({ ip: "a" })).rejects.toThrow("down");
   });
@@ -661,12 +881,11 @@ describe("createLimits", () => {
 });
 
 describe("redisStore against the fake client", () => {
-  it("creates a counter with its expiry once, adds to it atomically, and reads it back", async () => {
+  it("creates a counter with its expiry once, adds to it atomically, and takes from it", async () => {
     const store = redisStore({ url: STORE_URL, token: "t" });
     expect(await store.add("k", 1, 600)).toEqual({ value: 1, ttlSec: 600 });
     expect(await store.add("k", 4, 999)).toEqual({ value: 5, ttlSec: 600 });
-    expect(await store.read("k")).toBe(5);
-    expect(await store.read("absent")).toBe(0);
+    expect(await store.add("k", -3, 999)).toEqual({ value: 2, ttlSec: 600 });
     expect(state.ops[0]).toEqual(["set", "k", 0, { nx: true, ex: 600 }]);
   });
 
@@ -675,12 +894,6 @@ describe("redisStore against the fake client", () => {
     // only its reply was lost, a retry would add twice. With retries off, the deadline refuses.
     redisStore({ url: STORE_URL, token: "t" });
     expect(state.redisOptions.at(-1)).toMatchObject({ retry: false });
-  });
-
-  it("refuses a reply that is not a count", async () => {
-    const store = redisStore({ url: STORE_URL, token: "t" });
-    state.counters.set("k", -3);
-    await expect(store.read("k")).rejects.toThrow();
   });
 });
 
