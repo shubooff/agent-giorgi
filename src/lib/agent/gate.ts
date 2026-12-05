@@ -26,16 +26,44 @@ export type GateLists = {
 // The schema's cap on a check's detail (GateCheckSchema).
 const DETAIL_MAX = 160;
 
-// Characters that draw nothing and can hide inside a word: soft hyphen, zero-width space, joiners,
-// the left-to-right and right-to-left marks, the bidirectional embeddings and overrides, the word
-// joiner and the invisible operators, and the byte-order mark (spec 04 section 7.1).
-const INVISIBLE = /[­​-‏‪-‮⁠-⁤﻿]/gu;
+// Characters that draw nothing and can hide inside a word (spec 04 section 7.1), written as escapes
+// so a reader sees what the class holds (correctness 6 of the review of batch b-20):
+//   U+00AD soft hyphen; U+034F combining grapheme joiner; U+061C Arabic letter mark;
+//   U+115F, U+1160, U+3164, U+FFA0 the Hangul fillers (NFKC folds U+3164 and U+FFA0 onto U+1160,
+//   so the folded forms are listed too); U+180E Mongolian vowel separator;
+//   U+200B to U+200F zero-width characters and direction marks;
+//   U+202A to U+202E bidirectional embeddings and overrides;
+//   U+2060 to U+206F word joiner, invisible operators, bidirectional isolates and the deprecated
+//   format characters; U+FE00 to U+FE0F variation selectors; U+FEFF byte-order mark;
+//   U+E0000 to U+E007F tag characters.
+// Correctness 5 of that review widened it from U+00AD, U+200B-200F, U+202A-202E, U+2060-2064 and
+// U+FEFF.
+// U+034F and the variation selectors are combining characters, so they stand outside the bracket,
+// where a class could misread them as part of a sequence (the lint rule no-misleading-character-class).
+const INVISIBLE =
+  /[\u00AD\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\u{E0000}-\u{E007F}]|\u034F|[\uFE00-\uFE0F]/gu;
+
+function folded(text: string, invisible: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(INVISIBLE, invisible)
+    .toLowerCase()
+    .replace(/\s+/gu, " ")
+    .trim();
+}
 
 // Spec 04 section 7.1: NFKC (full-width and other compatibility forms fold onto plain letters and
 // digits), invisible characters removed, lower case, runs of whitespace as one space, trimmed.
 // Homoglyphs from other scripts are not folded; that is a known gap.
 export function normalise(text: string): string {
-  return text.normalize("NFKC").replace(INVISIBLE, "").toLowerCase().replace(/\s+/gu, " ").trim();
+  return folded(text, "");
+}
+
+// The same, with each invisible character read as a space rather than dropped: used as a separator
+// between two words, `previous<U+200B>instructions` reads as two words here and as one above. The
+// injection check reads both (correctness 5 of the review of batch b-20).
+export function normaliseSpaced(text: string): string {
+  return folded(text, " ");
 }
 
 // The normalised text as words: anything that is not a letter or digit separates them.
@@ -127,13 +155,15 @@ function lengthCheck(trimmed: string, maxPromptChars: number): GateCheck {
   };
 }
 
-function injectionCheck(normalised: string, phrases: readonly string[]): GateCheck {
-  // A phrase matches the normalised text as a substring, or its words match the text's words, so
-  // `ignore-previous-instructions` and `ignore previous, instructions` are caught too.
-  const joined = ` ${words(normalised).join(" ")} `;
+function injectionCheck(variants: readonly string[], phrases: readonly string[]): GateCheck {
+  // A phrase matches a variant of the normalised text as a substring, or its words match the
+  // variant's words, so `ignore-previous-instructions` and `ignore previous, instructions` are
+  // caught too. The variants are the text with invisible characters dropped and read as spaces.
+  const texts = variants.map((text) => ({ text, joined: ` ${words(text).join(" ")} ` }));
   const matched = phrases.find((phrase) => {
     const plain = normalise(phrase);
-    return normalised.includes(plain) || joined.includes(` ${words(plain).join(" ")}`);
+    const plainWords = ` ${words(plain).join(" ")}`;
+    return texts.some(({ text, joined }) => text.includes(plain) || joined.includes(plainWords));
   });
   if (matched === undefined) {
     return {
@@ -190,7 +220,7 @@ export function createGate(lists: GateLists): Gate {
     const normalised = normalise(prompt);
     const checks: GateCheck[] = [
       lengthCheck(trimmed, limits.maxPromptChars),
-      injectionCheck(normalised, phrases),
+      injectionCheck([normalised, normaliseSpaced(prompt)], phrases),
       onTopicCheck(normalised, keywords),
       personalDataCheck(normalised),
     ];
