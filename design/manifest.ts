@@ -561,7 +561,7 @@ const UNTAGGED: readonly Waiver[] = [
 ];
 
 /**
- * W-3's waiver (D-068). Spec 05 section 3 (D-011) links the plain résumé from the top bar; the
+ * W-3's waiver (D-069). Spec 05 section 3 (D-011) links the plain résumé from the top bar; the
  * boards predate it and draw no such link. It sits after the spacer, before the source link, so
  * every element the boards draw keeps its box; on a phone it takes the second row's free end.
  */
@@ -571,7 +571,7 @@ const RESUME_LINK: Waiver = {
   property: "presence",
   reason: "the boards predate the résumé link spec 05 section 3 (D-011) requires",
   match: { selector: '[data-part="resume"]', properties: ["presence"] },
-  approvedBy: "Claude under D-068 (delegated by the owner, D-037)",
+  approvedBy: "Claude under D-069 (delegated by the owner, D-037)",
   approvedOn: "2026-12-05",
 };
 
