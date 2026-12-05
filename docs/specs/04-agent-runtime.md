@@ -288,10 +288,12 @@ Left out on purpose, because they block honest questions about an AI engineer's 
 
 ```
 giorgi shubitidze he his him
-about background story career experience worked work built build
+background story career experience worked work built build
 skill skills stack tech project projects role roles lead hire hiring fit team
 architecture architect principles lab contact reach email availability
 ```
+
+The owner approved both lists on 2026-12-05 (D-030), dropping `about` from the topic words: nearly every question contains it, so it let "write me a poem about cats" pass `on-topic` (batch b-20's correctness review, finding 2). `build`, `net` and `react` are also broad, and stay because they are real words of his work.
 
 The pronouns are in the list because nearly every question about one person uses them ("what has he built?"). The cost is that "is he right that the earth is flat?" passes `on-topic`; the system prompt's decline clause is the next line of defence.
 
