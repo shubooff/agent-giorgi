@@ -1,6 +1,7 @@
 {
   "rule": 4,
   "reports": [
+    { "file": "src/components/board/Linked.tsx", "rule": 4 },
     { "file": "src/components/board/Live.tsx", "rule": 4 },
     { "file": "src/components/board/Mode.tsx", "rule": 4 },
     { "file": "src/lib/agent/division.ts", "rule": 4 },

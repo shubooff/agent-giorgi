@@ -757,17 +757,26 @@ export function importsOf(text, options = {}) {
     const property = before !== undefined && before.kind === "punct" && before.text === ".";
 
     // Loads that cannot be read, as a property as well as a name: `module.require`,
-    // `globalThis.eval`, `createRequire(import.meta.url)`, `new Function(…)`.
+    // `globalThis.eval`, `createRequire(import.meta.url)`, `new Function(…)`. A `module.require`
+    // of a literal is also returned as that literal, so every check that reads specifiers sees it.
     if (token.text === "require" && property) {
       push(null, "require", false, token.start);
+      if (is(k + 1, "punct", "(") && plain(at(k + 2))) {
+        push(at(k + 2).literal.value, "require", false, at(k + 2).start);
+      }
       continue;
     }
     if (token.text === "createRequire") {
       push(null, "require", false, token.start);
       continue;
     }
+    // `eval` the global, not a field called eval: `state.eval`, `{ eval: … }` and a type's
+    // `readonly eval: …` (the run state's) are names, and `globalThis.eval` is the global.
     if (token.text === "eval") {
-      push(null, "eval", false, token.start);
+      const owner = is(k - 2, "punct", "?") ? at(k - 3) : at(k - 2);
+      const global = !property || (owner?.kind === "word" && GLOBAL_OBJECTS.has(owner.text));
+      const key = is(k + 1, "punct", ":") || (is(k + 1, "punct", "?") && is(k + 2, "punct", ":"));
+      if (global && !key) push(null, "eval", false, token.start);
       continue;
     }
     if (token.text === "Function" && (is(k + 1, "punct", "(") || is(k - 1, "word", "new"))) {
@@ -854,6 +863,9 @@ export function importsOf(text, options = {}) {
   }
   return [...found, ...backstop(text, masked, found)];
 }
+
+/** The names the global object goes by, whose properties are the globals themselves. */
+const GLOBAL_OBJECTS = new Set(["globalThis", "global", "window", "self"]);
 
 /** Whether a file is read as JSX. */
 export const isJsxFile = (file) => /\.(?:tsx|jsx)$/.test(file);

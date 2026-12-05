@@ -278,6 +278,18 @@ describe("a planted path from the agent route to the sender fails the walk (R2)"
     expect(violations(walk(root), root)).toEqual([]);
   });
 
+  it("reads a field called eval as a name, and globalThis.eval as the global", () => {
+    const fields = [
+      "type Run = { readonly eval: string | null; readonly other?: number };",
+      "export const run: Run = { eval: null };",
+      "export const verdict = (r: Run) => r.eval ?? run.eval;",
+    ].join("\n");
+    const named = plant(fields);
+    expect(violations(walk(named), named)).toEqual([]);
+    const root = plant('export const go = () => globalThis.eval("1");');
+    expect(walk(root).nonLiteral.map((load) => load.form)).toEqual(["eval"]);
+  });
+
   it("is not fooled by an import in a comment, a string or a regular expression", () => {
     const root = plant(
       [
