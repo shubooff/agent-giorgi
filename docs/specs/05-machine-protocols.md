@@ -5,29 +5,37 @@ This spec covers the ways in that are not the board: the remote MCP server, `/ll
 Serves: **W-1** MCP server, **W-2** `/llms.txt` and Markdown, **W-3** résumé page, JSON-LD and OG image, and the data half of **U-12** the MCP tab (spec 03 owns the tab's interface).
 Relies on: **D-003** with **D-029** (one content source; six tools, `draft_contact` never exposed, `get_lab` later), **D-009** (Markdown by `rewrites()`, no proxy file), **D-011** (a plain `/resume` page), **D-016** (samples tagged everywhere), **D-018** (only `/api/contact` sends), **D-027** (no graph and no layout module), **D-035** (the version comes from the latest git tag).
 
-**Library facts**, checked on 2026-11-28 and not re-read for this rewrite: `mcp-handler` 2's `createMcpHandler(initializeServer, options?)` returns a `(request: Request) => Promise<Response>` exported as both `GET` and `POST`; `server.registerTool(name, { title, description, inputSchema }, handler)` with a handler returning `{ content: [{ type: 'text', text }] }`; a fresh `McpServer` per request over stateless Streamable HTTP, with no Redis; the mount point is the route itself. The Next.js 16.4 `rewrites()` form with `has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }]` in `beforeFiles`. **Not verified:** whether `registerTool` in `mcp-handler` 2 takes a Zod object or its raw shape as `inputSchema` (AGENTS.md says a full `z.object(...)`; W-1 confirms against Context7 `/vercel-labs/mcp-handler`), `next/og`'s `ImageResponse`, and `export const dynamic = 'force-static'` on a route handler in 16.4; W-2 and W-3 confirm them against `node_modules/next/dist/docs/`. `structuredContent` is deliberately not used: the output is one JSON text block every client can read, and a second typed channel would be a second place for the same data to drift.
+**Library facts**, checked on 2026-11-28 and not re-read for this rewrite: `mcp-handler` 2's `createMcpHandler(initializeServer, options?)` returns a `(request: Request) => Promise<Response>` exported as both `GET` and `POST`; `server.registerTool(name, { title, description, inputSchema }, handler)` with a handler returning `{ content: [{ type: 'text', text }] }`; a fresh `McpServer` per request over stateless Streamable HTTP, with no Redis; the mount point is the route itself. The Next.js 16.4 `rewrites()` form with `has: [{ type: 'header', key: 'accept', value: '(.*)text/markdown(.*)' }]` in `beforeFiles`. **Verified by W-1** (2026-12-05, against the installed `mcp-handler` 2.5.0 and `@modelcontextprotocol/server` 2.4.0, D-068): `inputSchema` is a full `z.object(...)` (the SDK's `StandardSchemaWithJSON`), the SDK validates arguments itself and answers an unknown tool with JSON-RPC `-32602`, and the SDK's server is the package `@modelcontextprotocol/server`, the one required peer of `mcp-handler` 2. **Not verified:** `next/og`'s `ImageResponse`, and `export const dynamic = 'force-static'` on a route handler in 16.4; W-2 and W-3 confirm them against `node_modules/next/dist/docs/`. `structuredContent` is deliberately not used: the output is one JSON text block every client can read, and a second typed channel would be a second place for the same data to drift.
 
 ## 1. W-1 · MCP server
 
 `src/app/api/mcp/route.ts`, Node runtime, `export const maxDuration = 30`.
 
 ```ts
-const handler = createMcpHandler(
-  (server) => { for (const t of mcpTools()) server.registerTool(t.name, t.meta, t.run) },
-  { serverInfo: { name: 'agent-giorgi', version: VERSION } },
+const handler = cappedMcp(
+  createMcpHandler(
+    (server) => { for (const t of mcpTools()) server.registerTool(t.name, t.meta, t.run) },
+    { serverInfo: { name: registry.config.mcp.name, version: mcpServerVersion() }, maxSubscriptions: 0, telemetry: false },
+  ),
 )
 export { handler as GET, handler as POST }
 ```
 
+`mcpTools()` and `mcpServerVersion()` are in `src/lib/agent/mcp-tools.ts`, `cappedMcp()` in `src/lib/agent/mcp-request.ts` (D-068).
+
 - **Which tools.** `mcpTools()` returns one entry per name in `registry.mcpTools` (spec 01 §2): a tool whose config `status` is `built` and `mcp` is `exposed`, and none at all when `features.mcp` is false. At launch that is `get_about`, `get_skills`, `get_projects` and `get_roles`. `get_lab` joins only once it is built and its config says `exposed` (D-029). `draft_contact` is never served: the config schema refuses `mcp` other than `never` for it (spec 01 §1.3), so a machine client cannot even prepare a message.
-- **One source.** Name, `title`, `description` and input schema come from the config and `toolSchemas`, the same as the live model's tools (spec 04 §4), so the two surfaces cannot drift. Names are the snake_case tool names.
+- **One source.** Name, `title`, `description` and input schema come from the config and `toolSchemas`, the same as the live model's tools (spec 04 §4), so the two surfaces cannot drift. Names are the snake_case tool names. Every served tool carries the annotations `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`.
 - **The handler** parses the input with the tool's schema, calls the pure tool function of spec 01 §4, and returns `{ content: [{ type: 'text', text }] }`: a first line naming the tool and `resultFacts`' summary, then the typed output as formatted JSON. Each row's `sample` flag is in that JSON, so a machine client sees the `SAMPLE` state too (D-016).
-- **`serverInfo.version`** is `VERSION` from the generated `src/lib/version.ts` (D-035): the latest git tag, or `untagged`. One version on every surface; a client shows it during initialisation. It is a version string, never a URI.
-- **Errors.** An input that fails its schema returns the SDK's validation error. A tool that throws returns a short message, no stack.
+- **`serverInfo.name`** is the config's `mcp.name` (`agent-giorgi`), the name the install snippet uses.
+- **`serverInfo.version`** is the release tag from the generated `src/lib/version.ts` (D-035, parsed by `currentTag()`), or the config's word for none, `ui.top.untagged`. One version on every surface; a client shows it during initialisation. It is a version string, never a URI.
+- **Errors.** An input that fails its schema returns the SDK's validation error (`isError`, "Input validation error: …"); an unknown tool, `draft_contact` included, is JSON-RPC `-32602` "Tool … not found". A tool that throws returns the fixed text `<tool> failed on the server. Nothing about the error is returned.` with `isError`, and the server log names the tool and the error's class only (`logError`, spec 04).
+- **Input limits** (D-068). `mcp-handler` reads a JSON body whole before the SDK's own limit, so the route refuses a body over 16 KiB first: a declared `Content-Length` over it before a byte is read, a chunked body as soon as it passes it, with 413 and a JSON-RPC error. Every input string is capped by its tool schema (spec 01 §4). The SDK caps a batch at 100 messages.
+- **Caching.** Every answer, the 405 and the 413 included, carries `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. `GET` (the server-to-client stream) is refused with 405: the server is stateless and has nothing to push, and `maxSubscriptions: 0` and `telemetry: false` are set.
+- **No rate limit in code**, as for the other routes (D-014): a WAF rule on `/api/mcp` is the owner's, if one is ever needed.
 - **Statelessness and cost.** A fresh server per request, no store. The tools read the registry built at module load, so a call is a few comparisons and no I/O.
 - **No telemetry to the board.** A real MCP call does not appear on anyone's board; the MCP tab replays a recorded call (section 6).
 
-W-1's "done when": `claude mcp add` against a local build lists exactly the exposed tools, and a call to each returns text whose JSON parses against that tool's output schema. Done by hand, with the transcript in the session log, plus the unit tests of section 7.
+W-1's "done when": `claude mcp add` against a local build lists exactly the exposed tools, and a call to each returns text whose JSON parses against that tool's output schema. Done by hand, with the transcript in the session log (`docs/log/2026-12-05-122-mcp-server.md`), plus the tests of section 7.
 
 ## 2. W-2 · `/llms.txt` and the Markdown view
 
@@ -101,10 +109,10 @@ The tab's layout, copy button and replay control are spec 03's (U-12). What it s
 | Item | Source |
 |---|---|
 | The endpoint | the origin of `NEXT_PUBLIC_SITE_ORIGIN` + `/api/mcp` (spec 06 §1), never a literal; a build without the variable prints no command (D-052) |
-| The install snippet | one template in `src/lib/content/mcp-snippet.ts`, the v18 command `claude mcp add --transport http <name> <endpoint>` with the config's `mcp.name` (`agent-giorgi`) and the endpoint interpolated. The flag spelling is **not verified**; W-1 pastes it into Claude Code and fixes the template until it works |
+| The install snippet | one template in `src/lib/content/mcp-snippet.ts`, the v18 command `claude mcp add --transport http <name> <endpoint>` with the config's `mcp.name` (`agent-giorgi`) and the endpoint interpolated. W-1 ran it as printed with Claude Code 2.1.325 against a local production build: it adds the server, which connects and lists the four tools |
 | One row per tool | `config.tools` in order: name, what it returns (the tool's `returns`, D-052), and its MCP state — `exposed` when the registry's `mcpTools` serves it, `later` for `get_lab`, or `not exposed` for `draft_contact` (only a person can approve a message) |
 | That the server is read-only | a fixed line in the tab's copy |
-| That the server is not deployed yet | `ui.mcp.notServed`, shown while the version module says `src/app/api/mcp/route.ts` was not in the built tree (D-052) |
+| That the server is not deployed yet | `ui.mcp.notServed`, shown while the version module says `src/app/api/mcp/route.ts` was not in the built tree (D-052); since W-1 the route is in the tree, so a build shows no note |
 | The replayed call | the featured query with `source: 'mcp'` (spec 01 §3), played from its trace: the request as `tools/call <tool>` with the recorded `tool-call.input`; the reply as the `tool-result`'s `summary`, `itemCount`, `sourceIds` and `durationMs`, read from the reducer's call state (`mcpCall()`, spec 02 §9.1) |
 
 - The rows read `exposed` from the registry's `mcpTools`, the list `mcpTools()` serves (`mcpRows()` in `src/lib/content/mcp-snippet.ts`), so the tab cannot list a tool the server does not serve, or hide one it does.
@@ -118,6 +126,8 @@ The tab's layout, copy button and replay control are spec 03's (U-12). What it s
 | The MCP server serves exactly the exposed, built tools | `tests/unit/mcp-tools.test.ts`: `mcpTools()` names equal `registry.mcpTools`; `draft_contact` and `get_lab` are absent; with `features.mcp` false the list is empty. |
 | `serverInfo.version` is the generated version | the same suite asserts it equals `VERSION` and does not start with a URI scheme. |
 | Each tool's MCP output parses and carries the sample flag | the same suite calls every handler and parses the JSON after the first line with the tool's output schema, and finds `"sample": true` for a sample row. |
+| The route answers as an MCP server, refuses what it should and caches nothing | `tests/unit/mcp-route.test.ts` drives the route in process with JSON-RPC: `initialize`'s `serverInfo`, `tools/list` equal to `registry.mcpTools` with read-only annotations, a call to each parsing with its output schema, `draft_contact` and `get_lab` not found, an over-long argument refused by the SDK, a declared and an endless chunked body over the cap answered 413 and cancelled, `GET` 405, and `no-store` and `nosniff` on every answer. |
+| The built MCP route holds no sender | `check:routes` reads the built `/api/mcp` route's chunks, source maps and traced files as it does `/api/agent`'s (spec 04 §11, R2; D-068). |
 | Claude Code connects and calls each tool | W-1, by hand against a local build; the transcript goes in the session log. |
 | Both halves of the negotiation carry `Vary: Accept` | `tests/e2e/markdown.spec.ts` asserts the header on the Markdown response and on `/`'s HTML. |
 | `curl -H "Accept: text/markdown"` gets Markdown and a browser gets HTML | the same test makes both requests against the built app and asserts content type and first heading; `/` is prerendered in the build output. |
@@ -125,5 +135,5 @@ The tab's layout, copy button and replay control are spec 03's (U-12). What it s
 | `/resume` reads with JavaScript disabled | `tests/e2e/resume.spec.ts` with `javaScriptEnabled: false`: every section, no empty one, the `SAMPLE` tags. |
 | JSON-LD is safe and marked while samples remain | `tests/unit/json-ld.test.ts`: a content string holding `</script>` is escaped, and `description` starts with `SAMPLE CONTENT` while `hasSamples` is true. |
 | The OG image renders | `tests/e2e/og.spec.ts` asserts a PNG of 1200 × 630; a link preview is checked by hand on a preview deployment at W-7. |
-| The MCP tab lists exactly the served tools and invents nothing | `tests/unit/mcp-colophon.test.ts` checks `mcpRows()` against the served list (and an empty one) and the recorded call's text against `mcp-run`; `tests/e2e/mcp-tab.spec.ts` (with spec 03) compares the rendered rows with the registry's rule over the config, since Playwright cannot load the registry, and asserts the replayed call shows no JSON-RPC id. W-1 adds the comparison with `mcpTools()` itself. |
-| The snippet works as pasted | by hand in Claude Code (W-1); marked not verified in section 6 until then. |
+| The MCP tab lists exactly the served tools and invents nothing | `tests/unit/mcp-colophon.test.ts` checks `mcpRows()` against the served list (and an empty one) and the recorded call's text against `mcp-run`; `tests/e2e/mcp-tab.spec.ts` (with spec 03) compares the rendered rows with the registry's rule over the config, since Playwright cannot load the registry, and asserts the replayed call shows no JSON-RPC id. W-1 added the comparison with the built server itself: the e2e posts `tools/list` to `/api/mcp` and compares the names with the rows that read `exposed`, and asserts no `notServed` note. |
+| The snippet works as pasted | by hand in Claude Code 2.1.325 (W-1): `claude mcp add --transport http agent-giorgi <endpoint>` added the server, `claude mcp list` showed it connected. |

@@ -19,6 +19,8 @@ type Build = {
   readonly traced?: readonly string[];
   readonly map?: boolean;
   readonly lazy?: { readonly sources: readonly string[] };
+  // The route's file under `.next/server`, without `.js`; the agent route unless named.
+  readonly route?: string;
 };
 
 let count = 0;
@@ -30,9 +32,10 @@ function build(shape: Build): string {
     writeFileSync(path.join(next, file), text);
   };
   const chunk = "server/chunks/[root-of-the-server]__abc._.js";
+  const route = shape.route ?? "app/api/agent/route";
   write(
-    "server/app/api/agent/route.js",
-    `var R=require("../../../chunks/[turbopack]_runtime.js")("server/app/api/agent/route.js")\nR.c("${chunk}")\nmodule.exports=R.m(1).exports\n`,
+    `server/${route}.js`,
+    `var R=require("../../../chunks/[turbopack]_runtime.js")("server/${route}.js")\nR.c("${chunk}")\nmodule.exports=R.m(1).exports\n`,
   );
   write(chunk, shape.chunkText ?? "module.exports={a:1};\n");
   const sources = shape.sources ?? ["../../../src/app/api/agent/route.ts", "../../../src/env.ts"];
@@ -48,7 +51,7 @@ function build(shape: Build): string {
     );
     traced.push("../../../chunks/lazy._.js");
   }
-  write("server/app/api/agent/route.js.nft.json", JSON.stringify({ version: 1, files: traced }));
+  write(`server/${route}.js.nft.json`, JSON.stringify({ version: 1, files: traced }));
   return next;
 }
 
@@ -106,5 +109,28 @@ describe("the built agent route holds no mail client or sender (R2, M5)", () => 
   it("does not mistake the RESEND_API_KEY the env module reads for the package", () => {
     const next = build({ chunkText: "RESEND_API_KEY:process.env.RESEND_API_KEY\n" });
     expect(agentRouteBuild(next).failures).toEqual([]);
+  });
+});
+
+describe("the same check over the MCP server's route (W-1, D-068)", () => {
+  const route = "app/api/mcp/route";
+  const own = "../../../src/app/api/mcp/route.ts";
+
+  it("passes a build of the MCP route that bundles only its own modules", () => {
+    const result = agentRouteBuild(build({ route, sources: [own, "../../../src/env.ts"] }), route);
+    expect(result.failures).toEqual([]);
+  });
+
+  it("fails one that bundles the sender", () => {
+    const result = agentRouteBuild(
+      build({ route, sources: [own, "../../../src/lib/agent/dispatch.ts"] }),
+      route,
+    );
+    expect(result.failures.join("\n")).toMatch(/bundles the sender/);
+  });
+
+  it("fails when the chunks are another route's", () => {
+    const result = agentRouteBuild(build({ route }), route);
+    expect(result.failures.join("\n")).toMatch(/src\/app\/api\/mcp\/route\.ts/);
   });
 });

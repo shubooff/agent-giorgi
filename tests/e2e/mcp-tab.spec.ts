@@ -75,6 +75,41 @@ test("the tab shows the config's head, the install command and one row per tool"
   expect(axe.violations).toEqual([]);
 });
 
+// W-1 (spec 05 sections 6 and 7): the rows that read `exposed` are exactly what the built server
+// lists, asked over MCP itself, and the tab no longer says the server is not deployed.
+test("the exposed rows are the tools the built MCP server lists, and the tab says it is served", async ({
+  page,
+  request,
+}) => {
+  const response = await request.post("/api/mcp", {
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "mcp-protocol-version": "2025-06-18",
+    },
+    data: { jsonrpc: "2.0", id: 1, method: "tools/list" },
+  });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("no-store");
+  const data = (await response.text()).split("\n").find((line) => line.startsWith("data: "));
+  const listed = (
+    JSON.parse(data?.slice("data: ".length) ?? "{}") as {
+      result?: { tools?: readonly { name: string }[] };
+    }
+  ).result?.tools?.map((tool) => tool.name);
+
+  await openTab(page);
+  const cells = await page.locator(`${panel} .mrows > *`).allTextContents();
+  const exposedRows = config.tools
+    .map((tool, index) => ({ name: tool.name, word: cells[index * 3 + 2] }))
+    .filter((row) => row.word === words.exposure.exposed)
+    .map((row) => row.name);
+  expect(listed).toEqual(exposedRows);
+  expect(listed).not.toContain("draft_contact");
+  await expect(page.locator(`${panel} .mcp-note`)).toHaveCount(0);
+  await expect(page.locator(panel)).not.toContainText(words.notServed);
+});
+
 test("Copy writes the command, says Copied and announces it, then goes back to Copy", async ({
   page,
   context,
