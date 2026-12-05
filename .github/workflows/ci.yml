@@ -3,9 +3,10 @@
 # - "static": the workflow rules, lint, format, type-check, the secret scan and the rule checks.
 #   Every step runs even after an earlier one failed, so one run reports all of them.
 # - "test": the unit tests.
-# - "browser": an unflagged build and rule 19's check over it (check:routes), then the flagged
-#   build with the browser smoke (test:e2e), then the design suite over every active board on that
-#   same flagged build (test:design).
+# - "browser": an unflagged build, rule 19's check over it (check:routes) and the JavaScript byte
+#   budget over it (node scripts/perf-budget.mjs), then the flagged build with the browser smoke
+#   (test:e2e), then the design suite over every active board on that same flagged build
+#   (test:design).
 # `static` and `test` are main's required checks (spec 10 section 9).
 #
 # The setup action reports whether the repository root has a package.json, and every pnpm step is
@@ -104,11 +105,12 @@ jobs:
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm test
 
-  # The rest of the pull request level, per push: two builds, rule 19's route check, the browser
-  # smoke and the design suite. The repository is public (D-023), so this runs on every push;
-  # `!github.event.repository.private` fails closed on a payload that lacks the field, and
-  # `repository` is absent from a workflow_dispatch payload, so if a manual trigger is ever added
-  # this job would skip on it. Twenty minutes: on the runner it took 6 min 55 s (spec 10 section 10).
+  # The rest of the pull request level, per push: two builds, rule 19's route check, the byte
+  # budget, the browser smoke and the design suite. The repository is public (D-023), so this runs
+  # on every push; `!github.event.repository.private` fails closed on a payload that lacks the
+  # field, and `repository` is absent from a workflow_dispatch payload, so if a manual trigger is
+  # ever added this job would skip on it. Twenty minutes: on the runner it took 6 min 55 s (spec 10
+  # section 10).
   browser:
     name: browser
     if: ${{ !github.event.repository.private }}
@@ -126,6 +128,7 @@ jobs:
 
       # Unflagged: NEXT_PUBLIC_E2E is not set in this job.
       - name: Build (pnpm build)
+        id: build
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm build
 
@@ -136,6 +139,15 @@ jobs:
       - name: Test-only routes (pnpm check:routes)
         if: ${{ steps.setup.outputs.app == 'true' }}
         run: pnpm check:routes
+
+      # The JavaScript byte budget of spec 09 section 9 (D-071, #239) over the same unflagged build,
+      # before test:e2e replaces it: the uncompressed bytes of the scripts the prerendered / loads,
+      # read from .next/. Byte form only, so no --build, no Lighthouse and no network; the script
+      # refuses a flagged .next/ and a shell with NEXT_PUBLIC_E2E set. It runs after a red
+      # check:routes, but not without the build it reads.
+      - name: JavaScript byte budget (node scripts/perf-budget.mjs)
+        if: ${{ !cancelled() && steps.setup.outputs.app == 'true' && steps.build.outcome == 'success' }}
+        run: node scripts/perf-budget.mjs
 
       # From here each step runs after an earlier failure, so one run reports every suite.
       - name: Browser for the smoke tests and the design suite
