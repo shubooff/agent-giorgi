@@ -234,12 +234,12 @@ The first run found two axe failures, filed as #176 (colour contrast of the dimm
 | Check | Commit level | Pull request level | Milestone level |
 |---|---|---|---|
 | `design:source --check`, `design:tokens --check` | yes | yes | yes |
-| 5.1 layout and style | — | the touched boards | all 24 |
+| 5.1 layout and style | — | the touched boards by the author; every active board in CI | all 24 |
 | 5.3 interaction and motion | — | the touched boards' interactions | every interaction |
-| 5.4 axe | — | the touched boards' states | every state |
+| 5.4 axe | — | the touched boards' states by the author; every active board's state in CI | every state |
 | 5.2 pixels | no | no | yes, in CI on Linux |
 
-**At the pull request level the author runs `pnpm test:design --board <id>` for every board whose regions the pull request builds or touches, and reports the result under "How it was verified".** The author's report is not evidence, so the batch review re-runs those boards whenever a pull request in the batch moved a region to `enforced` (D-022 as amended by D-025 and D-034). The design suite enters CI's `browser` job for the touched boards only once its duration has been measured (section 5.6); spec 10 owns that wiring.
+**At the pull request level the author runs `pnpm test:design --board <id>` for every board whose regions the pull request builds or touches, and reports the result under "How it was verified".** The author's report is not evidence, so the batch review re-runs those boards whenever a pull request in the batch moved a region to `enforced` (D-022 as amended by D-025 and D-034). CI's `browser` job also runs every active board on each push, against the flagged build its browser smoke makes, with Chromium's font hinting off so the runner lays text out as macOS does (#207, #213; spec 10 §4 owns the wiring and spec 09 §1 the measured time). It is not a substitute for the author's report: it says the boards pass, not which ones the pull request meant to change.
 
 ### 5.6 Budgets
 
