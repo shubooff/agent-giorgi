@@ -11,7 +11,7 @@ import {
 } from "../../src/lib/agent/tools";
 import { resultFacts } from "../../src/lib/agent/results";
 import { registry } from "../../src/lib/content/registry";
-import { toolSchemas, type ToolName } from "../../src/lib/schema";
+import { AboutFieldSchema, toolSchemas, type ToolName } from "../../src/lib/schema";
 
 // Spec 01 section 4: each tool with a valid input returns an output that parses, each input schema
 // rejects an invalid input, and draft_contact returns a draft without reaching the mail function.
@@ -29,7 +29,9 @@ describe("get_about", () => {
     expect(output.story).toBe(registry.about.story);
     expect(output.principles).toEqual(registry.about.principles);
     expect(output.now).toBe(registry.about.now);
+    expect(output.id).toBe("about");
     expect(output.contact).toEqual({
+      id: "contact",
       email: registry.about.contact.email,
       availability: registry.about.contact.availability,
       links: registry.config.links,
@@ -45,6 +47,29 @@ describe("get_about", () => {
     expect(output.principles).toHaveLength(registry.about.principles.length);
     expect(output.contact).not.toBeNull();
     expect(output.itemCount).toBe(2);
+  });
+
+  // #248, D-075: the output shows every id resultFacts reports for it, so the model can cite what
+  // the grounding check counts. Every combination of the four sections, with none left out.
+  it("shows exactly the ids it reports: about beside the story, principles or now, contact on its block", async () => {
+    const all = AboutFieldSchema.options;
+    for (let mask = 1; mask < 1 << all.length; mask += 1) {
+      const fields = all.filter((_, n) => (mask & (1 << n)) !== 0);
+      const output = await getAbout({ fields });
+      parses("get_about", output);
+      const shown = [
+        ...(output.id === null ? [] : [output.id]),
+        ...(output.principles ?? []).map((principle) => principle.id),
+        ...(output.contact === null ? [] : [output.contact.id]),
+      ];
+      expect(resultFacts("get_about", output)?.sourceIds, fields.join(",")).toEqual(shown);
+      expect(output.id, fields.join(",")).toBe(
+        fields.some((field) => field !== "contact") ? "about" : null,
+      );
+    }
+    const contactOnly = await getAbout({ fields: ["contact"] });
+    expect(contactOnly.id).toBeNull();
+    expect(contactOnly.contact?.id).toBe("contact");
   });
 
   it("rejects an invalid input", async () => {
