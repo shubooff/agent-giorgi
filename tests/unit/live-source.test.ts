@@ -200,4 +200,47 @@ describe("live-source", () => {
     expect(ended.outcome).toBe("ended");
     expect(applied).toEqual(liveRun());
   });
+
+  // The review's nit: each wait for the next line added an abort listener and never removed it, so
+  // a long run piled them up on the signal. Every listener added is removed by the end.
+  it("leaves no abort listener behind on its signal", async () => {
+    const controller = new AbortController();
+    const live = new Set<unknown>();
+    const add = controller.signal.addEventListener.bind(controller.signal);
+    const remove = controller.signal.removeEventListener.bind(controller.signal);
+    controller.signal.addEventListener = ((type: string, listener: unknown, options?: unknown) => {
+      if (type === "abort") live.add(listener);
+      add(type, listener as EventListener, options as AddEventListenerOptions);
+    }) as AbortSignal["addEventListener"];
+    controller.signal.removeEventListener = ((
+      type: string,
+      listener: unknown,
+      options?: unknown,
+    ) => {
+      if (type === "abort") live.delete(listener);
+      remove(type, listener as EventListener, options as EventListenerOptions);
+    }) as AbortSignal["removeEventListener"];
+
+    // One line per macrotask, so the player waits for each.
+    const lines = ndjson(liveRun()).split(/(?<=\n)/);
+    const encoder = new TextEncoder();
+    let index = 0;
+    const slow = new ReadableStream<Uint8Array>({
+      async pull(stream) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const line = lines[index];
+        index += 1;
+        if (line === undefined) stream.close();
+        else stream.enqueue(encoder.encode(line));
+      },
+    });
+    const outcome = await playLive(slow, {
+      apply: () => {},
+      pacer: createInstantPacer(),
+      signal: controller.signal,
+    });
+    expect(outcome.outcome).toBe("ended");
+    expect(lines.length).toBeGreaterThan(5);
+    expect(live.size).toBe(0);
+  });
 });

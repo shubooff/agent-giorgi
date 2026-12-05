@@ -154,10 +154,12 @@ export async function playLive(
     const next = queue.shift();
     if (next === undefined) {
       if (!reading) break;
+      // The listener is taken off again after each wait, so none outlives it (the review's nit).
+      deps.signal?.addEventListener("abort", notify, { once: true });
       await new Promise<void>((resolve) => {
         wake = resolve;
-        deps.signal?.addEventListener("abort", notify, { once: true });
       });
+      deps.signal?.removeEventListener("abort", notify);
       continue;
     }
     const wait = deps.pacer.next(next.event);
