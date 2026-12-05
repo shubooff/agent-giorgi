@@ -93,7 +93,7 @@ The handler and the adapter write through one emitter per run, created in the ha
 | `tool-input-start`, `-delta`, `-end` | — | the card reacts to the call, not to the model typing its arguments |
 | `tool-call` | `tool-call` | `callId` from `toolCallId`, `step` the open step, `tool` from `toolName`. A tool name that is not a `ToolName`, or not among the tools offered to the model (`get_lab` at launch), emits nothing, and neither does the SDK's own `tool-error` or `tool-result` for that call: they find no call. `input` as section 3.5 caps it |
 | `tool-result` (a read tool) | `tool-result`, then one `block` per card | `summary`, `itemCount` and `sourceIds` from `resultFacts`, `durationMs` from the ledger entry with this `toolCallId` (section 3.3); cards from `cardsFor` (spec 01 §4). A `preliminary` result emits nothing; an output that fails its schema is a `tool-error` ("the tool's output did not match its schema") |
-| `tool-result` (`draft_contact`) | `approval-request`, then one `block` with the `draft` card | no `tool-result` here: the result is the human's, emitted by the browser after `/api/contact` (D-018, section 5) |
+| `tool-result` (`draft_contact`) | `approval-request`, then one `block` with the `draft` card | no `tool-result` here: the result is the human's, emitted by the browser after `/api/contact` (D-018, section 5). **One per run:** a second `draft_contact` result is a `tool-error` with "only one draft per run: the first awaits a person", counted in the evaluator's `refused`, so the board never has a second approval replace the first (correctness 9) |
 | `tool-error` | `tool-error` | `message` is the tool's own message, or "the input did not match the tool's schema" when the SDK refused it before `execute`; `durationMs` from the ledger, or 0 when `execute` never ran |
 | `text-start`, `text-end` | — | |
 | `text-delta` | `text-delta` | split into events of at most 1,000 characters (section 3.5); an empty delta emits nothing |
@@ -195,7 +195,7 @@ evaluate(input: {
   ledger: RunLedgerSnapshot                    // every call: tool, input, output or error, duration
   steps:  readonly { finishReason: FinishReason; outputTokens: number | null }[]   // one per step-finish
   final:  FinishReason                         // the finish part's reason
-  refused: number                              // tool-errors with no ledger entry: the SDK refused the input
+  refused: number                              // tool-errors the ledger does not hold as failed: an input the SDK refused, a second draft
   limits: { maxSteps: number; maxOutputTokens: number }   // from the config, not the call site
 }): { checks: EvalCheck[]; verdict: Verdict }
 ```

@@ -133,6 +133,8 @@ export function safeErrorMessage(cause: unknown): string {
 
 export const STREAM_ENDED_EARLY = "The model stream ended before the run finished.";
 export const INPUT_REFUSED = "the input did not match the tool's schema";
+// A run raises one approval (correctness 9): a second draft would replace the first on the board.
+export const ONE_DRAFT = "only one draft per run: the first awaits a person";
 const TEXT_MAX = 1000;
 
 // Spec 04 section 3.5: a text part longer than an event may carry is split, never cut, and never
@@ -193,8 +195,9 @@ export type EvaluateInput = {
     readonly outputTokens: number | null;
   }[];
   readonly final: FinishReason;
-  // Calls shown as `tool-error` that the ledger holds no entry for: the SDK refused their input
-  // before the tool ran, so only the adapter saw them (correctness 6).
+  // Calls shown as `tool-error` that the ledger does not hold as failed: the SDK refused their
+  // input before the tool ran (correctness 6), or the adapter refused a second draft (correctness
+  // 9). Only the adapter saw them as errors.
   readonly refused: number;
 };
 export type Evaluate = (input: EvaluateInput) => {
@@ -224,6 +227,7 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
   let aborted = false;
   let text = "";
   let refused = 0;
+  let drafted = false;
   const cards: AnswerCard[] = [];
   const steps: { finishReason: FinishReason; outputTokens: number | null }[] = [];
   // The tool of each call the board was told about, so a result names the same call.
@@ -279,6 +283,18 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
             // POST /api/contact (D-018, spec 04 section 5).
             const out = toolSchemas.draft_contact.output.safeParse(part.output);
             if (!out.success) break;
+            if (drafted) {
+              refused += 1;
+              emit({
+                type: "tool-error",
+                callId: part.toolCallId,
+                tool,
+                message: ONE_DRAFT,
+                durationMs,
+              });
+              break;
+            }
+            drafted = true;
             emit({
               type: "approval-request",
               callId: part.toolCallId,

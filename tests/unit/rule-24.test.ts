@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { evaluate } from "../../src/lib/agent/evaluator";
 import { createRunLedger, type RunLedger } from "../../src/lib/agent/ledger";
-import { type EvaluateInput, INPUT_REFUSED } from "../../src/lib/agent/live-adapter";
+import { type EvaluateInput, INPUT_REFUSED, ONE_DRAFT } from "../../src/lib/agent/live-adapter";
 import { resultFacts } from "../../src/lib/agent/results";
 import {
   draftContact,
@@ -104,6 +104,16 @@ async function seamInput(events: readonly AgentEvent[]): Promise<EvaluateInput> 
         if (event.message === INPUT_REFUSED) {
           // The SDK refused the input before the tool ran: no ledger entry, only the count.
           refused += 1;
+        } else if (event.message === ONE_DRAFT) {
+          // The tool drafted; the adapter refused a second approval in one run.
+          refused += 1;
+          ledger.record(
+            event.callId,
+            call.tool,
+            call.input,
+            await run(call.tool, call.input),
+            event.durationMs,
+          );
         } else if (event.message === OUTPUT_MISMATCH) {
           const output = await run(call.tool, call.input);
           if (typeof output !== "object" || output === null) throw new Error("not an object");

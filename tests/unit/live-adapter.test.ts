@@ -9,6 +9,7 @@ import {
   type Evaluate,
   finishReasonOf,
   INPUT_REFUSED,
+  ONE_DRAFT,
   runAdapter,
   safeErrorMessage,
   splitText,
@@ -150,6 +151,34 @@ describe("live-adapter: the SDK's parts", () => {
       type: "block",
       block: { card: "draft", callId: "d" },
     });
+  });
+
+  it("raises one approval per run: a second draft_contact is a tool-error (correctness 9)", async () => {
+    const events = await live(
+      [
+        toolStep([
+          { id: "d1", tool: "draft_contact", input: { intent: "role" } },
+          { id: "d2", tool: "draft_contact", input: { intent: "question" } },
+        ]),
+        textStep(["A draft is ready for you to review."]),
+      ],
+      createEvaluate({ maxSteps: 4, maxOutputTokens: 1200 }),
+    );
+    expect(events.filter((e) => e.type === "approval-request")).toEqual([
+      expect.objectContaining({ callId: "d1" }),
+    ]);
+    expect(events.filter((e) => e.type === "block")).toHaveLength(1);
+    expect(events.find((e) => e.type === "tool-error")).toMatchObject({
+      callId: "d2",
+      tool: "draft_contact",
+      message: ONE_DRAFT,
+    });
+    const result = events.find((e) => e.type === "eval-result");
+    const toolUse =
+      result?.type === "eval-result"
+        ? result.checks.find((one) => one.name === "tool-use")
+        : undefined;
+    expect(toolUse).toMatchObject({ pass: true, detail: "a draft awaits a person · 1 tool error" });
   });
 
   it("maps an input the tool refuses to a tool-error on that call", async () => {
