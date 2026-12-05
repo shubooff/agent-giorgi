@@ -270,9 +270,9 @@ Every browser step of the suite has a bound of its own, so a page or a context t
 
 | Step | Bound | Named in the failure as |
 |---|---|---|
-| opening a context | 5 s (`OPEN_MS`) | `<board> · axe over <regions>: browser.newContext`, or `<board> · extract the board` / `the page` |
-| the page work of one side or one axe run: open, settle, extract or analyze, describe | 40 s (`PAGE_WORK_MS`) | `<board> · axe over <regions>`, `<board> · extract the page` |
-| closing the context | 10 s (`CLOSE_MS`) | the same, then `: context.close` |
+| opening a context | 5 s (`OPEN_MS`) | `<label>: browser.newContext`, where `<label>` is the page work's name in the next row |
+| the page work of one side or one axe run: open, settle, extract or analyze, describe | 40 s (`PAGE_WORK_MS`) | `<board> · axe over <regions>`, `<board> · extract the board`, `<board> · extract the page` |
+| closing the context | 10 s (`CLOSE_MS`) | `<label>: context.close` |
 | the whole run | 10 minutes (`globalTimeout`, twice section 5.6's budget), kept by the runner apart from the worker | Playwright's global timeout |
 
 The context is closed whether or not its work settled, and a context that opens after its bound fired is closed as soon as it opens, its close's failure ignored; when the work and the close both fail, the work's failure is reported. A close that never settles leaves the context open, and Playwright replaces the worker and its browser after the failure. A bound whose timer fires more than 2 s past its delay says so and how late: the process did not run meanwhile. It does not replace Playwright's "Test timeout … exceeded" line, which still comes first after a sleep; the `fired … late` note appears below it (the review of batch b-18 simulated a sleep). On macOS the monotonic clock runs on while the machine sleeps, so a sleep in the middle of a test ends, on wake, in a timeout that reads like minutes of hanging. That is what #195 was: `idle@1440 › axe` reported 8.1 minutes because the Mac slept for 487 s at 23:19:06 and woke at 23:27:13 (`pmset -g log`), not because a step hung. A run is only evidence while the machine stays awake.
