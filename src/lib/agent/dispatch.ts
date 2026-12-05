@@ -24,7 +24,9 @@ import { logInfo } from "./log";
 // The Resend client is built with its base URL pinned (D-066), as `liveModel()` pins the model's
 // (D-065): built without one it reads `RESEND_BASE_URL` from `process.env` and sends the key there.
 // The user agent is pinned for the same reason: the client would otherwise read it from the
-// environment too (`resend` 6.41.0, `dist/index.mjs`, read 2026-12-05).
+// environment too (`resend` 6.41.0, `dist/index.mjs`, read 2026-12-05). The one variable it still
+// reads, `RESEND_DEBUG`, cannot be passed in (its `debug` is private and read-only), so the sender
+// refuses to build a client while it is set (security L3 of the review of batch b-20).
 
 const TEST_SENDER = "onboarding@resend.dev";
 const RESEND_BASE_URL = "https://api.resend.com";
@@ -96,13 +98,18 @@ function contactConfig(): Config {
   let to: string | undefined;
   let key: string | undefined;
   let send: boolean;
+  let debug: boolean;
   try {
     to = env.CONTACT_TO;
     key = env.RESEND_API_KEY;
     send = env.CONTACT_SEND === "on";
+    debug = env.RESEND_DEBUG !== undefined;
   } catch {
     return { ok: false, note: "the server environment does not parse" };
   }
+  // `resend` reads RESEND_DEBUG when the client is built and then logs whole provider errors
+  // (security L3); no client is built while it is set, whatever its value.
+  if (debug) return { ok: false, note: "RESEND_DEBUG is set" };
   if (to === undefined) return { ok: false, note: "CONTACT_TO is not set" };
   if (!z.email().safeParse(to).success) return { ok: false, note: "CONTACT_TO is not an address" };
   return { ok: true, to, key, send };

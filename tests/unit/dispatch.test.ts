@@ -354,6 +354,32 @@ describe("dispatchContact · the send switch, with a provider key set", () => {
   });
 });
 
+// Security L3 of batch b-20's review: with RESEND_DEBUG=true, `resend` 6.41.0 hands every provider
+// error object to console.error, past this project's logging policy. The sender refuses to build
+// a client while it is set, whatever its value.
+describe("dispatchContact · RESEND_DEBUG", () => {
+  it.each(["true", "false", "1"])(
+    "is not configured while RESEND_DEBUG is %s, and builds no client",
+    async (value) => {
+      const dispatch = await load({ RESEND_DEBUG: value });
+      const result = await dispatch(REQUEST);
+      expect(result.outcome).toBe("not-configured");
+      expect(result.response.message).toBe(
+        "Contact is not configured on this server, so nothing was sent.",
+      );
+      expect(provider.built).toEqual([]);
+      expect(logged.join("\n")).toContain("RESEND_DEBUG is set");
+    },
+  );
+
+  it("sends when it is unset or blank", async () => {
+    for (const value of [undefined, ""]) {
+      const dispatch = await load({ RESEND_DEBUG: value });
+      expect((await dispatch(REQUEST)).outcome).toBe("sent");
+    }
+  });
+});
+
 describe("dispatchContact · the recipient is not configured (finding L5)", () => {
   it.each([
     ["absent", undefined],

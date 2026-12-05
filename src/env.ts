@@ -37,6 +37,11 @@ const ServerEnvSchema = z.strictObject({
   // instead of Vercel's. This project never sets it; `POST /api/contact` reads it only to refuse to
   // run its bot check while it is set (S-5, D-066), as `liveModel()` pins the model's URL (D-065).
   OVERRIDE_BOTID_SERVER_URL: z.string().min(1).optional(),
+  // Read by `resend` itself: `true` makes the client hand every provider error object to
+  // `console.error`, past this project's logging policy, and those objects can quote addresses.
+  // This project never sets it; `dispatchContact()` reads it only to refuse to build a client while
+  // it is set, whatever its value (security L3 of the review of batch b-20).
+  RESEND_DEBUG: z.string().min(1).optional(),
 });
 
 const PublicEnvSchema = z.strictObject({
@@ -88,6 +93,7 @@ const serverSource: Source = {
   VERCEL: process.env.VERCEL,
   NODE_ENV: process.env.NODE_ENV,
   OVERRIDE_BOTID_SERVER_URL: process.env.OVERRIDE_BOTID_SERVER_URL,
+  RESEND_DEBUG: process.env.RESEND_DEBUG,
 };
 
 // Inlined at build time, so each one is written out in full rather than read from a loop.

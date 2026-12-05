@@ -28,6 +28,11 @@ describe("src/env.ts", () => {
     expect(() => parseServerEnv({ CONTACT_SEND: "yes" })).toThrowError(/CONTACT_SEND/);
   });
 
+  it("reads RESEND_DEBUG, so the sender can refuse it (security L3 of batch b-20)", () => {
+    expect(parseServerEnv({ RESEND_DEBUG: "true" }).RESEND_DEBUG).toBe("true");
+    expect(parseServerEnv({ RESEND_DEBUG: "" }).RESEND_DEBUG).toBeUndefined();
+  });
+
   it("lets a route that sends no mail run without CONTACT_TO (finding R4)", () => {
     expect(parseServerEnv({ LIVE_AGENT: "off" }).CONTACT_TO).toBeUndefined();
   });
