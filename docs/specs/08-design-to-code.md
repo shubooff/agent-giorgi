@@ -266,11 +266,11 @@ A board costs about 1.2 s to open and extract both sides and about 1.3 s for its
 
 ### 5.7 Bounds
 
-Every browser step of the suite has a bound of its own, inside the 60 s test timeout, so a page or a context that stalls fails its test with the step named (#195, `tests/design/bound.ts`):
+Every browser step of the suite has a bound of its own, so a page or a context that stalls fails its test with the step named (#195, `tests/design/bound.ts`). One context's three bounds add up to 55 s, inside the 60 s test timeout. A test that opens a second context (a region test with its axe run, the waiver test when its axe runs are not made yet) cuts each step to the time left in the test, less 1 s (`MARGIN_MS`), so a bounded step is due before Playwright's own timeout and fails the test first; a step cut that way says "the time left in the test". Each test reads its deadline from `test.info().timeout` as its body starts, and a board's shared extraction or axe run keeps the deadline of the test that started it, the earliest of the tests that read it.
 
 | Step | Bound | Named in the failure as |
 |---|---|---|
-| opening a context | 40 s (`PAGE_WORK_MS`) | `<board> · axe over <regions>: browser.newContext`, or `<board> · extract the board` / `the page` |
+| opening a context | 5 s (`OPEN_MS`) | `<board> · axe over <regions>: browser.newContext`, or `<board> · extract the board` / `the page` |
 | the page work of one side or one axe run: open, settle, extract or analyze, describe | 40 s (`PAGE_WORK_MS`) | `<board> · axe over <regions>`, `<board> · extract the page` |
 | closing the context | 10 s (`CLOSE_MS`) | the same, then `: context.close` |
 | the whole run | 10 minutes (`globalTimeout`, twice section 5.6's budget), kept by the runner apart from the worker | Playwright's global timeout |
@@ -356,7 +356,7 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 | Reduced motion ends in the same state with nothing animating | check 5.3's second run | PR |
 | No board state has a serious or critical accessibility issue | check 5.4 | PR |
 | No compared word goes unmeasured by axe's contrast rule, unless another region covers it or a waiver names it | check 5.4's `incomplete` rule; `tests/unit/design-extract.test.ts` for `axeFindings` and the contrast waivers' use (D-063) | PR |
-| A stalled page, axe run or context close fails its test within its own bound, named, and a run that slept says so | `tests/unit/design-bound.test.ts` (`within`, `inContext`, with never-settling promises and a clock that jumps); section 5.7's bounds in `tests/design/` | PR |
+| A stalled context open, page, axe run or context close fails its test within its own bound, named, before the test's timeout even when the test opens two contexts, and a run that slept says so | `tests/unit/design-bound.test.ts` (`within`, `inContext`, `capped`, with never-settling promises, a deadline and a clock that jumps; the three bounds' sum below 60 s); section 5.7's bounds in `tests/design/` | PR |
 | Every board passes | 5.1, 5.3 and 5.4 over the whole manifest | milestone |
 | The built pages match the boards within the pixel tolerance | check 5.2, in CI on Linux | milestone |
 | States are never reached on a deployment | checks run on a local build with `NEXT_PUBLIC_E2E=1`; `pnpm check:routes` proves an unflagged build has no state route (rule 19) | PR |
