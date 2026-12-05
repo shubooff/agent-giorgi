@@ -30,7 +30,7 @@ lefthook (spec 00 §1) runs `format` and `lint` on staged files and the two desi
 |---|---|---|
 | `static`: workflow rules, lint, format check, type-check, secrets, `check:rules` | CI, every push, required | about 1 min |
 | `test`: `pnpm test` — unit and contract tests, the rule fixtures, trace validation | CI, every push, required | about 1 min |
-| `browser`: `pnpm build` and `pnpm check:routes` over it, then the browser smoke (`pnpm test:e2e`) and the byte budget read from that build | CI, every push | at most 3 min |
+| `browser`: `pnpm build` and `pnpm check:routes` over it, then the browser smoke (`pnpm test:e2e`) | CI, every push | at most 3 min |
 | the touched design boards, `pnpm test:design --board <id>` | local, the author | at most 2 min a board |
 | every active board, `pnpm test:design --port 3100` on the smoke's flagged build | CI's `browser` job, every push (#207) | at most 2 min; 69 s on the runner (219 tests, run 47487865293, head `528b47e`, 2026-12-05) |
 | job overhead: checkout, Node, `pnpm install --frozen-lockfile`, the build, the Chromium download | CI | not counted: paid per job, and no cap on it would be honest |
