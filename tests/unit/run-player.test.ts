@@ -91,7 +91,17 @@ function slowTrace(): Trace {
   };
 }
 
+// The recorded traces' route (`/traces/<queryId>`, D-073): what it serves, by path. Empty unless a
+// test serves one, so every other query answers 404, "no recorded run yet".
+const served = vi.hoisted(() => new Map<string, unknown>());
+
 beforeEach(() => {
+  served.clear();
+  vi.stubGlobal("fetch", async (url: string) =>
+    served.has(url)
+      ? new Response(JSON.stringify(served.get(url)), { status: 200 })
+      : new Response(null, { status: 404 }),
+  );
   vi.useFakeTimers();
   react.effects.length = 0;
   applied.length = 0;
@@ -224,6 +234,42 @@ describe("RunPlayer.playQuery", () => {
     expect(applied).toHaveLength(1);
     expect(applied[0]).toMatchObject({ type: "run-error" });
     expect(JSON.stringify(applied[0])).toContain("no recorded run yet");
+  });
+
+  // S-6 (#120): in every build a query plays its recording from `/traces/<queryId>`.
+  it("a query with a recorded run plays it from the trace route", async () => {
+    const recorded = { ...fixture("fit-run"), sample: undefined, queryId: "projects" };
+    const start = recorded.events[0];
+    if (start?.type === "run-start") recorded.events[0] = { ...start, queryId: "projects" };
+    served.set("/traces/projects", recorded);
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    element.props.value.playQuery("projects");
+    await vi.runAllTimersAsync();
+    expect(applied).toHaveLength(recorded.events.length);
+    expect(applied[0]).toMatchObject({ type: "run-start", queryId: "projects" });
+    expect(applied.at(-1)).toMatchObject({ type: "run-finish" });
+  });
+
+  it("a fixture the flagged build names wins over the recording", async () => {
+    served.set("/traces/fit", { not: "a trace" });
+    served.set("/e2e/fixtures/fit-run", fixture("fit-run"));
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: { fit: "fit-run" },
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    element.props.value.playQuery("fit");
+    await vi.runAllTimersAsync();
+    expect(applied).toHaveLength(fixture("fit-run").events.length);
+    expect(applied[0]).toMatchObject({ type: "run-start", queryId: "fit" });
   });
 
   it("the loader's run-error is a run of its own: it replaces a finished run (#161, D-049)", async () => {

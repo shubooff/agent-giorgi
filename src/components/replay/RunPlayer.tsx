@@ -54,8 +54,8 @@ const RunPlayerContext = createContext<RunPlayerValue | null>(null);
 
 export function RunPlayer(props: {
   readonly children: ReactNode;
-  // The fixture each query plays until S-6 records `traces/`; null in a build without the flag
-  // (`query-source.ts`, rule 19).
+  // The fixture a query plays in place of its recording, in a build made with the flag alone; null
+  // otherwise, and every query plays `traces/<queryId>.json` (`query-source.ts`, rule 19, D-073).
   readonly queryFixtures: QueryFixtures | null;
   // The scripted contact run (spec 03 section 8.1, #174), built on the server when the page
   // prerenders, in every build: its query plays it, never a fixture or a recording.

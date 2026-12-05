@@ -82,11 +82,12 @@ export const SHEET_RUNS = {
   contact: "?state=answer&fixture=contact-run",
 } as const;
 
-// The fixture each featured query plays until S-6 records `traces/` (spec 03 section 1; the roadmap's
-// S-6: "the chips play them instead of the fixtures"). Only the queries a fixture was written for:
-// `fit-run` is the main run's own prompt and `mcp-run` the MCP query's call, so each plays the query
-// it is a recording of. A query with no entry plays nothing and the board shows the loader's
-// `run-error` (`query-source.ts`). Read by the server only, like the presets above.
+// The fixture a featured query plays in place of its recording, in a build made with the flag only
+// (spec 03 section 1, D-073): the browser suite's assertions read these hand-written runs, which a
+// re-recording of `traces/` does not move. Only the queries a fixture was written for: `fit-run` is
+// the main run's own prompt and `mcp-run` the MCP query's call. Every other query plays its
+// recording, in that build as in every other (`query-source.ts`). Read by the server only, like
+// the presets above.
 // The contact query has no entry: it plays the scripted sequence in every build
 // (`contact-sequence.ts`, #174).
 export const QUERY_FIXTURES: QueryFixtures = {

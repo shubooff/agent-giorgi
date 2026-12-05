@@ -4,22 +4,18 @@
 // a build.
 //
 // Why it imports TypeScript: the schemas and the registry are the one source (rule 12), and this
-// script must use them rather than restate them. Node 24 strips the types itself; the resolve hook
-// below only turns the extensionless and `@/`-prefixed specifiers the application uses into file
-// paths, which bundlers do and Node does not.
+// script must use them rather than restate them (scripts/node-registry.mjs, which
+// `pnpm trace:record` shares).
 //
 // It is also the release gate (D-016, spec 01 section 5): it exits non-zero while any content item
 // carries `sample: true` or `identity.sample` is true, which it is meant to do until W-6.
 // `--allow-samples` runs the validation without the gate. It is never wired into `pnpm check` or
 // into CI per push, because it is designed to fail until the owner's content is in.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { registerHooks } from "node:module";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import * as z from "zod";
-
-const repoRoot = path.resolve(import.meta.dirname, "..");
+import { loadRegistry, moduleUrl, registerTsHooks, repoRoot } from "./node-registry.mjs";
 
 const args = process.argv.slice(2);
 const allowSamples = args.includes("--allow-samples");
@@ -30,76 +26,18 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 
-function firstThatExists(...candidates) {
-  return candidates.find((candidate) => existsSync(candidate));
-}
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier.startsWith("@/")) {
-      const base = path.join(repoRoot, "src", specifier.slice(2));
-      const file = firstThatExists(`${base}.ts`, path.join(base, "index.ts"), base);
-      if (file === undefined) throw new Error(`cannot resolve '${specifier}'`);
-      return { url: pathToFileURL(file).href, shortCircuit: true };
-    }
-    try {
-      return nextResolve(specifier, context);
-    } catch (error) {
-      if (!specifier.startsWith(".")) throw error;
-      const base = path.join(path.dirname(fileURLToPath(context.parentURL)), specifier);
-      const file = firstThatExists(`${base}.ts`, path.join(base, "index.ts"));
-      if (file === undefined) throw error;
-      return { url: pathToFileURL(file).href, shortCircuit: true };
-    }
-  },
-});
-
 function fail(message) {
   console.error(`check:content: ${message}`);
   process.exit(1);
 }
 
-function moduleUrl(...parts) {
-  return pathToFileURL(path.join(repoRoot, ...parts)).href;
-}
-
-function contentFiles(dir, found = []) {
-  if (!existsSync(dir)) return found;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) contentFiles(full, found);
-    else if (entry.isFile() && entry.name.endsWith(".ts")) found.push(full);
-  }
-  return found;
-}
-
+registerTsHooks();
 const { TraceSchema } = await import(moduleUrl("src/lib/schema/index.ts"));
-const { parseContentEntries } = await import(moduleUrl("src/lib/content/load.ts"));
-const { buildRegistry } = await import(moduleUrl("src/lib/content/build.ts"));
 const { traceProblems } = await import(moduleUrl("src/lib/content/traces.ts"));
-
-let config;
-try {
-  config = (await import(moduleUrl("agent.config.ts"))).default;
-} catch (error) {
-  fail(error instanceof Error ? error.message : String(error));
-}
-
-// The same keys Turbopack's glob produces, so a message from this script and one from a build name
-// the same path (src/lib/content/modules.ts).
-const modules = {};
-for (const file of contentFiles(path.join(repoRoot, "content"))) {
-  const key = `/${path.relative(repoRoot, file).split(path.sep).join("/")}`;
-  try {
-    modules[key] = await import(pathToFileURL(file).href);
-  } catch (error) {
-    fail(`${key}: could not be imported\n${error instanceof Error ? error.message : error}`);
-  }
-}
 
 let registry;
 try {
-  registry = buildRegistry(config, parseContentEntries(modules));
+  registry = await loadRegistry();
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }

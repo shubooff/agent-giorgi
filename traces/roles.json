@@ -1,0 +1,589 @@
+{
+  "queryId": "roles",
+  "recordedAt": "2026-12-05",
+  "model": "claude-haiku-5-5",
+  "prompt": "What roles can he take?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "8def7f63-7282-4e6c-bd2a-fc02c9140909",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "What roles can he take?",
+      "queryId": "roles"
+    },
+    {
+      "type": "gate-result",
+      "seq": 1,
+      "atMs": 0,
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "23 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: roles, he"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "type": "context-ready",
+      "seq": 2,
+      "atMs": 0,
+      "promptChars": 23,
+      "toolCount": 5
+    },
+    {
+      "type": "step-start",
+      "seq": 3,
+      "atMs": 404,
+      "step": 1
+    },
+    {
+      "type": "tool-call",
+      "seq": 4,
+      "atMs": 712,
+      "callId": "toolu_01RxyHKFaT8W5gAGxaC95d6J",
+      "step": 1,
+      "tool": "get_roles",
+      "input": {}
+    },
+    {
+      "type": "tool-result",
+      "seq": 5,
+      "atMs": 712,
+      "callId": "toolu_01RxyHKFaT8W5gAGxaC95d6J",
+      "tool": "get_roles",
+      "summary": "4 roles",
+      "durationMs": 0,
+      "itemCount": 4,
+      "sourceIds": [
+        "role-ai-engineer",
+        "project-harness",
+        "role-solutions-architect",
+        "project-migration",
+        "role-tech-lead",
+        "project-checkout",
+        "role-full-stack"
+      ]
+    },
+    {
+      "type": "block",
+      "seq": 6,
+      "atMs": 712,
+      "block": {
+        "card": "role",
+        "id": "toolu_01RxyHKFaT8W5gAGxaC95d6J-0",
+        "sourceIds": ["role-ai-engineer", "project-harness"],
+        "sample": true,
+        "title": "AI engineer",
+        "period": {
+          "from": "2025",
+          "to": null
+        },
+        "scope": "agents, tool use, evals",
+        "proof": [
+          {
+            "id": "project-harness",
+            "title": "Scored agent harness",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 712,
+      "block": {
+        "card": "role",
+        "id": "toolu_01RxyHKFaT8W5gAGxaC95d6J-1",
+        "sourceIds": ["role-solutions-architect", "project-migration"],
+        "sample": true,
+        "title": "Solutions architect",
+        "period": {
+          "from": "2024",
+          "to": null
+        },
+        "scope": "enterprise platforms",
+        "proof": [
+          {
+            "id": "project-migration",
+            "title": "Platform migration",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 8,
+      "atMs": 712,
+      "block": {
+        "card": "role",
+        "id": "toolu_01RxyHKFaT8W5gAGxaC95d6J-2",
+        "sourceIds": ["role-tech-lead", "project-checkout"],
+        "sample": true,
+        "title": "Tech lead",
+        "period": {
+          "from": "2021",
+          "to": "2024"
+        },
+        "scope": "e-commerce, teams of 4–8",
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 9,
+      "atMs": 712,
+      "block": {
+        "card": "role",
+        "id": "toolu_01RxyHKFaT8W5gAGxaC95d6J-3",
+        "sourceIds": ["role-full-stack", "project-checkout"],
+        "sample": true,
+        "title": "Senior full-stack developer",
+        "period": {
+          "from": "2016",
+          "to": "2021"
+        },
+        "scope": ".NET and React products",
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "step-finish",
+      "seq": 10,
+      "atMs": 714,
+      "step": 1,
+      "finishReason": "tool-calls",
+      "usage": {
+        "inputTokens": 1648,
+        "outputTokens": 78,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "step-start",
+      "seq": 11,
+      "atMs": 1144,
+      "step": 2
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 2702,
+      "text": "Gi"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 2720,
+      "text": "orgi's record"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 2741,
+      "text": " l"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 2762,
+      "text": "ists four roles, each with its"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 2781,
+      "text": " sc"
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 2802,
+      "text": "ope and the projects that back"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 2824,
+      "text": " it up"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 2844,
+      "text": "."
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 2866,
+      "text": " The record"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 2887,
+      "text": " sh"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 2908,
+      "text": "ows roles he has held, not"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 2930,
+      "text": " which"
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 3475,
+      "text": " "
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 3475,
+      "text": "ones he is available for:\n\n-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 3475,
+      "text": " **AI engineer** ("
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 3476,
+      "text": "2025 to"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 3476,
+      "text": " present): agents, tool use"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 3476,
+      "text": ", evals. Pro"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 3476,
+      "text": "of: [project-harness]"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 3477,
+      "text": "\n- **Solutions archit"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 3477,
+      "text": "ect** (2024 to present"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 3477,
+      "text": "): enterprise platforms"
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 3479,
+      "text": ". Proof: [project-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 35,
+      "atMs": 3480,
+      "text": "migration]\n- **T"
+    },
+    {
+      "type": "text-delta",
+      "seq": 36,
+      "atMs": 3480,
+      "text": "ech lead** (2021 "
+    },
+    {
+      "type": "text-delta",
+      "seq": 37,
+      "atMs": 3480,
+      "text": "to 2024): e-comm"
+    },
+    {
+      "type": "text-delta",
+      "seq": 38,
+      "atMs": 3481,
+      "text": "erce, teams of 4"
+    },
+    {
+      "type": "text-delta",
+      "seq": 39,
+      "atMs": 3481,
+      "text": "–8. Proof: ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 40,
+      "atMs": 3481,
+      "text": "project-checkout]\n-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 41,
+      "atMs": 3481,
+      "text": " **Senior full-stack"
+    },
+    {
+      "type": "text-delta",
+      "seq": 42,
+      "atMs": 3481,
+      "text": " developer** (2016 to"
+    },
+    {
+      "type": "text-delta",
+      "seq": 43,
+      "atMs": 3481,
+      "text": " 2021): .NET and"
+    },
+    {
+      "type": "text-delta",
+      "seq": 44,
+      "atMs": 3481,
+      "text": " React products. Proof: ["
+    },
+    {
+      "type": "text-delta",
+      "seq": 45,
+      "atMs": 3482,
+      "text": "project-checkout]\n\nThese"
+    },
+    {
+      "type": "text-delta",
+      "seq": 46,
+      "atMs": 3482,
+      "text": " ent"
+    },
+    {
+      "type": "text-delta",
+      "seq": 47,
+      "atMs": 3482,
+      "text": "ries are mar"
+    },
+    {
+      "type": "text-delta",
+      "seq": 48,
+      "atMs": 3483,
+      "text": "ked as"
+    },
+    {
+      "type": "text-delta",
+      "seq": 49,
+      "atMs": 3490,
+      "text": " samples in"
+    },
+    {
+      "type": "text-delta",
+      "seq": 50,
+      "atMs": 3512,
+      "text": " the port"
+    },
+    {
+      "type": "text-delta",
+      "seq": 51,
+      "atMs": 3534,
+      "text": "folio data, so treat"
+    },
+    {
+      "type": "text-delta",
+      "seq": 52,
+      "atMs": 3555,
+      "text": " the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 53,
+      "atMs": 3576,
+      "text": " details as illustrative. For"
+    },
+    {
+      "type": "text-delta",
+      "seq": 54,
+      "atMs": 3598,
+      "text": " current"
+    },
+    {
+      "type": "text-delta",
+      "seq": 55,
+      "atMs": 3619,
+      "text": " avail"
+    },
+    {
+      "type": "text-delta",
+      "seq": 56,
+      "atMs": 3640,
+      "text": "ability, the"
+    },
+    {
+      "type": "text-delta",
+      "seq": 57,
+      "atMs": 3661,
+      "text": " vis"
+    },
+    {
+      "type": "text-delta",
+      "seq": 58,
+      "atMs": 3683,
+      "text": "itor can ask about"
+    },
+    {
+      "type": "text-delta",
+      "seq": 59,
+      "atMs": 3705,
+      "text": " his"
+    },
+    {
+      "type": "text-delta",
+      "seq": 60,
+      "atMs": 3727,
+      "text": " current work"
+    },
+    {
+      "type": "text-delta",
+      "seq": 61,
+      "atMs": 3749,
+      "text": " or contact him.\n\n["
+    },
+    {
+      "type": "text-delta",
+      "seq": 62,
+      "atMs": 3770,
+      "text": "role-ai-engineer"
+    },
+    {
+      "type": "text-delta",
+      "seq": 63,
+      "atMs": 4311,
+      "text": "]"
+    },
+    {
+      "type": "text-delta",
+      "seq": 64,
+      "atMs": 4312,
+      "text": " [role-solutions-archit"
+    },
+    {
+      "type": "text-delta",
+      "seq": 65,
+      "atMs": 4312,
+      "text": "ect] [role-tech-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 66,
+      "atMs": 4312,
+      "text": "lead] [role-full-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 67,
+      "atMs": 4312,
+      "text": "stack]"
+    },
+    {
+      "type": "step-finish",
+      "seq": 68,
+      "atMs": 4313,
+      "step": 2,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 2110,
+        "outputTokens": 561,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "eval-result",
+      "seq": 69,
+      "atMs": 4313,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 output and 4 cards re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited project-harness, project-migration, project-checkout, role-ai-engineer, role-solutions-architect, role-tech-lead, role-full-stack; all returned"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 2 / 4 steps · largest step 561 / 1200 tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 70,
+      "atMs": 4313,
+      "usage": {
+        "inputTokens": 3758,
+        "outputTokens": 639,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 4313
+    }
+  ]
+}
