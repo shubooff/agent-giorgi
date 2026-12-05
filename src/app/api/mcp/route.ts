@@ -16,10 +16,16 @@ import { registry } from "@/lib/content/registry";
 export const runtime = "nodejs";
 export const maxDuration = 30;
 
+// Built once, here at module load: `mcp-handler` calls the callback below for every request (a
+// fresh server each time), so a config that would serve `draft_contact` or a tool with no read
+// implementation must throw now, failing `next build` and the route's first import, rather than on
+// every request (D-069 item 2).
+const tools = mcpTools();
+
 const handler = cappedMcp(
   createMcpHandler(
     (server) => {
-      for (const tool of mcpTools()) server.registerTool(tool.name, tool.meta, tool.run);
+      for (const tool of tools) server.registerTool(tool.name, tool.meta, tool.run);
     },
     {
       serverInfo: { name: registry.config.mcp.name, version: mcpServerVersion() },

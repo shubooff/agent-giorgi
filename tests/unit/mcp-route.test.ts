@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import agentConfig from "../../agent.config";
 import { GET, POST } from "../../src/app/api/mcp/route";
@@ -149,5 +149,34 @@ describe("POST /api/mcp (spec 05 section 1)", () => {
     const get = await GET(new Request(URL_, { headers: { accept: "text/event-stream" } }));
     expect(get.status).toBe(405);
     expect(get.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+// D-069 item 2 and the comment in src/lib/agent/mcp-tools.ts: the tool list is built once, when the
+// route module loads, so a config that would serve a tool with no read implementation (or
+// `draft_contact`) fails `next build` or the route's first import, not each request (the review of
+// batch b-21, correctness 3).
+describe("the route's tool list (D-069 item 2)", () => {
+  afterEach(() => {
+    vi.doUnmock("@/lib/content/registry");
+    vi.resetModules();
+  });
+
+  function withServed(names: readonly string[]): void {
+    vi.resetModules();
+    vi.doMock("@/lib/content/registry", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/lib/content/registry")>();
+      return { ...actual, registry: { ...actual.registry, mcpTools: names } };
+    });
+  }
+
+  it("is built at module load: a tool with no read implementation fails the import", async () => {
+    withServed(["get_about", "get_lab"]);
+    await expect(import("../../src/app/api/mcp/route")).rejects.toThrow(/no read implementation/);
+  });
+
+  it("is built at module load: draft_contact fails the import", async () => {
+    withServed(["draft_contact"]);
+    await expect(import("../../src/app/api/mcp/route")).rejects.toThrow(/never served/);
   });
 });
