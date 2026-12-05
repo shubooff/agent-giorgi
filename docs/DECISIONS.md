@@ -1263,6 +1263,21 @@ Why: the link is required and has no drawn place, so it takes the place that mov
 
 Known limits: a link preview of the image on a real deployment is not checked here (W-7). The boards still lack the link until the owner decides to draw it.
 
+## D-071 · 2026-12-05 · Accepted · Claude (delegated by the owner)
+
+**W-4 (#125) sets the performance budgets from the first measurements, says what each number is and where it is checked. Amends ARCHITECTURE section 10 (the byte budget is now set) and spec 09 section 2 (the performance row: the byte budget was to be a pull-request-level unit test over the smoke's build; it is a milestone-level script), and adds spec 09 section 9.**
+
+1. **Four budgets, not three.** Lab mobile LCP ≤ 2.0 s and CLS ≤ 0.05, as ARCHITECTURE section 10 has them; the JavaScript of `/` **uncompressed ≤ 760,000 bytes**, on the local build and on a deployment; and **transferred ≤ 240,000 bytes**, on a deployment only. U-14 started the byte budget from a transferred figure (222,019 bytes), but the transferred size depends on the server's compression: the same code was 222,737 bytes from `next start` (gzip) and 227,074 from the production alias on 2026-12-05. The uncompressed size is the same whichever server sends it (721,244 bytes read from `.next/`, 721,756 reported by Lighthouse on the alias, whose build environment differs), so one number holds for both places and a local build can check it.
+2. **About 5 % of headroom** over the larger measurement, rounded up: 760,000 against 721,756 (5.3 %), 240,000 against 227,074 (5.7 %). Enough for a patch upgrade of Next.js or React without a decision; not enough for a new client library. LCP and CLS keep ARCHITECTURE section 10's ceilings, which the measurements (0.95 s, 0.004) sit far inside. The budgets only go down; raising one needs the owner.
+3. **One script, `node scripts/perf-budget.mjs`, not a package script**: spec 00 section 2's eighteen names stay the whole set, as `scripts/write-version.mjs` is not one. It reads the prerendered document of `/` from an unflagged `.next/` (a flagged build is refused), sums the scripts it loads less the `noModule` polyfills, and with `--url` runs the pinned Lighthouse 13.6.0 three times (mobile preset, simulated throttling, the median). The numbers live in `scripts/perf-budget-core.mjs`, and `tests/unit/perf-budget.test.ts` fails when spec 09 section 9 says otherwise.
+4. **Checked at the milestone level**, by the deep pass's step 3 against the deployment it uses, and by a pull request that adds client code, which runs the byte form and reports it. Not in CI: one step after `browser`'s unflagged build would do it, and that is a `.github/` task outside the batch (#239).
+
+- Verified: the script against a local unflagged build (bytes, and three Lighthouse runs over `next start`) and against the production alias (three runs), 2026-12-05; `tests/unit/perf-budget.test.ts`. See `docs/log/2026-12-05-125-performance-budgets.md`.
+
+Why: a budget nobody can re-measure the same way is a number in a log. Measuring the uncompressed bytes makes the local build and the deployment agree, so the cheap check and the deep pass's check are the same budget.
+
+Known limits: a chunk a dynamic import loads after the document is not in the `.next/` count (Lighthouse's count includes it; none existed on 2026-12-05). The preview deployment is behind Vercel Authentication, so the lab figures came from the production alias, as U-14's did. Lab numbers on one machine; no field data.
+
 ## D-072 · 2026-12-05 · Accepted · Claude (delegated by the owner)
 
 **The gate's check row fits its chips by narrowing its gaps, never by squeezing a chip (#213). Settled under the owner's standing rule (D-037, D-040), as #213's two questions asked. Amends spec 07 section 3.4 and spec 08 section 5.1's note on font hinting; supersedes nothing.**
