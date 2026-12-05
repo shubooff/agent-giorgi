@@ -35,4 +35,8 @@ const handler = cappedMcp(
   ),
 );
 
-export { handler as GET, handler as POST };
+// The handler answers every method but POST with the SDK's own 405 (`Allow: POST`), which `cappedMcp`
+// marks `no-store` and `nosniff`. A method not exported here would get Next.js's bare 405 instead,
+// without either header (spec 05 section 1, D-069 item 5), so the other three methods a client may
+// send go to it too.
+export { handler as GET, handler as POST, handler as PUT, handler as DELETE, handler as PATCH };

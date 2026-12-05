@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import agentConfig from "../../agent.config";
+import * as route from "../../src/app/api/mcp/route";
 import { GET, POST } from "../../src/app/api/mcp/route";
 import { MCP_BODY_MAX_BYTES } from "../../src/lib/agent/mcp-request";
 import { mcpServerVersion } from "../../src/lib/agent/mcp-tools";
@@ -149,6 +150,23 @@ describe("POST /api/mcp (spec 05 section 1)", () => {
     const get = await GET(new Request(URL_, { headers: { accept: "text/event-stream" } }));
     expect(get.status).toBe(405);
     expect(get.headers.get("cache-control")).toBe("no-store");
+  });
+
+  // Spec 05 section 1 and D-069 item 5: every answer, the 405 included, is `no-store` and `nosniff`.
+  // A method the route does not export gets Next.js's bare 405, with neither header (the review of
+  // batch b-21, correctness 4), so the route exports one for each.
+  it("refuses PUT, DELETE and PATCH with a 405 that is no-store and nosniff", async () => {
+    const handlers: Record<string, unknown> = route;
+    for (const method of ["PUT", "DELETE", "PATCH"]) {
+      const handler = handlers[method];
+      expect(typeof handler, method).toBe("function");
+      if (typeof handler !== "function") continue;
+      const answer: unknown = await handler(new Request(URL_, { method }));
+      if (!(answer instanceof Response)) throw new Error(`${method} did not answer a Response`);
+      expect(answer.status, method).toBe(405);
+      expect(answer.headers.get("cache-control"), method).toBe("no-store");
+      expect(answer.headers.get("x-content-type-options"), method).toBe("nosniff");
+    }
   });
 });
 
