@@ -67,8 +67,12 @@ export function redisStore(config: StoreConfig): LimitStore {
     // fails, or misses the deadline, refuses the run instead.
     retry: false,
     signal: () => AbortSignal.timeout(STORE_TIMEOUT_MS),
-    // `@upstash/redis` adds telemetry headers by default and reads `process.env` to fill them; off,
-    // it sends none. The URL and token come from here only, never from `Redis.fromEnv()`.
+    // Telemetry off, so no telemetry headers are sent. The constructor still reads `process.env`
+    // on every construction (`@upstash/redis` 1.41.1, `nodejs.mjs:263` takes the object, `:276`
+    // reads `UPSTASH_CONSOLE`, `VERCEL` and `AWS_REGION` in turn until one is set) for a telemetry
+    // argument it then drops, and discards the values; no option of the config form avoids that
+    // read (review of batch b-24, finding 2). Rule 10 is about this project's code: the URL and
+    // token come from `src/env.ts` through here, never from `Redis.fromEnv()`.
     enableTelemetry: false,
     automaticDeserialization: true,
   });
