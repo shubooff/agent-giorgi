@@ -191,7 +191,7 @@ Then:
 
 **Both sides are read still.** Before extracting, the suite waits for the fonts and holds every running animation: an infinite one (a blink, a pulse, a scan) at its start, a finite one at its end. A board captured mid-blink and a page mid-pulse are then read at the same instant (D-058). The fonts' names differ between the boards and `next/font`'s Geist package (`Geist` and `GeistSans`, `Geist Mono` and `GeistMono`), and are compared as the same family.
 
-This check depends on no platform's pixel rendering, so it runs locally and in CI, and it is the check a session works from.
+This check reads no pixels, so it runs locally and in CI, and it is the check a session works from. It does depend on how the platform lays out glyphs: a box that holds text is as wide as its glyphs' advances, and Chromium on Linux hints them to whole pixels by default (11 px Geist Mono is 7 px a character on the runner, from the CI log, and 6.6 px on macOS). The suite therefore runs Chromium with `--font-render-hinting=none`, on both sides of every comparison, so Linux lays text out as macOS does, where the boards were drawn and every run before CI was made (#207; section 5.5 and spec 10 §4 say where it runs). The flag loosens no tolerance; the layout difference hinting first exposed is #213.
 
 ### 5.2 Pixel comparison — milestone level only
 
@@ -249,6 +249,7 @@ The first run found two axe failures, filed as #176 (colour contrast of the dimm
 | 5.1 over the boards one pull request touches | about 3 s of page work per board state | typically one to three boards |
 | 5.1 over all 24 boards | **under 5 minutes**, milestone level | 24 states at about 3 s, about 75 s; one axe run per state at 0.5 to 3 s, up to 72 s more |
 | 5.3 over every interaction | inside the same 5 minutes | about a dozen interactions, each run twice (moving and reduced), about 4 s each |
+| 5.1 and 5.4 over every active board, CI's `browser` job on each push | **under 2 minutes** (spec 09 §1) | 219 tests against the flagged build `test:e2e` left, so no build; measured 69 s and 84 s on the runner (the step's wall time, runs 47487865293 and 47488586516, 2026-12-05) |
 | 5.2 over every board | no budget on a session's time | runs unattended in CI |
 
 **Measured by #151** on the owner's Apple Silicon Mac, against a flagged local production build already serving and the canvas served by the suite, one worker, Chromium (D-058):
