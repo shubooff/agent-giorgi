@@ -17,6 +17,9 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? "github" : "list",
   timeout: 60_000,
+  // The whole run's bound (#195, spec 08 section 5.7): twice section 5.6's five-minute budget for
+  // every board. The runner keeps it, apart from the worker, so it holds whatever a test does.
+  globalTimeout: 10 * 60_000,
   use: {
     baseURL: `http://127.0.0.1:${port}`,
   },

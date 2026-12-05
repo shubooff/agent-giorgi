@@ -21,7 +21,12 @@ Batches `batch/b-2` to `batch/b-16` are in `main` (b-16 as 42ba0c1). Since b-10:
 - **b-16** (#198): #190 to #194, five of the pass's findings.
 - **b-17** (#205): #204, housekeeping after milestone U (docs, roadmap, status and the project's Origin field), which the owner asked for on 2026-12-05.
 
-**The current batch is `batch/b-17`.** Next: close milestone U (#195, #187, #197, #207, and #184 with the owner), then milestone S, whose tasks touch `/api/agent` and `/api/contact` and form batches of their own (D-034).
+**Two batches are open (2026-12-05, the owner asked for work to continue overnight):**
+
+- **`batch/b-18`** closes milestone U's flaky tests: #195 (a design-suite axe test hung past its timeout) and #187 (the live-region test reads the shadow hosts too early). A batch of two, because the rest of U is the owner's (#184) or needs a person at a screen reader (#197).
+- **`batch/b-19`** starts milestone S: S-1 (#115, the live endpoint and adapter) with #165 (the live path never carries a `runId` on `run-error`), then S-2 (#116) and S-3 (#117), which come after S-1. It touches `/api/agent`, so it is reviewed with `/code-review high` and `/security-review` (D-034). S-4 waits on the owner's review of the gate's lists, and S-5's delivery check on `CONTACT_TO`.
+
+Beside them, #73 and #207 (`check:routes` and the design suite in CI) are one `.github/` pull request into `main`.
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 
