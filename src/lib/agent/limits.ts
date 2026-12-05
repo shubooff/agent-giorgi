@@ -59,8 +59,11 @@ export function redisStore(config: StoreConfig): LimitStore {
   const redis = new Redis({
     url: config.url,
     token: config.token,
-    // One retry, then the deadline: a limit check that cannot reach the store refuses the run.
-    retry: { retries: 1, backoff: () => 100 },
+    // No retry (review of batch b-24, finding 4). The client re-sends a whole MULTI when `fetch`
+    // throws, and when the first attempt ran and only its reply was lost, a retry would count one
+    // request twice. Every command here writes a counter, so none is safe to repeat; a call that
+    // fails, or misses the deadline, refuses the run instead.
+    retry: false,
     signal: () => AbortSignal.timeout(STORE_TIMEOUT_MS),
     // `@upstash/redis` adds telemetry headers by default and reads `process.env` to fill them; off,
     // it sends none. The URL and token come from here only, never from `Redis.fromEnv()`.

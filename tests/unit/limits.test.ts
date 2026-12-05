@@ -656,6 +656,13 @@ describe("redisStore against the fake client", () => {
     expect(state.ops[0]).toEqual(["set", "k", 0, { nx: true, ex: 600 }]);
   });
 
+  it("never retries a command, so one lost reply cannot count a request twice (review of b-24, 4)", () => {
+    // `@upstash/redis` re-sends the whole MULTI when `fetch` throws; if the first attempt ran and
+    // only its reply was lost, a retry would add twice. With retries off, the deadline refuses.
+    redisStore({ url: STORE_URL, token: "t" });
+    expect(state.redisOptions.at(-1)).toMatchObject({ retry: false });
+  });
+
   it("refuses a reply that is not a count", async () => {
     const store = redisStore({ url: STORE_URL, token: "t" });
     state.counters.set("k", -3);
