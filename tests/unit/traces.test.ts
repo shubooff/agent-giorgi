@@ -7,8 +7,8 @@ import { mcpTrace, webEvents, webTrace } from "./helpers/schema-fixtures";
 
 // Every file in traces/ must parse and must still match the content (spec 01 section 1.6, D-005).
 // This is how a contract or content change that breaks a recorded run fails CI's `test` job.
-// traces/ is empty until S-6 records the featured queries, so the checks are also run below on the
-// schema suite's valid traces, to show they report what they are for.
+// S-6 recorded the featured queries (#120); the checks are also run below on the schema suite's
+// valid traces, to show they report what they are for.
 
 const DIR = new URL("../../traces/", import.meta.url);
 
@@ -30,6 +30,13 @@ describe("traces/", () => {
     });
   }
 
+  it("holds recordings only: no hand-written sample (spec 01 section 1.6, D-005)", () => {
+    for (const name of files()) {
+      const raw: unknown = JSON.parse(readFileSync(new URL(name, DIR), "utf8"));
+      expect(TraceSchema.parse(raw).sample, name).toBeUndefined();
+    }
+  });
+
   it("holds only files for featured queries", () => {
     const featured = registry.featured.map((query) => `${query.id}.json`);
     for (const name of files()) expect(featured, name).toContain(name);
@@ -50,6 +57,18 @@ describe("the registry-aware trace checks", () => {
     expect(traceProblems({ ...webTrace(), queryId: "no-such-query" }, registry)).toEqual([
       "queryId 'no-such-query' is not a featured query",
     ]);
+  });
+
+  it("report a prompt or a source the featured query no longer has", () => {
+    const fit = webTrace();
+    expect(traceProblems({ ...fit, prompt: "Is he still a fit?" }, registry)).toEqual([
+      `prompt differs from the featured query's ('${fit.prompt}')`,
+    ]);
+    const [start, ...rest] = fit.events;
+    if (start?.type !== "run-start") throw new Error("the web trace starts with run-start");
+    expect(
+      traceProblems({ ...fit, events: [{ ...start, source: "mcp" }, ...rest] }, registry),
+    ).toEqual(["source 'mcp' is not the featured query's ('web')"]);
   });
 
   it("report a source id the content no longer holds, in a result and in a card", () => {

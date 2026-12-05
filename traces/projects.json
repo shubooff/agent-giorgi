@@ -1,0 +1,484 @@
+{
+  "queryId": "projects",
+  "recordedAt": "2026-12-05",
+  "model": "claude-haiku-5-5",
+  "prompt": "What has he built?",
+  "events": [
+    {
+      "type": "run-start",
+      "seq": 0,
+      "atMs": 0,
+      "runId": "994f1781-4c54-4d9c-b4fa-3234a54d89a9",
+      "mode": "replay",
+      "source": "web",
+      "prompt": "What has he built?",
+      "queryId": "projects"
+    },
+    {
+      "type": "gate-result",
+      "seq": 1,
+      "atMs": 0,
+      "verdict": "pass",
+      "checks": [
+        {
+          "name": "length",
+          "pass": true,
+          "detail": "18 / 300 characters"
+        },
+        {
+          "name": "injection",
+          "pass": true,
+          "detail": "none of 13 listed phrases"
+        },
+        {
+          "name": "on-topic",
+          "pass": true,
+          "detail": "matched: he, built"
+        },
+        {
+          "name": "personal-data",
+          "pass": true,
+          "detail": "no e-mail, phone or card-like number"
+        }
+      ]
+    },
+    {
+      "type": "context-ready",
+      "seq": 2,
+      "atMs": 0,
+      "promptChars": 18,
+      "toolCount": 5
+    },
+    {
+      "type": "step-start",
+      "seq": 3,
+      "atMs": 436,
+      "step": 1
+    },
+    {
+      "type": "tool-call",
+      "seq": 4,
+      "atMs": 537,
+      "callId": "toolu_01KxMVq7sZqaBYfkEWjv5dsC",
+      "step": 1,
+      "tool": "get_projects",
+      "input": {
+        "detail": true
+      }
+    },
+    {
+      "type": "tool-result",
+      "seq": 5,
+      "atMs": 541,
+      "callId": "toolu_01KxMVq7sZqaBYfkEWjv5dsC",
+      "tool": "get_projects",
+      "summary": "3 projects",
+      "durationMs": 1,
+      "itemCount": 3,
+      "sourceIds": ["project-harness", "project-migration", "project-checkout"]
+    },
+    {
+      "type": "block",
+      "seq": 6,
+      "atMs": 541,
+      "block": {
+        "card": "project",
+        "id": "toolu_01KxMVq7sZqaBYfkEWjv5dsC-0",
+        "sourceIds": ["project-harness"],
+        "sample": true,
+        "title": "Scored agent harness",
+        "where": "Internal tooling · AI",
+        "role": "Architect and builder",
+        "year": "2025",
+        "text": "Tool contracts are validated at the boundary, each answer is scored by four checks, and every run is recorded so it can be replayed.",
+        "figures": [
+          {
+            "value": "4",
+            "label": "checks per answer"
+          },
+          {
+            "value": "1",
+            "label": "human gate"
+          }
+        ],
+        "tags": ["Claude", "AI SDK", "TypeScript"]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 7,
+      "atMs": 541,
+      "block": {
+        "card": "project",
+        "id": "toolu_01KxMVq7sZqaBYfkEWjv5dsC-1",
+        "sourceIds": ["project-migration"],
+        "sample": true,
+        "title": "Platform migration",
+        "where": "B2B marketplace · enterprise",
+        "role": "Solutions architect",
+        "year": "2024",
+        "text": "He ran the architecture board across four teams. Every cutover could be reversed, so no step was a big-bang release.",
+        "figures": [
+          {
+            "value": "14",
+            "label": "services"
+          },
+          {
+            "value": "0",
+            "label": "big-bang cutovers"
+          }
+        ],
+        "tags": [".NET", "contracts", "Docker"]
+      }
+    },
+    {
+      "type": "block",
+      "seq": 8,
+      "atMs": 541,
+      "block": {
+        "card": "project",
+        "id": "toolu_01KxMVq7sZqaBYfkEWjv5dsC-2",
+        "sourceIds": ["project-checkout"],
+        "sample": true,
+        "title": "Checkout rebuild",
+        "where": "European retailer · e-commerce",
+        "role": "Tech lead",
+        "year": "2022",
+        "text": "He led six engineers. Every order attempt carries an idempotency key, a queue sits in front of payment, and the new path was load-tested at ten times the previous peak.",
+        "figures": [
+          {
+            "value": "10×",
+            "label": "peak load"
+          },
+          {
+            "value": "0",
+            "label": "double orders"
+          }
+        ],
+        "tags": ["Next.js", ".NET", "PostgreSQL", "Redis"]
+      }
+    },
+    {
+      "type": "step-finish",
+      "seq": 9,
+      "atMs": 543,
+      "step": 1,
+      "finishReason": "tool-calls",
+      "usage": {
+        "inputTokens": 1646,
+        "outputTokens": 49,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "step-start",
+      "seq": 10,
+      "atMs": 1006,
+      "step": 2
+    },
+    {
+      "type": "text-delta",
+      "seq": 11,
+      "atMs": 1503,
+      "text": "Giorgi has"
+    },
+    {
+      "type": "text-delta",
+      "seq": 12,
+      "atMs": 1503,
+      "text": " built three projects in"
+    },
+    {
+      "type": "text-delta",
+      "seq": 13,
+      "atMs": 1507,
+      "text": " the port"
+    },
+    {
+      "type": "text-delta",
+      "seq": 14,
+      "atMs": 1528,
+      "text": "folio:"
+    },
+    {
+      "type": "text-delta",
+      "seq": 15,
+      "atMs": 1550,
+      "text": "\n\n- **"
+    },
+    {
+      "type": "text-delta",
+      "seq": 16,
+      "atMs": 1571,
+      "text": "Scored agent harness** ("
+    },
+    {
+      "type": "text-delta",
+      "seq": 17,
+      "atMs": 1593,
+      "text": "2025), intern"
+    },
+    {
+      "type": "text-delta",
+      "seq": 18,
+      "atMs": 1613,
+      "text": "al A"
+    },
+    {
+      "type": "text-delta",
+      "seq": 19,
+      "atMs": 1635,
+      "text": "I tooling, where he was"
+    },
+    {
+      "type": "text-delta",
+      "seq": 20,
+      "atMs": 1659,
+      "text": " architect and builder. Each"
+    },
+    {
+      "type": "text-delta",
+      "seq": 21,
+      "atMs": 1681,
+      "text": " answer is scored by four chec"
+    },
+    {
+      "type": "text-delta",
+      "seq": 22,
+      "atMs": 1701,
+      "text": "ks,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 23,
+      "atMs": 1722,
+      "text": " and every run can"
+    },
+    {
+      "type": "text-delta",
+      "seq": 24,
+      "atMs": 1743,
+      "text": " be replayed. [project-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 25,
+      "atMs": 1765,
+      "text": "harness]\n- **Plat"
+    },
+    {
+      "type": "text-delta",
+      "seq": 26,
+      "atMs": 1787,
+      "text": "form migration** (2024),"
+    },
+    {
+      "type": "text-delta",
+      "seq": 27,
+      "atMs": 1810,
+      "text": " an"
+    },
+    {
+      "type": "text-delta",
+      "seq": 28,
+      "atMs": 1830,
+      "text": " enterprise B2B mar"
+    },
+    {
+      "type": "text-delta",
+      "seq": 29,
+      "atMs": 1852,
+      "text": "ketplace, where he was sol"
+    },
+    {
+      "type": "text-delta",
+      "seq": 30,
+      "atMs": 1873,
+      "text": "utions architect. He ran"
+    },
+    {
+      "type": "text-delta",
+      "seq": 31,
+      "atMs": 1895,
+      "text": " the architecture board across four te"
+    },
+    {
+      "type": "text-delta",
+      "seq": 32,
+      "atMs": 1917,
+      "text": "ams, and none"
+    },
+    {
+      "type": "text-delta",
+      "seq": 33,
+      "atMs": 1939,
+      "text": " of the "
+    },
+    {
+      "type": "text-delta",
+      "seq": 34,
+      "atMs": 1959,
+      "text": "14 services was"
+    },
+    {
+      "type": "text-delta",
+      "seq": 35,
+      "atMs": 1981,
+      "text": " cut over in a big-b"
+    },
+    {
+      "type": "text-delta",
+      "seq": 36,
+      "atMs": 2002,
+      "text": "ang release. [project-migration"
+    },
+    {
+      "type": "text-delta",
+      "seq": 37,
+      "atMs": 2024,
+      "text": "]\n- **Checkout"
+    },
+    {
+      "type": "text-delta",
+      "seq": 38,
+      "atMs": 2045,
+      "text": " rebuild** (2022"
+    },
+    {
+      "type": "text-delta",
+      "seq": 39,
+      "atMs": 2068,
+      "text": "), a European e"
+    },
+    {
+      "type": "text-delta",
+      "seq": 40,
+      "atMs": 2089,
+      "text": "-commerce retailer,"
+    },
+    {
+      "type": "text-delta",
+      "seq": 41,
+      "atMs": 2110,
+      "text": " where he was tech lead for"
+    },
+    {
+      "type": "text-delta",
+      "seq": 42,
+      "atMs": 2132,
+      "text": " six engineers. Every order"
+    },
+    {
+      "type": "text-delta",
+      "seq": 43,
+      "atMs": 2155,
+      "text": " attempt carries an idemp"
+    },
+    {
+      "type": "text-delta",
+      "seq": 44,
+      "atMs": 2174,
+      "text": "otency key, and the new path"
+    },
+    {
+      "type": "text-delta",
+      "seq": 45,
+      "atMs": 2196,
+      "text": " was load-tested at ten"
+    },
+    {
+      "type": "text-delta",
+      "seq": 46,
+      "atMs": 2218,
+      "text": " times the previous peak with"
+    },
+    {
+      "type": "text-delta",
+      "seq": 47,
+      "atMs": 2239,
+      "text": " no double orders. [project-"
+    },
+    {
+      "type": "text-delta",
+      "seq": 48,
+      "atMs": 2261,
+      "text": "checkout]\n\nThe project"
+    },
+    {
+      "type": "text-delta",
+      "seq": 49,
+      "atMs": 2282,
+      "text": " records are marked as sam"
+    },
+    {
+      "type": "text-delta",
+      "seq": 50,
+      "atMs": 2304,
+      "text": "ples, so these"
+    },
+    {
+      "type": "text-delta",
+      "seq": 51,
+      "atMs": 2326,
+      "text": " may not be the final vers"
+    },
+    {
+      "type": "text-delta",
+      "seq": 52,
+      "atMs": 2347,
+      "text": "ions."
+    },
+    {
+      "type": "step-finish",
+      "seq": 53,
+      "atMs": 2371,
+      "step": 2,
+      "finishReason": "stop",
+      "usage": {
+        "inputTokens": 2204,
+        "outputTokens": 333,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "type": "eval-result",
+      "seq": 54,
+      "atMs": 2372,
+      "checks": [
+        {
+          "name": "schema",
+          "pass": true,
+          "detail": "1 output and 3 cards re-parsed"
+        },
+        {
+          "name": "grounding",
+          "pass": true,
+          "detail": "cited project-harness, project-migration, project-checkout; all returned"
+        },
+        {
+          "name": "tool-use",
+          "pass": true,
+          "detail": "1 tool result"
+        },
+        {
+          "name": "completion",
+          "pass": true,
+          "detail": "final reason stop · 2 / 4 steps · largest step 333 / 1200 tokens"
+        }
+      ],
+      "verdict": "verified"
+    },
+    {
+      "type": "run-finish",
+      "seq": 55,
+      "atMs": 2372,
+      "usage": {
+        "inputTokens": 3850,
+        "outputTokens": 382,
+        "steps": 2,
+        "finishReason": "stop"
+      },
+      "totalMs": 2372
+    }
+  ]
+}
