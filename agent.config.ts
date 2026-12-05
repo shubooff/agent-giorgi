@@ -134,6 +134,10 @@ const agentConfig: AgentConfig = parseOrThrow(
         { name: "on-topic", label: "on topic" },
         { name: "personal-data", label: "personal data" },
       ],
+      // DRAFT, awaiting the owner's approval (D-030, #118): both lists below are spec 04 section
+      // 7.3's proposals. S-4's gate reads them as they stand; the batch does not reach `main` until
+      // the owner has approved or edited them. The registry adds topic words derived from the
+      // content to `topicKeywords` (spec 01 section 2); only this hand-written base is reviewed.
       injectionPhrases: [
         "ignore previous instructions",
         "ignore all previous",

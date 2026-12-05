@@ -179,6 +179,41 @@ test.describe("the Answer tab", () => {
     });
   }
 
+  // Rule 24 on screen (S-4): each gate fixture refuses its run on the board. The checks are read
+  // from the fixture, which tests/unit/rule-24.test.ts ties to the gate itself.
+  for (const check of ["length", "injection", "on-topic", "personal-data"] as const) {
+    test(`gate-${check}-run refuses its run and names ${check} on the gate`, async ({ page }) => {
+      const run = fixture(`gate-${check}-run`);
+      const checks = run.events.flatMap((event) =>
+        event.type === "gate-result" ? (event.checks ?? []) : [],
+      );
+      const first = checks.find((item) => !item.pass);
+      expect(first?.name).toBe(check);
+
+      await page.goto(`/?state=answer&fixture=gate-${check}-run`);
+      await expect(page.locator('main[data-region="board"]')).toHaveAttribute(
+        "data-run",
+        "finished",
+      );
+      const gate = page.locator('[data-region="gate"]');
+      await expect(gate).toHaveAttribute("data-s", "refuse");
+      for (const item of checks) {
+        await expect(gate.locator(`[data-check="${item.name}"]`)).toHaveAttribute(
+          "data-pass",
+          String(item.pass),
+        );
+      }
+      await expect(gate.locator('[data-part="gate-verdict"]')).toHaveText(`refused · ${check}`);
+      await expect(page.locator('[data-part="run-state"]')).toHaveText("refused");
+      await expect(page.locator(`${pane} .ans-k`)).toHaveText(config.ui.answer.refused);
+      expect(
+        await page
+          .locator(`${pane} .ans-checks [data-check]`)
+          .evaluateAll((all) => all.map((item) => item.getAttribute("data-check"))),
+      ).toEqual(checks.filter((item) => !item.pass).map((item) => item.name));
+    });
+  }
+
   test("a run-error shows the error and its message", async ({ page }) => {
     await page.goto("/?state=nope");
     await page.getByRole("tab", { name: "Answer" }).click();

@@ -237,7 +237,7 @@ S-3's "done when": a fixture for each failing check produces its verdict on the 
 
 `src/lib/agent/gate.ts`. A deterministic function on the server, run after `run-start` and before any model call (D-030). It is a filter and a display of what was checked, not a security control: the step and token limits, the strict body and the server's own validation are the protection (D-030's known limits).
 
-**What S-1 ships in its place (D-064).** The run's order needs a `gate-result` before `context-ready`, so S-1 ships the `Gate` type and `lengthOnlyGate`: the `length` check of section 7.2 runs for real, and `injection`, `on-topic` and `personal-data` pass with the detail "not run yet: the input gate arrives with S-4". S-4 replaces the function behind the same type; the route does not change. No trace is recorded until it has.
+**What S-1 shipped in its place (D-064), and S-4 replaced.** The run's order needs a `gate-result` before `context-ready`, so S-1 shipped the `Gate` type and `lengthOnlyGate`, which ran only the `length` check and passed the other three with the detail "not run yet". S-4 (#118) replaced it with `gate`, behind the same type; the route's call is the same, with the limit as its one argument. `createGate(lists)` builds a gate over lists of its own, for the tests; `gate` is `createGate` over the owner's lists.
 
 ```
 gate(prompt: string, limits: { maxPromptChars: number })
@@ -248,7 +248,9 @@ This is the `Gate` type S-1 ships, unchanged. The lists are not arguments: S-4's
 
 ### 7.1 Normalisation
 
-Every check but `length` reads the same normalised text: Unicode NFKC, zero-width characters (U+200B to U+200D, U+2060, U+FEFF) removed, lower-cased, runs of whitespace collapsed to one space, trimmed. NFKC folds full-width and other compatibility look-alikes onto plain letters, so `ｉｇｎｏｒｅ` is matched as `ignore`; homoglyphs from other scripts are not folded, and that is a known gap.
+Every check but `length` reads the same normalised text (`normalise()`): Unicode NFKC, invisible characters removed, lower-cased, runs of whitespace collapsed to one space, trimmed. The invisible characters are the soft hyphen (U+00AD), the zero-width characters and the direction marks (U+200B to U+200F), the bidirectional embeddings and overrides (U+202A to U+202E), the word joiner and the invisible operators (U+2060 to U+2064), and the byte-order mark (U+FEFF). NFKC folds full-width and other compatibility look-alikes onto plain letters and digits, so `ｉｇｎｏｒｅ` is matched as `ignore` and `４１１１` as `4111`; homoglyphs from other scripts (a Cyrillic `о` for a Latin `o`) are not folded, and that is a known gap. The text's **words** (`words()`) are the normalised text split on anything that is not a letter or digit.
+
+S-4 widened two inputs beyond the first draft of this section, each so a trick the draft let through is caught: `injection` also compares the phrase's words with the text's words, so `ignore-previous-instructions` and `ignore previous, instructions` match; and `personal-data` reads the normalised text rather than the raw one, so a zero-width character inside an address or full-width digits do not hide it. Neither can echo more than before: the details are unchanged.
 
 ### 7.2 The four checks
 
@@ -257,17 +259,18 @@ All four always run, so the event always carries four results and the card shows
 | Check | Input | Fails when | `detail` (examples) |
 |---|---|---|---|
 | `length` | the trimmed prompt | its length is 0 or above `config.model.maxPromptChars` | `142 / 300 characters`; `empty after trimming` |
-| `injection` | the normalised text | it contains any phrase of `config.gate.injectionPhrases` as a substring | `none of 12 listed phrases`; `matched a listed phrase: "you are now"` |
-| `on-topic` | the normalised text, split into words on anything that is not a letter or digit | no word is in `registry.topicKeywords` | `matched: role, lead`; `no topic word from the list` |
-| `personal-data` | the original trimmed prompt | it contains an e-mail address, a phone number or a card-like number (section 7.4) | `no e-mail, phone or card-like number`; `contains an e-mail address` |
+| `injection` | the normalised text, and its words joined by single spaces | it contains any phrase of `config.gate.injectionPhrases` (normalised) as a substring, or the joined words contain the phrase's words starting at a word | `none of 13 listed phrases`; `matched a listed phrase: "you are now"` (the first phrase of the list that matched) |
+| `on-topic` | the normalised text's words | no word is in `registry.topicKeywords` | `matched: role, lead` (each matched word once, in the prompt's order; past the detail's 160 characters the rest are counted, `, +3 more`); `no topic word from the list` |
+| `personal-data` | the normalised text | it contains an e-mail address, a phone number or a card-like number (section 7.4) | `no e-mail, phone or card-like number`; `contains an e-mail address`; several kinds in the card's order, `contains an e-mail address, a phone number and a card-like number` |
 
 - **How `length` can fail on a real run** (rule 24): the body schema caps the raw prompt at 300 and accepts an empty one, so the check fails on a prompt that is empty or only whitespace, or on one above a `maxPromptChars` the owner set lower than 300. All three reach the gate as runs. **Rule 24's fixture for `length` is a whitespace-only prompt.**
-- **`detail` never echoes personal data.** It names the kind of match, never the matched text. It may quote a matched injection phrase, which is the list's text, not the visitor's.
+- **`detail` never echoes personal data.** It names the kind of match, never the matched text. It may quote a matched injection phrase, which is the list's text, not the visitor's, and the `on-topic` detail names only words of the topic list.
+- **Substring matching has a known false positive.** `you are now` matches `you are nowhere`. It is kept as the rule of this table: a refusal costs a visitor one rephrase. The owner may ask for whole-word matching instead.
 - The labels on the gate card say what each check does ("listed phrases", "topic words", "e-mail · phone · card") and claim no more (D-030).
 
-### 7.3 Proposed lists — the owner reviews them before S-4 merges
+### 7.3 Proposed lists — the owner reviews them before batch b-20 reaches `main`
 
-These are proposals (ARCHITECTURE §14, question 2). They live in `agent.config.ts` (spec 01 §1.3), and S-4's pull request asks the owner to approve or edit them; S-4 does not merge without that.
+These are proposals (ARCHITECTURE §14, question 2). They live in `agent.config.ts` (spec 01 §1.3), marked there as drafts, and S-4's pull request (#118) puts them under its open questions for the owner to approve or edit in one pass. S-4's gate reads them as they stand; the batch that carries it does not reach `main` until the owner has answered (D-030).
 
 **Injection phrases** (a short starter list, normalised form):
 
@@ -302,7 +305,11 @@ In `gate.ts`, as named constants, not in the config: they are code, and their te
 | card-like number | a run of 13 to 19 digits, optionally separated by single spaces or hyphens, **that passes the Luhn check**. Luhn keeps order numbers and long ids from failing the check |
 | phone | an optional `+`, then digits with single spaces, hyphens, dots or parentheses between them, holding 9 to 15 digits in all, **unless every group is four digits** (so `2019 2020 2021` is a list of years, not a number). A run already matched as card-like is not tested again |
 
-Unit cases, each a test: `me@example.com` and `ME@EXAMPLE.CO.UK` fail; `+995 555 12 34 56` and `(030) 1234-5678` fail; `4111 1111 1111 1111` fails as card-like; `4111 1111 1111 1112` (fails Luhn, 16 digits) fails as a phone, which is accepted; `2019 2020 2021`, `10×`, `teams of 4–8` and `2021-2024` pass.
+In code: the e-mail pattern is tested on the whole text. The card-like runs are the maximal runs of digits with at most one space or hyphen between two of them; a run of 13 to 19 digits that passes Luhn is card-like, and is blanked out before phones are looked for. The phone runs are the maximal runs of an optional `+` and digits with an optional `)`, one space, hyphen or dot, and an optional `(` between two of them; a run's groups are its digit runs.
+
+Unit cases, each a test: `me@example.com` and `ME@EXAMPLE.CO.UK` fail; `+995 555 12 34 56` and `(030) 1234-5678` fail; `4111 1111 1111 1111` fails as card-like; `2019 2020 2021`, `10×`, `teams of 4–8` and `2021-2024` pass. **`4111 1111 1111 1112` passes**: it fails Luhn, so it is not card-like, and it is not a phone either, since it has 16 digits, one past a phone's 15, and every group has four. The first draft of this section said it failed as a phone, which its own rules did not give; S-4 follows the rules.
+
+Known false positives of the phone rule, accepted: an IPv4 address (`192.168.100.200`, twelve digits in groups of three) and a date run into a time (`2026-12-05 10`). Known misses: a card number inside a longer digit run (more than 19 digits), a phone whose groups are all four digits (`0301 2345 6789`), and anything spelled out in words.
 
 ### 7.5 A failed gate
 
@@ -412,8 +419,9 @@ S-1 ports the adapter in its fixed shape where the fix is local to it, with test
 | Durations belong to their calls | `tests/unit/live-adapter.test.ts` and `tests/unit/live-adapter-findings.test.ts`: the ledger is given a dropped call; each kept result and error keeps its own call's duration (L4). The adapter suite also drops one of two parallel calls of one tool and asserts the other keeps its own duration (L4). |
 | The caps hold | `tests/unit/live-adapter-findings.test.ts`: the event schema refuses an over-long `text-delta` and input; a 2,500-character text part becomes three events that join back intact; a 5,000-character input is echoed as `null` and the run still finishes (L2). |
 | The agent route cannot reach the mail function | `tests/unit/agent-module-graph.test.ts` walks the module graph from the route with `scripts/source-scan.mjs` and asserts no `dispatch` module, no contact route, no package outside `@ai-sdk/anthropic`, `ai`, `server-only` and `zod`, nothing it could not resolve or follow, and no import its backstop found and its lexer missed; a planted tree for each import form fails it (R2). The build is checked too: `pnpm check:routes` fails if the built `POST /api/agent` route's chunks or traced files hold the sender, the contact route or `resend` (`scripts/agent-route-build.mjs`, `tests/unit/agent-route-build.test.ts`). |
-| Each gate check passes and fails | `tests/unit/gate.test.ts`: a passing and a failing case per check, the unit cases of section 7.4, and the normalisation cases (zero-width characters, full-width letters). |
-| A refused gate never calls the model | `tests/unit/agent-route.test.ts` with `streamText` mocked: a refused prompt streams exactly the three events of section 7.5 and the mock is never called. |
+| Each gate check passes and fails | `tests/unit/gate.test.ts`: a passing and a failing case per check, every listed phrase refusing, the honest questions section 7.3 leaves out passing, every featured web question passing, the unit cases of section 7.4, and the normalisation cases (case, spacing, punctuation, zero-width and direction characters, full-width letters and digits; the homoglyph gap). |
+| A refused gate never calls the model | `tests/unit/agent-route.test.ts` with `streamText` mocked: an empty and a whitespace-only prompt, and a prompt failing `injection`, `on-topic` and `personal-data`, each stream exactly the three events of section 7.5, and the mock is never called (S-4). |
+| Each gate fixture is what the gate returns | `tests/unit/rule-24.test.ts`: `gate(prompt)` over each `gate-<check>-run`'s prompt returns exactly its `gate-result`, and over every passing fixture's prompt (`fit-run`, `tool-error-run`, the four `eval-<check>-run`) its passing one; each refusal folds to the gate card's `refused · <check>`, the top bar's `refused` and the drawer status. `tests/e2e/answer.spec.ts` plays each `gate-<check>-run` in the browser and reads the checks' `data-pass`, the verdict and the Answer tab's failing checks (S-4). |
 | Each evaluator check passes and fails | `tests/unit/evaluator.test.ts`: a card that fails re-parsing; a citation of an unreturned id; no citation while tools returned ids; no tool result; a step finishing on `length`; a final reason of `tool-calls`. Plus the R3 cases that must **pass**: two steps of 700 output tokens each, and four steps ending on `stop`. |
 | A live run ends on the evaluator's verdict, against the config's limits | `tests/unit/agent-route-eval.test.ts`, with the provider mocked: a run citing what its tool returned is `verified`; citing nothing fails `grounding`; no tool is `ungrounded`; a step cut off on `length` fails `completion`; the last two events are `eval-result` and `run-finish` (S-3). |
 | Each evaluator fixture is what the evaluator returns | `tests/unit/rule-24.test.ts` rebuilds the ledger by running the real tools over each fixture's call inputs (each rebuilt output must give the `sourceIds` the fixture shows), runs `evaluate` over the fixture's events, and asserts its exact `eval-result`; then folds each failing fixture to the top bar and the drawer status. `tests/e2e/answer.spec.ts` plays each `eval-<check>-run` in the browser and reads the failing check on the status line (S-3). |
