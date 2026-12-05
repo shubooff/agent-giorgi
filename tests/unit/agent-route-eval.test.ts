@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import config from "../../agent.config";
+import { getProjects } from "../../src/lib/agent/tools";
+import { AgentEventSchema, type AgentEvent, type EvalCheck } from "../../src/lib/schema";
+import { scriptedModel, textStep, toolStep, usage } from "./helpers/mock-model";
+
+// S-3 (spec 04 sections 2 and 6): POST /api/agent passes the evaluator to the adapter, so a live run
+// ends on `eval-result` and then `run-finish`, with the checks the evaluator gives for what the run
+// did and the limits the call was made with. The environment and the provider are mocked as in
+// agent-route.test.ts; `streamText`, the live tools, the ledger, the adapter and the evaluator are
+// the real ones, and no network is reached. A file of its own so S-2's changes to the route suite
+// and these do not touch the same lines.
+
+const state = vi.hoisted(() => ({
+  env: {
+    LIVE_AGENT: "on" as "on" | "off",
+    ANTHROPIC_API_KEY: "test-key" as string | undefined,
+    VERCEL_ENV: undefined as "development" | "preview" | "production" | undefined,
+  },
+  model: null as unknown,
+}));
+
+vi.mock("../../src/env", () => ({ env: state.env }));
+vi.mock("@ai-sdk/anthropic", () => ({ createAnthropic: () => () => state.model }));
+
+const { POST } = await import("../../src/app/api/agent/route");
+
+const PROJECT = (await getProjects({ detail: false })).projects[0]?.id ?? "";
+
+async function run(): Promise<AgentEvent[]> {
+  const response = await POST(
+    new Request("http://localhost/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "What has he built?" }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  return (await response.text())
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => AgentEventSchema.parse(JSON.parse(line)));
+}
+
+function evaluation(events: readonly AgentEvent[]): Extract<AgentEvent, { type: "eval-result" }> {
+  expect(events.slice(-2).map((event) => event.type)).toEqual(["eval-result", "run-finish"]);
+  const found = events.at(-2);
+  if (found?.type !== "eval-result") throw new Error("no eval-result");
+  return found;
+}
+
+function failing(checks: readonly EvalCheck[]): string[] {
+  return checks.filter((check) => !check.pass).map((check) => check.name);
+}
+
+beforeEach(() => {
+  state.env.LIVE_AGENT = "on";
+  state.env.ANTHROPIC_API_KEY = "test-key";
+  state.env.VERCEL_ENV = undefined;
+});
+
+describe("POST /api/agent · the evaluator", () => {
+  it("the content has a project for these runs to cite", () => {
+    expect(PROJECT).toMatch(/^project-/);
+  });
+
+  it("a run that cites what its tool returned is verified, against the config's limits", async () => {
+    state.model = scriptedModel([
+      toolStep([{ id: "call-1", tool: "get_projects", input: {} }]),
+      textStep([`He built [${PROJECT}].`], usage(300, 40)),
+    ]);
+    const result = evaluation(await run());
+    expect(failing(result.checks)).toEqual([]);
+    expect(result.verdict).toBe("verified");
+    expect(result.checks.find((check) => check.name === "completion")?.detail).toBe(
+      `final reason stop · 2 / ${String(config.model.maxSteps)} steps · largest step 40 / ${String(
+        config.model.maxOutputTokens,
+      )} tokens`,
+    );
+  });
+
+  it("a run that cites nothing its tool returned fails grounding", async () => {
+    state.model = scriptedModel([
+      toolStep([{ id: "call-1", tool: "get_projects", input: {} }]),
+      textStep(["He built things."]),
+    ]);
+    const result = evaluation(await run());
+    expect(failing(result.checks)).toEqual(["grounding"]);
+    expect(result.verdict).toBe("failed");
+  });
+
+  it("a run that answers without a tool is ungrounded", async () => {
+    state.model = scriptedModel([textStep(["He is a good fit."])]);
+    const result = evaluation(await run());
+    expect(failing(result.checks)).toEqual(["tool-use"]);
+    expect(result.verdict).toBe("ungrounded");
+  });
+
+  it("a run cut off by the token limit fails completion", async () => {
+    state.model = scriptedModel([
+      toolStep([{ id: "call-1", tool: "get_projects", input: {} }]),
+      textStep([`He built [${PROJECT}]`], usage(300, config.model.maxOutputTokens), "length"),
+    ]);
+    const result = evaluation(await run());
+    expect(failing(result.checks)).toEqual(["completion"]);
+    expect(result.verdict).toBe("failed");
+  });
+});

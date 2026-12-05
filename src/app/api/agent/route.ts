@@ -1,6 +1,7 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { isStepCount, streamText } from "ai";
 import { env } from "@/env";
+import { createEvaluate } from "@/lib/agent/evaluator";
 import { lengthOnlyGate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
@@ -123,12 +124,17 @@ export async function POST(request: Request): Promise<Response> {
           onError: () => {},
         });
 
-        // Awaited, and that is load-bearing: the adapter writes `run-finish` after the model's
-        // `finish` part, and a producer that closed without waiting would drop it (old ruling R11).
+        // Awaited, and that is load-bearing: the adapter writes `eval-result` and `run-finish`
+        // after the model's `finish` part, and a producer that closed without waiting would drop
+        // them (old ruling R11). The evaluator gets the limits this call was made with (S-3).
         await runAdapter({
           stream: result.stream,
           emitter,
           ledger,
+          evaluate: createEvaluate({
+            maxSteps: config.model.maxSteps,
+            maxOutputTokens: config.model.maxOutputTokens,
+          }),
           offered: new Set(Object.keys(tools)),
         });
       } catch (cause) {
