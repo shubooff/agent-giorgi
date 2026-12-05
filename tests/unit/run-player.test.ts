@@ -42,6 +42,7 @@ vi.mock("@/lib/replay/stage-store", () => ({
     begin: (animate: boolean) => staged.push({ begin: animate }),
     schedule: (release: unknown) => staged.push({ schedule: release }),
     clear: () => staged.push("clear"),
+    run: (clock: unknown) => staged.push({ run: clock }),
   }),
 }));
 
@@ -63,9 +64,14 @@ const { RunPlayer } = await import("@/components/replay/RunPlayer");
 
 type Play = (trace: Trace, meta: { kind: "sample" }) => Promise<string>;
 type Carry = { name: string; email: string; message: string };
+type LiveResult =
+  | { ok: true }
+  | { ok: false; cancelled: false; refusal: { error: string } | null }
+  | { ok: false; cancelled: true };
 type PlayerValue = {
   play: Play;
   playQuery: (queryId: string, options?: { carry: Carry }) => void;
+  playLive: (prompt: string) => Promise<LiveResult>;
 };
 
 // One long recorded gap after the first event, so a run is in a wait when it is cancelled.
@@ -88,6 +94,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("cancel", () => {
@@ -299,5 +306,103 @@ describe("RunPlayer and Start again's carry (#190)", () => {
     await vi.runAllTimersAsync();
     expect(applied[0]).toMatchObject({ type: "run-error" });
     expect(ui.contactCarry).toBeNull();
+  });
+});
+
+// Correctness 5 of the review of batch b-19: asking a live question cancelled the playing replay
+// and began the stage before the server answered, so a refusal (live-off at launch) froze the
+// replay mid-run; and an aborted request read as a refusal nobody could read. The replay is now
+// cancelled, and the stage begun, only once the server accepted the run, and an abort is its own
+// result. `fetch` is stubbed: it answers what each test says, and rejects as a browser does when
+// its signal aborts.
+describe("RunPlayer.playLive (correctness 5)", () => {
+  type Answer = () => Response;
+  const pending: { answer: (make: Answer) => void }[] = [];
+
+  beforeEach(() => {
+    pending.length = 0;
+    vi.stubGlobal("fetch", (_url: unknown, init?: RequestInit) => {
+      return new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        });
+        pending.push({ answer: (make) => resolve(make()) });
+      });
+    });
+  });
+
+  function player(): PlayerValue {
+    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+      value: PlayerValue;
+    }>;
+    return element.props.value;
+  }
+
+  const liveOff = (): Response =>
+    new Response(JSON.stringify({ error: "live-off", message: "Live mode is off." }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  it("a refused question leaves the playing replay to finish, and begins nothing", async () => {
+    const value = player();
+    const trace = slowTrace();
+    let replay: string | null = null;
+    void value.play(trace, { kind: "sample" }).then((outcome) => {
+      replay = outcome;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(applied).toHaveLength(1);
+
+    const asked = value.playLive("What has he built?");
+    await vi.advanceTimersByTimeAsync(0);
+    pending[0]?.answer(liveOff);
+    const result = await asked;
+    expect(result).toMatchObject({ ok: false, cancelled: false, refusal: { error: "live-off" } });
+
+    await vi.runAllTimersAsync();
+    expect(replay).toBe("finished");
+    expect(applied).toHaveLength(trace.events.length);
+    expect(
+      staged.filter((entry) => typeof entry === "object" && entry !== null && "begin" in entry),
+    ).toHaveLength(1);
+  });
+
+  it("an aborted question is cancelled, not a refusal", async () => {
+    const value = player();
+    const asked = value.playLive("What has he built?");
+    await vi.advanceTimersByTimeAsync(0);
+    // A replay started meanwhile aborts the live request.
+    void value.play(slowTrace(), { kind: "sample" });
+    expect(await asked).toEqual({ ok: false, cancelled: true });
+  });
+
+  it("an accepted question cancels the replay, begins the stage and plays the live run", async () => {
+    const value = player();
+    let replay: string | null = null;
+    void value.play(slowTrace(), { kind: "sample" }).then((outcome) => {
+      replay = outcome;
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    const begunBefore = staged.length;
+
+    const events = fixture("fit-run").events.map((event) =>
+      event.type === "run-start" ? { ...event, mode: "live" as const } : event,
+    );
+    const asked = value.playLive("What has he built?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(replay).toBeNull();
+    pending[0]?.answer(
+      () =>
+        new Response(events.map((event) => `${JSON.stringify(event)}\n`).join(""), {
+          headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
+        }),
+    );
+    await vi.runAllTimersAsync();
+    const result = await asked;
+    expect(result.ok).toBe(true);
+    expect(replay).toBe("cancelled");
+    expect(staged.slice(begunBefore)[0]).toMatchObject({ begin: expect.any(Boolean) });
+    expect(applied.slice(-events.length)).toEqual(events);
   });
 });

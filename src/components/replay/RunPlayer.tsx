@@ -36,8 +36,11 @@ type PlayQuery = (queryId: string, options?: { readonly carry?: ContactCarry }) 
 
 // A live run (spec 04 section 3.6): the prompt is posted to `/api/agent` and its events are paced
 // into the same `apply` as a replay (rule 4). Resolves with the refusal when the server did not
-// start a run, for the ask box to show. Nothing calls it until Y-2 wires the ask box (spec 03
-// section 3.2); S-1 leaves it as the seam.
+// start a run, for the ask box to show, and with `cancelled` when a newer start or the unmount
+// aborted the request. Whatever is on the board keeps playing until the server accepts the run
+// (correctness 5 of the review of batch b-19): only then is the replay or the earlier live run
+// stopped and the stage begun, so a refusal (live-off at launch) leaves the board as it was.
+// Nothing calls it until Y-2 wires the ask box (spec 03 section 3.2); S-1 leaves it as the seam.
 type PlayLive = (prompt: string) => Promise<LiveStart>;
 
 type RunPlayerValue = {
@@ -122,18 +125,22 @@ export function RunPlayer(props: {
   };
 
   const playLive: PlayLive = async (prompt) => {
-    stopLive();
+    // A newer question supersedes a request still waiting for its answer, and nothing else yet.
+    const controller = live.request();
+    const started = await startLiveRun(prompt, controller.signal);
+    if (!started.ok) {
+      live.finish(controller);
+      return started;
+    }
+    if (controller.signal.aborted) {
+      await started.body.cancel().catch(() => {});
+      return { ok: false, cancelled: true };
+    }
+    // Accepted: from here this run owns the board, as any other start would.
+    live.accept(controller);
     tickets.take();
     carry(null);
     player.cancel();
-    const controller = live.begin();
-    let started: LiveStart;
-    try {
-      started = await startLiveRun(prompt, controller.signal);
-    } catch {
-      started = { ok: false, refusal: null };
-    }
-    if (!started.ok || controller.signal.aborted) return started;
     // The badge reads LIVE from the run's mode; a live run has no envelope (spec 03 section 2).
     setMeta(null);
     const pacing = viewportPacing();
@@ -155,25 +162,37 @@ export function RunPlayer(props: {
   );
 }
 
-// The abort controller of the live run in flight, behind methods so the component never writes
-// to a value `useState` returned.
+// The abort controllers of the live path, behind methods so the component never writes to a value
+// `useState` returned: the request waiting for the server's answer, and the run that is playing.
+// They are two because a request that is refused must not stop the run on the board (correctness
+// 5); every other start, and the unmount, stops both.
 function createLiveSlot(): {
-  begin: () => AbortController;
+  request: () => AbortController;
+  accept: (controller: AbortController) => void;
   stop: () => void;
   finish: (controller: AbortController) => void;
 } {
+  let waiting: AbortController | null = null;
   let current: AbortController | null = null;
   return {
-    begin: () => {
-      current?.abort();
-      current = new AbortController();
-      return current;
+    request: () => {
+      waiting?.abort();
+      waiting = new AbortController();
+      return waiting;
+    },
+    accept: (controller) => {
+      if (waiting === controller) waiting = null;
+      if (current !== controller) current?.abort();
+      current = controller;
     },
     stop: () => {
+      waiting?.abort();
+      waiting = null;
       current?.abort();
       current = null;
     },
     finish: (controller) => {
+      if (waiting === controller) waiting = null;
       if (current === controller) current = null;
     },
   };

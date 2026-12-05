@@ -206,21 +206,36 @@ export async function playLive(
   return { outcome: "cut", dropped };
 }
 
+// What a start came to. `cancelled` is its own result (correctness 5 of the review of batch b-19):
+// a request the visitor or a newer start aborted is not a refusal, and the ask box says nothing.
 export type LiveStart =
   | { readonly ok: true; readonly body: ReadableStream<Uint8Array> }
-  | { readonly ok: false; readonly refusal: AgentRefusal | null };
+  | { readonly ok: false; readonly cancelled: false; readonly refusal: AgentRefusal | null }
+  | { readonly ok: false; readonly cancelled: true };
+
+const CANCELLED: LiveStart = { ok: false, cancelled: true };
 
 // POST the prompt. A refusal (live-off, a bad body) is parsed with `AgentRefusalSchema` for the ask
-// box to show (spec 03); anything else that is not a stream is a refusal it cannot read.
+// box to show (spec 03); anything else that is not a stream, a network failure included, is a
+// refusal it cannot read. An abort, at any point before the stream is handed back, is `cancelled`.
 export async function startLiveRun(prompt: string, signal?: AbortSignal): Promise<LiveStart> {
-  const response = await fetch("/api/agent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt }),
-    ...(signal === undefined ? {} : { signal }),
-  });
+  let response: Response;
+  try {
+    response = await fetch("/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  } catch {
+    return signal?.aborted === true ? CANCELLED : { ok: false, cancelled: false, refusal: null };
+  }
   const type = response.headers.get("Content-Type") ?? "";
   if (response.ok && type.startsWith("application/x-ndjson") && response.body !== null) {
+    if (signal?.aborted === true) {
+      await response.body.cancel().catch(() => {});
+      return CANCELLED;
+    }
     return { ok: true, body: response.body };
   }
   let raw: unknown = null;
@@ -229,6 +244,7 @@ export async function startLiveRun(prompt: string, signal?: AbortSignal): Promis
   } catch {
     raw = null;
   }
+  if (signal?.aborted === true) return CANCELLED;
   const refusal = AgentRefusalSchema.safeParse(raw);
-  return { ok: false, refusal: refusal.success ? refusal.data : null };
+  return { ok: false, cancelled: false, refusal: refusal.success ? refusal.data : null };
 }

@@ -139,13 +139,13 @@ The ledger is created per request (rule 18) and **keyed by `toolCallId`**, which
 
 `src/lib/agent/live-source.ts`, which imports nothing from `ai` (rule 4):
 
-- `startLiveRun(prompt, signal)` posts the body. An `application/x-ndjson` response gives its body; anything else is parsed with `AgentRefusalSchema` for the ask box to show (spec 03), or is a refusal it cannot read.
+- `startLiveRun(prompt, signal)` posts the body. An `application/x-ndjson` response gives its body; anything else is parsed with `AgentRefusalSchema` for the ask box to show (spec 03), or is a refusal it cannot read; an abort is `cancelled`, a result of its own.
 - `eventLines(body)` splits on newlines and buffers a trailing partial line. `parseEventLine(line)` parses each with `AgentEventSchema`; a line that fails is dropped and counted, and `playLive` returns the count. Showing it in the Trace tab is not built yet.
 - `playLive(body, { apply, pacer, onClock, signal })` reads and releases side by side. Each event waits the pacer's cost after the one before it, as on replay, unless it arrived later than that, in which case it is released at once (spec 02 §10); then it goes to the same `apply` as a replay. While an event is held, the stage's clock is `follow` with its `ceilingMs` at that event's `atMs`, so the timeline never runs past an event received and not yet released (D-053); after a terminal event the clock stops.
 - **A body that ends before a terminal event** (a `maxDuration` cut, a dropped connection, a lost last line) is not left `running`: `playLive` stops the clock, applies a `run-error` of its own ("The live run's connection ended before the run finished.", `seq` one past the last event released, at that event's `atMs`, no `runId`), and returns the outcome `cut` (correctness 3 of the review of batch b-19). A cancelled run applies nothing and returns `cancelled`.
 - **No run-error from the live path carries a `runId` (#165, D-049).** The adapter never sets one, and `parseEventLine` strips any that arrives, so a live `run-error` is always the current run's and the reducer drops it once that run has ended.
 
-`RunPlayer` exposes `usePlayLive()`, which cancels a playing replay or live run and plays the new one into the board. The ask box is wired to it by Y-2; S-1 leaves the hook unused. The durations shown are the server's measured ones; the pacer changes when an event is applied, never what it carries.
+`RunPlayer` exposes `usePlayLive()`, which posts the prompt and, **only once the server has accepted the run**, cancels a playing replay or live run, begins the stage and plays the new one into the board; a refusal leaves the board as it was, and a request aborted by a newer start or the unmount resolves `{ ok: false, cancelled: true }`, not a refusal (correctness 5 of the review of batch b-19). The ask box is wired to it by Y-2; S-1 leaves the hook unused. The durations shown are the server's measured ones; the pacer changes when an event is applied, never what it carries.
 
 ## 4. Tools on the live path
 
