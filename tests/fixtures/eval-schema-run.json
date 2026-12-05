@@ -69,6 +69,17 @@
     },
     {
       "seq": 5,
+      "atMs": 1710,
+      "type": "tool-call",
+      "callId": "c2",
+      "step": 1,
+      "tool": "get_skills",
+      "input": {
+        "area": "Architecture"
+      }
+    },
+    {
+      "seq": 6,
       "atMs": 2050,
       "type": "tool-result",
       "callId": "c1",
@@ -79,31 +90,64 @@
       "sourceIds": ["role-tech-lead", "project-checkout"]
     },
     {
-      "seq": 6,
-      "atMs": 2070,
+      "seq": 7,
+      "atMs": 2230,
+      "type": "tool-error",
+      "callId": "c2",
+      "tool": "get_skills",
+      "message": "the tool's output did not match its schema",
+      "durationMs": 520
+    },
+    {
+      "seq": 8,
+      "atMs": 2250,
       "type": "step-finish",
       "step": 1,
       "finishReason": "tool-calls",
       "usage": {
         "inputTokens": 2290,
-        "outputTokens": 74,
+        "outputTokens": 96,
         "cachedInputTokens": 1840
       }
     },
     {
-      "seq": 7,
-      "atMs": 2080,
+      "seq": 9,
+      "atMs": 2260,
       "type": "step-start",
       "step": 2
     },
     {
-      "seq": 8,
+      "seq": 10,
       "atMs": 3600,
       "type": "text-delta",
       "text": "He has led an e-commerce team [role-tech-lead]."
     },
     {
-      "seq": 9,
+      "seq": 11,
+      "atMs": 3900,
+      "type": "block",
+      "block": {
+        "card": "role",
+        "id": "c1-0",
+        "sourceIds": ["role-tech-lead", "project-checkout"],
+        "sample": true,
+        "title": "Tech lead",
+        "period": {
+          "from": "2021",
+          "to": "2024"
+        },
+        "scope": "e-commerce, teams of 4–8",
+        "proof": [
+          {
+            "id": "project-checkout",
+            "title": "Checkout rebuild",
+            "sample": true
+          }
+        ]
+      }
+    },
+    {
+      "seq": 12,
       "atMs": 4200,
       "type": "step-finish",
       "step": 2,
@@ -115,14 +159,14 @@
       }
     },
     {
-      "seq": 10,
+      "seq": 13,
       "atMs": 4230,
       "type": "eval-result",
       "checks": [
         {
           "name": "schema",
           "pass": false,
-          "detail": "1 output and 1 card checked; card c1-0 failed at proof.0.title"
+          "detail": "2 outputs and 1 card checked; get_skills output c2 failed at itemCount"
         },
         {
           "name": "grounding",
@@ -132,23 +176,23 @@
         {
           "name": "tool-use",
           "pass": true,
-          "detail": "1 tool result"
+          "detail": "1 tool result · 1 tool error"
         },
         {
           "name": "completion",
           "pass": true,
-          "detail": "final reason stop · 0 of 4 limits reached"
+          "detail": "final reason stop · 2 / 4 steps · largest step 120 / 1200 tokens"
         }
       ],
       "verdict": "failed"
     },
     {
-      "seq": 11,
+      "seq": 14,
       "atMs": 4250,
       "type": "run-finish",
       "usage": {
         "inputTokens": 4990,
-        "outputTokens": 194,
+        "outputTokens": 216,
         "steps": 2,
         "finishReason": "stop"
       },

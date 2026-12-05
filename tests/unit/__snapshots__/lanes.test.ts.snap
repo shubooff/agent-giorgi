@@ -729,7 +729,7 @@ exports[`lanes() > the lanes of eval-grounding-run match the committed snapshot 
 exports[`lanes() > the lanes of eval-schema-run match the committed snapshot 1`] = `
 {
   "axisMs": 4250,
-  "calls": 1,
+  "calls": 2,
   "live": false,
   "nowMs": 4250,
   "rows": [
@@ -779,7 +779,7 @@ exports[`lanes() > the lanes of eval-schema-run match the committed snapshot 1`]
           "error": false,
           "kind": "compose",
           "label": "compose",
-          "startMs": 2070,
+          "startMs": 2250,
         },
       ],
     },
@@ -794,6 +794,20 @@ exports[`lanes() > the lanes of eval-schema-run match the committed snapshot 1`]
           "kind": "tool",
           "label": "#1 get_roles",
           "startMs": 1700,
+        },
+      ],
+    },
+    {
+      "key": "tools-2",
+      "label": "",
+      "segments": [
+        {
+          "callId": "c2",
+          "endMs": 2230,
+          "error": true,
+          "kind": "tool",
+          "label": "#2 get_skills",
+          "startMs": 1710,
         },
       ],
     },
@@ -825,33 +839,43 @@ exports[`lanes() > the lanes of eval-schema-run match the committed snapshot 1`]
       "type": "tool-call",
     },
     {
-      "atMs": 2050,
+      "atMs": 1710,
       "seq": 5,
+      "type": "tool-call",
+    },
+    {
+      "atMs": 2050,
+      "seq": 6,
       "type": "tool-result",
     },
     {
-      "atMs": 2070,
-      "seq": 6,
+      "atMs": 2230,
+      "seq": 7,
+      "type": "tool-error",
+    },
+    {
+      "atMs": 2250,
+      "seq": 8,
       "type": "step-finish",
     },
     {
-      "atMs": 2080,
-      "seq": 7,
+      "atMs": 2260,
+      "seq": 9,
       "type": "step-start",
     },
     {
       "atMs": 4200,
-      "seq": 9,
+      "seq": 12,
       "type": "step-finish",
     },
     {
       "atMs": 4230,
-      "seq": 10,
+      "seq": 13,
       "type": "eval-result",
     },
     {
       "atMs": 4250,
-      "seq": 11,
+      "seq": 14,
       "type": "run-finish",
     },
   ],
