@@ -113,14 +113,13 @@ check("the byte budget runs exactly node scripts/perf-budget.mjs: the byte form,
   budget = steps_of(jobs["browser"]).select { |s| s["run"].to_s.include?("perf-budget") }
   budget.length == 1 && budget.first["run"].strip == "node scripts/perf-budget.mjs"
 end
-check("the byte budget runs after a red check:routes, but only on the unflagged build's success") do
+check("the byte budget's if is exactly: after a red check:routes, only with the app and on the unflagged build's success") do
   steps = steps_of(jobs["browser"])
   build = steps.find { |s| s["run"].to_s.strip == "pnpm build" }
   budget = steps.find { |s| s["run"].to_s.include?("perf-budget") }
-  cond = budget && budget["if"].to_s
-  build && budget && build["id"] && cond.include?("!cancelled()") &&
-    cond.include?("steps.setup.outputs.app == 'true'") &&
-    cond.include?("steps.#{build["id"]}.outcome == 'success'")
+  # The whole expression, whitespace normalised, so `always() || (...)` or `... || true` fails.
+  want = "${{ !cancelled() && steps.setup.outputs.app == 'true' && steps.#{build && build["id"]}.outcome == 'success' }}"
+  build && budget && build["id"] && budget["if"].to_s.split.join(" ") == want
 end
 check("no job or step sets continue-on-error, so no failure can turn a job green") do
   jobs.values.none? { |j| j.key?("continue-on-error") } &&
