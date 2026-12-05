@@ -55,6 +55,7 @@ const MESSAGES = {
     "Mock: no message was sent, because this server has no mail provider key. The form and the server's checks ran for real.",
   notConfigured: "Contact is not configured on this server, so nothing was sent.",
   refused: "The mail provider refused the message. Nothing was sent.",
+  unconfirmed: "The mail provider did not confirm the message, so it may not have been sent.",
 } as const;
 
 function result(outcome: DispatchOutcome, state: ContactResponse["state"], message: string) {
@@ -177,6 +178,12 @@ export async function dispatchContact(
     if (sent.error !== null) {
       log("provider", providerNote(sent.error));
       return result("provider", "refused", MESSAGES.refused);
+    }
+    // Neither data nor an error is no proof of a send (correctness 10 of the review of batch b-20):
+    // only an answer that carries the message's id counts as sent.
+    if (sent.data === null || typeof sent.data.id !== "string" || sent.data.id === "") {
+      log("provider", "no data and no error");
+      return result("provider", "refused", MESSAGES.unconfirmed);
     }
     log("sent");
     return result("sent", "sent", MESSAGES.sent);

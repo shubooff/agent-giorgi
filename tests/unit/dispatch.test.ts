@@ -28,6 +28,7 @@ const provider = vi.hoisted(() => ({
   calls: [] as SendCall[],
   error: null as { name: string; message: string; statusCode: number | null } | null,
   throws: false,
+  empty: false,
 }));
 
 vi.mock("resend", () => ({
@@ -39,6 +40,7 @@ vi.mock("resend", () => ({
       send: (payload: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
         provider.calls.push({ payload, options });
         if (provider.throws) throw new Error("socket hang up for owner@example.test");
+        if (provider.empty) return Promise.resolve({ data: null, error: null, headers: null });
         return Promise.resolve(
           provider.error === null
             ? { data: { id: "email-1" }, error: null, headers: null }
@@ -66,6 +68,7 @@ beforeEach(() => {
   provider.calls = [];
   provider.error = null;
   provider.throws = false;
+  provider.empty = false;
   logged.length = 0;
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in this suite")));
   for (const method of ["log", "info", "warn", "error"] as const) {
@@ -190,6 +193,24 @@ describe("dispatchContact · with a provider key", () => {
     });
     expect(logged.join("\n")).toContain("provider validation_error status 403");
     expect(logged.join("\n")).not.toContain("testing emails");
+    expectQuietLogs();
+  });
+
+  // Correctness 10 of batch b-20's review: an answer with neither data nor an error is no proof
+  // that anything was sent.
+  it("is not sent when the provider answers neither data nor an error", async () => {
+    provider.empty = true;
+    const dispatch = await load();
+    const result = await dispatch(REQUEST);
+    expect(result).toEqual({
+      outcome: "provider",
+      response: {
+        state: "refused",
+        message: "The mail provider did not confirm the message, so it may not have been sent.",
+      },
+    });
+    expect(logged.join("\n")).toContain("req-1 provider");
+    expect(logged.join("\n")).toContain("no data and no error");
     expectQuietLogs();
   });
 
