@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   envGate,
+  formatTrace,
   isoDay,
   localEnv,
   parseRecordArgs,
@@ -84,6 +85,7 @@ function harness(
     today: () => new Date(2026, 11, 5, 12, 0, 0),
     newRunId: () => "run-under-test",
     dir,
+    format: (_file: string, text: string) => ({ ok: true, text }),
     writeFile: (file: string, text: string) => {
       written.push(file);
       writeFileSync(file, text);
@@ -357,6 +359,69 @@ describe("the MCP query", () => {
     const result = await recordAndWrite(mcp, deps, io);
     expect(result).toMatchObject({ ok: false, message: expect.stringContaining("error") });
     expect(written).toEqual([]);
+  });
+});
+
+describe("the formatter", () => {
+  const file = "/repo/traces/fit.json";
+
+  it("formats the text over stdin, naming the file so it picks the parser", () => {
+    const calls: { args: readonly string[]; input: string }[] = [];
+    const result = formatTrace(file, '{"a":1}\n', (args, input) => {
+      calls.push({ args, input });
+      return { status: 0, stdout: '{ "a": 1 }\n', stderr: "" };
+    });
+    expect(result).toEqual({ ok: true, text: '{ "a": 1 }\n' });
+    expect(calls).toEqual([{ args: ["--stdin-filepath", file], input: '{"a":1}\n' }]);
+  });
+
+  it("fails when the formatter cannot start, exits non-zero or prints nothing", () => {
+    const missing = formatTrace(file, "{}", () => ({
+      error: new Error("spawnSync oxfmt ENOENT"),
+      status: null,
+      stdout: "",
+      stderr: "",
+    }));
+    expect(missing).toEqual({
+      ok: false,
+      message: "the formatter did not run: spawnSync oxfmt ENOENT",
+    });
+    const refused = formatTrace(file, "{}", () => ({
+      status: 2,
+      stdout: "",
+      stderr: "  x Expected `,`\n",
+    }));
+    expect(refused).toEqual({
+      ok: false,
+      message: "the formatter exited 2:\n  x Expected `,`",
+    });
+    const empty = formatTrace(file, "{}", () => ({ status: 0, stdout: "", stderr: "" }));
+    expect(empty).toEqual({ ok: false, message: "the formatter printed nothing" });
+  });
+
+  it("writes nothing when formatting fails, and says so", async () => {
+    const { io, written } = harness(() => ndjson(asLive(fixture("fit-run").events)));
+    const result = await recordAndWrite(query("fit"), deps, {
+      ...io,
+      format: () => ({ ok: false, message: "the formatter exited 2:\n  x boom" }),
+    });
+    expect(result).toEqual({
+      ok: false,
+      message:
+        "traces/fit.json was not formatted, so nothing was written: the formatter exited 2:\n  x boom",
+    });
+    expect(written).toEqual([]);
+  });
+
+  it("writes what the formatter returned", async () => {
+    const { io, written, dir } = harness(() => ndjson(asLive(fixture("fit-run").events)));
+    const result = await recordAndWrite(query("fit"), deps, {
+      ...io,
+      format: (_file: string, text: string) => ({ ok: true, text: `${text.trimEnd()} \n` }),
+    });
+    expect(result.ok).toBe(true);
+    expect(written).toEqual([path.join(dir, "fit.json")]);
+    expect(readFileSync(path.join(dir, "fit.json"), "utf8").endsWith("} \n")).toBe(true);
   });
 });
 

@@ -401,14 +401,44 @@ export async function recordQuery(query, deps, io) {
 }
 
 /**
- * Record one query and, only if it worked, write `<dir>/<queryId>.json`. A failure writes nothing
- * and the old file stays.
+ * The project's formatter over a trace's text, through stdin, so nothing reaches the disk until it
+ * worked: `oxfmt --stdin-filepath <file>` picks the parser and the config from the file's name.
+ * A formatter that does not start, exits non-zero or prints nothing is a failure, never a pass
+ * with the unformatted text (spec 04 section 9: the pre-commit hook has nothing to change).
+ *
+ * @param {string} file the path the text will be written to
+ * @param {string} text
+ * @param {(args: readonly string[], input: string) => { error?: Error, status: number | null, stdout: string, stderr: string }} spawn
+ *   runs the formatter with those arguments and that stdin, as `spawnSync` does
+ * @returns {{ ok: true, text: string } | { ok: false, message: string }}
+ */
+export function formatTrace(file, text, spawn) {
+  const result = spawn(["--stdin-filepath", file], text);
+  if (result.error !== undefined) {
+    return fail(`the formatter did not run: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    return fail(`the formatter exited ${result.status}:\n${result.stderr.trimEnd()}`);
+  }
+  if (result.stdout.trim() === "") return fail("the formatter printed nothing");
+  return { ok: true, text: result.stdout };
+}
+
+/**
+ * Record one query and, only if it worked and was formatted, write `<dir>/<queryId>.json`. A
+ * failure writes nothing and the old file stays.
  */
 export async function recordAndWrite(query, deps, io) {
   const result = await recordQuery(query, deps, io);
   if (!result.ok) return result;
   const file = path.join(io.dir, `${query.id}.json`);
-  io.writeFile(file, traceText(result.trace));
+  const formatted = io.format(file, traceText(result.trace));
+  if (!formatted.ok) {
+    return fail(
+      `traces/${query.id}.json was not formatted, so nothing was written: ${formatted.message}`,
+    );
+  }
+  io.writeFile(file, formatted.text);
   return { ok: true, trace: result.trace, file };
 }
 

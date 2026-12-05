@@ -13,8 +13,9 @@
 //   writes those that worked and exits 1 if any did not.
 // - The contact query is never recorded: the page plays the scripted sequence for it (#174), and
 //   its live run fails the grounding check (#248). Asked for by id, it exits 2 saying so (D-074).
-// - The written file is formatted by the project's formatter, so a commit's pre-commit hook has
-//   nothing to change in it. Nothing else edits it.
+// - The text is formatted by the project's formatter before it is written, so a commit's
+//   pre-commit hook has nothing to change in it. A formatter that fails writes nothing and says
+//   why. Nothing else edits it.
 //
 // Exit 0 when every requested query was written, 1 when one was not or the gate refused, 2 on a
 // bad argument, an unknown query id or the contact query's id.
@@ -25,6 +26,7 @@ import process from "node:process";
 import {
   describeTrace,
   envGate,
+  formatTrace,
   localEnv,
   parseRecordArgs,
   queriesToRecord,
@@ -81,10 +83,11 @@ const io = {
   today: () => new Date(),
   newRunId: () => crypto.randomUUID(),
   dir,
-  writeFile: (file, text) => {
-    writeFileSync(file, text);
-    spawnSync(oxfmt, [file], { stdio: "ignore" });
-  },
+  format: (file, text) =>
+    formatTrace(file, text, (formatArgs, input) =>
+      spawnSync(oxfmt, formatArgs, { input, encoding: "utf8", cwd: repoRoot }),
+    ),
+  writeFile: (file, text) => writeFileSync(file, text),
 };
 
 console.log(`trace:record: target ${TARGET}`);
