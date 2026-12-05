@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { normalise, words } from "../normalise";
 import { STACK_PACKAGES } from "../stack-packages.mjs";
 import {
   ContextCardIdSchema,
@@ -476,6 +477,19 @@ export const AgentConfigSchema = z
         });
       }
     }
+    // 7b. The gate matches a topic keyword against one word of the normalised question, so a
+    // keyword of two words, or one not in its own normalised form, could never match (correctness
+    // 7 of the review of batch b-20).
+    config.gate.topicKeywords.forEach((entry, index) => {
+      const own = words(normalise(entry));
+      if (own.length !== 1 || own[0] !== entry) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["gate", "topicKeywords", index],
+          message: `'${entry}' must be one word in its normalised form`,
+        });
+      }
+    });
 
     // 8. Each gate check, loop step and drawer tab exactly once; the chips name featured queries.
     const once = (path: string[], names: readonly string[], all: readonly string[]): void => {

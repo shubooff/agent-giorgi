@@ -1197,3 +1197,16 @@ Known limits: `NODE_ENV=development` with no Vercel variable also describes some
 Why: the contact endpoint is the only path that can send anything, and it is public on every deployment. Each layer here is cheap and runs before the next one reads more of the request.
 
 Known limits: the `Origin` match assumes Vercel's `Host` (or `X-Forwarded-Host`) is the public host the page was served from, which a preview at W-8 confirms. A real send has not run: the owner's key and address are not in any session's environment.
+
+## D-067 · 2026-12-05 · Accepted · Claude (delegated by the owner)
+
+**`/api/contact` sends real mail only while `CONTACT_SEND` is `on`, and the owner sets it on a deployment only after adding the WAF rate-limit rule on that route. Amends D-014 (the WAF rule is now a precondition of sending, not only a layer beside it) and D-066 item 6 (a key alone no longer sends); spec 04 §8, and spec 06 §1, §3, §4 and §7.**
+
+1. **The switch.** `CONTACT_SEND` is a row of the server table, `on` or `off`, default `off`, read in `src/env.ts` only (rule 10). While it is not `on`, `dispatchContact()` answers the labelled mock ("Mock: no message was sent, because sending is switched off on this server.") and builds no mail client, even with `RESEND_API_KEY` set. A value other than `on` or `off` makes the table fail to parse, which the route answers as "not configured".
+2. **The owner's order on a deployment.** Add the WAF rate-limit rule on `/api/contact` (spec 06 §4, layer 2) and confirm it covers previews; then set `CONTACT_SEND=on` and redeploy. W-8's checklist and `docs/STATUS.md` carry the order. Rollback is the same variable.
+3. **Local delivery** (B-7's check, S-5's "done when") sets `CONTACT_SEND=on` in `.env.local`. A local `next dev` is not public, so it needs no rule.
+4. **Still no rate limit in code** (D-014, D-066 item 7): the one rate-limit rule stays the owner's WAF rule.
+
+Why: the security review of batch b-20 (finding M2) showed that BotID Basic does not stop a `fetch` loop run from the browser's console on the site's own page, so between S-5 reaching `main` and the WAF rule existing, a production deployment with a key could fill the owner's inbox and spend the Resend quota. Keeping the key unset would also work, but it couples two facts (the key exists; sending is allowed) in one variable, and the local test send needs the key. A separate switch, off by default, makes "sends before the rule exists" a step the owner has to take on purpose.
+
+Known limits: the switch does not check that the WAF rule exists; the order is the owner's to follow. A preview with `CONTACT_SEND=on` before the rule covers previews would be as open as production was.

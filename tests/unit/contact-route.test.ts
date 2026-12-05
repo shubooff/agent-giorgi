@@ -20,7 +20,8 @@ const HOST = "agent.example.test";
 
 const state = vi.hoisted(() => ({
   order: [] as string[],
-  bot: { isBot: false, throws: false },
+  bot: { isBot: false, throws: false, hangs: false, answer: undefined as unknown },
+  onBotCall: null as (() => void) | null,
   botOptions: [] as unknown[],
   sends: [] as Record<string, unknown>[],
   providerError: null as { name: string; message: string; statusCode: number } | null,
@@ -30,7 +31,10 @@ vi.mock("botid/server", () => ({
   checkBotId: (options: unknown) => {
     state.order.push("checkBotId");
     state.botOptions.push(options);
+    state.onBotCall?.();
     if (state.bot.throws) throw new Error("VERCEL_OIDC_TOKEN is not set for owner@example.test");
+    if (state.bot.hangs) return new Promise(() => {});
+    if (state.bot.answer !== undefined) return Promise.resolve(state.bot.answer);
     return Promise.resolve({
       isBot: state.bot.isBot,
       isHuman: !state.bot.isBot,
@@ -71,6 +75,7 @@ async function post(body: unknown, init: Init = {}): Promise<Response> {
   vi.resetModules();
   vi.stubEnv("CONTACT_TO", "owner@example.test");
   vi.stubEnv("RESEND_API_KEY", "re_dummy_not_a_key");
+  vi.stubEnv("CONTACT_SEND", "on");
   vi.stubEnv("OVERRIDE_BOTID_SERVER_URL", undefined);
   vi.stubEnv("VERCEL", undefined);
   vi.stubEnv("VERCEL_ENV", undefined);
@@ -106,7 +111,8 @@ async function read(response: Response) {
 
 beforeEach(() => {
   state.order = [];
-  state.bot = { isBot: false, throws: false };
+  state.bot = { isBot: false, throws: false, hangs: false, answer: undefined };
+  state.onBotCall = null;
   state.botOptions = [];
   state.sends = [];
   state.providerError = null;
@@ -120,6 +126,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -162,6 +169,19 @@ describe("POST /api/contact · it sends", () => {
     expect(body.state).toBe("mocked");
     expect(body.message).toMatch(/^Mock: no message was sent/);
     expect(state.order).toEqual(["checkBotId"]);
+  });
+
+  it("answers 200 mocked with a key while CONTACT_SEND is not on, and builds no client (D-067)", async () => {
+    for (const value of [undefined, "off"]) {
+      state.order = [];
+      const response = await post(REQUEST, { env: { CONTACT_SEND: value } });
+      expect(response.status).toBe(200);
+      const body = await read(response);
+      expect(body.state).toBe("mocked");
+      expect(body.message).toMatch(/^Mock: no message was sent, because sending is switched off/);
+      expect(state.order).toEqual(["checkBotId"]);
+    }
+    expect(state.sends).toEqual([]);
   });
 
   it("answers 502 when the provider refuses, without its text", async () => {
@@ -230,6 +250,49 @@ describe("POST /api/contact · BotID comes first (D-014)", () => {
     expect(state.order).toEqual(["checkBotId"]);
     expect(logged.join("\n")).toContain("the bot check could not run (Error)");
     expectQuietLogs();
+  });
+
+  // botid 1.5.14 reads Vercel's reply without checking its status, and sets `isHuman` to `!isBot`:
+  // an error body without `isBot` reads as human (correctness 1, security M1 of batch b-20's review).
+  it.each([
+    ["an empty answer", {}],
+    ["human with no isBot", { isHuman: true }],
+    ["an error-shaped answer", { isHuman: true, error: "internal", status: 500 }],
+    ["isBot as a string", { isBot: "false", isHuman: true }],
+    ["not a bot, not human", { isBot: false, isHuman: false }],
+    ["no answer at all", null],
+  ])("fails closed with a 503 when the verdict is %s", async (_, answer) => {
+    state.bot.answer = answer;
+    const response = await post(REQUEST);
+    expect(response.status).toBe(503);
+    expect(await read(response)).toEqual({
+      state: "refused",
+      message: "The bot check could not run, so nothing was sent.",
+    });
+    expect(state.order).toEqual(["checkBotId"]);
+    expect(state.sends).toEqual([]);
+  });
+
+  // Correctness 8 of batch b-20's review: botid's fetch has no deadline of its own, so a check
+  // that never answers would hold the function, and the draft card, until the platform's limit.
+  it("fails closed with a 503 when the check does not answer within its deadline", async () => {
+    const { BOT_CHECK_TIMEOUT_MS } = await import("@/lib/agent/contact-guard");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    state.bot.hangs = true;
+    const called = new Promise<void>((resolve) => {
+      state.onBotCall = resolve;
+    });
+    const pending = post(REQUEST);
+    await called;
+    await vi.advanceTimersByTimeAsync(BOT_CHECK_TIMEOUT_MS);
+    const response = await pending;
+    expect(response.status).toBe(503);
+    expect(await read(response)).toEqual({
+      state: "refused",
+      message: "The bot check could not run, so nothing was sent.",
+    });
+    expect(state.order).toEqual(["checkBotId"]);
+    expect(logged.join("\n")).toContain("the bot check could not run (TimeoutError)");
   });
 
   it("refuses to run the check while OVERRIDE_BOTID_SERVER_URL is set (D-066)", async () => {
@@ -324,6 +387,12 @@ describe("POST /api/contact · the body", () => {
     ["a message too short", { message: "hi" }, "message"],
     ["an oversized name", { name: "x".repeat(81) }, "name"],
     ["an empty name", { name: "  " }, "name"],
+    ["a name with a line break", { name: "Dana\nAbout: an invoice" }, "name"],
+    [
+      "a message with a bidi override",
+      { message: "Please call me \u202Eabout the role." },
+      "message",
+    ],
     ["an oversized address", { email: `${"x".repeat(160)}@example.com` }, "email"],
     ["an address that is not one", { email: "not-an-address" }, "email"],
     ["an unknown intent", { intent: "spam" }, "intent"],

@@ -368,7 +368,35 @@ describe("postContact", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(request),
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  // Correctness 8 of batch b-20's review: a post that never answers would leave the card in
+  // `sending`. The deadline aborts it, and the card says not sent in the abort's own words.
+  it("gives up at its deadline: a post that never answers is not sent", async () => {
+    const hangs = vi.fn<typeof fetch>(
+      (_, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        }),
+    );
+    const outcome = await postContact(request, {
+      endpoint: CONTACT_PATH,
+      words,
+      fetch: hangs,
+      timeoutMs: 20,
+    });
+    expect(outcome.sent).toBe(false);
+    expect(outcome.message.length).toBeGreaterThan(0);
+    expect(hangs.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  });
+
+  it("has a default deadline longer than the server's own", async () => {
+    const { CONTACT_POST_TIMEOUT_MS } = await import("@/lib/contact/endpoint");
+    // The server waits up to 5 s for BotID and 10 s for the provider (spec 04 section 8).
+    expect(CONTACT_POST_TIMEOUT_MS).toBeGreaterThan(15_000);
   });
 
   it("is not sent for a 2xx that says mocked or refused, or a non-2xx, in the server's words", async () => {

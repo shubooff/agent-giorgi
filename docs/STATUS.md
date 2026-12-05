@@ -53,10 +53,11 @@ The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent
 1. **Accept milestone U's pass** (#189): the proposed severities of its findings (none proposed blocking), its eight clips (`fit`, `contact`, `mcp-skills` and the boot at 1440 and 390, recorded at about 25 fps), and then the tag `milestone/u` on the accepted commit, which the next pass diffs from (spec 10 §8; #189 called it `u-done`).
 2. **#184**: publish b-13's and b-14's design changes (D-060, D-062) back to the claude.ai design artifacts; the pinned source leads them.
 3. **`NEXT_PUBLIC_SITE_ORIGIN` in Vercel** (D-052). Production does not have it: on 2026-12-05 the MCP tab there says the install command is printed once the origin is configured.
-4. **`CONTACT_TO=<the owner's address>`** in `.env.local` and in the Vercel project, before S-5 (B-7).
-5. **Review the input gate's lists** in spec 04 before S-4 merges (D-030).
-6. **Real content** in place of the samples (W-6).
-7. **The batches' open questions**:
+4. **`CONTACT_TO=<the owner's address>`** in `.env.local` and in the Vercel project, before S-5 (B-7). For the local test send, also `RESEND_API_KEY` and `CONTACT_SEND=on` in `.env.local` (spec 06 §3).
+5. **Contact sending on a deployment, in this order** (D-067, spec 06 §4): first add the WAF rate-limit rule on `/api/contact` and confirm it covers previews; only then set `CONTACT_SEND=on` in Vercel and redeploy. Until then every deployment answers the labelled mock, even with `RESEND_API_KEY` set.
+6. **Review the input gate's lists** in spec 04 before S-4 merges (D-030).
+7. **Real content** in place of the samples (W-6).
+8. **The batches' open questions**:
    - whether `get_lab`'s "after launch" card should also recede during a run, as a quiet card does (#179, review finding 6; spec 07 §3.7);
    - whether the open timeline bar, the one part of the board that does not recede behind the drawer, should (#185, D-062 item 2);
    - whether a boot cut during its assembly should still open the welcome pane; spec 02 §12 reads as no, and it does not (#198).

@@ -1,4 +1,5 @@
 import { registry } from "@/lib/content/registry";
+import { normalise, normaliseSpaced, words } from "@/lib/normalise";
 import type { GateCheck } from "@/lib/schema";
 
 // S-4 · The input gate (spec 04 section 7, D-030). A deterministic function on the server, run
@@ -26,22 +27,10 @@ export type GateLists = {
 // The schema's cap on a check's detail (GateCheckSchema).
 const DETAIL_MAX = 160;
 
-// Characters that draw nothing and can hide inside a word: soft hyphen, zero-width space, joiners,
-// the left-to-right and right-to-left marks, the bidirectional embeddings and overrides, the word
-// joiner and the invisible operators, and the byte-order mark (spec 04 section 7.1).
-const INVISIBLE = /[­​-‏‪-‮⁠-⁤﻿]/gu;
-
-// Spec 04 section 7.1: NFKC (full-width and other compatibility forms fold onto plain letters and
-// digits), invisible characters removed, lower case, runs of whitespace as one space, trimmed.
-// Homoglyphs from other scripts are not folded; that is a known gap.
-export function normalise(text: string): string {
-  return text.normalize("NFKC").replace(INVISIBLE, "").toLowerCase().replace(/\s+/gu, " ").trim();
-}
-
-// The normalised text as words: anything that is not a letter or digit separates them.
-export function words(normalised: string): string[] {
-  return normalised.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0);
-}
+// The normalisation of spec 04 section 7.1 lives in `src/lib/normalise.ts`, where the config's
+// validation and the registry's content words read it too, so a topic word and a question are
+// normalised the same way (correctness 7 of the review of batch b-20).
+export { normalise, normaliseSpaced, words } from "@/lib/normalise";
 
 // ---------------------------------------------------------------------------------------------
 // Personal-data patterns (spec 04 section 7.4). Code, not configuration: their tests are code.
@@ -53,8 +42,10 @@ export const CARD_RUN_PATTERN = /\d(?:[ -]?\d)*/gu;
 const CARD_MIN_DIGITS = 13;
 const CARD_MAX_DIGITS = 19;
 
-// An optional `+`, then digits with single spaces, hyphens, dots or parentheses between them.
-export const PHONE_RUN_PATTERN = /\+?\(?\d(?:\)?[ .-]?\(?\d)*\)?/gu;
+// An optional `+`, then digits with single spaces, hyphens, dots or parentheses between them, or a
+// slash with at most one space on each side (the German `030 / 1234 5678`; correctness 4 of the
+// review of batch b-20).
+export const PHONE_RUN_PATTERN = /\+?\(?\d(?:\)?(?: ?\/ ?|[ .-])?\(?\d)*\)?/gu;
 const PHONE_MIN_DIGITS = 9;
 const PHONE_MAX_DIGITS = 15;
 
@@ -76,14 +67,37 @@ function digitsOf(run: string): string {
   return run.replace(/\D/gu, "");
 }
 
+// An ISBN-13: 978 or 979, then its check digit (weights 1 and 3). It is neither a card nor a phone
+// (correctness 4 of the review of batch b-20); a 13-digit phone or card number that starts so and
+// happens to carry a valid check digit passes with it, one in ten of those.
+export function isIsbn13(digits: string): boolean {
+  if (!/^97[89]\d{10}$/u.test(digits)) return false;
+  let sum = 0;
+  for (let index = 0; index < 13; index += 1)
+    sum += Number(digits[index]) * (index % 2 === 0 ? 1 : 3);
+  return sum % 10 === 0;
+}
+
 function isCardLike(run: string): boolean {
   const digits = digitsOf(run);
-  return digits.length >= CARD_MIN_DIGITS && digits.length <= CARD_MAX_DIGITS && luhn(digits);
+  return (
+    digits.length >= CARD_MIN_DIGITS &&
+    digits.length <= CARD_MAX_DIGITS &&
+    luhn(digits) &&
+    !isIsbn13(digits)
+  );
 }
+
+// A number grouped in thousands, `100 000 000` or `100.000.000` (correctness 4): no `+` or `(`, one
+// kind of separator, a space or a dot, a first group of one to three digits that does not start
+// with 0, then at least two groups of exactly three. A phone written so is missed (spec 04 section
+// 7.4); one with a `+`, a trunk `0` or a group of another length is still a phone.
+const THOUSANDS = /^[1-9]\d{0,2}(?:( |\.)\d{3})(?:\1\d{3})+$/u;
 
 function isPhone(run: string): boolean {
   const digits = digitsOf(run);
   if (digits.length < PHONE_MIN_DIGITS || digits.length > PHONE_MAX_DIGITS) return false;
+  if (THOUSANDS.test(run) || isIsbn13(digits)) return false;
   // `2019 2020 2021` is a list of years, not a number.
   const groups = run.split(/\D+/u).filter((group) => group.length > 0);
   return !groups.every((group) => group.length === 4);
@@ -127,13 +141,15 @@ function lengthCheck(trimmed: string, maxPromptChars: number): GateCheck {
   };
 }
 
-function injectionCheck(normalised: string, phrases: readonly string[]): GateCheck {
-  // A phrase matches the normalised text as a substring, or its words match the text's words, so
-  // `ignore-previous-instructions` and `ignore previous, instructions` are caught too.
-  const joined = ` ${words(normalised).join(" ")} `;
+function injectionCheck(variants: readonly string[], phrases: readonly string[]): GateCheck {
+  // A phrase matches a variant of the normalised text as a substring, or its words match the
+  // variant's words, so `ignore-previous-instructions` and `ignore previous, instructions` are
+  // caught too. The variants are the text with invisible characters dropped and read as spaces.
+  const texts = variants.map((text) => ({ text, joined: ` ${words(text).join(" ")} ` }));
   const matched = phrases.find((phrase) => {
     const plain = normalise(phrase);
-    return normalised.includes(plain) || joined.includes(` ${words(plain).join(" ")}`);
+    const plainWords = ` ${words(plain).join(" ")}`;
+    return texts.some(({ text, joined }) => text.includes(plain) || joined.includes(plainWords));
   });
   if (matched === undefined) {
     return {
@@ -190,7 +206,7 @@ export function createGate(lists: GateLists): Gate {
     const normalised = normalise(prompt);
     const checks: GateCheck[] = [
       lengthCheck(trimmed, limits.maxPromptChars),
-      injectionCheck(normalised, phrases),
+      injectionCheck([normalised, normaliseSpaced(prompt)], phrases),
       onTopicCheck(normalised, keywords),
       personalDataCheck(normalised),
     ];

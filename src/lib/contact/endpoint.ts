@@ -36,7 +36,15 @@ export type PostOptions = {
   readonly words: EndpointWords;
   // The browser's fetch; a test passes its own.
   readonly fetch?: typeof fetch;
+  // The deadline, `CONTACT_POST_TIMEOUT_MS` unless a test passes its own.
+  readonly timeoutMs?: number;
 };
+
+// How long the card waits for `/api/contact` before it says not sent (correctness 8 of the review
+// of batch b-20). Longer than the server's own waits together (BotID 5 s, the provider 10 s), so a
+// working server always answers first; past it the post is aborted, and the card says not sent in
+// the abort's own words. A server that answered after the deadline may still have sent the message.
+export const CONTACT_POST_TIMEOUT_MS = 20_000;
 
 // `tool-error.message` takes at most 300 characters (spec 01).
 const MESSAGE_MAX = 300;
@@ -66,6 +74,8 @@ export async function postContact(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(request),
+      // The same signal also bounds reading the answer below.
+      signal: AbortSignal.timeout(options.timeoutMs ?? CONTACT_POST_TIMEOUT_MS),
     });
   } catch (error) {
     return failureOf(error, words.noReason);

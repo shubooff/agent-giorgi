@@ -30,12 +30,22 @@ export const ContactDraftSchema = z.strictObject({
   message: z.string().max(CONTACT_MESSAGE_MAX),
 });
 
+// Characters a visitor field may not hold (security L2 of the review of batch b-20), checked on
+// the text as sent, before trimming. The name is one line: no control character (`\p{Cc}`: line
+// breaks, tabs, bells) and no format character (`\p{Cf}`: bidirectional overrides and isolates,
+// zero-width characters, the byte-order mark), so it cannot forge a line of the mail's body or
+// reorder what the owner reads. The message keeps its line breaks and tabs, and refuses format
+// characters only. A zero-width joiner inside an emoji sequence is refused with them: the cost is
+// a rephrase.
+const NO_CONTROL_OR_FORMAT = /^[^\p{Cc}\p{Cf}]*$/u;
+const NO_FORMAT = /^\P{Cf}*$/u;
+
 // The form as the human sent it: the whole body of POST /api/contact. There is no recipient
 // field: the recipient is server configuration only (D-006, rule 5), and strictness rejects a `to`.
 export const ContactRequestSchema = z.strictObject({
-  name: z.string().trim().min(1).max(CONTACT_NAME_MAX),
+  name: z.string().regex(NO_CONTROL_OR_FORMAT).trim().min(1).max(CONTACT_NAME_MAX),
   email: z.email().max(CONTACT_EMAIL_MAX),
-  message: z.string().trim().min(10).max(CONTACT_MESSAGE_MAX),
+  message: z.string().regex(NO_FORMAT).trim().min(10).max(CONTACT_MESSAGE_MAX),
   intent: DraftIntentSchema.nullable(),
 });
 

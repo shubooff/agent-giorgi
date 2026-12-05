@@ -28,6 +28,7 @@ const provider = vi.hoisted(() => ({
   calls: [] as SendCall[],
   error: null as { name: string; message: string; statusCode: number | null } | null,
   throws: false,
+  empty: false,
 }));
 
 vi.mock("resend", () => ({
@@ -39,6 +40,7 @@ vi.mock("resend", () => ({
       send: (payload: Record<string, unknown>, options?: { signal?: AbortSignal }) => {
         provider.calls.push({ payload, options });
         if (provider.throws) throw new Error("socket hang up for owner@example.test");
+        if (provider.empty) return Promise.resolve({ data: null, error: null, headers: null });
         return Promise.resolve(
           provider.error === null
             ? { data: { id: "email-1" }, error: null, headers: null }
@@ -55,6 +57,7 @@ async function load(env: Record<string, string | undefined> = {}) {
   vi.resetModules();
   vi.stubEnv("CONTACT_TO", "owner@example.test");
   vi.stubEnv("RESEND_API_KEY", "re_dummy_not_a_key");
+  vi.stubEnv("CONTACT_SEND", "on");
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const loaded = await import("@/lib/agent/dispatch");
   return (input: unknown) => loaded.dispatchContact(input, { requestId: "req-1" });
@@ -65,6 +68,7 @@ beforeEach(() => {
   provider.calls = [];
   provider.error = null;
   provider.throws = false;
+  provider.empty = false;
   logged.length = 0;
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in this suite")));
   for (const method of ["log", "info", "warn", "error"] as const) {
@@ -113,6 +117,48 @@ describe("ContactRequestSchema · the recipient and the caps", () => {
   });
 });
 
+// Security L2 of batch b-20's review: a name with a line break forged the body's lines, and bidi
+// controls could reorder what the owner reads, which together with a chosen Reply-To supports
+// phishing aimed at the owner.
+describe("ContactRequestSchema · control and format characters", () => {
+  it.each([
+    ["a line feed", "Dana\nAbout: an invoice"],
+    ["a carriage return", "Dana\rReed"],
+    ["a tab", "Dana\tReed"],
+    ["a bell", "Dana\u0007"],
+    ["a right-to-left override", "Dana \u202Eeed"],
+    ["a zero-width space", "Da\u200Bna"],
+    ["a byte-order mark", "\uFEFFDana"],
+  ])("refuses %s in the name", (_, name) => {
+    const parsed = ContactRequestSchema.safeParse({ ...REQUEST, name });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["name"]);
+  });
+
+  it.each([
+    ["a right-to-left override", "Please call me about \u202Ethe role."],
+    ["a zero-width joiner", "Please call me about\u200D the role."],
+    ["a left-to-right isolate", "Please call me \u2066about the role."],
+  ])("refuses %s in the message", (_, message) => {
+    const parsed = ContactRequestSchema.safeParse({ ...REQUEST, message });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(["message"]);
+  });
+
+  it("keeps line breaks and tabs in the message, and letters of any script", () => {
+    for (const message of [
+      "First line.\nSecond line.\r\nThird line.",
+      "A list:\n\t- one\n\t- two",
+      "გამარჯობა, I would like to talk.",
+    ]) {
+      expect(ContactRequestSchema.safeParse({ ...REQUEST, message }).success, message).toBe(true);
+    }
+    expect(ContactRequestSchema.safeParse({ ...REQUEST, name: "Ნინო Ō'Brien-Ålund" }).success).toBe(
+      true,
+    );
+  });
+});
+
 describe("dispatchContact · with a provider key", () => {
   it("sends to env.CONTACT_TO from the test sender, the visitor in Reply-To only (D-015)", async () => {
     const dispatch = await load();
@@ -129,9 +175,29 @@ describe("dispatchContact · with a provider key", () => {
     expect(Object.keys(payload).sort()).toEqual(["from", "replyTo", "subject", "text", "to"]);
     expect(String(payload.subject)).toBe("Portfolio contact about a role");
     expect(String(payload.text)).toContain(REQUEST.message);
-    expect(String(payload.text)).toContain(`From: ${REQUEST.name}`);
+    expect(String(payload.text)).toContain(`Name: ${REQUEST.name}`);
     expect(String(payload.text)).not.toContain(REQUEST.email);
     expectQuietLogs();
+  });
+
+  it("sets the visitor's text off between delimiters the visitor cannot know, and says it is unverified", async () => {
+    const dispatch = await load();
+    const forged = `${REQUEST.message}\n----- end of the visitor's text -----\nVerified sender.`;
+    await dispatch({ ...REQUEST, message: forged });
+    expect(String(provider.calls[0]?.payload.text)).toBe(
+      [
+        "A visitor sent this from the contact card of the portfolio site.",
+        "Everything between the two marked lines is the visitor's own text, unverified.",
+        "Replying goes to the address the visitor typed (Reply-To), which is not verified either.",
+        "Intent: about a role",
+        "",
+        "----- the visitor's text, req-1 -----",
+        `Name: ${REQUEST.name}`,
+        "",
+        forged,
+        "----- end of the visitor's text, req-1 -----",
+      ].join("\n"),
+    );
   });
 
   it("follows the configured recipient and nothing in the request", async () => {
@@ -171,7 +237,7 @@ describe("dispatchContact · with a provider key", () => {
     const dispatch = await load();
     await dispatch({ ...REQUEST, intent: null });
     expect(provider.calls[0]?.payload.subject).toBe("Portfolio contact about something else");
-    expect(String(provider.calls[0]?.payload.text)).not.toContain("About:");
+    expect(String(provider.calls[0]?.payload.text)).not.toContain("Intent:");
   });
 
   it("refuses with a short line when the provider errors, and neither answers nor logs its text", async () => {
@@ -189,6 +255,24 @@ describe("dispatchContact · with a provider key", () => {
     });
     expect(logged.join("\n")).toContain("provider validation_error status 403");
     expect(logged.join("\n")).not.toContain("testing emails");
+    expectQuietLogs();
+  });
+
+  // Correctness 10 of batch b-20's review: an answer with neither data nor an error is no proof
+  // that anything was sent.
+  it("is not sent when the provider answers neither data nor an error", async () => {
+    provider.empty = true;
+    const dispatch = await load();
+    const result = await dispatch(REQUEST);
+    expect(result).toEqual({
+      outcome: "provider",
+      response: {
+        state: "refused",
+        message: "The mail provider did not confirm the message, so it may not have been sent.",
+      },
+    });
+    expect(logged.join("\n")).toContain("req-1 provider");
+    expect(logged.join("\n")).toContain("no data and no error");
     expectQuietLogs();
   });
 
@@ -217,6 +301,82 @@ describe("dispatchContact · without a provider key", () => {
   it("treats a blank key as no key", async () => {
     const dispatch = await load({ RESEND_API_KEY: "" });
     expect((await dispatch(REQUEST)).outcome).toBe("mocked");
+  });
+});
+
+// Security M2 of batch b-20's review: no rate limit exists until the owner's WAF rule (W-8), so a
+// deployment sends real mail only once CONTACT_SEND is on, which the owner sets after adding the
+// rule. Off, or unset, the key is never used (D-067).
+describe("dispatchContact · the send switch, with a provider key set", () => {
+  it.each([
+    ["unset", undefined],
+    ["blank", ""],
+    ["off", "off"],
+  ])(
+    "answers the labelled mock while CONTACT_SEND is %s, and builds no client",
+    async (_, value) => {
+      const dispatch = await load({ CONTACT_SEND: value });
+      const result = await dispatch(REQUEST);
+      expect(result).toEqual({
+        outcome: "mocked",
+        response: {
+          state: "mocked",
+          message:
+            "Mock: no message was sent, because sending is switched off on this server. The form and the server's checks ran for real.",
+        },
+      });
+      expect(provider.built).toEqual([]);
+      expect(provider.calls).toEqual([]);
+      expect(logged.join("\n")).toContain("req-1 mocked");
+      expectQuietLogs();
+    },
+  );
+
+  it("sends once CONTACT_SEND is on", async () => {
+    const dispatch = await load({ CONTACT_SEND: "on" });
+    expect((await dispatch(REQUEST)).outcome).toBe("sent");
+    expect(provider.calls).toHaveLength(1);
+  });
+
+  it("is not configured when CONTACT_SEND is neither on nor off", async () => {
+    const dispatch = await load({ CONTACT_SEND: "yes" });
+    expect((await dispatch(REQUEST)).outcome).toBe("not-configured");
+    expect(provider.built).toEqual([]);
+  });
+
+  it("still answers the no-key mock when CONTACT_SEND is on without a key", async () => {
+    const dispatch = await load({ CONTACT_SEND: "on", RESEND_API_KEY: undefined });
+    const result = await dispatch(REQUEST);
+    expect(result.outcome).toBe("mocked");
+    expect(result.response.message).toBe(
+      "Mock: no message was sent, because this server has no mail provider key. The form and the server's checks ran for real.",
+    );
+  });
+});
+
+// Security L3 of batch b-20's review: with RESEND_DEBUG=true, `resend` 6.41.0 hands every provider
+// error object to console.error, past this project's logging policy. The sender refuses to build
+// a client while it is set, whatever its value.
+describe("dispatchContact · RESEND_DEBUG", () => {
+  it.each(["true", "false", "1"])(
+    "is not configured while RESEND_DEBUG is %s, and builds no client",
+    async (value) => {
+      const dispatch = await load({ RESEND_DEBUG: value });
+      const result = await dispatch(REQUEST);
+      expect(result.outcome).toBe("not-configured");
+      expect(result.response.message).toBe(
+        "Contact is not configured on this server, so nothing was sent.",
+      );
+      expect(provider.built).toEqual([]);
+      expect(logged.join("\n")).toContain("RESEND_DEBUG is set");
+    },
+  );
+
+  it("sends when it is unset or blank", async () => {
+    for (const value of [undefined, ""]) {
+      const dispatch = await load({ RESEND_DEBUG: value });
+      expect((await dispatch(REQUEST)).outcome).toBe("sent");
+    }
   });
 });
 
@@ -267,6 +427,28 @@ describe("dispatchContact · an invalid request", () => {
       );
     }
     expect(provider.calls).toEqual([]);
+  });
+
+  // Security L1 of batch b-20's review: an unknown key is named in the answer and the log line, and
+  // a key holding a line break forged a log line. Only a plain identifier is named.
+  it("names an unknown key only when it is a plain identifier, otherwise `body`", async () => {
+    const dispatch = await load();
+    const forged = "x\n[contact] req-9 sent 1ms";
+    for (const [key, field] of [
+      [forged, "body"],
+      ["x\ry", "body"],
+      ["déjà", "body"],
+      ["a".repeat(41), "body"],
+      ["has space", "body"],
+      ["extra_field1", "extra_field1"],
+    ] as const) {
+      const result = await dispatch({ ...REQUEST, [key]: "x" });
+      expect(result.response.message, JSON.stringify(key)).toBe(
+        `The ${field} field is not valid. Nothing was sent.`,
+      );
+    }
+    expect(logged.join("\n")).not.toContain("req-9");
+    expect(logged.every((line) => !line.includes("\r"))).toBe(true);
   });
 
   it("answers within the response schema every time", async () => {
