@@ -21,7 +21,8 @@ import {
 
 // W-4 (#125, D-071): the pure parts of `node scripts/perf-budget.mjs`, the milestone-level check of
 // spec 09 §9's budgets. The measurements themselves need a build, a server and a browser, and are
-// recorded in the session log and the deep pass, not here.
+// recorded in the session log and the deep pass, not here. CI's `browser` job runs the byte form,
+// with no arguments, after its unflagged build (#239, D-073, spec 10 §4).
 
 const root = path.join(import.meta.dirname, "../..");
 

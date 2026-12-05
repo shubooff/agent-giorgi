@@ -1,6 +1,8 @@
 // node scripts/perf-budget.mjs — the performance budgets of spec 09 §9 (W-4, D-071), checked at the
 // milestone level: the deep pass's step 3 runs it, and so does any session that sets or lowers a
-// budget. Not a package script: spec 00 §2's eighteen names are the whole set.
+// budget. Not a package script: spec 00 §2's eighteen names are the whole set. CI's `browser` job
+// runs the byte form, with no arguments, after its unflagged build (#239, D-073, spec 10 §4), so
+// that form must stay offline and must not write to `.next/`.
 //
 // Two measurements, which it keeps apart and labels:
 //
