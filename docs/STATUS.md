@@ -29,9 +29,11 @@ Batch b-21 (#226) reached `main` on 2026-12-05 as 77de494: W-1 (the MCP server a
 
 Batch b-22 (#237) reached `main` on 2026-12-05 as aa3dd6c: W-4 (#125, the performance budgets of spec 09 §9, D-071, checked by `node scripts/perf-budget.mjs`), W-5 (#126, the README), #231 (a flaky timeline test at 820) and #213 (the gate's check row, D-072), reviewed with `/code-review high`.
 
-**The current batch is `batch/b-23`** (milestones S and W): S-6 (#120, recorded traces: the recorder, `traces/` and the chips playing them, recorded with the owner's key in the main checkout's `.env.local`, which the owner approved on 2026-12-05) and #233 (rule 17's check). The traces answer from the sample content until W-6; re-recording after W-6 is part of W-8 (spec 04 §9).
+Batch b-23 (#246) reached `main` on 2026-12-05 as f460866: S-6 (#120, recorded traces; six chips play runs recorded with the owner's key, D-074) and #233 (rule 17's check), with #239 (the byte budget in CI, D-073) merged into `main` beside it, reviewed with `/code-review high` and `/security-review`.
 
-Open beside it: S-7, W-6 (the owner's real content), W-7, #248 (the contact query's live run fails grounding), #229 and #242 (both wait on an owner decision), #197, #184 and #152. #239 (the byte budget in CI, D-073) reached `main` through #247 as 7a21d59, and the batch carries it.
+**The current batch is `batch/b-24`** (milestone S, agent runtime, so a batch of its own under D-034): #248 (the grounding check cannot pass a `get_about` call whose only returned ids are `about` or `contact`, and the model did not draft for a contact question). The contact chip keeps its scripted sequence (#174, D-074 item 3).
+
+Open beside it: S-7, W-6 (the owner's real content), W-7, #229 and #242 (both wait on an owner decision), #197, #184 and #152.
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 
