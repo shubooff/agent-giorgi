@@ -1,20 +1,30 @@
 // pnpm check:rules — the rules script of docs/specs/00-conventions.md section 4.
 //
 // Ported from archive/batch-m1 by B-2, with the changes spec 00 section 4.3 lists for the agent-v18
-// restart. The parser-backed checks (oxc-parser) arrive with the code each one guards: rules 12 and
-// 13 came with the schemas (B-3), read from comment-stripped text until the parser arrives; rule 1
-// with the first route handler, whose first statement it checks; rules 3, 17 and 18 with the
-// board's later tasks, rules 4 and 5 with the runtime (S-1 onwards), and rule 15's tool-name clause
-// with B-5's registry. Rule 8 and rule 9's island list came with the board (U-2), read from
-// comment-stripped text like rules 12 and 13 until the parser arrives. Each arrives with its fixture under tests/fixtures/rules/<slug>/, and
-// tests/unit/rules.test.ts proves each check still reports. Rule 24 is enforced by tests, not here.
+// restart. The parser-backed checks arrive with the code each one guards: rules 12 and 13 came with
+// the schemas (B-3), read from comment-stripped text; rule 8 and rule 9's island list with the
+// board (U-2); rule 4 with the runtime (S-1); rules 1, 5 and 18, and rule 4's client-reachability
+// half, with S-2 (#116), which fixed the old runtime review's findings L1 and R2. Rules 3 and 17
+// come with the board's later tasks. There is no parser package: `oxc-parser` is not a dependency
+// and the installed TypeScript 7 has no compiler API a script can call, so S-2's checks read code
+// through scripts/source-scan.mjs, a lexer that blanks comments, literal text and regular
+// expressions and reads every import form (spec 00 section 4.1). Each check arrives with its
+// fixture under tests/fixtures/rules/<slug>/, and tests/unit/rules.test.ts proves each still
+// reports. Rule 24 is enforced by tests, not here.
 //
-// What is here is what can be decided from file names and file text alone, with no parser:
+// What is here is what can be decided from file names, file text and the import graph:
+//   rule  1  no `as any`, `as unknown as`, `<any>` or `satisfies any` in TypeScript under src/;
+//            a route handler that reads its request body parses it with a schema exported from
+//            src/lib/schema/ (guards that read no body may come first)
 //   rule  2  nothing but src/lib/run/store.ts and the UI store (src/lib/ui/store.ts) calls
 //            .setState(, nothing outside src/lib/run/ imports the reducer, and the UI store
 //            imports nothing from src/lib/run/ and no event schema
 //   rule  4  `ai` and `@ai-sdk/*` are imported only under src/lib/agent/ and by
-//            src/app/api/agent/route.ts; `useRunMode` is read only by ReplayBadge.tsx (S-1)
+//            src/app/api/agent/route.ts, and by no module a 'use client' file reaches through
+//            a value import; `useRunMode` is read only by ReplayBadge.tsx (S-1)
+//   rule  5  `resend` is imported by src/lib/agent/dispatch.ts alone; dispatchContact( is called
+//            by src/app/api/contact/route.ts alone; no fetch( or new URL( of an absolute URL
+//            literal under src/; the sender never takes a recipient from a parsed request
 //   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
 //            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css; the colour
 //            checks skip comments, where `#142` is an issue reference (rule 22)
@@ -38,6 +48,9 @@
 //            except ToolCallInputSchema in src/lib/schema/event.ts
 //   rule 15  no agent:// or eval:// literal under src/ outside src/lib/content/registry.ts
 //   rule 16  no loading.tsx under src/app/, no proxy.ts at the root
+//   rule 18  at module scope under src/lib/ and in route handler files, no `let` or `var` and no
+//            `const` holding an empty mutable collection unless typed read-only; the replay
+//            player's play count is exempt while no route handler reaches it
 //   rule 19  NEXT_PUBLIC_E2E is read in src/env.ts alone, and tests/fixtures/ is imported
 //            by src/lib/replay/fixture-states.ts alone
 //   rule 22  no TODO or FIXME without a #<number>
@@ -53,6 +66,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import {
+  importsOf,
+  lineAt,
+  maskSource,
+  moduleGraph,
+  readAliases,
+  tokensOf,
+} from "./source-scan.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const rootFlag = process.argv.indexOf("--root");
@@ -780,6 +801,312 @@ function lineOf(code, offset) {
   }
 }
 
+// The checks below read code through scripts/source-scan.mjs (S-2, #116): comments, literal text
+// and regular-expression bodies blanked, so a header or a string naming a pattern is not the
+// pattern, and every import form read from what is left. `oxc-parser` is not a dependency and the
+// installed TypeScript 7 has no compiler API for a script, so this is the "parser" of spec 00
+// section 4.1 until one is added; the fixtures prove what it catches.
+const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const TS_FILE = /\.(?:ts|tsx|mts|cts)$/;
+const rel = (file) => path.relative(scanRoot, file).split(path.sep).join("/");
+const sourceCache = new Map();
+function source(file) {
+  let entry = sourceCache.get(file);
+  if (entry === undefined) {
+    const text = readFileSync(file, "utf8");
+    entry = { text, masked: maskSource(text), imports: null };
+    sourceCache.set(file, entry);
+  }
+  return entry;
+}
+function importsIn(file) {
+  const entry = source(file);
+  entry.imports ??= importsOf(entry.text);
+  return entry.imports;
+}
+const srcCode = allFiles.filter((file) => CODE_FILE.test(file) && rel(file).startsWith("src/"));
+const aliases = readAliases(scanRoot);
+const ROUTE_FILE = /^src\/app\/(?:.+\/)?route\.(?:ts|tsx|js|mjs)$/;
+const routeFiles = srcCode.filter((file) => ROUTE_FILE.test(rel(file)));
+const isSdk = (specifier) =>
+  specifier === "ai" || specifier.startsWith("ai/") || specifier.startsWith("@ai-sdk/");
+
+// The offset of each `{` and `}` of code, so a match can be placed at module scope or inside a
+// block. Template substitutions keep their braces in the masked text, so they balance.
+function depthAt(code) {
+  const depth = new Int32Array(code.length + 1);
+  let current = 0;
+  for (let k = 0; k < code.length; k += 1) {
+    depth[k] = current;
+    if (code[k] === "{") current += 1;
+    else if (code[k] === "}") current = Math.max(0, current - 1);
+  }
+  depth[code.length] = current;
+  return depth;
+}
+
+/** The body of a block that starts at or after `from`: [open, close] offsets of its braces. */
+function blockAfter(code, from) {
+  const open = code.indexOf("{", from);
+  if (open === -1) return null;
+  let depth = 0;
+  for (let k = open; k < code.length; k += 1) {
+    if (code[k] === "{") depth += 1;
+    else if (code[k] === "}") {
+      depth -= 1;
+      if (depth === 0) return [open, k];
+    }
+  }
+  return null;
+}
+
+/** The offset just after the `)` that closes the `(` at `open`. */
+function afterParens(code, open) {
+  let depth = 0;
+  for (let k = open; k < code.length; k += 1) {
+    if (code[k] === "(") depth += 1;
+    else if (code[k] === ")") {
+      depth -= 1;
+      if (depth === 0) return k + 1;
+    }
+  }
+  return code.length;
+}
+
+// Rule 1 — zero `any`; every boundary is Zod-validated (spec 00 section 4). The lint half is
+// oxlint's `typescript/no-explicit-any`; the script half is what lint does not see: the casts that
+// launder a value past the types (`as unknown as`), and the request body of a route handler read
+// without a schema.
+//
+// The handler clause, as the table's "first statement" became (S-2): a handler that reads its
+// request body (`.json()`, `.text()`, `.formData()`, `.arrayBuffer()`, `.blob()`, `.bytes()` with
+// no argument) parses it with `<Name>Schema.parse(` or `.safeParse(` of a schema exported from
+// src/lib/schema/. The statements before it may be guards that read no body — the live switch and
+// the deployed guard of spec 04 section 2, `checkBotId()` of section 8 — because those answer to a
+// stronger rule than "parse first" (the old runtime's log of 2026-11-28 raised it). That the parsed
+// value is the only thing used afterwards is still a review item.
+const ANY_CASTS = [
+  [/\bas\s+any\b/, "`as any`"],
+  [/\bas\s+unknown\s+as\b/, "`as unknown as`"],
+  [/<\s*any\s*>/, "`<any>`"],
+  [/\bsatisfies\s+any\b/, "`satisfies any`"],
+];
+const HANDLER =
+  /\bexport\s+(?:async\s+function\s+|function\s+|const\s+)(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b/g;
+const BODY_READ = /\.\s*(?:json|text|formData|arrayBuffer|blob|bytes)\s*\(\s*\)/;
+const SCHEMA_PARSE =
+  /\b([A-Z]\w*Schema)\s*\.\s*(?:safeParse|parse|safeParseAsync|parseAsync)\s*\(/g;
+{
+  const schemaNames = new Set();
+  for (const file of allFiles) {
+    const relative = rel(file);
+    if (!relative.startsWith("src/lib/schema/") || !TS_FILE.test(relative)) continue;
+    for (const match of source(file).masked.code.matchAll(EXPORTED_SCHEMA)) {
+      schemaNames.add(match[1]);
+    }
+  }
+  for (const file of srcCode) {
+    if (!TS_FILE.test(file)) continue;
+    const { text, masked } = source(file);
+    for (const [pattern, name] of ANY_CASTS) {
+      const match = new RegExp(pattern.source, "g").exec(masked.code);
+      if (match !== null) {
+        report(
+          file,
+          1,
+          `line ${lineAt(text, match.index)}: ${name} hides a value from the types; parse it with its schema`,
+        );
+      }
+    }
+  }
+  for (const file of routeFiles) {
+    const { text, masked } = source(file);
+    const code = masked.code;
+    for (const match of code.matchAll(HANDLER)) {
+      const paren = code.indexOf("(", match.index + match[0].length);
+      const block = paren === -1 ? null : blockAfter(code, afterParens(code, paren));
+      if (block === null) continue;
+      const body = code.slice(block[0], block[1]);
+      if (!BODY_READ.test(body)) continue;
+      const parsed = [...body.matchAll(SCHEMA_PARSE)].some((m) =>
+        schemaNames.has(m[1].slice(0, -"Schema".length)),
+      );
+      if (!parsed) {
+        report(
+          file,
+          1,
+          `line ${lineAt(text, match.index)}: ${match[1]} reads its request body without parsing it with a schema from src/lib/schema/`,
+        );
+      }
+    }
+  }
+}
+
+// Rule 4's second half (finding L1 of the old runtime review): the SDK may be imported under
+// src/lib/agent/, but not by a module a client island reaches. The archived matcher carved out the
+// whole folder, and the folder holds the client half of the live path, `live-source.ts`, so the one
+// import rule 4 is about passed it (the review planted `import { streamText } from "ai"` there).
+// The walk starts at every file whose first statement is `'use client'` and follows every import
+// form but `import type` / `export type`, which TypeScript erases (a `{ type X }` specifier list is
+// kept as a bare import under verbatimModuleSyntax, so it is followed).
+{
+  const islands = srcCode.filter((file) => USE_CLIENT.test(withoutComments(source(file).text)));
+  const graph = moduleGraph(islands, { aliases, followTypeOnly: false });
+  for (const [file, from] of graph.files) {
+    if (!CODE_FILE.test(file)) continue;
+    const sdk = importsIn(file).find(
+      (ref) => !ref.typeOnly && ref.specifier !== null && isSdk(ref.specifier),
+    );
+    if (sdk !== undefined) {
+      let island = file;
+      for (let up = from; up !== null && up !== undefined; up = graph.files.get(up)) island = up;
+      report(
+        file,
+        4,
+        `line ${sdk.line}: imports ${sdk.specifier} and is reached from the client island ${rel(island)}, so the SDK would ship to the browser`,
+      );
+    }
+  }
+}
+
+// Rule 5 — write actions go through dispatchContact() only (spec 00 section 4, D-006, D-018).
+//
+// Four facts. `resend` is imported, in any form, by the one sender; that sender is called by the
+// one route; no `fetch(` or `new URL(` of an absolute URL literal appears anywhere under src/, so a
+// second path to a provider cannot be opened quietly; and inside the sender a recipient is never
+// taken from a parsed request. The archived matcher exempted all of src/lib/agent/ from the fetch
+// clause, which is the folder the sender lives in, and the review's plant
+// (`fetch("https://api.postmarkapp.com/email")` in src/lib/agent/results.ts) passed it (finding L1).
+// The sender goes through the provider's client, so no file needs the exemption; one that ever
+// does is named here.
+const DISPATCH_FILE = "src/lib/agent/dispatch.ts";
+const CONTACT_ROUTE = "src/app/api/contact/route.ts";
+const DISPATCH_CALL = /\bdispatchContact\s*\(/;
+const ABSOLUTE = /^(?:https?:)?\/\//i;
+// `to:`, `recipient:` or `email:` whose value names a parsed body. `replyTo` is not matched — the
+// visitor's own address belongs there (D-015) — because `\bto` cannot match the `To` of `replyTo`.
+const RECIPIENT_FROM_INPUT =
+  /\b(?:to|recipient|email)\s*:\s*[^,;)}\n]*\b(?:draft|parsed|input|body|request|req|data)\b/;
+{
+  for (const file of srcCode) {
+    const relative = rel(file);
+    const { text, masked } = source(file);
+    const resend = importsIn(file).find(
+      (ref) =>
+        ref.specifier !== null &&
+        (ref.specifier === "resend" || ref.specifier.startsWith("resend/")),
+    );
+    if (resend !== undefined && relative !== DISPATCH_FILE) {
+      report(
+        file,
+        5,
+        `line ${resend.line}: imports resend outside ${DISPATCH_FILE}; one function sends`,
+      );
+    }
+    if (
+      DISPATCH_CALL.test(masked.code) &&
+      relative !== DISPATCH_FILE &&
+      relative !== CONTACT_ROUTE
+    ) {
+      report(file, 5, `calls dispatchContact outside ${CONTACT_ROUTE}, its one caller`);
+    }
+    const tokens = tokensOf(masked);
+    tokens.forEach((token, k) => {
+      if (token.kind !== "word") return;
+      const before = tokens[k - 1];
+      const call =
+        token.text === "fetch" && (before === undefined || before.text !== ".")
+          ? 1
+          : token.text === "URL" && before?.text === "new"
+            ? 1
+            : 0;
+      if (call === 0 || tokens[k + 1]?.text !== "(") return;
+      const arg = tokens[k + 2];
+      if (arg?.kind === "literal" && ABSOLUTE.test(arg.literal.value)) {
+        report(
+          file,
+          5,
+          `line ${lineAt(text, arg.start)}: ${token.text === "URL" ? "new URL(" : "fetch("} of an absolute URL; only the sender reaches a provider, through its client`,
+        );
+      }
+    });
+    if (relative === DISPATCH_FILE) {
+      masked.code.split("\n").forEach((line, index) => {
+        if (RECIPIENT_FROM_INPUT.test(line)) {
+          report(
+            file,
+            5,
+            `line ${index + 1}: a recipient taken from the request; it is env.CONTACT_TO and nothing else`,
+          );
+        }
+      });
+    }
+  }
+}
+
+// Rule 18 — no per-request data at module scope (spec 00 section 4). Vercel serves concurrent
+// requests from one process, so a value a module holds is shared by every visitor's run.
+//
+// At module scope (brace depth 0), under src/lib/ and in every route handler file: a `let` or
+// `var`, and a `const` that starts as an empty mutable collection — `new Map()`, `new Set()`,
+// `new WeakMap()`, `new WeakSet()` or `new Array()` with no argument, or an empty `[]` or `{}` —
+// unless its declared type is read-only (`readonly T[]`, `ReadonlySet<…>`, `Readonly<…>`), which
+// is how this code writes a shared empty sentinel. An empty collection at module scope exists to
+// be filled, which is the cache the rule is about. The archived matcher saw `let` and `var` at
+// column 0 only, and the review's plant, `export const PLANTED_CACHE = new Map<string, number>();`,
+// passed it (finding L1). A constant table built full (`new Set(["run-finish", "run-error"])`) is
+// not reported, and a full collection or an object literal that is changed later is still a
+// review item.
+//
+// One exemption, named with its reason: the replay player's play count (D-043, spec 03 section
+// 2) is the browser page's, by design. It holds only while no route handler reaches the file,
+// which the module graph checks, so the exemption cannot quietly become server state.
+const MODULE_STATE_EXEMPT = new Map([
+  ["src/lib/replay/player.ts", "the browser page's play count (D-043)"],
+]);
+const MODULE_LET = /^[ \t]*(?:export\s+)?(let|var)\s+([\w$]+)/gm;
+const MODULE_COLLECTION =
+  /^[ \t]*(?:export\s+)?const\s+([\w$]+)\s*(:[^=\n]*)?=\s*(new\s+(?:Map|Set|WeakMap|WeakSet|Array)\s*(?:<[^()]*>)?\s*\(\s*\)|\[\s*\]|\{\s*\})/gm;
+const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
+{
+  const serverReach = moduleGraph(routeFiles, { aliases, followTypeOnly: false }).files;
+  for (const file of srcCode) {
+    const relative = rel(file);
+    if (!relative.startsWith("src/lib/") && !ROUTE_FILE.test(relative)) continue;
+    if (/\.(?:tsx|jsx)$/.test(relative)) continue;
+    const { text, masked } = source(file);
+    const depth = depthAt(masked.code);
+    const exempt = MODULE_STATE_EXEMPT.get(relative);
+    if (exempt !== undefined) {
+      if (serverReach.has(file)) {
+        report(
+          file,
+          18,
+          `is exempt as ${exempt} only while no route handler reaches it, and one does`,
+        );
+      }
+      continue;
+    }
+    for (const match of masked.code.matchAll(MODULE_LET)) {
+      if (depth[match.index] !== 0) continue;
+      report(
+        file,
+        18,
+        `line ${lineAt(text, match.index)}: module-level ${match[1]} ${match[2]} is shared by every request`,
+      );
+    }
+    for (const match of masked.code.matchAll(MODULE_COLLECTION)) {
+      if (depth[match.index] !== 0) continue;
+      if (match[2] !== undefined && READONLY_TYPE.test(match[2])) continue;
+      report(
+        file,
+        18,
+        `line ${lineAt(text, match.index)}: module-level ${match[1]} holds a mutable collection shared by every request`,
+      );
+    }
+  }
+}
+
 // Rule 11 — every log entry names how it was verified.
 const METHODS = [
   "unit test",
@@ -839,5 +1166,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 4, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19 and 22 pass. The other parser-backed rules (1, 3, 5, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
+  "check:rules: rules 1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 19 and 22 pass. The other parser-backed rules (3, 17) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
 );

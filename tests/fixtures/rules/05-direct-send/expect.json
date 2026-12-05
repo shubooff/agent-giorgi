@@ -1,0 +1,10 @@
+{
+  "rule": 5,
+  "reports": [
+    { "file": "src/lib/agent/dispatch.ts", "rule": 5 },
+    { "file": "src/lib/agent/results.ts", "rule": 5 },
+    { "file": "src/lib/contact/caller.ts", "rule": 5 },
+    { "file": "src/lib/contact/direct.mjs", "rule": 5 },
+    { "file": "src/lib/content/endpoint.ts", "rule": 5 }
+  ]
+}
