@@ -23,8 +23,10 @@ const nextConfig: NextConfig = {
       fallback: [],
     };
   },
-  // `/`'s HTML names `Accept` as a key too, so a cache that stored it first cannot serve it to a
-  // Markdown request; `/api/markdown` sets the header itself.
+  // Names `Accept` in the `Vary` of `/`'s HTML too. Under `next start` (16.4.6) it does not reach
+  // the response: the page handler replaces `Vary` with its own, so only `/api/markdown`, which
+  // sets the header itself, carries the guarantee. The entry stays for wherever the framework stops
+  // overwriting it (D-068).
   async headers() {
     return [{ source: "/", headers: [{ key: "Vary", value: "Accept" }] }];
   },

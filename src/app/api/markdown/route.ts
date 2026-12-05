@@ -6,8 +6,10 @@ import { registry } from "@/lib/content/registry";
 // once, like `/`, from the registry alone.
 //
 // `Vary: Accept` is for every cache but Vercel's, which keys on `Accept` already: one that stored
-// this body for `/` must not hand it to a browser. `/`'s HTML carries the same header from
-// `next.config.ts`, so neither half can be served for the other.
+// this body for `/` must not hand it to a browser, and this half carries the guarantee. `/`'s HTML
+// does not: `next.config.ts` names `Accept` for it, but under `next start` the page handler
+// replaces `Vary` with its own, so off Vercel a shared cache that stored the HTML first can hand
+// it to a Markdown request, which is harmless (D-068).
 export const dynamic = "force-static";
 
 export function GET(): Response {
