@@ -4,10 +4,10 @@ import config from "../../agent.config";
 import { tokens } from "../../src/lib/motion/tokens";
 
 // U-13 (spec 03 section 8, D-057): the contact run's draft card, by keyboard, to every outcome.
-// Until S-6 and the scripted sequence, the contact chip plays `contact-run` in a build made with
-// `NEXT_PUBLIC_E2E=1`. Since S-5 the card posts to `/api/contact` in every build (D-066); each test
-// that approves intercepts it with `page.route` to answer a 200 or a 502, and one lets the request
-// reach this build's own route. Every request the page makes is recorded, so a test can say that
+// The contact chip plays the scripted sequence (spec 03 section 8.1, #174), which the page builds
+// from the real gate and evaluator as it prerenders, in every build. Since S-5 the card posts to
+// `/api/contact` in every build (D-066); each test that approves intercepts it with `page.route` to
+// answer a 200 or a 502, and one lets the request reach this build's own route. Every request the page makes is recorded, so a test can say that
 // nothing reached `/api/contact` or `/api/agent` when nothing should have.
 //
 // The page registers `/api/contact` with BotID (`src/instrumentation-client.ts`), whose client wraps
@@ -307,22 +307,21 @@ test.describe("the contact draft", () => {
     expect(sent).toEqual([]);
   });
 
-  test("a Start again whose trace fails to load drops the carry (#190)", async ({ page }) => {
-    test.setTimeout(60_000);
-    await contactRun(page);
-    await typeForm(page);
-    await page.route("**/e2e/fixtures/contact-run", (route) =>
-      route.fulfill({ status: 500, body: "" }),
-    );
-    await denyAndStartAgain(page);
-    await expect(page.locator(board)).toHaveAttribute("data-run", "error");
-    await page.unroute("**/e2e/fixtures/contact-run");
-    await startChip(page, contactChip);
-    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
-      timeout: 30_000,
+  // #174: the contact run is in hand, so it loads nothing, and the badge says what it is. (A carried
+  // start whose trace fails to load is `tests/unit/run-player.test.ts`'s: the contact run has none.)
+  test("the contact chip plays the scripted run: no fixture fetched, the badge says scripted", async ({
+    page,
+  }) => {
+    const fetched: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/e2e/fixtures/")) fetched.push(pathname);
     });
-    await expectForm(page, EMPTY);
-    await expect(field(page, "name")).toBeFocused();
+    await contactRun(page);
+    await expect(page.locator('[data-part="replay-badge"]')).toHaveText(
+      `${config.ui.top.badge} · scripted`,
+    );
+    expect(fetched).toEqual([]);
   });
 
   // No interception: the request reaches this build's own route. `next start` is not on Vercel, so

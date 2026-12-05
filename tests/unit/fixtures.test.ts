@@ -166,7 +166,10 @@ describe("the named fixtures cover what the table says", () => {
     expect(queryId).toBe("contact");
     expect(prompt).toBe(featured?.prompt);
     expect(only(events, "context-ready")[0]?.promptChars).toBe(prompt.length);
-    expect(only(events, "tool-call")[0]).toMatchObject({ tool: "draft_contact", input: {} });
+    expect(only(events, "tool-call")[0]).toMatchObject({
+      tool: "draft_contact",
+      input: { intent: "question" },
+    });
     expect(only(events, "approval-request")[0]?.draft).toMatchObject({
       name: "",
       email: "",

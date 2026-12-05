@@ -13,8 +13,8 @@ import {
 // (`tests/fixtures/*.json`, U-4) are the runs: each is read from its file and parsed with
 // TraceSchema, so a test here exercises the same events the state route and the boards play. The
 // contact runs below stay in code, written as the browser would emit them after the run and parsed
-// event by event with AgentEventSchema; `contact-run` is the fixture the page plays for the contact
-// query until the scripted sequence of spec 03 section 8.1 runs the real gate and evaluator (D-057).
+// event by event with AgentEventSchema; `contact-run` is the scripted sequence of spec 03 section
+// 8.1 written down (#174), which the sheet plays and the page plays as the sequence itself.
 
 const FIXTURE_DIR = path.join(import.meta.dirname, "..", "..", "fixtures");
 
@@ -118,7 +118,14 @@ export function contactRun(): AgentEvent[] {
     { type: "gate-result", atMs: 1, verdict: "pass", checks: [...PASSED_GATE] },
     { type: "context-ready", atMs: 1, promptChars: 21, toolCount: 5 },
     { type: "step-start", atMs: 2, step: 1 },
-    { type: "tool-call", atMs: 2, callId: "k1", step: 1, tool: "draft_contact", input: {} },
+    {
+      type: "tool-call",
+      atMs: 2,
+      callId: "k1",
+      step: 1,
+      tool: "draft_contact",
+      input: { intent: "question" },
+    },
     {
       type: "approval-request",
       atMs: 3,

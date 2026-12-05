@@ -55,12 +55,18 @@ vi.mock("@/lib/ui/store", () => ({
   useUiSnapshot: () => () => ui,
 }));
 
+// The badge's envelope each start writes, so a test can read which kind of run it said.
+const metas = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/components/shell/trace-meta", () => ({
-  useSetTraceMeta: () => () => {},
+  useSetTraceMeta: () => (meta: unknown) => metas.push(meta),
   traceMetaOf: () => ({ kind: "sample" }),
 }));
 
 const { RunPlayer } = await import("@/components/replay/RunPlayer");
+
+// The scripted contact run the page hands over. `contact-run` is that sequence written down (#174,
+// `tests/unit/contact-sequence.test.ts`), and a test needs no build to hold it.
+const CONTACT_RUN = fixture("contact-run");
 
 type Play = (trace: Trace, meta: { kind: "sample" }) => Promise<string>;
 type Carry = { name: string; email: string; message: string };
@@ -90,6 +96,7 @@ beforeEach(() => {
   react.effects.length = 0;
   applied.length = 0;
   staged.length = 0;
+  metas.length = 0;
   ui.contactCarry = null;
 });
 afterEach(() => {
@@ -137,7 +144,11 @@ describe("cancel", () => {
 
 describe("RunPlayer", () => {
   it("cancels its player on unmount: nothing more is applied and no timer is left", async () => {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     const { play } = element.props.value;
@@ -163,7 +174,11 @@ describe("RunPlayer", () => {
 
 describe("RunPlayer and the stage (D-053, D-056)", () => {
   it("begins the stage, then tells it each wait the pacer decides, from one event to the next", async () => {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     const trace = slowTrace();
@@ -182,7 +197,11 @@ describe("RunPlayer and the stage (D-053, D-056)", () => {
   });
 
   it("a query that fails to load stops the clock", async () => {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     element.props.value.playQuery("about");
@@ -193,7 +212,11 @@ describe("RunPlayer and the stage (D-053, D-056)", () => {
 
 describe("RunPlayer.playQuery", () => {
   it("a query with no recorded run applies the loader's run-error and plays nothing", async () => {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     element.props.value.playQuery("about");
@@ -204,7 +227,11 @@ describe("RunPlayer.playQuery", () => {
   });
 
   it("the loader's run-error is a run of its own: it replaces a finished run (#161, D-049)", async () => {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     const { playQuery } = element.props.value;
@@ -237,6 +264,7 @@ describe("RunPlayer.playQuery", () => {
     const element = RunPlayer({
       children: null,
       queryFixtures: { fit: "fit-run" },
+      contactRun: CONTACT_RUN,
     }) as ReactElement<{
       value: PlayerValue;
     }>;
@@ -247,7 +275,11 @@ describe("RunPlayer.playQuery", () => {
   });
 
   it("a start made while a query loads wins: the earlier load plays nothing", async () => {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     const { play, playQuery } = element.props.value;
@@ -272,7 +304,11 @@ describe("RunPlayer and Start again's carry (#190)", () => {
   }
 
   function player(): PlayerValue {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     return element.props.value;
@@ -301,11 +337,59 @@ describe("RunPlayer and Start again's carry (#190)", () => {
     expect(ui.contactCarry).toBeNull();
   });
 
-  it("a replay whose trace fails to load drops its carry with the run-error", async () => {
+  it("the contact replay takes its carry with no load in between", async () => {
     startAgain(player());
+    expect(ui.contactCarry).toEqual(carry);
+    await vi.runAllTimersAsync();
+    expect(applied.at(-1)).toMatchObject({ type: "run-finish" });
+    expect(ui.contactCarry).toEqual(carry);
+  });
+
+  // The contact run is in hand and cannot fail to load (#174), but a carried start whose trace
+  // does fail still drops what it carried.
+  it("a carried start whose trace fails to load drops its carry with the run-error", async () => {
+    const value = player();
+    ui.contactCarry = carry;
+    value.playQuery("projects", { carry });
     await vi.runAllTimersAsync();
     expect(applied[0]).toMatchObject({ type: "run-error" });
     expect(ui.contactCarry).toBeNull();
+  });
+});
+
+// #174: the contact query plays the scripted run the page hands over, in every build, with no load
+// and no fixture table, and the badge says it is scripted.
+describe("RunPlayer and the scripted contact run (#174)", () => {
+  it("plays the run in hand, with the fixture table absent, to awaiting approval", async () => {
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{ value: PlayerValue }>;
+    element.props.value.playQuery("contact");
+    expect(metas).toEqual([{ kind: "scripted" }]);
+    await vi.runAllTimersAsync();
+    const events = applied.map((event) => AgentEventSchema.parse(event));
+    expect(events.map((event) => event.type)).toEqual(
+      CONTACT_RUN.events.map((event) => event.type),
+    );
+    // Its own run, with the play number stamped, and nothing else changed.
+    expect(events[0]).toMatchObject({ type: "run-start", queryId: "contact" });
+    expect(events[0]?.type === "run-start" && events[0].runId).toMatch(/^contact-1#\d+$/);
+    expect(events.slice(1)).toEqual(CONTACT_RUN.events.slice(1));
+    expect(reduceAll(initialState(), events).status).toBe("awaiting-approval");
+  });
+
+  it("another query still loads, and fails without a recording", async () => {
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{ value: PlayerValue }>;
+    element.props.value.playQuery("fit");
+    await vi.runAllTimersAsync();
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ type: "run-error" });
   });
 });
 
@@ -332,7 +416,11 @@ describe("RunPlayer.playLive (correctness 5)", () => {
   });
 
   function player(): PlayerValue {
-    const element = RunPlayer({ children: null, queryFixtures: null }) as ReactElement<{
+    const element = RunPlayer({
+      children: null,
+      queryFixtures: null,
+      contactRun: CONTACT_RUN,
+    }) as ReactElement<{
       value: PlayerValue;
     }>;
     return element.props.value;
