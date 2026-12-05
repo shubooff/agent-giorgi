@@ -20,7 +20,8 @@ const HOST = "agent.example.test";
 
 const state = vi.hoisted(() => ({
   order: [] as string[],
-  bot: { isBot: false, throws: false, answer: undefined as unknown },
+  bot: { isBot: false, throws: false, hangs: false, answer: undefined as unknown },
+  onBotCall: null as (() => void) | null,
   botOptions: [] as unknown[],
   sends: [] as Record<string, unknown>[],
   providerError: null as { name: string; message: string; statusCode: number } | null,
@@ -30,7 +31,9 @@ vi.mock("botid/server", () => ({
   checkBotId: (options: unknown) => {
     state.order.push("checkBotId");
     state.botOptions.push(options);
+    state.onBotCall?.();
     if (state.bot.throws) throw new Error("VERCEL_OIDC_TOKEN is not set for owner@example.test");
+    if (state.bot.hangs) return new Promise(() => {});
     if (state.bot.answer !== undefined) return Promise.resolve(state.bot.answer);
     return Promise.resolve({
       isBot: state.bot.isBot,
@@ -108,7 +111,8 @@ async function read(response: Response) {
 
 beforeEach(() => {
   state.order = [];
-  state.bot = { isBot: false, throws: false, answer: undefined };
+  state.bot = { isBot: false, throws: false, hangs: false, answer: undefined };
+  state.onBotCall = null;
   state.botOptions = [];
   state.sends = [];
   state.providerError = null;
@@ -122,6 +126,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -266,6 +271,28 @@ describe("POST /api/contact · BotID comes first (D-014)", () => {
     });
     expect(state.order).toEqual(["checkBotId"]);
     expect(state.sends).toEqual([]);
+  });
+
+  // Correctness 8 of batch b-20's review: botid's fetch has no deadline of its own, so a check
+  // that never answers would hold the function, and the draft card, until the platform's limit.
+  it("fails closed with a 503 when the check does not answer within its deadline", async () => {
+    const { BOT_CHECK_TIMEOUT_MS } = await import("@/lib/agent/contact-guard");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    state.bot.hangs = true;
+    const called = new Promise<void>((resolve) => {
+      state.onBotCall = resolve;
+    });
+    const pending = post(REQUEST);
+    await called;
+    await vi.advanceTimersByTimeAsync(BOT_CHECK_TIMEOUT_MS);
+    const response = await pending;
+    expect(response.status).toBe(503);
+    expect(await read(response)).toEqual({
+      state: "refused",
+      message: "The bot check could not run, so nothing was sent.",
+    });
+    expect(state.order).toEqual(["checkBotId"]);
+    expect(logged.join("\n")).toContain("the bot check could not run (TimeoutError)");
   });
 
   it("refuses to run the check while OVERRIDE_BOTID_SERVER_URL is set (D-066)", async () => {
