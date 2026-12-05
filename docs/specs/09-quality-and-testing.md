@@ -1,7 +1,7 @@
 # 09 — Quality and testing
 
 > Roadmap tasks: U-14 and W-7 (the deep passes, and the `qa-pass` skill), W-4 (performance budgets), S-7 (the runtime's QA and security review), Y-3 (the abuse pass). Also names the verification for U-3 (derived state), U-5 and U-6 (card states and the timeline), U-8 (the accessible run log), U-13 (approval) and S-3 and S-4 (checks that can fail).
-> Decisions: **D-001** and **D-028** (one union, a pure reducer, derived state), **D-005** (recorded traces are labelled), **D-010** as amended by D-027 (choreography in CSS or WAAPI), **D-013** with **D-031** (launch is recorded runs, slash commands and contact), **D-014** (launch protection), **D-016** (the sample gate), **D-018** (contact is draft, then approve), **D-019** and **D-030** (evaluator and gate checks that can fail), **D-023** (CI is the gate), **D-025** as amended by **D-034** (batches, one review each), **D-027** (no graph), **D-032** (named states and 24 boards).
+> Decisions: **D-001** and **D-028** (one union, a pure reducer, derived state), **D-005** (recorded traces are labelled), **D-010** as amended by D-027 (choreography in CSS or WAAPI), **D-013** with **D-031** (launch is recorded runs, slash commands and contact), **D-014** (launch protection), **D-016** (the sample gate), **D-018** (contact is draft, then approve), **D-019** and **D-030** (evaluator and gate checks that can fail), **D-023** (CI is the gate), **D-025** as amended by **D-034** (batches, one review each), **D-027** (no graph), **D-032** (named states and 24 boards), **D-071** (the performance budgets and how they are measured).
 > Owned elsewhere, cited here and never redefined: the attributes tests may read and the derived statuses — spec 02. The scripts, the rules table and the hook stages — spec 00. The state route and the fixtures — spec 03. Tokens and choreography — spec 07. The four board checks and the manifest — spec 08. The pull request description's headings and the CI jobs — spec 10.
 
 Quality here means two things: the app does what the specs say, and it moves the way the design says. Static comparison cannot see the second, so interactive behaviour is checked by reading state and animation timing out of the running page.
@@ -55,7 +55,7 @@ The folders are spec 00 §3's: `tests/unit/`, `tests/unit/contract/`, `tests/e2e
 | Contract | Vitest | every file in `traces/` and `tests/fixtures/` validates against the event schema; every answer card validates; the MCP tool list matches the registry and the route answers `initialize` and `tools/list`; `/llms.txt` is generated from the registry; the adapter's `switch` over the AI SDK's stream parts is exhaustive at compile time | `tests/unit/contract/` | PR (`test`) |
 | Browser smoke | Playwright, Chromium, against the build `test:e2e` makes | one chip played end to end by keyboard; the contact run's approve and deny paths; the keyboard pass; reduced motion; **the page complete without JavaScript**; the refused gate and the failed evaluator on screen; Markdown negotiation (`Accept: text/markdown`, `Vary: Accept`); axe on `idle` and `answer`; the quiet cards' words at 4.5:1 or better at 1440, 820 and 390 (`contrast.spec.ts`, D-060) | `tests/e2e/` | PR (`browser`) |
 | Design | Playwright, spec 08 §5's four checks | every region of the 24 boards, and `/e2e/states` | `tests/design/` | PR: the touched boards by the author, every active board in CI; milestone for all |
-| Performance | the build output; `pnpm exec agent-browser vitals` | a JavaScript byte budget for `/` from the smoke's own build; lab LCP and CLS on a preview deployment | `tests/unit/` for the byte budget; the deep pass for the lab run | byte budget: PR; LCP, CLS: milestone |
+| Performance | `node scripts/perf-budget.mjs` (the build output and Lighthouse 13.6.0); `agent-browser vitals` beside it | section 9's budgets: the JavaScript bytes of `/` on an unflagged local build, and lab mobile LCP, CLS and the scripts' bytes on the deployment (D-071) | `scripts/perf-budget.mjs`; its pure parts and the budgets' agreement with section 9 in `tests/unit/perf-budget.test.ts` | the deep pass; the byte form by a pull request that adds client code; not in CI yet |
 | Abuse | Playwright and `curl` against the local build | `/api/contact`: a forged recipient, oversized input, a malformed body, repeats. `/api/agent`: a body with anything besides `{ prompt }`, an over-length prompt, and that it cannot send mail. Y-3's red-team pass before live prompts | `tests/e2e/abuse/`; Y-3 is a session | PR for the endpoints; milestone for Y-3 |
 
 Notes:
@@ -64,7 +64,7 @@ Notes:
 - **The Markdown check is a browser test** because the negotiation is a `rewrites()` entry: a unit test exercises no routing, content type or `Vary` header.
 - **BotID is not in the abuse suite.** `checkBotId()` reports "not a bot" in development and its behaviour on a local build is undocumented (spec 06). The check is a unit test with the module mocked, asserting it is the handler's first call.
 - **The smoke is one suite** and may grow only while it stays inside 3 minutes; past that, the newest test moves to the design suite or the deep pass, named in the pull request that moves it.
-- **The byte budget only goes down** (ARCHITECTURE §10). Raising it needs the owner.
+- **The budgets only go down** (ARCHITECTURE §10, section 9). Raising one needs the owner.
 
 ## 3. Reaching a state deterministically
 
@@ -272,13 +272,46 @@ Rule 24 needs each check to fail on a real input, not only on a hand-made state.
 
 ## 8. The milestone deep pass
 
-The playbook is `.claude/skills/qa-pass/SKILL.md`. In outline: preconditions and the local test build; all 24 boards and their interactions; accessibility and the keyboard; performance on the preview deployment; an exploratory session; clips for check 4; `/code-review high` over the milestone's diff; a summary in `docs/log/` with one issue per finding. The runtime's batch (milestone S) also gets `/security-review` (D-034), outside this budget.
+The playbook is `.claude/skills/qa-pass/SKILL.md`. In outline: preconditions and the local test build; all 24 boards and their interactions; accessibility and the keyboard; performance on the preview deployment (section 9, `node scripts/perf-budget.mjs`); an exploratory session; clips for check 4; `/code-review high` over the milestone's diff; a summary in `docs/log/` with one issue per finding. The runtime's batch (milestone S) also gets `/security-review` (D-034), outside this budget.
 
 Entering it needs the owner's go-ahead, the milestone's issues closed, and a preview deployment URL.
 
 The split is fixed: **state checks run against the local production build with `NEXT_PUBLIC_E2E=1`**, because the state route does not exist on a deployment. **The preview deployment is for performance, real response headers, the MCP endpoint and exploratory testing only.** U-14 follows the same split: its board checks run on the local test build, its performance and exploratory session on a preview deployment. (The preview was behind Vercel Authentication, so U-14 ran those on the production alias by a decision for that pass only; its log, `docs/log/2026-12-04-qa-u.md`, says why that was safe in milestone U.)
 
 Artefacts go in the git-ignored `qa/` folder and are never committed; the `docs/log/` entry carries the summary, the measured numbers and the evidence paths.
+
+## 9. Performance budgets
+
+W-4 set them (D-071) from the first measurements: U-14's pass on 2026-12-04 and W-4's own on 2026-12-05 (`docs/log/2026-12-05-125-performance-budgets.md`). ARCHITECTURE §10 names them; the numbers live here and in `scripts/perf-budget-core.mjs`, and `tests/unit/perf-budget.test.ts` fails when the two differ.
+
+| Budget | Value | Measured on | Measured 2026-12-05 | Headroom |
+|---|---|---|---|---|
+| LCP, lab mobile | ≤ 2.0 s | the deployment | 0.95 s (production alias, median of 3) | ARCHITECTURE §10's ceiling |
+| CLS, lab mobile | ≤ 0.05 | the deployment | 0.004 (production alias, median of 3) | ARCHITECTURE §10's ceiling |
+| JavaScript for `/`, uncompressed | ≤ 760,000 bytes | the local production build and the deployment | 721,244 (local build) and 721,756 (production alias) | 5.3 % over the larger |
+| JavaScript for `/`, transferred | ≤ 240,000 bytes | the deployment | 227,074 (production alias, median of 3) | 5.7 % |
+
+**What each number is.**
+
+- **Lab mobile** is Lighthouse 13.6.0, pinned as a dev dependency, with its default mobile preset and simulated throttling, performance category only; **three runs and the median**, never the best run. `agent-browser vitals` is unthrottled and is reported beside it, never instead of it.
+- **JavaScript for `/`** is the external scripts the document of `/` makes a module-capable browser load: every `<script src>` but the `noModule` polyfills. **Uncompressed** is the files' bytes: the same number whichever server sends them, so one budget holds for the local build (read from `.next/`) and for a deployment (Lighthouse's `resourceSize`). On 2026-12-05 the two differed by 512 bytes, the deployment's build environment. **Transferred** is Lighthouse's `transferSize` of those scripts, compression and headers included, which depends on the server: on the same code `next start` sent 222,737 bytes (gzip) and the production alias 227,074. It is budgeted on the deployment only. The script also prints the local files' gzip and brotli sizes, for the record.
+- **The deployment** is the preview deployment of section 8, or the production alias when the preview is behind Vercel Authentication, as U-14 and W-4 ran; the log says which. A local production build measures the byte budgets; its LCP and CLS (0.90 s and 0 on 2026-12-05) are a local number, recorded as one and never as the budget's.
+
+**How they are checked.** `node scripts/perf-budget.mjs`, not a package script (spec 00 §2's eighteen are the whole set):
+
+| Run | Measures | Against |
+|---|---|---|
+| `node scripts/perf-budget.mjs --build` | the uncompressed bytes of `/` | a fresh unflagged local build |
+| `node scripts/perf-budget.mjs --url <deployment> --out qa/<M>/reports` | the bytes from `.next/`, then Lighthouse three times: LCP, CLS, both byte figures, medians | the local build and the deployment |
+| `node scripts/perf-budget.mjs --serve --port <n>` | the same Lighthouse runs over `next start` | the local build only, labelled local |
+
+It refuses a build made with `NEXT_PUBLIC_E2E=1` (test-only code would count), exits 1 when a figure is over or could not be measured, and 2 on a malformed argument. Chromium is `CHROME_PATH`, or Playwright's.
+
+**It measures the app or fails** (b-22 review, finding 1). `--serve` refuses a port that already answers, before it builds or measures anything, so it never measures a server it did not start. A Lighthouse run that loaded no script, whose main document or final page is on another origin than the one asked for (a sign-in redirect, a wrong `--url`), or whose main document is not 2xx fails, and its figures are not judged. And where both are measured, Lighthouse's median of uncompressed script bytes more than **2,048 bytes** from the `.next/` figure fails (`SCRIPT_BYTES_TOLERANCE`): on 2026-12-05 they were 512 bytes apart on the deployment and 0 over `next start`, so a larger gap means another page, another build, or a chunk loaded by a dynamic import, which is not in the document and which the `.next/` count misses.
+
+**Where they are checked.** At the milestone level: the deep pass's step 3 runs the second form against the deployment it uses and records every run (`.claude/skills/qa-pass/SKILL.md`). A pull request that adds client code or a client dependency runs the first form and reports the number under "How it was verified". **Not in CI yet**: the byte budget needs one step after `browser`'s unflagged build, which is a `.github/` task (spec 10 §4, #239).
+
+**They only go down** (ARCHITECTURE §10). A session that measures a lower figure may lower a budget, keeping about 5 % of headroom; raising one needs the owner, and the pull request names the decision that does.
 
 ## How this is verified
 

@@ -343,6 +343,55 @@ async function tabPastAsk(page: Page): Promise<void> {
   throw new Error("Tab never left the ask box");
 }
 
+// Chromium animates a keyboard scroll, and a key pressed before that animation has ended is folded
+// into it rather than scrolling on its own: an `ArrowUp` pressed in the frames after `End` reached
+// the bottom, but before its scroll ended, left the lanes at the bottom (#231). A bare scrolling
+// element with no page code loses the key the same way, so the page is not at fault, and a person's
+// next key comes after the scroll they watched. The test waits as they do: when a key has moved the
+// lanes, it waits for that scroll's `scrollend` before the next key, never for a time.
+//
+// It counts `scrollend` events and reads nothing else from the events. Linux Chromium, as on the CI
+// runner, broke a wait built on a flag that `scroll` set and `scrollend` cleared, both ways: script
+// can read the new `scrollTop` before that frame's `scroll` event fires, so the flag still read
+// "ended" while the scroll ran; and `scrollend` can come before the scroll's last `scroll` event, so
+// the flag was set again with no `scrollend` to clear it (#231's follow-up, after #241).
+type ScrollEnds = { lanesScrollEnds: number };
+
+async function countScrollEnds(lanes: Locator): Promise<void> {
+  await lanes.evaluate((el) => {
+    const count = window as unknown as ScrollEnds;
+    count.lanesScrollEnds = 0;
+    el.addEventListener("scrollend", () => {
+      count.lanesScrollEnds += 1;
+    });
+  });
+}
+
+// Presses `key` on the focused lanes and waits for `reached`, the key's assertion on where the lanes
+// are. If the key moved them, it then waits for one more `scrollend` than before the key; a key that
+// could not move them (`End` with the lanes already at the bottom) starts no scroll of theirs and is
+// not waited for.
+async function pressAndSettle(
+  page: Page,
+  lanes: Locator,
+  key: string,
+  reached: () => Promise<void>,
+): Promise<void> {
+  const before = await lanes.evaluate((el) => ({
+    top: el.scrollTop,
+    ends: (window as unknown as ScrollEnds).lanesScrollEnds,
+  }));
+  await page.keyboard.press(key);
+  await reached();
+  if ((await lanes.evaluate((el) => el.scrollTop)) === before.top) return;
+  await expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as ScrollEnds).lanesScrollEnds),
+      `the scroll ${key} started has ended`,
+    )
+    .toBeGreaterThan(before.ends);
+}
+
 function hexToRgb(hex: string): string {
   const value = hex.trim().replace("#", "");
   const [r, g, b] = [0, 2, 4].map((at) => Number.parseInt(value.slice(at, at + 2), 16));
@@ -383,18 +432,21 @@ for (const viewport of [
       expect(ring.color).toBe(hexToRgb(ring.token));
 
       expect(await lanes.evaluate((el) => el.scrollTop)).toBe(0);
-      await page.keyboard.press("ArrowDown");
-      await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      await page.keyboard.press("End");
-      await expect
-        .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
-        .toBeLessThanOrEqual(1);
-      await page.keyboard.press("ArrowUp");
-      await expect
-        .poll(() => lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
-        .toBeGreaterThan(1);
-      await page.keyboard.press("Home");
-      await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBe(0);
+      await countScrollEnds(lanes);
+      const fromBottom = (): Promise<number> =>
+        lanes.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+      await pressAndSettle(page, lanes, "ArrowDown", async () => {
+        await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      });
+      await pressAndSettle(page, lanes, "End", async () => {
+        await expect.poll(fromBottom).toBeLessThanOrEqual(1);
+      });
+      await pressAndSettle(page, lanes, "ArrowUp", async () => {
+        await expect.poll(fromBottom).toBeGreaterThan(1);
+      });
+      await pressAndSettle(page, lanes, "Home", async () => {
+        await expect.poll(() => lanes.evaluate((el) => el.scrollTop)).toBe(0);
+      });
 
       // The next stop is the first tool card: the lanes sit between the ask box and the tools.
       await page.keyboard.press("Tab");

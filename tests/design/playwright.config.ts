@@ -32,9 +32,9 @@ export default defineConfig({
         // before CI was made. Chromium on Linux hints glyphs by default, which rounds each advance
         // to a whole pixel: 11px Geist Mono is 7px a character there and 6.6px on macOS. The flag
         // changes nothing on macOS, applies to both sides of every comparison, and loosens no
-        // tolerance. It does not hide #213: the gate's checks overflow their row at 820 by 1.6px
-        // on macOS too, and the page squeezes them where the board clips them; hinting made that
-        // 16px on the runner. Found when the suite first ran there (#207).
+        // tolerance. The boards' gate overflows its check row at 820 by 1.6px unhinted and 16px
+        // hinted; the page fits the row either way (#213, D-072), so with hinting on the two would
+        // differ by design. tests/e2e/gate-row.spec.ts measures the page's row without the flag.
         launchOptions: { args: ["--font-render-hinting=none"] },
       },
     },

@@ -162,25 +162,17 @@ Then the screen-reader pass of a replay. Spec 09 §7.6 gives it to **a session, 
 
 On the preview deployment, not locally: lab numbers from a dev machine are not the budget.
 
-Lighthouse is pinned as a dev dependency (13.6.0), and its default preset is the lab mobile run the budget means (simulated throttling). Three runs, the median:
+The budgets and what each number is are spec 09 §9 (W-4, D-071). One script measures them all; Lighthouse is pinned as a dev dependency (13.6.0), its default mobile preset (simulated throttling) is the lab mobile run the budgets mean, and Chromium is Playwright's unless `CHROME_PATH` is set:
 
 ```bash
-for i in 1 2 3; do
-  node_modules/.bin/lighthouse "$PREVIEW/" --output=json --quiet --chrome-flags=--headless=new \
-    --output-path="$OUT/reports/lighthouse-mobile-$i.json"
-  jq -c '{lcp:.audits["largest-contentful-paint"].numericValue,
-          cls:.audits["cumulative-layout-shift"].numericValue,
-          js:([.audits["network-requests"].details.items[]|select(.resourceType=="Script")|.transferSize]|add),
-          jsRaw:([.audits["network-requests"].details.items[]|select(.resourceType=="Script")|.resourceSize]|add)}' \
-    "$OUT/reports/lighthouse-mobile-$i.json"
-done
+node scripts/perf-budget.mjs --build --url "$PREVIEW" --out "$OUT/reports"
 ```
+
+It builds `/` unflagged (the flagged build of step 0 is refused, so run it in a worktree whose `.next` you can replace, or after the boards), counts the JavaScript the document of `/` loads, then runs Lighthouse three times against `$PREVIEW/` and judges the medians: LCP ≤ 2.0 s, CLS ≤ 0.05, the scripts ≤ 760,000 bytes uncompressed and ≤ 240,000 transferred. It prints every run, keeps the reports in `$OUT/reports/lighthouse-deployed-<n>.json`, and exits 1 when a figure is over. **The median of three runs**, never the best one. `--serve --port <n>` runs the same over a local `next start`; that is a local number, recorded as one.
 
 `$AB vitals "$PREVIEW/" --json` (at 1440 × 900 and 390 × 844, three each) adds TTFB, FCP and the CLS entries, but it is **unthrottled**: it is not the lab mobile number, so report it beside Lighthouse, never instead of it. (There is no GNU `timeout` on macOS; do not wrap the runs in it.)
 
-Budgets (ARCHITECTURE §10): lab mobile LCP ≤ 2.0 s, CLS ≤ 0.05, and the JavaScript byte budget for `/` once W-4 has set it. **Take the median of three runs**, not the best of two.
-
-Record the byte count for `/` (script transfer and uncompressed) even when it passes. The budget only ever goes down, and the next pass needs today's number.
+Record every figure even when it passes: the budgets only ever go down, and the next pass needs today's numbers. A figure well under its budget is a reason to propose lowering it (about 5 % headroom, spec 09 §9).
 
 While on the deployed site, check what the local build cannot show: the cache headers spec 06 expects (`curl -sI`), that `/?state=answer` serves the plain idle page (no `FIXTURE`, drawer closed), and that `/e2e/states` and `/e2e/fixtures/<name>` answer 404. `Vary: Accept` with `Accept: text/markdown`, `/llms.txt`, `/resume` and `/api/mcp` belong to milestones S and W: in U they answer 404 or plain HTML, which is not a finding.
 

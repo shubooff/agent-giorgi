@@ -285,6 +285,22 @@ Placeholder and the live-off message are spec 03's words (D-031). Typing `/` swa
 
 A 40 px bar (44 px on a phone) docked under the ask box: `radius-card`, padding 0/14, a 2 × 18 px post at each end, a label (v18: "Input guard"; spec 02 §1 names the group "Input gate") in `mono-badge` `text-muted`, the check list in mono 400 11/14 with a 6 × 6 px box (`radius` 2 px) before each name, and the verdict (`data-part="gate-verdict"`) in `mono-badge`. Each check is a `data-check` element with `data-pass` once `gate-result` names it. A container query hides the label below 520 px of its own width and the check list below 380 px, as v18 does.
 
+**The check row never squeezes a chip** (D-072, #213). A chip is as wide as its mark and its label, as the boards draw it, and the chips sit 16 px apart (`space-4`), centred. Where the row is narrower than that, each gap narrows by its share of the difference, down to `space-2`; where the chips fit, nothing changes. The row knows how wide the chips are from the config: the labels are monospaced, so their width is their characters in `ch`, at whatever advance the platform gives a glyph (6.6 px unhinted, 7 px where Chromium hints on Linux). At 820, while a pass or an MCP run is shown, the row is 340 px and 346.8 px, and the chips need 341.6 px (macOS) or 356 px (Linux, hinted).
+
+**Where the row fits, exactly** (the review of batch b-22, finding 2). The row fits wherever it is at least as wide as its chips plus three `space-2` gaps: 317.6 px unhinted, 332 px hinted on Linux. That holds at every board width in every state a board draws (1440 and 820; at 390 the checks leave the layout). Off the boards the gate is shorter at some widths, and there the gaps sit at `space-2` and the row clips at both ends, as the boards clip an overflowing row; nothing else gives way, because the design has no layout for it. Measured on a flagged production build, viewport 360 to 1440 px wide in 4 px steps, 900 px high, Playwright's Chromium; below 440 px the gate is under 380 px and the checks leave the layout:
+
+| Verdict shown | Row clips at (macOS, unhinted) | Row clips at (Linux, hinted) |
+|---|---|---|
+| idle | 440–448 | 440–460 |
+| pass (`running`, `answer`, `trace`) | 440–516, 580–596, 768–796, 860–876, 1024–1048, 1120–1144 | 440–528, 580–608, 768–808, 860–888, 1024–1064, 1120–1168 |
+| pass, MCP run | 440–508, 580–588, 768–788, 860–868, 1024–1040, 1120–1132 | 440–524, 580–604, 768–804, 860–884, 1024–1056, 1120–1152 |
+| refused · `length` | 440–540, 580–620, 768–820, 860–900, 1024–1076, 1120–1184 | 440–552, 580–632, 768–832, 860–912, 1024–1092, 1120–1212 |
+| refused · `on-topic` | 440–552, 580–632, 768–832, 860–912, 1024–1092, 1120–1212 | 440–568, 580–648, 768–848, 860–928, 1024–1108, 1120–1236 |
+| refused · `injection` | 440–560, 580–640, 768–840, 860–920, 1024–1096, 1120–1224 | 440–656, 768–936, 1024–1112, 1120–1252 |
+| refused · `personal-data` | 440–668, 768–948, 1024–1272 | 440–680, 768–960, 1024–1300 |
+
+Each range is a span of viewport widths where the gate itself is short. While a pass is shown, the row clips where the gate is under 491 px wide with its label hidden, or under 571 px once the label shows at 520 px (504 and 584 px hinted); the page's columns pass through those gate widths several times between 440 and 1440. A refusal's longer verdict needs a wider gate, so its ranges are longer, and 820 falls in them. Which layout replaces the clip is the owner's, #242. `tests/e2e/gate-row.spec.ts` holds the row inside its box at the board widths, and off them, at the ranges' edges and between them, holds that it clips only where the gaps are at `space-2`.
+
 **Four checks, labelled by what they do** (D-030, rule 24): `length`, `injection`, `on topic`, `personal data`. v18 shows three; the fourth is added by B-6. A label never claims more than its check.
 
 | Gate `data-s` | Posts | Verdict | Checks |

@@ -25,9 +25,11 @@ Batches b-18 (#208), b-19 (#209) and the CI pull request #210 reached `main` on 
 
 Batch b-20 (#221) reached `main` on 2026-12-05 as 2b1e5bd: S-4 (the input gate, its lists approved by the owner without the topic word `about`), S-5 (contact dispatch and `POST /api/contact`) and #174 (the scripted contact sequence), reviewed with `/code-review high` and `/security-review`. Contact delivers on production: the WAF rate limit on `/api/contact` (3 requests per IP in 600 s, 429) and `CONTACT_SEND=on` are set, and the owner's first message from agent-giorgi.vercel.app arrived (B-7, #100, closed).
 
-**The current batch is `batch/b-21`** (milestone W): W-1 (#122, the MCP server), W-2 (#123, `/llms.txt` and the Markdown view), W-3 (#124, `/resume`, JSON-LD and the OG image) and #217 (the flaky boot test). W-1 is a new public route, so the batch is reviewed with `/security-review` as well as `/code-review high`.
+Batch b-21 (#226) reached `main` on 2026-12-05 as 77de494: W-1 (the MCP server at `/api/mcp`), W-2 (`/llms.txt` and Markdown negotiation of `/`), W-3 (`/resume`, JSON-LD and the OG image) and #217 (the boot's skip rule), reviewed with `/code-review high` and `/security-review`. All of it answers on production (checked with curl; #228 closed).
 
-Open beside it: S-6 (recorded traces, which need a real model call with the owner's key), S-7, W-4, W-5, W-6 (the owner's real content), #213, #197, #184 and #152.
+**The current batch is `batch/b-22`** (milestone W): W-4 (#125, performance budgets), W-5 (#126, the README), #231 (a flaky timeline test at 820) and #213 (the gate's check row overflows at 820 on Linux).
+
+Open beside it: S-6 (recorded traces, which need a real model call with the owner's key), S-7, W-6 (the owner's real content), W-7, #229, #233, #197, #184 and #152.
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 
