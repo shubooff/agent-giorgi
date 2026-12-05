@@ -14,6 +14,7 @@ import {
   type Verdict,
 } from "@/lib/schema";
 import { cardsFor } from "./cards";
+import { statusOf } from "./errors";
 import type { RunLedger, RunLedgerSnapshot } from "./ledger";
 import { logError } from "./log";
 import { resultFacts } from "./results";
@@ -120,10 +121,8 @@ export function createEmitter(options: {
  * a fragment of the prompt, so it is logged by the caller and never streamed (spec 04 section 2).
  */
 export function safeErrorMessage(cause: unknown): string {
-  const status =
-    typeof cause === "object" && cause !== null && "statusCode" in cause
-      ? cause.statusCode
-      : undefined;
+  // After the SDK's retries the status is on the RetryError's `lastError` (correctness 1).
+  const status = statusOf(cause);
   if (status === 429) return "The model is rate-limited right now. Try again in a moment.";
   if (typeof status === "number" && status >= 500) {
     return "The model provider is having trouble. Try again in a moment.";
@@ -134,6 +133,8 @@ export function safeErrorMessage(cause: unknown): string {
 
 export const STREAM_ENDED_EARLY = "The model stream ended before the run finished.";
 export const INPUT_REFUSED = "the input did not match the tool's schema";
+// A run raises one approval (correctness 9): a second draft would replace the first on the board.
+export const ONE_DRAFT = "only one draft per run: the first awaits a person";
 const TEXT_MAX = 1000;
 
 // Spec 04 section 3.5: a text part longer than an event may carry is split, never cut, and never
@@ -194,6 +195,10 @@ export type EvaluateInput = {
     readonly outputTokens: number | null;
   }[];
   readonly final: FinishReason;
+  // Calls shown as `tool-error` that the ledger does not hold as failed: the SDK refused their
+  // input before the tool ran (correctness 6), or the adapter refused a second draft (correctness
+  // 9). Only the adapter saw them as errors.
+  readonly refused: number;
 };
 export type Evaluate = (input: EvaluateInput) => {
   readonly checks: EvalCheck[];
@@ -221,6 +226,8 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
   let step = 0;
   let aborted = false;
   let text = "";
+  let refused = 0;
+  let drafted = false;
   const cards: AnswerCard[] = [];
   const steps: { finishReason: FinishReason; outputTokens: number | null }[] = [];
   // The tool of each call the board was told about, so a result names the same call.
@@ -276,6 +283,18 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
             // POST /api/contact (D-018, spec 04 section 5).
             const out = toolSchemas.draft_contact.output.safeParse(part.output);
             if (!out.success) break;
+            if (drafted) {
+              refused += 1;
+              emit({
+                type: "tool-error",
+                callId: part.toolCallId,
+                tool,
+                message: ONE_DRAFT,
+                durationMs,
+              });
+              break;
+            }
+            drafted = true;
             emit({
               type: "approval-request",
               callId: part.toolCallId,
@@ -314,6 +333,7 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
           const tool = calls.get(part.toolCallId);
           if (tool === undefined) break;
           const entry = ledger.get(part.toolCallId);
+          if (entry === null) refused += 1;
           emit({
             type: "tool-error",
             callId: part.toolCallId,
@@ -356,6 +376,7 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
               ledger: ledger.snapshot(),
               steps,
               final,
+              refused,
             });
             emit({ type: "eval-result", checks: result.checks, verdict: result.verdict });
           }

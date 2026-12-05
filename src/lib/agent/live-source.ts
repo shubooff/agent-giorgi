@@ -77,12 +77,17 @@ export type LiveDeps = {
 };
 
 export type LiveOutcome = {
-  readonly outcome: "ended" | "cancelled";
+  // `cut`: the body ended, or broke, before a terminal event (correctness 3 of the review of batch
+  // b-19): a `maxDuration` cut, a dropped connection, a last line lost. The run is ended locally.
+  readonly outcome: "ended" | "cancelled" | "cut";
   // Lines that were not an event, dropped and counted (spec 04 section 3.6).
   readonly dropped: number;
 };
 
 type Arrival = { readonly event: AgentEvent; readonly at: number };
+
+/** The message of the run-error a cut stream ends on. */
+export const LIVE_STREAM_CUT = "The live run's connection ended before the run finished.";
 
 function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve) => {
@@ -141,16 +146,20 @@ export async function playLive(
   deps.pacer.reset();
   let lastReleaseAt: number | null = null;
   let lastAtMs = 0;
+  let lastSeq = -1;
+  let ended = false;
 
   for (;;) {
     if (cancelled()) break;
     const next = queue.shift();
     if (next === undefined) {
       if (!reading) break;
+      // The listener is taken off again after each wait, so none outlives it (the review's nit).
+      deps.signal?.addEventListener("abort", notify, { once: true });
       await new Promise<void>((resolve) => {
         wake = resolve;
-        deps.signal?.addEventListener("abort", notify, { once: true });
       });
+      deps.signal?.removeEventListener("abort", notify);
       continue;
     }
     const wait = deps.pacer.next(next.event);
@@ -169,7 +178,9 @@ export async function playLive(
     deps.apply(next.event);
     lastReleaseAt = now();
     lastAtMs = next.event.atMs;
+    lastSeq = next.event.seq;
     const terminal = next.event.type === "run-finish" || next.event.type === "run-error";
+    if (terminal) ended = true;
     deps.onClock?.(
       terminal
         ? null
@@ -178,24 +189,53 @@ export async function playLive(
   }
 
   await reader;
-  return { outcome: cancelled() ? "cancelled" : "ended", dropped };
+  if (cancelled()) return { outcome: "cancelled", dropped };
+  if (ended) return { outcome: "ended", dropped };
+  // The body ended with the run still open: the clock stops, and the run ends on a run-error of the
+  // board's own making, after the last event released and at its time, so nothing is shown past
+  // what arrived (rule 3). It carries no runId, so it is the current run's (#165, D-049).
+  deps.onClock?.(null);
+  deps.apply(
+    AgentEventSchema.parse({
+      type: "run-error",
+      seq: lastSeq + 1,
+      atMs: lastAtMs,
+      message: LIVE_STREAM_CUT,
+    }),
+  );
+  return { outcome: "cut", dropped };
 }
 
+// What a start came to. `cancelled` is its own result (correctness 5 of the review of batch b-19):
+// a request the visitor or a newer start aborted is not a refusal, and the ask box says nothing.
 export type LiveStart =
   | { readonly ok: true; readonly body: ReadableStream<Uint8Array> }
-  | { readonly ok: false; readonly refusal: AgentRefusal | null };
+  | { readonly ok: false; readonly cancelled: false; readonly refusal: AgentRefusal | null }
+  | { readonly ok: false; readonly cancelled: true };
+
+const CANCELLED: LiveStart = { ok: false, cancelled: true };
 
 // POST the prompt. A refusal (live-off, a bad body) is parsed with `AgentRefusalSchema` for the ask
-// box to show (spec 03); anything else that is not a stream is a refusal it cannot read.
+// box to show (spec 03); anything else that is not a stream, a network failure included, is a
+// refusal it cannot read. An abort, at any point before the stream is handed back, is `cancelled`.
 export async function startLiveRun(prompt: string, signal?: AbortSignal): Promise<LiveStart> {
-  const response = await fetch("/api/agent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt }),
-    ...(signal === undefined ? {} : { signal }),
-  });
+  let response: Response;
+  try {
+    response = await fetch("/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt }),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  } catch {
+    return signal?.aborted === true ? CANCELLED : { ok: false, cancelled: false, refusal: null };
+  }
   const type = response.headers.get("Content-Type") ?? "";
   if (response.ok && type.startsWith("application/x-ndjson") && response.body !== null) {
+    if (signal?.aborted === true) {
+      await response.body.cancel().catch(() => {});
+      return CANCELLED;
+    }
     return { ok: true, body: response.body };
   }
   let raw: unknown = null;
@@ -204,6 +244,7 @@ export async function startLiveRun(prompt: string, signal?: AbortSignal): Promis
   } catch {
     raw = null;
   }
+  if (signal?.aborted === true) return CANCELLED;
   const refusal = AgentRefusalSchema.safeParse(raw);
-  return { ok: false, refusal: refusal.success ? refusal.data : null };
+  return { ok: false, cancelled: false, refusal: refusal.success ? refusal.data : null };
 }

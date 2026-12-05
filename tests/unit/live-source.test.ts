@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { eventLines, parseEventLine, playLive } from "../../src/lib/agent/live-source";
+import {
+  eventLines,
+  LIVE_STREAM_CUT,
+  parseEventLine,
+  playLive,
+} from "../../src/lib/agent/live-source";
 import { createInstantPacer, createPacer, ZERO_COSTS } from "../../src/lib/replay/pacer";
 import type { StageClock } from "../../src/lib/replay/stage";
 import { createRunStore } from "../../src/lib/run/run-store";
@@ -131,5 +136,111 @@ describe("live-source", () => {
     });
     expect(outcome.outcome).toBe("cancelled");
     expect(store.getState().run.runId).toBeNull();
+  });
+
+  // Correctness 3 of the review of batch b-19: a body that ends with no terminal event (a
+  // `maxDuration` cut, a dropped connection, a lost last line) left the run `running` forever and
+  // the follow clock counting. It now ends on a local run-error, without a runId, so it is the
+  // current run's own (#165), and the clock stops.
+  it("ends a stream cut before its terminal event: outcome cut, a local run-error, the clock stopped", async () => {
+    const events = liveRun();
+    const cut = events.slice(0, -2);
+    expect(cut.some((event) => event.type === "run-finish" || event.type === "run-error")).toBe(
+      false,
+    );
+    const clocks: (StageClock | null)[] = [];
+    const applied: AgentEvent[] = [];
+    const store = createRunStore();
+    const outcome = await playLive(body([ndjson(cut)]), {
+      apply: (event) => {
+        applied.push(event);
+        store.getState().apply(event);
+      },
+      pacer: createInstantPacer(),
+      onClock: (clock) => clocks.push(clock),
+    });
+    expect(outcome).toEqual({ outcome: "cut", dropped: 0 });
+    const last = cut.at(-1);
+    expect(applied.at(-1)).toEqual({
+      type: "run-error",
+      seq: (last?.seq ?? 0) + 1,
+      atMs: last?.atMs ?? 0,
+      message: LIVE_STREAM_CUT,
+    });
+    expect(store.getState().run.status).toBe("error");
+    expect(store.getState().run.errorMessage).toBe(LIVE_STREAM_CUT);
+    expect(clocks.at(-1)).toBeNull();
+  });
+
+  it("a body that is cut mid-read ends the same way", async () => {
+    const events = liveRun();
+    const text = ndjson(events.slice(0, 4));
+    const encoder = new TextEncoder();
+    const broken = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(text));
+        controller.error(new Error("connection reset"));
+      },
+    });
+    const store = createRunStore();
+    const outcome = await playLive(broken, {
+      apply: store.getState().apply,
+      pacer: createInstantPacer(),
+    });
+    expect(outcome.outcome).toBe("cut");
+    expect(store.getState().run.status).toBe("error");
+  });
+
+  it("a run that ended is not cut, and a cancelled one is cancelled, with nothing added", async () => {
+    const applied: AgentEvent[] = [];
+    const ended = await playLive(body([ndjson(liveRun())]), {
+      apply: (event) => applied.push(event),
+      pacer: createInstantPacer(),
+    });
+    expect(ended.outcome).toBe("ended");
+    expect(applied).toEqual(liveRun());
+  });
+
+  // The review's nit: each wait for the next line added an abort listener and never removed it, so
+  // a long run piled them up on the signal. Every listener added is removed by the end.
+  it("leaves no abort listener behind on its signal", async () => {
+    const controller = new AbortController();
+    const live = new Set<unknown>();
+    const add = controller.signal.addEventListener.bind(controller.signal);
+    const remove = controller.signal.removeEventListener.bind(controller.signal);
+    controller.signal.addEventListener = ((type: string, listener: unknown, options?: unknown) => {
+      if (type === "abort") live.add(listener);
+      add(type, listener as EventListener, options as AddEventListenerOptions);
+    }) as AbortSignal["addEventListener"];
+    controller.signal.removeEventListener = ((
+      type: string,
+      listener: unknown,
+      options?: unknown,
+    ) => {
+      if (type === "abort") live.delete(listener);
+      remove(type, listener as EventListener, options as EventListenerOptions);
+    }) as AbortSignal["removeEventListener"];
+
+    // One line per macrotask, so the player waits for each.
+    const lines = ndjson(liveRun()).split(/(?<=\n)/);
+    const encoder = new TextEncoder();
+    let index = 0;
+    const slow = new ReadableStream<Uint8Array>({
+      async pull(stream) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const line = lines[index];
+        index += 1;
+        if (line === undefined) stream.close();
+        else stream.enqueue(encoder.encode(line));
+      },
+    });
+    const outcome = await playLive(slow, {
+      apply: () => {},
+      pacer: createInstantPacer(),
+      signal: controller.signal,
+    });
+    expect(outcome.outcome).toBe("ended");
+    expect(lines.length).toBeGreaterThan(5);
+    expect(live.size).toBe(0);
   });
 });

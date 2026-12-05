@@ -32,16 +32,19 @@ export type EvaluatorResult = { readonly checks: EvalCheck[]; readonly verdict: 
 const DETAIL_MAX = 300;
 
 // `[project-checkout]`: the citation form the system prompt asks for (spec 04 section 10,
-// instruction 4). The inner pattern is IdSchema's, bounded at its 64 characters, so a bracketed
-// word the corpus could not hold as an id is not read as a citation.
-const CITATION = /\[([a-z][a-z0-9-]{0,63})\]/g;
+// instruction 4). Only a content id is a citation (correctness 4 of the review of batch b-19): one
+// of the five kinds' prefixes (spec 01 section 1.1, `src/lib/schema/content.ts`), then IdSchema's
+// characters, at most its 64 in all. A markdown link's text (`[project-a](…)`), a checkbox (`[x]`)
+// and a bracketed word are not, so an honest answer that uses them does not fail grounding.
+const CITATION = /\[((?:principle|skill|project|role|lab)-[a-z0-9-]+)\](?!\()/g;
+const ID_MAX = 64;
 
 /** The content ids the text cites, each once, in the order they first appear. */
 export function citedIds(text: string): string[] {
   const ids: string[] = [];
   for (const match of text.matchAll(CITATION)) {
     const id = match[1];
-    if (id !== undefined && !ids.includes(id)) ids.push(id);
+    if (id !== undefined && id.length <= ID_MAX && !ids.includes(id)) ids.push(id);
   }
   return ids;
 }
@@ -137,9 +140,10 @@ function groundingCheck(input: EvaluatorInput): EvalCheck {
 // At least one read tool returned an output that parses, or `draft_contact` returned a draft that
 // parses, which is exactly when the adapter raises `approval-request` (D-018). A contact run has no
 // retrieval of its own, and calling it ungrounded would misreport a run that did what it was asked.
+// A call the SDK refused never reached the ledger; the adapter counts it in `refused`.
 function toolUseCheck(input: EvaluatorInput): EvalCheck {
   let results = 0;
-  let errors = 0;
+  let errors = input.refused;
   let draft = false;
   for (const entry of input.ledger) {
     if (!entry.ok) {
