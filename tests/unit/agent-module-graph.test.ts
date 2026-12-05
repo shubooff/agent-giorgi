@@ -19,7 +19,23 @@ const ROUTE = "src/app/api/agent/route.ts";
 // The packages the agent route's graph may reach. A new one is a decision, made here on purpose:
 // `resend` or any other mail client is never on this list, and an alias the walk does not know
 // shows up as a package that is not on it either.
-const ALLOWED_PACKAGES = ["@ai-sdk/anthropic", "ai", "server-only", "zod"];
+//
+// Y-1 (D-076) added two: `botid`, whose `checkBotId()` runs first on the route as it does on
+// `/api/contact` (spec 06 section 5), and `@upstash/redis`, the shared limit store's client
+// (src/lib/agent/limits.ts). Neither sends mail.
+//
+// The review of batch b-24 (finding 1) added `next`: `after()` from `next/server`, which settles a
+// run's reservation of the daily budget once the response has finished (src/lib/agent/limits.ts).
+// It is the framework the route already runs in, and it sends no mail.
+const ALLOWED_PACKAGES = [
+  "@ai-sdk/anthropic",
+  "@upstash/redis",
+  "ai",
+  "botid",
+  "next",
+  "server-only",
+  "zod",
+];
 
 type Graph = ReturnType<typeof moduleGraph>;
 

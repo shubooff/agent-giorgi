@@ -25,8 +25,18 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/env", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/env")>()),
   env: state.env,
-  isLocalDevelopment: (await importOriginal<typeof import("../../src/env")>()).isLocalDevelopment,
+}));
+// The shared limits have their own suite (tests/unit/limits.test.ts); here they let every run through.
+vi.mock("../../src/lib/agent/limits", () => ({
+  checkLimits: () =>
+    Promise.resolve({
+      ok: true,
+      remaining: Number.POSITIVE_INFINITY,
+      reservation: { key: null, tokens: 0 },
+    }),
+  settleAfterResponse: () => {},
 }));
 vi.mock("@ai-sdk/anthropic", () => ({
   createAnthropic: () => () => {

@@ -29,6 +29,11 @@ async function post(env: Record<string, string | undefined>): Promise<Response> 
   vi.stubEnv("VERCEL", undefined);
   vi.stubEnv("NODE_ENV", "test");
   vi.stubEnv("LIVE_AGENT", undefined);
+  vi.stubEnv("KV_REST_API_URL", undefined);
+  vi.stubEnv("KV_REST_API_TOKEN", undefined);
+  vi.stubEnv("LIVE_DAILY_TOKEN_BUDGET", undefined);
+  vi.stubEnv("OVERRIDE_BOTID_SERVER_URL", undefined);
+  vi.stubEnv("VERCEL_OIDC_TOKEN", undefined);
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   const { POST } = await import("../../src/app/api/agent/route");
   return POST(
@@ -89,6 +94,69 @@ describe("POST /api/agent · the deployed guard fails closed (security M1, D-065
     const refusal = AgentRefusalSchema.parse(await response.json());
     expect(refusal.error).toBe("live-off");
     expect(refusal.message).toMatch(/^Live mode is off\./);
+    expect(fetches).toEqual([]);
+  });
+});
+
+// Y-1 (D-076): the guard is lifted on a deployment only on production, with the switch on, the
+// shared store's two variables and the daily budget. Production today has none of them, and each
+// missing piece keeps it at live-off, with the real environment module and no request leaving.
+describe("POST /api/agent · production stays live-off until every piece of Y-4 is set (D-076)", () => {
+  const PRODUCTION = { VERCEL: "1", VERCEL_ENV: "production", NODE_ENV: "production" };
+  const STORE = {
+    KV_REST_API_URL: "https://limits.example.upstash.io",
+    KV_REST_API_TOKEN: "dummy-store-token",
+  };
+  const LIVE = { ...PRODUCTION, LIVE_AGENT: "on", ANTHROPIC_API_KEY: KEY };
+
+  it.each([
+    ["as it is today: no switch, key, store or budget", PRODUCTION],
+    [
+      "the switch off and every other piece",
+      { ...LIVE, ...STORE, LIVE_AGENT: "off", LIVE_DAILY_TOKEN_BUDGET: "50000" },
+    ],
+    ["the switch on and a key, nothing else", LIVE],
+    ["the store and no budget", { ...LIVE, ...STORE }],
+    ["the budget and no store", { ...LIVE, LIVE_DAILY_TOKEN_BUDGET: "50000" }],
+    [
+      "the budget and the store's URL only",
+      { ...LIVE, LIVE_DAILY_TOKEN_BUDGET: "50000", KV_REST_API_URL: STORE.KV_REST_API_URL },
+    ],
+    [
+      "the budget and the store's token only",
+      { ...LIVE, LIVE_DAILY_TOKEN_BUDGET: "50000", KV_REST_API_TOKEN: STORE.KV_REST_API_TOKEN },
+    ],
+    [
+      "an http store",
+      {
+        ...LIVE,
+        ...STORE,
+        LIVE_DAILY_TOKEN_BUDGET: "50000",
+        KV_REST_API_URL: "http://limits.example.upstash.io",
+      },
+    ],
+    [
+      "every piece, on a preview",
+      { ...LIVE, ...STORE, LIVE_DAILY_TOKEN_BUDGET: "50000", VERCEL_ENV: "preview" },
+    ],
+  ])("answers 503 live-off on production with %s", async (_name, env) => {
+    const response = await post(env);
+    expect(response.status).toBe(503);
+    const refusal = AgentRefusalSchema.parse(await response.json());
+    expect(refusal.error).toBe("live-off");
+    expect(refusal.message).toMatch(/^Live mode is off\./);
+    expect(fetches).toEqual([]);
+  });
+
+  it("lifts the guard with every piece, and BotID, which cannot run off Vercel, then refuses", async () => {
+    // botid/server prints a misconfiguration warning when the challenge header is missing.
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await post({ ...LIVE, ...STORE, LIVE_DAILY_TOKEN_BUDGET: "50000" });
+    quiet.mockRestore();
+    expect(response.status).toBe(503);
+    const refusal = AgentRefusalSchema.parse(await response.json());
+    expect(refusal.error).toBe("live-off");
+    expect(refusal.message).toMatch(/bot check could not run/);
     expect(fetches).toEqual([]);
   });
 });

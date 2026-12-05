@@ -48,7 +48,8 @@ const builders: { readonly [K in ToolName]: CardBuilder<K> } = {
       cards.push({ card: "now", sourceIds: ["about"], sample, now: output.now });
     }
     if (output.contact !== null) {
-      cards.push({ card: "contact", sourceIds: ["contact"], sample, ...output.contact });
+      const { id, email, availability, links } = output.contact;
+      cards.push({ card: "contact", sourceIds: [id], sample, email, availability, links });
     }
     return numbered(cards, context);
   },

@@ -29,13 +29,14 @@ function aboutFacts(output: ToolOutput<"get_about">): ResultFacts {
   if (output.contact !== null) parts.push("contact");
 
   // The story, the principles and the now line belong to the about item; the principles and the
-  // contact block also have ids of their own, which the cards cite (spec 01 section 1.4).
+  // contact block also have ids of their own, which the cards cite (spec 01 section 1.4). Each is
+  // read from the output itself, which shows it to the model, so every id reported here is one the
+  // model saw and can cite (#248, D-075): the schema sets `id` exactly when the about item's
+  // sections came back.
   const sourceIds: string[] = [];
-  if (output.story !== null || output.principles !== null || output.now !== null) {
-    sourceIds.push("about");
-  }
+  if (output.id !== null) sourceIds.push(output.id);
   for (const principle of output.principles ?? []) sourceIds.push(principle.id);
-  if (output.contact !== null) sourceIds.push("contact");
+  if (output.contact !== null) sourceIds.push(output.contact.id);
 
   return { summary: parts.join(" · "), itemCount: output.itemCount, sourceIds };
 }

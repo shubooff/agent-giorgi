@@ -31,7 +31,10 @@ export async function getAbout(input: ToolInput<"get_about">): Promise<ToolOutpu
   const asked = new Set(fields ?? AboutFieldSchema.options);
   const { about, config } = registry;
 
+  // The ids are shown as resultFacts reports them, so the model can cite them (#248, D-075).
+  const ofTheItem = asked.has("story") || asked.has("principles") || asked.has("now");
   return toolSchemas.get_about.output.parse({
+    id: ofTheItem ? about.id : null,
     story: asked.has("story") ? about.story : null,
     principles: asked.has("principles") ? about.principles : null,
     now: asked.has("now") ? about.now : null,
@@ -39,6 +42,7 @@ export async function getAbout(input: ToolInput<"get_about">): Promise<ToolOutpu
     // address and the availability line.
     contact: asked.has("contact")
       ? {
+          id: about.contact.id,
           email: about.contact.email,
           availability: about.contact.availability,
           links: config.links,
