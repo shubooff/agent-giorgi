@@ -127,7 +127,7 @@ The drawer's status line shows the verdict. "Grounded" appears only when the gro
 ## 10. Rendering and performance
 
 - `/` prerenders. The first paint needs no JavaScript.
-- Budgets, lab mobile: LCP ≤ 2.0 s, CLS ≤ 0.05, and a JavaScript byte budget for `/` set after the first build and only ever lowered.
+- Budgets, lab mobile: LCP ≤ 2.0 s, CLS ≤ 0.05, and the JavaScript of `/` at most 760,000 bytes uncompressed and 240,000 transferred, set from the first measurements and only ever lowered (D-071). What each number is, and `node scripts/perf-budget.mjs`, which checks them, are spec 09 section 9.
 - React Compiler is on. Islands subscribe to one slice each, so no manual memoisation is expected; add it only where a measurement shows a need.
 - The version tag is the latest git tag, written at build time into a generated module (D-035).
 
