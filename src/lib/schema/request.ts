@@ -14,22 +14,28 @@ export const AgentRefusalSchema = z.strictObject({
   message: z.string().min(1).max(200),
 });
 
+// The longest each visitor field may be (spec 01 section 1.8, spec 06 section 4). POST /api/contact
+// sizes its body cap from them (src/lib/agent/contact-guard.ts), so a cap and a schema cannot drift.
+export const CONTACT_NAME_MAX = 80;
+export const CONTACT_EMAIL_MAX = 160;
+export const CONTACT_MESSAGE_MAX = 1200;
+
 // The draft as proposed: what draft_contact returns and approval-request carries. The visitor
 // fields may all be empty, because nobody has typed them yet; the address is therefore not
 // validated as one here. POST /api/contact accepts only ContactRequestSchema.
 export const ContactDraftSchema = z.strictObject({
   intent: DraftIntentSchema,
-  name: z.string().max(80),
-  email: z.string().max(160),
-  message: z.string().max(1200),
+  name: z.string().max(CONTACT_NAME_MAX),
+  email: z.string().max(CONTACT_EMAIL_MAX),
+  message: z.string().max(CONTACT_MESSAGE_MAX),
 });
 
 // The form as the human sent it: the whole body of POST /api/contact. There is no recipient
 // field: the recipient is server configuration only (D-006, rule 5), and strictness rejects a `to`.
 export const ContactRequestSchema = z.strictObject({
-  name: z.string().trim().min(1).max(80),
-  email: z.email().max(160),
-  message: z.string().trim().min(10).max(1200),
+  name: z.string().trim().min(1).max(CONTACT_NAME_MAX),
+  email: z.email().max(CONTACT_EMAIL_MAX),
+  message: z.string().trim().min(10).max(CONTACT_MESSAGE_MAX),
   intent: DraftIntentSchema.nullable(),
 });
 
