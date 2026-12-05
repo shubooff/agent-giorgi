@@ -37,6 +37,8 @@ corepack pnpm dev
 
 `nvm use` reads `.nvmrc`; without nvm, any Node 24 or newer will do. Open <http://localhost:3000>. The dev server listens on `127.0.0.1` only. To move it, `corepack pnpm dev --port 3520`.
 
+The install may end with `Run "pnpm approve" to review the packages awaiting approval`: leave them unapproved. Only `lefthook` and `agent-browser` may run install scripts, and no package may add a skill ([`pnpm-workspace.yaml`](pnpm-workspace.yaml)).
+
 No environment file is needed: the board, the drawer, `/llms.txt`, `/resume` and `/api/mcp` all work from the content in the repository. Without `NEXT_PUBLIC_SITE_ORIGIN` the MCP tab prints a note instead of the install command.
 
 **Worktrees.** `corepack pnpm install` runs `prepare`, which installs the git hooks (lefthook) into `.git/hooks`. A fresh clone has its own `.git`, so the plain install is right. A `git worktree` shares `.git/hooks` with the clone it came from, so install there with `corepack pnpm install --ignore-scripts`, which leaves the hooks pointing at the main checkout.
