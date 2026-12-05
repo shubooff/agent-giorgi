@@ -20,7 +20,22 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${port}`,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Unhinted text on Linux, as on macOS, where the boards were drawn and every board run
+        // before CI was made. Chromium on Linux hints glyphs by default, which rounds each advance
+        // to a whole pixel: 11px Geist Mono is 7px a character there and 6.6px on macOS. The flag
+        // changes nothing on macOS, applies to both sides of every comparison, and loosens no
+        // tolerance. It does not hide #213: the gate's checks overflow their row at 820 by 1.6px
+        // on macOS too, and the page squeezes them where the board clips them; hinting made that
+        // 16px on the runner. Found when the suite first ran there (#207).
+        launchOptions: { args: ["--font-render-hinting=none"] },
+      },
+    },
+  ],
   webServer: [
     {
       // The `next` binary, as test:e2e's configuration explains.
