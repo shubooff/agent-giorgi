@@ -4,13 +4,13 @@
 // restart. The parser-backed checks arrive with the code each one guards: rules 12 and 13 came with
 // the schemas (B-3), read from comment-stripped text; rule 8 and rule 9's island list with the
 // board (U-2); rule 4 with the runtime (S-1); rules 1, 5 and 18, and rule 4's client-reachability
-// half, with S-2 (#116), which fixed the old runtime review's findings L1 and R2. Rules 3 and 17
-// come with the board's later tasks. There is no parser package: `oxc-parser` is not a dependency
-// and the installed TypeScript 7 has no compiler API a script can call, so S-2's checks read code
-// through scripts/source-scan.mjs, a lexer that blanks comments, literal text and regular
-// expressions and reads every import form (spec 00 section 4.1). Each check arrives with its
-// fixture under tests/fixtures/rules/<slug>/, and tests/unit/rules.test.ts proves each still
-// reports. Rule 24 is enforced by tests, not here.
+// half, with S-2 (#116), which fixed the old runtime review's findings L1 and R2; rule 17 with
+// #233, once W-3 had added the file it allows. Rule 3 comes with the board's later tasks. There is
+// no parser package: `oxc-parser` is not a dependency and the installed TypeScript 7 has no
+// compiler API a script can call, so S-2's checks read code through scripts/source-scan.mjs, a
+// lexer that blanks comments, literal text and regular expressions and reads every import form
+// (spec 00 section 4.1). Each check arrives with its fixture under tests/fixtures/rules/<slug>/,
+// and tests/unit/rules.test.ts proves each still reports. Rule 24 is enforced by tests, not here.
 //
 // What is here is what can be decided from file names, file text and the import graph:
 //   rule  1  no `as any`, `as unknown as`, `<any>` or `satisfies any` in TypeScript under src/;
@@ -55,6 +55,8 @@
 //            except ToolCallInputSchema in src/lib/schema/event.ts
 //   rule 15  no agent:// or eval:// literal under src/ outside src/lib/content/registry.ts
 //   rule 16  no loading.tsx under src/app/, no proxy.ts at the root
+//   rule 17  dangerouslySetInnerHTML (the word in code, a literal holding it, or its `__html`
+//            value) in src/components/shell/JsonLd.tsx alone
 //   rule 18  at module scope under src/lib/ and in route handler files, no `let` or `var` and no
 //            `const` holding an empty mutable collection unless typed read-only; the replay
 //            player's play count is exempt while no route handler reaches it; a file the source
@@ -1287,6 +1289,57 @@ const READONLY_TYPE = /^:\s*(?:readonly\b|Readonly\w*\b)/;
   }
 }
 
+// Rule 17 — `dangerouslySetInnerHTML` appears only in src/components/shell/JsonLd.tsx (spec 00
+// section 4, spec 05 section 4). Read through the source scanner over every code file under src/,
+// so a comment that names the attribute is not a use, and a string that holds it is:
+//
+// - the word `dangerouslySetInnerHTML` in code: the JSX attribute, an object key or shorthand in a
+//   props object that is spread onto an element or passed to createElement, a member read;
+// - a string or template literal whose text holds it: a quoted key, a computed key
+//   (`props["dangerouslySetInnerHTML"]`);
+// - the word `__html`, or a literal that is exactly `__html`: the value React reads from the
+//   attribute and from nothing else, so a name built from pieces (`"dangerously" + "SetInnerHTML"`)
+//   is still reported when its value is written out.
+//
+// What it does not catch: both names built from pieces, a component from a package that renders raw
+// HTML itself, and the DOM's own sinks (`innerHTML`, `outerHTML`, `insertAdjacentHTML`,
+// `document.write`), which the rule's wording does not name. The head script of spec 02 section 12
+// is a script's string child (src/components/shell/BootScript.tsx), not this attribute.
+const INNER_HTML_FILES = new Map([
+  [
+    "src/components/shell/JsonLd.tsx",
+    "JSON-LD, serialised with `<` escaped so content cannot close the element (spec 05 section 4)",
+  ],
+]);
+const INNER_HTML = /\b(?:dangerouslySetInnerHTML|__html)\b/g;
+{
+  for (const file of srcCode) {
+    const relative = rel(file);
+    if (INNER_HTML_FILES.has(relative)) continue;
+    const { text, masked } = source(file);
+    const found = new Map();
+    const add = (offset, name) => {
+      const line = lineAt(text, offset);
+      found.set(line, [...(found.get(line) ?? []), name]);
+    };
+    for (const match of masked.code.matchAll(INNER_HTML)) add(match.index, match[0]);
+    for (const literal of masked.literals) {
+      if (literal.value.includes("dangerouslySetInnerHTML")) {
+        add(literal.start, '"dangerouslySetInnerHTML"');
+      } else if (literal.value === "__html") {
+        add(literal.start, '"__html"');
+      }
+    }
+    for (const [line, names] of [...found].sort((a, b) => a[0] - b[0])) {
+      report(
+        file,
+        17,
+        `line ${line}: ${names.join(", ")}; dangerouslySetInnerHTML appears only in ${[...INNER_HTML_FILES.keys()].join(", ")}`,
+      );
+    }
+  }
+}
+
 // Rule 11 — every log entry names how it was verified.
 const METHODS = [
   "unit test",
@@ -1346,5 +1399,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 19 and 22 pass. The other parser-backed rules (3, 17) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
+  "check:rules: rules 1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19 and 22 pass. The other parser-backed rule (3) and its fixture arrive with the code it guards; rule 24 is enforced by tests — see the header of this file.",
 );
