@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { registry } from "@/lib/content/registry";
 import { currentRelease } from "@/lib/release";
@@ -10,7 +11,9 @@ import { RunStateLabel } from "./RunStateLabel";
 // the REPLAY badge are their islands (RunStateLabel, ReplayBadge, U-4), which render the rest state
 // on the server. The brand replays the boot (BootReplay, U-11). The version tag is the release the
 // page was built from (D-035, D-048): a link to that release, or `untagged`, which links nowhere
-// because there is no release to show. The badge is visible at every width (rule 4).
+// because there is no release to show. The badge is visible at every width (rule 4). The résumé
+// link is an `<a>` in the HTML, so it works without JavaScript; it is not prefetched, as the ask
+// box's link to `/resume` is not.
 export function TopBar(): ReactNode {
   const { identity, repository, links, ui } = registry.config;
   const source = links.find((link) => link.kind === "github") ?? links[0];
@@ -41,6 +44,10 @@ export function TopBar(): ReactNode {
         {identity.name} · {identity.role.toLowerCase()}
       </div>
       <span className="sp" />
+      {/* The plain résumé (spec 05 section 3, D-011). No board draws it; D-070 waives it. */}
+      <Link className="cvl type-mono-tool" data-part="resume" href="/resume" prefetch={false}>
+        {ui.top.resume}
+      </Link>
       <a
         className="src type-mono-tool"
         href={repository}

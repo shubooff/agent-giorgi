@@ -96,6 +96,7 @@ export const UiSchema = z.strictObject({
     badgeTitle: copy(80),
     versionTitle: copy(60), // the version tag's title: it links to the tag's release (D-035)
     untagged: copy(16), // the version tag and the boot's release line without a release tag (D-048)
+    resume: copy(24), // the link to the plain résumé page (spec 05 section 3, D-070)
   }),
   // The boot overlay's words (spec 02 section 12). Each line is a label and a value the page
   // computes from the config, the registry or the version module; these are the labels and the
@@ -250,6 +251,25 @@ export const UiSchema = z.strictObject({
       .min(1)
       .max(12),
     signature: copy(60), // after the name and the version on the last line
+  }),
+  // The plain résumé page's own words (spec 05 section 3, W-3): its title, the link back to the
+  // board, the section headings, the skills table's column heads and the words beside a field.
+  resume: z.strictObject({
+    title: copy(24),
+    back: copy(40),
+    links: copy(24),
+    about: copy(24),
+    principles: copy(24),
+    now: copy(24),
+    availability: copy(24),
+    roles: copy(24),
+    projects: copy(24),
+    skills: copy(24),
+    lab: copy(24),
+    columns: z.strictObject({ area: copy(16), skill: copy(16), level: copy(16) }),
+    proof: copy(16), // before the projects a role cites
+    present: copy(16), // a role's period that has not ended
+    sample: copy(16), // the tag on every sample item (D-016)
   }),
 });
 
