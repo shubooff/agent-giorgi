@@ -68,7 +68,7 @@ const result = streamText({
 })
 ```
 
-**The response** is newline-delimited JSON, one `AgentEvent` per line, `Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`. The handler builds a `ReadableStream` whose `start` writes the pre-model events, then **awaits** `runAdapter` and closes the controller in `finally`. The await is load-bearing: the adapter writes `eval-result` and `run-finish` after the model's `finish` part, and a producer that closed without waiting would drop them silently (old ruling R11; section 12 names the test that fails without it). A refused gate writes `run-finish` and closes without calling `streamText` at all.
+**The response** is newline-delimited JSON, one `AgentEvent` per line, `Content-Type: application/x-ndjson; charset=utf-8`, `Cache-Control: no-store`. Every response of the route, refusals included, also carries `X-Content-Type-Options: nosniff` (security L3 of the review of batch b-19). The handler builds a `ReadableStream` whose `start` writes the pre-model events, then **awaits** `runAdapter` and closes the controller in `finally`. The await is load-bearing: the adapter writes `eval-result` and `run-finish` after the model's `finish` part, and a producer that closed without waiting would drop them silently (old ruling R11; section 12 names the test that fails without it). A refused gate writes `run-finish` and closes without calling `streamText` at all.
 
 NDJSON rather than server-sent events: each line is one event, the client needs no event-name parsing, and the recorder writes a trace by collecting lines (section 9).
 

@@ -224,6 +224,34 @@ describe("POST /api/agent · the body is capped (security M3)", () => {
   });
 });
 
+// Security L3 of the review of batch b-19: every answer of the route, refusal or stream, says
+// `X-Content-Type-Options: nosniff`, so a browser never reads one as another type.
+describe("POST /api/agent · nosniff on every response (security L3)", () => {
+  it("sends it with live-off, each refusal and the stream", async () => {
+    const LOCAL = { "Content-Type": "application/json", Host: "localhost:3000" };
+    const responses: [string, Response][] = [];
+    responses.push(["stream", await probe(LOCAL)]);
+    responses.push(["bad-json", await probe(LOCAL, "{")]);
+    responses.push(["bad-request", await probe(LOCAL, '{"x":1}')]);
+    responses.push(["host", await probe({ ...LOCAL, Host: "evil.example" })]);
+    responses.push(["content-type", await probe({ ...LOCAL, "Content-Type": "text/plain" })]);
+    responses.push(["body", await probe(LOCAL, "x".repeat(BODY_MAX_BYTES + 1))]);
+    state.env.ANTHROPIC_API_KEY = undefined;
+    responses.push(["no key", await probe(LOCAL)]);
+    state.env.NODE_ENV = "production";
+    responses.push(["not local", await probe(LOCAL)]);
+    state.env.LIVE_AGENT = "off";
+    responses.push(["live-off", await probe(LOCAL)]);
+    expect(new Set(responses.map(([, response]) => response.status))).toEqual(
+      new Set([200, 400, 403, 413, 415, 503]),
+    );
+    for (const [name, response] of responses) {
+      expect(response.headers.get("X-Content-Type-Options"), name).toBe("nosniff");
+      await response.text();
+    }
+  });
+});
+
 describe("POST /api/agent", () => {
   it("answers live-off with LIVE_AGENT off, before reading the body", async () => {
     state.env.LIVE_AGENT = "off";

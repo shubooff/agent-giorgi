@@ -23,12 +23,14 @@ import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/s
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const NO_STORE = { "Cache-Control": "no-store" } as const;
+// On every response of the route, refusal or stream: never cached, and never sniffed as another
+// type than the one it says (security L3 of the review of batch b-19).
+const COMMON = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
 
 function refuse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(AgentRefusalSchema.parse(body)), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE },
+    headers: { "Content-Type": "application/json; charset=utf-8", ...COMMON },
   });
 }
 
@@ -172,6 +174,6 @@ export async function POST(request: Request): Promise<Response> {
   });
 
   return new Response(stream, {
-    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE },
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...COMMON },
   });
 }
