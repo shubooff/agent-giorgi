@@ -62,13 +62,20 @@ function result(outcome: DispatchOutcome, state: ContactResponse["state"], messa
   return { outcome, response: ContactResponseSchema.parse({ state, message }) };
 }
 
+// A key the answer and the log line may name (security L1 of the review of batch b-20). An unknown
+// key is the visitor's text: one holding a line break forged a log line. Anything else is `body`.
+const FIELD_NAME = /^[A-Za-z0-9_]{1,40}$/;
+
 /** The field a failed parse names: the path of its first issue, or the first unknown key. */
 export function fieldOf(error: z.ZodError): string {
   const issue = error.issues[0];
   if (issue === undefined) return "body";
-  if (issue.path.length > 0) return issue.path.join(".").slice(0, 40);
   const keys = "keys" in issue ? issue.keys : [];
-  return (keys[0] ?? "body").slice(0, 40);
+  const segments = issue.path.length > 0 ? issue.path.map(String) : keys.slice(0, 1);
+  if (segments.length === 0 || !segments.every((segment) => FIELD_NAME.test(segment))) {
+    return "body";
+  }
+  return segments.join(".").slice(0, 40);
 }
 
 // The recipient and the key, or why there is none. `CONTACT_TO` is validated as an address where

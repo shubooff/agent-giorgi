@@ -341,6 +341,28 @@ describe("dispatchContact · an invalid request", () => {
     expect(provider.calls).toEqual([]);
   });
 
+  // Security L1 of batch b-20's review: an unknown key is named in the answer and the log line, and
+  // a key holding a line break forged a log line. Only a plain identifier is named.
+  it("names an unknown key only when it is a plain identifier, otherwise `body`", async () => {
+    const dispatch = await load();
+    const forged = "x\n[contact] req-9 sent 1ms";
+    for (const [key, field] of [
+      [forged, "body"],
+      ["x\ry", "body"],
+      ["déjà", "body"],
+      ["a".repeat(41), "body"],
+      ["has space", "body"],
+      ["extra_field1", "extra_field1"],
+    ] as const) {
+      const result = await dispatch({ ...REQUEST, [key]: "x" });
+      expect(result.response.message, JSON.stringify(key)).toBe(
+        `The ${field} field is not valid. Nothing was sent.`,
+      );
+    }
+    expect(logged.join("\n")).not.toContain("req-9");
+    expect(logged.every((line) => !line.includes("\r"))).toBe(true);
+  });
+
   it("answers within the response schema every time", async () => {
     const dispatch = await load();
     const result = await dispatch({ ...REQUEST, message: "x".repeat(5000) });
