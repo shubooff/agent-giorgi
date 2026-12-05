@@ -94,8 +94,9 @@ export const SUITE_BOUNDS: Bounds = { open: OPEN_MS, page: PAGE_WORK_MS, close: 
  * Opens a context within `bounds.open`, runs `work` in it within `bounds.page` and closes it
  * within `bounds.close`, each step named in its failure and each cut to the time left before
  * `bounds.deadline`, so a stalled open, page or close fails the test inside its timeout, before
- * Playwright's own timeout fires. The context is closed whether or not the work settled; when both
- * fail, the work's failure is the one reported. A close that never settles leaves the context
+ * Playwright's own timeout fires. The context is closed whether or not the work settled, and a
+ * context that opens after its bound fired is closed when it opens; when the work and the close
+ * both fail, the work's failure is the one reported. A close that never settles leaves the context
  * open: the test fails, Playwright replaces the worker, and its browser goes with it.
  */
 export async function inContext<C extends Closable, T>(
@@ -108,7 +109,16 @@ export async function inContext<C extends Closable, T>(
     const bound = capped(ms, bounds.deadline, performance.now());
     return within(promise, bound, name, undefined, bound < ms);
   };
-  const context = await step(open(), bounds.open, `${label}: browser.newContext`);
+  const opening = open();
+  let context: C;
+  try {
+    context = await step(opening, bounds.open, `${label}: browser.newContext`);
+  } catch (error) {
+    // The bound fired first, or the open failed: a context that opens later is closed at once,
+    // and whatever that open or close settles to is ignored.
+    opening.then((late) => late.close()).catch(() => {});
+    throw error;
+  }
   let outcome: { ok: true; value: T } | { ok: false; error: unknown };
   try {
     outcome = { ok: true, value: await step(work(context), bounds.page, label) };

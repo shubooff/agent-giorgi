@@ -155,6 +155,66 @@ describe("inContext", () => {
   });
 });
 
+describe("inContext with a context that opens late", () => {
+  const bounds = { open: 30, page: 1_000, close: 1_000 };
+  const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("closes a context that opens after its bound fired, and does not run the work", async () => {
+    const calls = { close: 0, work: 0 };
+    const context = {
+      close: () => {
+        calls.close += 1;
+        return Promise.resolve();
+      },
+    };
+    const { error } = await timed(
+      inContext(
+        () => later(80).then(() => context),
+        "axe",
+        async () => {
+          calls.work += 1;
+        },
+        bounds,
+      ),
+    );
+    expect(String(error)).toContain("axe: browser.newContext: did not settle within 30 ms");
+    expect(calls.close).toBe(0);
+    await later(150);
+    expect(calls.close).toBe(1);
+    expect(calls.work).toBe(0);
+  });
+
+  it("swallows the late context's close failure and an open that fails after its bound", async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", record);
+    try {
+      const closing = timed(
+        inContext(
+          () => later(60).then(() => ({ close: () => Promise.reject(new Error("closed")) })),
+          "board",
+          async () => 1,
+          bounds,
+        ),
+      );
+      const failing = timed(
+        inContext(
+          () => later(60).then(() => Promise.reject(new Error("no browser"))),
+          "page",
+          async () => 1,
+          bounds,
+        ),
+      );
+      expect(String((await closing).error)).toContain("board: browser.newContext");
+      expect(String((await failing).error)).toContain("page: browser.newContext");
+      await later(150);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
+});
+
 describe("capped", () => {
   it("keeps a step's own bound when the test has time for it, or no deadline", () => {
     expect(capped(40_000, 1_000 + 60_000, 1_000)).toBe(40_000);
