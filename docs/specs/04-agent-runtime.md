@@ -74,7 +74,7 @@ NDJSON rather than server-sent events: each line is one event, the client needs 
 
 **Cancel.** `request.signal` goes to `streamText`; a closed tab aborts the model call. The `abort` part emits nothing.
 
-**Errors.** Anything thrown becomes one `run-error` with a message safe to show: a 429 from the provider is "rate-limited", a 5xx "the provider is having trouble", a 401 "the model key is not accepted", anything else "the live run failed before it finished". The provider's own text is logged and never streamed (it can carry a request id or a fragment of the prompt).
+**Errors.** Anything thrown becomes one `run-error` with a message safe to show: a 429 from the provider is "rate-limited", a 5xx "the provider is having trouble", a 401 "the model key is not accepted", anything else "the live run failed before it finished". The provider's own text is never streamed and never logged (it can carry a request id or a fragment of the prompt): an error object is never logged, only what `describeError()` in `src/lib/agent/log.ts` reads off it, its name, its HTTP status (from `lastError` after a retry) and the provider's request id, beside this project's own note (security L2 and correctness 2 of the review of batch b-19). An `APICallError` carries the system prompt and the visitor's question in `requestBodyValues`.
 
 ## 3. S-1 · The adapter
 
