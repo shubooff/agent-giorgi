@@ -13,13 +13,7 @@ import {
   outcomeEvent,
   pendingApproval,
 } from "@/lib/contact/approval";
-import {
-  CONTACT_PATH,
-  type ContactOutcome,
-  postContact,
-  sendTo,
-  TEST_CONTACT_TARGET,
-} from "@/lib/contact/endpoint";
+import { CONTACT_PATH, type ContactOutcome, postContact, sendTo } from "@/lib/contact/endpoint";
 import { reduceAll } from "@/lib/run/reducer";
 import { createRunStore } from "@/lib/run/run-store";
 import { answerPane, draftView, runStateLabel } from "@/lib/run/selectors";
@@ -391,28 +385,19 @@ describe("postContact", () => {
     }
   });
 
-  it("the card's send path posts to an endpoint it is given, whatever the page's URL (review of b-12, finding 2)", async () => {
-    for (const search of ["", "?state=answer", "?contact=endpoint"]) {
-      const send = answering(200, { state: "sent", message: "Sent." });
-      const post = sendTo(CONTACT_PATH, { words, search: () => search, fetch: send });
-      expect(await post(request), search).toEqual({ sent: true, message: "Sent." });
-      expect(send, search).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
-    }
-  });
-
-  it("the flagged build's test target posts only under ?contact=endpoint, and null is the mock", async () => {
-    for (const [target, search, posts] of [
-      [TEST_CONTACT_TARGET, "", false],
-      [TEST_CONTACT_TARGET, "?state=answer", false],
-      [TEST_CONTACT_TARGET, "?contact=endpoint", true],
-      [null, "?contact=endpoint", false],
-    ] as const) {
-      const send = answering(200, { state: "sent", message: "Sent." });
-      const outcome = await sendTo(target, { words, search: () => search, fetch: send })(request);
-      expect(vi.mocked(send).mock.calls.length, search).toBe(posts ? 1 : 0);
-      if (posts) expect(send).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
-      else expect(outcome).toEqual({ sent: false, message: words.mock });
-    }
+  it("the card's send path posts to the path it is given, and null is the mock (D-066)", async () => {
+    const send = answering(200, { state: "sent", message: "Sent." });
+    expect(await sendTo(CONTACT_PATH, { words, fetch: send })(request)).toEqual({
+      sent: true,
+      message: "Sent.",
+    });
+    expect(send).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
+    const unused = answering(200, { state: "sent", message: "Sent." });
+    expect(await sendTo(null, { words, fetch: unused })(request)).toEqual({
+      sent: false,
+      message: words.mock,
+    });
+    expect(unused).not.toHaveBeenCalled();
   });
 
   it("names the status when the answer cannot be read, and the error when the network fails", async () => {

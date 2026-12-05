@@ -1022,6 +1022,11 @@ const URL_ALLOWED = new Map([
   ["src/lib/agent/provider.ts", new Set(["https://api.anthropic.com/v1"])],
   // The loopback origins a live request may come from (`http://${host}`), compared, never fetched.
   ["src/lib/agent/request-guard.ts", new Set(["http://", "https://"])],
+  // The origins a contact request may come from (`https://${host}`), compared, never fetched (D-066).
+  ["src/lib/agent/contact-guard.ts", new Set(["http://", "https://"])],
+  // The mail provider's base URL, pinned in the one sender so the environment cannot redirect the
+  // key (`RESEND_BASE_URL`, D-066); the Resend client sends to it, not a fetch here.
+  ["src/lib/agent/dispatch.ts", new Set(["https://api.resend.com"])],
 ]);
 const FETCH_VALUE_ALLOWED = new Set(["src/lib/contact/endpoint.ts"]);
 const GLOBAL_NAMES = new Set(["globalThis", "global", "window", "self"]);
