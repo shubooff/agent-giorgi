@@ -15,8 +15,8 @@ import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/s
 // The response is newline-delimited JSON, one `AgentEvent` per line and nothing else.
 //
 // Nothing reachable from this file imports a mail sender: `draft_contact` returns a draft, the
-// adapter raises `approval-request`, and only POST /api/contact sends (D-018, rule 5). S-2 adds the
-// module-graph test that proves it (finding R2).
+// adapter raises `approval-request`, and only POST /api/contact sends (D-018, rule 5).
+// tests/unit/agent-module-graph.test.ts walks this file's module graph and proves it (finding R2).
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
