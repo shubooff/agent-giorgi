@@ -231,10 +231,14 @@ export function liveHost(source: LiveHostSource): LiveHost {
   if (store === "half-set") return { kind: "off", reason: "store-half-set" };
   if (store === "not-https") return { kind: "off", reason: "store-not-https" };
   if (isLocalDevelopment(source)) {
+    // A store locally only with a budget (review of batch b-24, finding 5): the store's variables
+    // copied from production name production's counters, and without a budget a local run would
+    // add to that day's tokens without ever being stopped by them. Without one, memory.
+    const budget = source.LIVE_DAILY_TOKEN_BUDGET ?? null;
     return {
       kind: "local",
-      store: store === "missing" ? null : store,
-      dailyTokenBudget: source.LIVE_DAILY_TOKEN_BUDGET ?? null,
+      store: store === "missing" || budget === null ? null : store,
+      dailyTokenBudget: budget,
     };
   }
   const production =

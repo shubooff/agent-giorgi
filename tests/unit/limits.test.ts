@@ -321,6 +321,12 @@ describe("liveHost · the deployed guard is lifted only with the store and the b
     ).toEqual({ kind: "local", store: { url: STORE_URL, token: "t" }, dailyTokenBudget: 5 });
   });
 
+  it("never uses a store locally without a budget: production's key would be spent uncapped (review of b-24, 5)", () => {
+    expect(
+      liveHost(guardEnv({ ...LOCAL, KV_REST_API_URL: STORE_URL, KV_REST_API_TOKEN: "t" })),
+    ).toEqual({ kind: "local", store: null, dailyTokenBudget: null });
+  });
+
   it("refuses half a store locally too, rather than falling back to memory", () => {
     expect(liveHost(guardEnv({ ...LOCAL, KV_REST_API_URL: STORE_URL }))).toEqual({
       kind: "off",
@@ -474,6 +480,14 @@ describe("POST /api/agent · the shared limits (spec 06 section 5)", () => {
     expect((await refusal(await POST(localRequest()))).error).toBe("resting");
     expect(state.modelCalls).toBe(1);
     expect(state.redisOptions).toEqual([]);
+  });
+
+  it("runs locally on the in-memory store, never the shared one, when the store is set without a budget", async () => {
+    setEnv({ ...LOCAL, KV_REST_API_URL: STORE_URL, KV_REST_API_TOKEN: "dummy-store-token" });
+    const POST = await freshRoute();
+    expect((await events(await POST(localRequest()))).at(-1)?.type).toBe("run-finish");
+    expect(state.redisOptions).toEqual([]);
+    expect(state.ops).toEqual([]);
   });
 
   it("answers 429 rate-limited with Retry-After past the per-IP limit, gate-refused runs included", async () => {
