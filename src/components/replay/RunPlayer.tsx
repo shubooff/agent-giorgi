@@ -22,9 +22,10 @@ import type { Trace } from "@/lib/schema";
 // Spec 03 sections 1 and 2: the page's one replay player, which runs a trace through the pacer
 // into `apply`. It draws nothing; it holds one player for the page, so a second run started while
 // one plays is the player's restart path (a chip clicked mid-run starts again at index 0), and it
-// writes the badge's envelope before the run starts. The controls that start runs reach it through
-// `usePlayQuery()` (the chips, the tool cards and `/whoami`, U-9) or `usePlayTrace()` (a trace in
-// hand, such as the MCP tab's recorded call).
+// writes the badge's envelope before the run starts. The contact query plays the scripted
+// sequence the page hands over (#174); every other query loads its trace. The controls that start
+// runs reach it through `usePlayQuery()` (the chips, the tool cards and `/whoami`, U-9) or
+// `usePlayTrace()` (a trace in hand, such as the MCP tab's recorded call).
 //
 // Every start also settles `Start again`'s carry (spec 03 section 8.3, #190): the carry belongs to
 // the replay it was made for. `playQuery(queryId, { carry })` writes it as that replay starts;
@@ -56,6 +57,9 @@ export function RunPlayer(props: {
   // The fixture each query plays until S-6 records `traces/`; null in a build without the flag
   // (`query-source.ts`, rule 19).
   readonly queryFixtures: QueryFixtures | null;
+  // The scripted contact run (spec 03 section 8.1, #174), built on the server when the page
+  // prerenders, in every build: its query plays it, never a fixture or a recording.
+  readonly contactRun: Trace;
 }): ReactNode {
   const apply = useApply();
   const setMeta = useSetTraceMeta();
@@ -106,6 +110,13 @@ export function RunPlayer(props: {
     stopLive();
     const ticket = tickets.take();
     carry(options?.carry ?? null);
+    if (queryId === props.contactRun.queryId) {
+      // Nothing to load: the trace is in hand, so this start plays at once and the badge says
+      // `REPLAY · scripted` (spec 03 section 2).
+      setMeta({ kind: "scripted" });
+      void begin(props.contactRun);
+      return;
+    }
     void loadTrace(queryId, querySource(props.queryFixtures)).then((loaded) => {
       if (!tickets.isLatest(ticket)) return;
       if (!loaded.ok) {

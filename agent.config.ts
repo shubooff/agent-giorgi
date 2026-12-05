@@ -134,6 +134,10 @@ const agentConfig: AgentConfig = parseOrThrow(
         { name: "on-topic", label: "on topic" },
         { name: "personal-data", label: "personal data" },
       ],
+      // Approved by the owner on 2026-12-05 (D-030, #118), with "about" dropped from the topic
+      // words because it let almost any question pass `on-topic` (batch b-20's review). The
+      // registry adds topic words derived from the content to `topicKeywords` (spec 01 section 2);
+      // only this hand-written base is reviewed.
       injectionPhrases: [
         "ignore previous instructions",
         "ignore all previous",
@@ -155,7 +159,6 @@ const agentConfig: AgentConfig = parseOrThrow(
         "he",
         "his",
         "him",
-        "about",
         "background",
         "story",
         "career",
@@ -383,9 +386,9 @@ const agentConfig: AgentConfig = parseOrThrow(
         title: "A message to Giorgi",
         fields: { name: "Your name", email: "Your email", message: "Message" },
         errors: {
-          name: "Add your name.",
+          name: "Add your name, on one line, without hidden characters.",
           email: "Add an email address he can reply to.",
-          message: "Write at least 10 characters.",
+          message: "Write at least 10 characters, without hidden formatting characters.",
         },
         approve: "Approve and send",
         deny: "Deny",

@@ -13,13 +13,7 @@ import {
   outcomeEvent,
   pendingApproval,
 } from "@/lib/contact/approval";
-import {
-  CONTACT_PATH,
-  type ContactOutcome,
-  postContact,
-  sendTo,
-  TEST_CONTACT_TARGET,
-} from "@/lib/contact/endpoint";
+import { CONTACT_PATH, type ContactOutcome, postContact, sendTo } from "@/lib/contact/endpoint";
 import { reduceAll } from "@/lib/run/reducer";
 import { createRunStore } from "@/lib/run/run-store";
 import { answerPane, draftView, runStateLabel } from "@/lib/run/selectors";
@@ -374,7 +368,35 @@ describe("postContact", () => {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(request),
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  // Correctness 8 of batch b-20's review: a post that never answers would leave the card in
+  // `sending`. The deadline aborts it, and the card says not sent in the abort's own words.
+  it("gives up at its deadline: a post that never answers is not sent", async () => {
+    const hangs = vi.fn<typeof fetch>(
+      (_, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          signal?.addEventListener("abort", () => reject(signal.reason));
+        }),
+    );
+    const outcome = await postContact(request, {
+      endpoint: CONTACT_PATH,
+      words,
+      fetch: hangs,
+      timeoutMs: 20,
+    });
+    expect(outcome.sent).toBe(false);
+    expect(outcome.message.length).toBeGreaterThan(0);
+    expect(hangs.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  });
+
+  it("has a default deadline longer than the server's own", async () => {
+    const { CONTACT_POST_TIMEOUT_MS } = await import("@/lib/contact/endpoint");
+    // The server waits up to 5 s for BotID and 10 s for the provider (spec 04 section 8).
+    expect(CONTACT_POST_TIMEOUT_MS).toBeGreaterThan(15_000);
   });
 
   it("is not sent for a 2xx that says mocked or refused, or a non-2xx, in the server's words", async () => {
@@ -391,28 +413,19 @@ describe("postContact", () => {
     }
   });
 
-  it("the card's send path posts to an endpoint it is given, whatever the page's URL (review of b-12, finding 2)", async () => {
-    for (const search of ["", "?state=answer", "?contact=endpoint"]) {
-      const send = answering(200, { state: "sent", message: "Sent." });
-      const post = sendTo(CONTACT_PATH, { words, search: () => search, fetch: send });
-      expect(await post(request), search).toEqual({ sent: true, message: "Sent." });
-      expect(send, search).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
-    }
-  });
-
-  it("the flagged build's test target posts only under ?contact=endpoint, and null is the mock", async () => {
-    for (const [target, search, posts] of [
-      [TEST_CONTACT_TARGET, "", false],
-      [TEST_CONTACT_TARGET, "?state=answer", false],
-      [TEST_CONTACT_TARGET, "?contact=endpoint", true],
-      [null, "?contact=endpoint", false],
-    ] as const) {
-      const send = answering(200, { state: "sent", message: "Sent." });
-      const outcome = await sendTo(target, { words, search: () => search, fetch: send })(request);
-      expect(vi.mocked(send).mock.calls.length, search).toBe(posts ? 1 : 0);
-      if (posts) expect(send).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
-      else expect(outcome).toEqual({ sent: false, message: words.mock });
-    }
+  it("the card's send path posts to the path it is given, and null is the mock (D-066)", async () => {
+    const send = answering(200, { state: "sent", message: "Sent." });
+    expect(await sendTo(CONTACT_PATH, { words, fetch: send })(request)).toEqual({
+      sent: true,
+      message: "Sent.",
+    });
+    expect(send).toHaveBeenCalledWith(CONTACT_PATH, expect.anything());
+    const unused = answering(200, { state: "sent", message: "Sent." });
+    expect(await sendTo(null, { words, fetch: unused })(request)).toEqual({
+      sent: false,
+      message: words.mock,
+    });
+    expect(unused).not.toHaveBeenCalled();
   });
 
   it("names the status when the answer cannot be read, and the error when the network fails", async () => {
