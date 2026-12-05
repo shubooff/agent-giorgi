@@ -9,7 +9,8 @@
 // enforced region whose axe run waits for an issue (`axeExpectedFail`, D-059), and the waiver check
 // of section 4.3. An axe run takes the decoration drawn over the regions' text out of axe's view
 // first, and an `incomplete` colour-contrast result fails it like a violation (D-063). Checks 5.2
-// and 5.3 are not built (#151's pull request says why).
+// and 5.3 are not built (#151's pull request says why). Each side's page work and each context
+// close run inside their own named bounds (`tests/design/bound.ts`, section 5.7, #195).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser } from "@playwright/test";
 import { boards, type Board, type Region } from "../../design/manifest.ts";
@@ -32,6 +33,7 @@ import {
   type Origins,
   type RegionReport,
 } from "./board.ts";
+import { inContext } from "./bound.ts";
 
 const onlyBoards = (process.env.DESIGN_BOARD ?? "").split(",").filter(Boolean);
 const onlyRegion = process.env.DESIGN_REGION ?? "";
@@ -77,34 +79,36 @@ async function runAxe(
   regions: readonly Region[],
 ): Promise<AxeOutcome> {
   if (regions.length === 0) return { failures: [], absorbed: new Map(), summary: "" };
-  const context = await browser.newContext({ viewport: board.viewport, colorScheme: "dark" });
-  try {
-    const page = await context.newPage();
-    await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
-    await settle(page);
-    const hiding = AXE_OUT_OF_VIEW.map((n) => n.selector);
-    const problems = await page.evaluate(outOfViewProblems, hiding);
-    await page.addStyleTag({ content: outOfViewStyle() });
-    let builder = new AxeBuilder({ page });
-    for (const r of regions) builder = builder.include(r.pageSelector);
-    const result = await builder.analyze();
-    const targets = result.incomplete
-      .filter((rule) => rule.id === CONTRAST_RULE)
-      .flatMap((rule) => rule.nodes.map(axeTarget))
-      .filter((t): t is string => t !== null);
-    const described = await page.evaluate(describeAxeNodes, {
-      targets,
-      // Every region of the board, whatever is selected: a cover may be one not compared here.
-      regions: board.regions.map((r) => ({ name: r.region, selector: r.pageSelector })),
-      waivers: contrastWaivers(board, regions).map(({ waiver }) => waiver.match?.selector ?? ""),
-    });
-    const info = new Map(targets.map((t, i) => [t, described[i] ?? noInfo]));
-    const outcome = axeFindings(board, regions, result, info);
-    outcome.failures.unshift(...problems.map((p) => `${board.id} · axe  out of view: ${p}`));
-    return outcome;
-  } finally {
-    await context.close();
-  }
+  // The page work and the context close are bounded and named (#195, spec 08 section 5.7).
+  return inContext(
+    () => browser.newContext({ viewport: board.viewport, colorScheme: "dark" }),
+    `${board.id} · axe over ${regions.map((r) => r.region).join(", ")}`,
+    async (context) => {
+      const page = await context.newPage();
+      await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
+      await settle(page);
+      const hiding = AXE_OUT_OF_VIEW.map((n) => n.selector);
+      const problems = await page.evaluate(outOfViewProblems, hiding);
+      await page.addStyleTag({ content: outOfViewStyle() });
+      let builder = new AxeBuilder({ page });
+      for (const r of regions) builder = builder.include(r.pageSelector);
+      const result = await builder.analyze();
+      const targets = result.incomplete
+        .filter((rule) => rule.id === CONTRAST_RULE)
+        .flatMap((rule) => rule.nodes.map(axeTarget))
+        .filter((t): t is string => t !== null);
+      const described = await page.evaluate(describeAxeNodes, {
+        targets,
+        // Every region of the board, whatever is selected: a cover may be one not compared here.
+        regions: board.regions.map((r) => ({ name: r.region, selector: r.pageSelector })),
+        waivers: contrastWaivers(board, regions).map(({ waiver }) => waiver.match?.selector ?? ""),
+      });
+      const info = new Map(targets.map((t, i) => [t, described[i] ?? noInfo]));
+      const outcome = axeFindings(board, regions, result, info);
+      outcome.failures.unshift(...problems.map((p) => `${board.id} · axe  out of view: ${p}`));
+      return outcome;
+    },
+  );
 }
 
 const noInfo = { region: null, waivers: [], coveredBy: null };
