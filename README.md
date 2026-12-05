@@ -73,6 +73,8 @@ corepack pnpm build
 
 `check` is lint, format check, typecheck and the unit tests, in that order; `check:rules` is the project's rules script; `build` writes the version module and runs `next build`. The browser and design suites (`test:e2e`, `test:design`) and the rest of the eighteen scripts are described in [spec 00 §2](docs/specs/00-conventions.md) and in [`AGENTS.md`](AGENTS.md) under "Commands". CI runs the checks a pull request needs ([spec 10](docs/specs/10-workflow.md)).
 
+`node scripts/perf-budget.mjs --build` checks the performance budgets of [spec 09 §9](docs/specs/09-quality-and-testing.md) on an unflagged local build (the JavaScript `/` loads); `--url <deployment>` or `--serve` adds Lighthouse's lab mobile LCP and CLS. It is not a package script and not in CI yet; a pull request that adds client code runs it.
+
 ## Where things are
 
 | Path | What it holds |
