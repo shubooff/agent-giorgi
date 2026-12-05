@@ -1,0 +1,78 @@
+# Giorgi Shubitidze
+
+> Solutions architect. Designs systems around their seams, has led e-commerce teams, and builds AI agents whose answers show their sources. (SAMPLE)
+
+Role: Solutions architect (SAMPLE)
+Location: Europe · remote (SAMPLE)
+
+Items marked (SAMPLE) are sample content, not yet Giorgi Shubitidze's own.
+
+## Links
+
+- [GitHub](https://github.com/shubooff)
+- [Source of this site](https://github.com/shubooff/agent-giorgi)
+
+## About
+
+Giorgi began as a developer, went on to lead the team behind a large e-commerce platform, and works today as a solutions architect. He designs systems around their seams and builds AI whose answers have to show their sources. (SAMPLE)
+
+Principles:
+
+- [principle-contract] Agree on the contract before anyone writes the code. (SAMPLE)
+- [principle-small] Ship the smallest thing that proves the idea. (SAMPLE)
+- [principle-sources] If an answer cannot show its sources, it is not done. (SAMPLE)
+
+Now: Building this site · learning .NET Aspire (SAMPLE)
+
+Availability: Open to senior architecture and lead roles · remote · EU time zones (SAMPLE)
+
+## Skills
+
+- [skill-ai-systems] AI systems: Claude and tool use (strong), Evals (working), Agent UX (strong) · proof: project-harness (SAMPLE)
+- [skill-architecture] Architecture: System design (expert), Service contracts (expert), Migrations (strong) · proof: project-migration, project-checkout (SAMPLE)
+- [skill-backend] Backend: .NET / C# (expert), Node.js (strong), PostgreSQL (strong), Redis (working) · proof: project-checkout (SAMPLE)
+- [skill-frontend] Frontend: Next.js / React (strong), TypeScript (expert) · proof: project-checkout (SAMPLE)
+- [skill-platform] Platform: Docker (strong), Vercel (strong), .NET Aspire (learning) · proof: project-migration (SAMPLE)
+
+## Projects
+
+### [project-harness] Scored agent harness (SAMPLE)
+
+- Where: Internal tooling · AI
+- Role: Architect and builder
+- Year: 2025
+- Summary: An agent whose answers are checked before anyone sees them, and whose every write waits for a human.
+- Figures: 4 checks per answer, 1 human gate
+
+### [project-migration] Platform migration (SAMPLE)
+
+- Where: B2B marketplace · enterprise
+- Role: Solutions architect
+- Year: 2024
+- Summary: He moved a monolith to services one seam at a time, with a contract agreed for every seam before it was cut.
+- Figures: 14 services, 0 big-bang cutovers
+
+### [project-checkout] Checkout rebuild (SAMPLE)
+
+- Where: European retailer · e-commerce
+- Role: Tech lead
+- Year: 2022
+- Summary: Checkout kept failing on sale days. He rebuilt order placement so that a retry can never charge a customer twice.
+- Figures: 10× peak load, 0 double orders
+
+## Roles
+
+- [role-ai-engineer] AI engineer · 2025–now · agents, tool use, evals · proof: project-harness (SAMPLE)
+- [role-solutions-architect] Solutions architect · 2024–now · enterprise platforms · proof: project-migration (SAMPLE)
+- [role-tech-lead] Tech lead · 2021–2024 · e-commerce, teams of 4–8 · proof: project-checkout (SAMPLE)
+- [role-full-stack] Senior full-stack developer · 2016–2021 · .NET and React products · proof: project-checkout (SAMPLE)
+
+## Lab
+
+Nothing yet.
+
+## Machine access
+
+- MCP server: not served by this build (/api/mcp).
+- Résumé, plain HTML: /resume
+- This content as Markdown: request / with `Accept: text/markdown`
