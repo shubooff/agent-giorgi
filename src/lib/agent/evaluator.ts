@@ -140,9 +140,10 @@ function groundingCheck(input: EvaluatorInput): EvalCheck {
 // At least one read tool returned an output that parses, or `draft_contact` returned a draft that
 // parses, which is exactly when the adapter raises `approval-request` (D-018). A contact run has no
 // retrieval of its own, and calling it ungrounded would misreport a run that did what it was asked.
+// A call the SDK refused never reached the ledger; the adapter counts it in `refused`.
 function toolUseCheck(input: EvaluatorInput): EvalCheck {
   let results = 0;
-  let errors = 0;
+  let errors = input.refused;
   let draft = false;
   for (const entry of input.ledger) {
     if (!entry.ok) {

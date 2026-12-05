@@ -195,6 +195,7 @@ evaluate(input: {
   ledger: RunLedgerSnapshot                    // every call: tool, input, output or error, duration
   steps:  readonly { finishReason: FinishReason; outputTokens: number | null }[]   // one per step-finish
   final:  FinishReason                         // the finish part's reason
+  refused: number                              // tool-errors with no ledger entry: the SDK refused the input
   limits: { maxSteps: number; maxOutputTokens: number }   // from the config, not the call site
 }): { checks: EvalCheck[]; verdict: Verdict }
 ```
@@ -212,7 +213,7 @@ evaluate(input: {
 |---|---|---|
 | `schema` | `2 outputs and 3 cards re-parsed` | `2 outputs and 1 card checked; get_skills output c2 failed at itemCount`, or `… card c1-0 failed at sourceIds.0`: the first failure, outputs before cards |
 | `grounding` | `cited role-tech-lead, project-checkout; all returned`, or `nothing cited and no tool returned ids` | `cited role-tech-lead, project-migration; not returned: project-migration`, or `4 ids returned and none cited` |
-| `tool-use` | `4 tool results`, with `· 1 tool error` when a call failed or its output did not parse, and `· a draft awaits a person` beside a validated draft; a contact run alone reads `a draft awaits a person` | `0 tool results and no draft`, with the errors counted |
+| `tool-use` | `4 tool results`, with `· 1 tool error` when a call failed, its output did not parse, or the SDK refused its input before the tool ran (the adapter's `refused` count: such a call never reaches the ledger), and `· a draft awaits a person` beside a validated draft; a contact run alone reads `a draft awaits a person` | `0 tool results and no draft`, with the errors counted |
 | `completion` | `final reason stop · 3 / 4 steps · largest step 96 / 1200 tokens`, with `· 1 count missing` for a `null` count, or `no step reported its output tokens` | the same words; the pass flag says it failed |
 
 A citation is `[id]` where the id is a content id: one of the five kinds' prefixes (`principle-`, `skill-`, `project-`, `role-`, `lab-`), then the id's own characters, at most 64 in all, and not followed by `(`. So a bracketed word the content could not hold as an id, a checkbox such as `[x]`, and a markdown link's text such as `[project-a](…)` are not read as one (correctness 4 of the review of batch b-19). Returned ids are read from the ledger's outputs with `resultFacts`, the reader that fills `tool-result.sourceIds`, so the ids a check compares against are the ids the board lit; an output that fails its schema returned nothing, as the adapter shows it as a `tool-error`.

@@ -51,6 +51,7 @@ function input(overrides: Partial<EvaluatorInput> = {}): EvaluatorInput {
     ledger: [ROLES],
     steps: [step("tool-calls", 74), step("stop", 120)],
     final: "stop",
+    refused: 0,
     limits: LIMITS,
     ...overrides,
   };
@@ -239,6 +240,17 @@ describe("evaluate · tool-use", () => {
     const result = evaluate(input({ ledger: [failed], cards: [], text: "" }));
     expect(result.verdict).toBe("ungrounded");
     expect(named(result.checks, "tool-use").detail).toBe(
+      "0 tool results and no draft · 1 tool error",
+    );
+  });
+
+  it("counts the calls the SDK refused, which the ledger never saw (correctness 6)", () => {
+    expect(named(evaluate(input({ refused: 2 })).checks, "tool-use").detail).toBe(
+      "1 tool result · 2 tool errors",
+    );
+    const none = evaluate(input({ ledger: [], cards: [], text: "", refused: 1 }));
+    expect(none.verdict).toBe("ungrounded");
+    expect(named(none.checks, "tool-use").detail).toBe(
       "0 tool results and no draft · 1 tool error",
     );
   });

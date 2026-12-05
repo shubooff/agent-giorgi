@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { evaluate } from "../../src/lib/agent/evaluator";
 import { createRunLedger, type RunLedger } from "../../src/lib/agent/ledger";
-import type { EvaluateInput } from "../../src/lib/agent/live-adapter";
+import { type EvaluateInput, INPUT_REFUSED } from "../../src/lib/agent/live-adapter";
 import { resultFacts } from "../../src/lib/agent/results";
 import {
   draftContact,
@@ -77,6 +77,7 @@ async function seamInput(events: readonly AgentEvent[]): Promise<EvaluateInput> 
   const cards: AnswerCard[] = [];
   const steps: { finishReason: FinishReason; outputTokens: number | null }[] = [];
   let text = "";
+  let refused = 0;
   let final: FinishReason | null = null;
 
   for (const event of events) {
@@ -100,7 +101,10 @@ async function seamInput(events: readonly AgentEvent[]): Promise<EvaluateInput> 
       case "tool-error": {
         const call = calls.get(event.callId);
         if (call === undefined) throw new Error(`${event.callId} has no call`);
-        if (event.message === OUTPUT_MISMATCH) {
+        if (event.message === INPUT_REFUSED) {
+          // The SDK refused the input before the tool ran: no ledger entry, only the count.
+          refused += 1;
+        } else if (event.message === OUTPUT_MISMATCH) {
           const output = await run(call.tool, call.input);
           if (typeof output !== "object" || output === null) throw new Error("not an object");
           ledger.record(
@@ -138,7 +142,7 @@ async function seamInput(events: readonly AgentEvent[]): Promise<EvaluateInput> 
     }
   }
   if (final === null) throw new Error("the run has no final finish reason");
-  return { cards, text, ledger: ledger.snapshot(), steps, final };
+  return { cards, text, ledger: ledger.snapshot(), steps, final, refused };
 }
 
 function evalResult(events: readonly AgentEvent[]): Extract<AgentEvent, { type: "eval-result" }> {

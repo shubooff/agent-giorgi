@@ -193,6 +193,9 @@ export type EvaluateInput = {
     readonly outputTokens: number | null;
   }[];
   readonly final: FinishReason;
+  // Calls shown as `tool-error` that the ledger holds no entry for: the SDK refused their input
+  // before the tool ran, so only the adapter saw them (correctness 6).
+  readonly refused: number;
 };
 export type Evaluate = (input: EvaluateInput) => {
   readonly checks: EvalCheck[];
@@ -220,6 +223,7 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
   let step = 0;
   let aborted = false;
   let text = "";
+  let refused = 0;
   const cards: AnswerCard[] = [];
   const steps: { finishReason: FinishReason; outputTokens: number | null }[] = [];
   // The tool of each call the board was told about, so a result names the same call.
@@ -313,6 +317,7 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
           const tool = calls.get(part.toolCallId);
           if (tool === undefined) break;
           const entry = ledger.get(part.toolCallId);
+          if (entry === null) refused += 1;
           emit({
             type: "tool-error",
             callId: part.toolCallId,
@@ -355,6 +360,7 @@ export async function runAdapter(options: AdapterOptions): Promise<void> {
               ledger: ledger.snapshot(),
               steps,
               final,
+              refused,
             });
             emit({ type: "eval-result", checks: result.checks, verdict: result.verdict });
           }
