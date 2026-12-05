@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { registry } from "../../src/lib/content/registry";
 import { traceProblems } from "../../src/lib/content/traces";
+import { contactQuery } from "../../src/lib/replay/contact-query";
 import { TraceSchema, type AgentEvent, type Trace } from "../../src/lib/schema";
 import { mcpTrace, webEvents, webTrace } from "./helpers/schema-fixtures";
 
@@ -40,6 +41,22 @@ describe("traces/", () => {
   it("holds only files for featured queries", () => {
     const featured = registry.featured.map((query) => `${query.id}.json`);
     for (const name of files()) expect(featured, name).toContain(name);
+  });
+
+  it("holds a file for every featured query but contact's, and none for contact", () => {
+    // A chip added without a recording would play `no recorded run yet` on production (D-031):
+    // this is where a pull request catches it (spec 03 section 9.1). The contact query plays its
+    // scripted sequence and is never recorded (spec 04 section 9, D-074 item 3).
+    const contactId = contactQuery(registry.config).id;
+    const present = files();
+    for (const query of registry.featured) {
+      if (query.id === contactId) continue;
+      expect(
+        present,
+        `traces/${query.id}.json: record it with \`pnpm trace:record ${query.id}\``,
+      ).toContain(`${query.id}.json`);
+    }
+    expect(present).not.toContain(`${contactId}.json`);
   });
 });
 

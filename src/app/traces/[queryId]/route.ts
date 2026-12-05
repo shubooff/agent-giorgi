@@ -8,7 +8,8 @@ import { readRecordedTrace, recordedQueryIds } from "@/lib/replay/trace-file";
 // for are built; any other id is a 404, which the player's source turns into the loader's
 // `run-error`, "no recorded run yet" (D-031: nothing plays in a query's place).
 //
-// The contact query has no file (#248) and plays the scripted sequence instead (#174).
+// The contact query has no file and plays the scripted sequence instead (#174): the recorder
+// never records it (D-074 item 3), and tests/unit/traces.test.ts checks every other one has one.
 
 export const dynamicParams = false;
 
