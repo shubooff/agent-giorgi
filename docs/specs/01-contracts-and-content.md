@@ -159,7 +159,7 @@ CommandSchema = z.strictObject({
 ```
 
 UiSchema = z.strictObject({                // every word the page shows that is not content (rule 15, spec 02 §1)
-  top:      { replayTitle, sourceLabel, badge, badgeTitle, versionTitle, untagged, resume },  // resume: the top bar's link to /resume (W-3, D-069)
+  top:      { replayTitle, sourceLabel, badge, badgeTitle, versionTitle, untagged, resume },  // resume: the top bar's link to /resume (W-3, D-070)
   boot:     { skipKey, skipTap, identity, content, items, sample, tools, gate, checks, mcp, exposed, model, limits, chars, steps, tokens, release },  // spec 02 §12's labels and units (U-11, D-048)
   context:  { label, title, note },          // the region's accessible name and the column heading
   ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink, liveOff },  // liveOff: the hint under a question while live mode is off (spec 03 §3.2, D-047)
@@ -179,7 +179,7 @@ UiSchema = z.strictObject({                // every word the page shows that is 
               stack: [{ label, package: StackPackage | null, text }] ≤ 8,   // text holds `{major}` exactly when package is set
               rulesTitle, rules: [{ rule: 1..99, text }] 1..12, signature },  // spec 03 §5.5 (D-052)
   resume:   { title, back, links, about, principles, now, availability, roles, projects, skills, lab,
-              columns: { area, skill, level }, proof, present, sample },  // /resume's words, spec 05 §3 (W-3, D-069)
+              columns: { area, skill, level }, proof, present, sample },  // /resume's words, spec 05 §3 (W-3, D-070)
 })                                          // every leaf a trimmed string with a length cap; src/lib/schema/config.ts is exact
 
 There is no graph, no layout and no node list (D-027). The order of `tools`, `contextCards` and `featuredQueries` is the order on screen.

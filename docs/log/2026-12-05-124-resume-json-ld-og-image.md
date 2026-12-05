@@ -1,6 +1,6 @@
 ### 2026-12-05 — W-3 Résumé page, JSON-LD and the OG image (#124)
 
-Branch `124-resume-json-ld-og-image`, from `batch/b-21` at `2f5dc9d`. W-2 (#227) reached the batch first and took D-068, so this task's decision is D-069 (merged in, no rebase).
+Branch `124-resume-json-ld-og-image`, from `batch/b-21` at `2f5dc9d`. W-2 (#227) and W-1 (#230) reached the batch first and took D-068 and D-069, so this task's decision is D-070 (each merged in, no rebase).
 
 **What was done**
 
@@ -10,7 +10,7 @@ Branch `124-resume-json-ld-og-image`, from `batch/b-21` at `2f5dc9d`. W-2 (#227)
   - Every word comes from the new `ui.resume` config block (spec 01).
 - **The top-bar link** (`TopBar.tsx`, `top-bar.css`): `ui.top.resume`, a `next/link` with `prefetch={false}`, as the ask box's link to `/resume` is.
   - It sits after the spacer. On a phone it sits at the end of the second row.
-  - No board draws it, so the design manifest's `RESUME_LINK` waiver (`presence` only) is on all 21 boards with a top bar (D-069, spec 07 §3.1).
+  - No board draws it, so the design manifest's `RESUME_LINK` waiver (`presence` only) is on all 21 boards with a top bar (D-070, spec 07 §3.1).
 - **JSON-LD** (`src/lib/content/json-ld.ts`, `src/components/shell/JsonLd.tsx`): a `ProfilePage`/`Person` on `/` and `/resume`.
   - The description starts with `SAMPLE CONTENT — ` while samples remain.
   - `url` is set only when the build has an origin.
@@ -22,7 +22,7 @@ Branch `124-resume-json-ld-og-image`, from `batch/b-21` at `2f5dc9d`. W-2 (#227)
   - It shows the mark, the URI, `SAMPLE`, the version (`untagged`), the name, role and summary, and the six tool chips, with `get_lab` faint and marked `later`.
 - **Metadata** (`src/app/layout.tsx`): title, description, `openGraph`, `twitter` and `alternates` → `/llms.txt`. `metadataBase` is set only from `NEXT_PUBLIC_SITE_ORIGIN`.
 - **Docs:**
-  - D-069.
+  - D-070.
   - Spec 00 rule 5's list, spec 01 (UiSchema), spec 05 §3, §4, §5 and §7, and spec 07 §3.1.
 - **Tests:** `tests/unit/json-ld.test.ts`, `tests/unit/og-card.test.ts`, `tests/e2e/resume.spec.ts`, `tests/e2e/og.spec.ts`.
 

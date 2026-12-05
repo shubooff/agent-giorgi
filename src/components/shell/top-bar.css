@@ -56,7 +56,7 @@
   .top .sp {
     flex: 1;
   }
-  /* The résumé link (D-069): the repository link's look, just before it. */
+  /* The résumé link (D-070): the repository link's look, just before it. */
   .cvl {
     flex: none;
     color: var(--color-text-muted);
@@ -183,7 +183,7 @@
       font-size: 10px;
     }
     /* The first row has no room left for it, so the résumé link sits on the second, after the run
-       state (D-069). Its padding makes a 40 px target and its margins take the same back, so the
+       state (D-070). Its padding makes a 40 px target and its margins take the same back, so the
        row keeps its height and nothing else on the bar moves. */
     .cvl {
       order: 6;

@@ -44,7 +44,7 @@ export function TopBar(): ReactNode {
         {identity.name} · {identity.role.toLowerCase()}
       </div>
       <span className="sp" />
-      {/* The plain résumé (spec 05 section 3, D-011). No board draws it; D-069 waives it. */}
+      {/* The plain résumé (spec 05 section 3, D-011). No board draws it; D-070 waives it. */}
       <Link className="cvl type-mono-tool" data-part="resume" href="/resume" prefetch={false}>
         {ui.top.resume}
       </Link>

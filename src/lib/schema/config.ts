@@ -96,7 +96,7 @@ export const UiSchema = z.strictObject({
     badgeTitle: copy(80),
     versionTitle: copy(60), // the version tag's title: it links to the tag's release (D-035)
     untagged: copy(16), // the version tag and the boot's release line without a release tag (D-048)
-    resume: copy(24), // the link to the plain résumé page (spec 05 section 3, D-069)
+    resume: copy(24), // the link to the plain résumé page (spec 05 section 3, D-070)
   }),
   // The boot overlay's words (spec 02 section 12). Each line is a label and a value the page
   // computes from the config, the registry or the version module; these are the labels and the
