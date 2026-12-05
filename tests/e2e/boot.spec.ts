@@ -15,6 +15,13 @@ const boot = (page: Page) =>
   page.evaluate(() => document.documentElement.getAttribute("data-boot"));
 const seen = (page: Page) => page.evaluate((key) => sessionStorage.getItem(key), BOOT_KEY);
 
+// #217: the overlay is visible from the first paint, drawn by the head script's attribute and CSS
+// before any island has hydrated. A key or click in that stretch reaches a listener only if React
+// hydrates inside its dispatch, and otherwise none (#229). Once the island has taken over, moving
+// `data-boot` from the script's "" to `play`, its listeners are there, so a test that skips the boot
+// waits for that first, and then checks the skip happened at once, not at the sequence's own end.
+const takenOver = (page: Page) => expect.poll(() => boot(page)).toBe("play");
+
 // The ten lines of spec 02 section 12: identity, content, tools and its two rows of names, input
 // gate, mcp, model, limits, release.
 const ROWS = 10;
@@ -95,8 +102,9 @@ test("the lines arrive one boot-line apart, after boot-lead, with the bar moving
 
 test("once per tab: a reload with the key set shows the board at once", async ({ page }) => {
   await page.goto("/");
+  await takenOver(page);
   await page.keyboard.press("Shift");
-  await expect.poll(() => seen(page)).toBe("1");
+  expect(await seen(page)).toBe("1");
   await page.reload();
   await expect(overlay(page)).toBeHidden();
   expect(await boot(page)).toBeNull();
@@ -107,7 +115,10 @@ test("once per tab: a reload with the key set shows the board at once", async ({
 test("any key skips it, and the key still does its own work", async ({ page }) => {
   await page.goto("/");
   await expect(overlay(page)).toBeVisible();
+  await takenOver(page);
   await page.keyboard.press("Tab");
+  // At once, not at the sequence's own end, which sets the same attributes.
+  expect(await boot(page)).toBe("assemble");
   await expect(overlay(page)).toHaveAttribute("data-done", "");
   await expect(overlay(page)).toBeHidden();
   expect(await seen(page)).toBe("1");
@@ -119,11 +130,39 @@ test("any key skips it, and the key still does its own work", async ({ page }) =
 test("/ skips it and still focuses the ask box with the slash in it (D-048)", async ({ page }) => {
   await page.goto("/");
   await expect(overlay(page)).toBeVisible();
+  await takenOver(page);
   await page.keyboard.press("/");
+  expect(await boot(page)).toBe("assemble");
   await expect(overlay(page)).toBeHidden();
   const input = page.locator('[data-region="ask"] input');
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("/");
+});
+
+// #217, what made the test above flaky: the overlay shows from the first paint, and a key pressed
+// before the island has hydrated makes React hydrate synchronously inside that key's dispatch. The
+// island mounts and the boot starts after the key was pressed, and the skip used to take it for the
+// key that asked for a replay, so it focused the ask box and left the lines playing to their end.
+// Here the key is made before the island takes over and delivered as it does, which is what that
+// hydration does with a real one.
+test("a key pressed before the island takes over still skips it", async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = new KeyboardEvent("keydown", { key: "/", bubbles: true });
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.getAttribute("data-boot") !== "play") return;
+      observer.disconnect();
+      document.body.dispatchEvent(key);
+      Object.assign(window, { __afterKey: document.documentElement.getAttribute("data-boot") });
+    });
+    // The document, not <html>: an init script runs before <html> exists.
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ["data-boot"] });
+  });
+  await page.goto("/");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __afterKey?: string }).__afterKey))
+    .toBe("assemble");
+  await expect(page.locator('[data-region="ask"] input')).toBeFocused();
+  await expect(overlay(page)).toBeHidden();
 });
 
 test("a click skips it, and the overlay takes no focus", async ({ page }) => {
@@ -131,7 +170,9 @@ test("a click skips it, and the overlay takes no focus", async ({ page }) => {
   await expect(overlay(page)).toBeVisible();
   await expect(overlay(page)).toHaveAttribute("aria-hidden", "true");
   expect(await overlay(page).locator("a, button, input, [tabindex]").count()).toBe(0);
+  await takenOver(page);
   await overlay(page).click();
+  expect(await boot(page)).toBe("assemble");
   await expect(overlay(page)).toBeHidden();
   expect(await seen(page)).toBe("1");
 });
@@ -143,6 +184,7 @@ test("the board's regions assemble on the tokens: one assemble-stagger apart, ea
   await expect(overlay(page)).toBeVisible();
   // Held at the start state behind the overlay.
   await expect(page.locator('[data-region="context"] > *').first()).toHaveCSS("opacity", "0");
+  await takenOver(page);
   await overlay(page).click();
   expect(await boot(page)).toBe("assemble");
   const timing = await page.evaluate(() => {
@@ -243,6 +285,7 @@ test("a fixture state other than boot never plays it; the boot state holds the f
 
 test("the mark replays the boot, ignoring the key", async ({ page }) => {
   await page.goto("/");
+  await takenOver(page);
   await overlay(page).click();
   await expect(overlay(page)).toBeHidden();
   await expect.poll(() => boot(page), { timeout: 4000 }).toBeNull();
@@ -257,6 +300,7 @@ test("the mark replays the boot, ignoring the key", async ({ page }) => {
 
 test("/replay replays it from the ask box", async ({ page }) => {
   await page.goto("/");
+  await takenOver(page);
   await overlay(page).click();
   await expect.poll(() => boot(page), { timeout: 4000 }).toBeNull();
   const input = page.locator('[data-region="ask"] input');

@@ -71,6 +71,12 @@
 // printed without a JSON-RPC envelope, the stack rows of packages not installed yet, the version
 // row's `untagged`, the house rules' heading and their numbers from spec 00.
 //
+// W-1 (#122) built `/api/mcp`, so the version module says the route is in the tree and
+// `mcp-handler` 2 is installed: the MCP tab no longer prints the not-deployed note and the
+// Colophon prints its "mcp" row as the boards draw it. Both waivers are gone (D-069), and so is
+// the "agent" row's (S-1, #115): the AI SDK was installed by S-1, and that waiver was kept from
+// going stale only by the missing "mcp" row, which moved the rows after it.
+//
 // With U-8 and U-12 both in the batch no region is `expected-fail` any more, so the `region()`
 // helper that wrote one is gone; the type keeps the status for a region a later change breaks.
 //
@@ -561,6 +567,22 @@ const UNTAGGED: readonly Waiver[] = [
 ];
 
 /**
+ * W-3's waiver (D-070). Spec 05 section 3 (D-011) links the plain résumé from the top bar; the
+ * boards predate it and draw no such link. It sits after the spacer, before the source link, so
+ * every element the boards draw keeps its box; on a phone it sits on the second row right after
+ * the run state, and the REPLAY badge still ends that row.
+ */
+const RESUME_LINK: Waiver = {
+  region: "top-bar",
+  element: '[data-part="resume"]',
+  property: "presence",
+  reason: "the boards predate the résumé link spec 05 section 3 (D-011) requires",
+  match: { selector: '[data-part="resume"]', properties: ["presence"] },
+  approvedBy: "Claude under D-070 (delegated by the owner, D-037)",
+  approvedOn: "2026-12-05",
+};
+
+/**
  * U-15's waivers (D-054). The boot boards were drawn before the owner brought colour back to the
  * boot: on them every value is text-primary and the mark is the text colour. The page colours each
  * value by the board part its line names (the agent's amber for identity, model and limits, the
@@ -698,8 +720,9 @@ function shortBars(
 /**
  * U-12's waivers (D-052), from comparing the MCP and Colophon tabs by hand against a flagged local
  * production build at every width, with effective opacity. Each says what the page draws
- * differently on purpose; the first two of the MCP tab and the Colophon's two stack rows end with
- * the task named, the rest are meant to last.
+ * differently on purpose, and each is meant to last. The three that ended with a task are gone:
+ * the MCP tab's note that the server is not deployed and the Colophon's "agent" and "mcp" rows
+ * (S-1, #115, and W-1, #122).
  */
 const U12_WAIVER = {
   approvedBy: "Claude under D-052 (delegated by the owner, D-037)",
@@ -718,20 +741,6 @@ const MCP_TAB: readonly Waiver[] = [
   },
   {
     region: "drawer",
-    element: "#panel-mcp p.mcp-note, and what follows it in the panel",
-    property: "presence and y",
-    reason:
-      "until the MCP route is in the built tree the tab says the command does not work yet (rule 3); the note is 32 px plus the pane's gap, and what follows sits that much lower",
-    match: {
-      selector:
-        "#panel-mcp .mcp-note, #panel-mcp .mcp-note ~ *, #panel-mcp .mcp-note ~ * *, #panel-mcp #mcp-out",
-      properties: ["presence", "y"],
-    },
-    issue: 122,
-    ...U12_WAIVER,
-  },
-  {
-    region: "drawer",
     element: "#panel-mcp pre#mcp-out, the pane and, at 390, the drawer",
     property: "text and height",
     reason:
@@ -745,34 +754,6 @@ const MCP_TAB: readonly Waiver[] = [
 ];
 
 const COLOPHON_TAB: readonly Waiver[] = [
-  {
-    region: "drawer",
-    element: '#panel-colophon .col-rows: the "agent" row',
-    property: "presence",
-    reason:
-      "a stack row prints the major installed at build; the AI SDK is not installed until S-1, so the row is not shown (rule 3) and the rows and the pane are one row shorter",
-    match: {
-      selector:
-        ".drawer, .drawer__b, #panel-colophon, #panel-colophon .col-rows, #panel-colophon .col-rows > :nth-child(7), #panel-colophon .col-rows > :nth-child(8), #panel-colophon .col-rows > :nth-child(n + 11), #panel-colophon .col-rows ~ *, #panel-colophon .col-rows ~ * *",
-      properties: ["presence", "y", "height"],
-    },
-    issue: 115,
-    ...U12_WAIVER,
-  },
-  {
-    region: "drawer",
-    element: '#panel-colophon .col-rows: the "mcp" row',
-    property: "presence",
-    reason:
-      "mcp-handler is not installed until W-1, so its row is not shown (rule 3) and the rows and the pane are one row shorter",
-    match: {
-      selector:
-        "#panel-colophon .col-rows > :nth-child(9), #panel-colophon .col-rows > :nth-child(10)",
-      properties: ["presence"],
-    },
-    issue: 122,
-    ...U12_WAIVER,
-  },
   {
     region: "drawer",
     element: '#panel-colophon .col-rows: the "version" row, and the .sig line',
@@ -922,7 +903,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "welcome@1440",
@@ -951,6 +932,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -984,6 +966,7 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1014,6 +997,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1037,7 +1021,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-8 compared it (D-051)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...TRACE_RUN_TEXT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "mcp@1440",
@@ -1060,7 +1044,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...UNTAGGED, ...MCP_TAB],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, ...UNTAGGED, RESUME_LINK, ...MCP_TAB],
   },
   {
     id: "colophon@1440",
@@ -1087,6 +1071,7 @@ export const boards: readonly Board[] = [
       DRAWER_TOGGLE_GLYPH,
       ...U2_WAIVERS,
       ...UNTAGGED,
+      RESUME_LINK,
       ...COLOPHON_TAB,
       COLOPHON_SOURCE_LINK,
     ],
@@ -1128,7 +1113,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_CLOSED_HEIGHT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "welcome@820",
@@ -1151,7 +1136,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-7 compared it (D-045)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED],
+    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "running@820",
@@ -1184,6 +1169,7 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1215,6 +1201,7 @@ export const boards: readonly Board[] = [
       ANSWER_CARD_TEXT_HEIGHT,
       ANSWER_CARD_TEXT_Y,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1244,6 +1231,7 @@ export const boards: readonly Board[] = [
       DRAWER_OPEN_HEIGHT,
       ...TRACE_RUN_TEXT,
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1267,7 +1255,14 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [DRAWER_TOGGLE_GLYPH, ...U2_WAIVERS, DRAWER_OPEN_HEIGHT, ...UNTAGGED, ...MCP_TAB],
+    waived: [
+      DRAWER_TOGGLE_GLYPH,
+      ...U2_WAIVERS,
+      DRAWER_OPEN_HEIGHT,
+      ...UNTAGGED,
+      RESUME_LINK,
+      ...MCP_TAB,
+    ],
   },
   {
     id: "colophon@820",
@@ -1295,6 +1290,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       DRAWER_OPEN_HEIGHT,
       ...UNTAGGED,
+      RESUME_LINK,
       ...COLOPHON_TAB,
       COLOPHON_SOURCE_LINK,
     ],
@@ -1336,7 +1332,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
-    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "welcome@390",
@@ -1359,7 +1355,7 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-11 compared it: no longer 8 px high (D-048)
     ],
     interactions: [],
-    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED],
+    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, RESUME_LINK],
   },
   {
     id: "running@390",
@@ -1391,6 +1387,7 @@ export const boards: readonly Board[] = [
         "#3 get_projects · open (t 2420–2420 ms)",
       ]),
       ...UNTAGGED,
+      RESUME_LINK,
     ],
   },
   {
@@ -1420,6 +1417,7 @@ export const boards: readonly Board[] = [
       // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
       ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
+      RESUME_LINK,
       ANSWER_CARD_TEXT_HEIGHT_390,
       ANSWER_CARD_TEXT_Y_390,
     ],
@@ -1451,6 +1449,7 @@ export const boards: readonly Board[] = [
       // About 11 px wide here: its width is within the 1 px box tolerance, its padding is not (D-059).
       ...shortBars(["#4 get_projects · 260 ms (t 3900–4160 ms)"], ["padding"]),
       ...UNTAGGED,
+      RESUME_LINK,
       ...TRACE_RUN_TEXT,
     ],
   },
@@ -1480,6 +1479,7 @@ export const boards: readonly Board[] = [
       ...U2_WAIVERS,
       ...shortBars(["#1 get_skills · 41 ms (t 3–44 ms)"]),
       ...UNTAGGED,
+      RESUME_LINK,
       ...MCP_TAB,
     ],
   },
@@ -1504,6 +1504,13 @@ export const boards: readonly Board[] = [
       enforced("drawer"), // U-12 compared it (D-052)
     ],
     interactions: [],
-    waived: [PHONE_PLACEHOLDER, ...U2_WAIVERS, ...UNTAGGED, ...COLOPHON_TAB, COLOPHON_SOURCE_LINK],
+    waived: [
+      PHONE_PLACEHOLDER,
+      ...U2_WAIVERS,
+      ...UNTAGGED,
+      RESUME_LINK,
+      ...COLOPHON_TAB,
+      COLOPHON_SOURCE_LINK,
+    ],
   },
 ];

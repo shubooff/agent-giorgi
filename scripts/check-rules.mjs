@@ -1017,6 +1017,9 @@ const ABSOLUTE_URL = /\b(?:https?|wss?):\/\/|^\/\//i;
 const URL_ALLOWED = new Map([
   // The SVG namespace, which nothing fetches.
   ["src/components/board/Wires.tsx", new Set(["http://www.w3.org/2000/svg"])],
+  // JSON-LD's vocabulary, the `@context` every crawler reads as a name, never fetched (spec 05
+  // section 4).
+  ["src/lib/content/json-ld.ts", new Set(["https://schema.org"])],
   // The model provider's base URL, pinned so the environment cannot redirect the key (security M4
   // of the review of batch b-19, D-065); the AI SDK's client sends to it, not a fetch here.
   ["src/lib/agent/provider.ts", new Set(["https://api.anthropic.com/v1"])],

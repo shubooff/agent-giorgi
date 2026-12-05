@@ -56,6 +56,17 @@
   .top .sp {
     flex: 1;
   }
+  /* The résumé link (D-070): the repository link's look, just before it. */
+  .cvl {
+    flex: none;
+    color: var(--color-text-muted);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color var(--duration-fast) var(--ease-standard);
+  }
+  .cvl:hover {
+    color: var(--color-text-primary);
+  }
   .src {
     flex: none;
     display: inline-flex;
@@ -134,12 +145,17 @@
       padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px
         max(16px, env(safe-area-inset-left, 0px));
     }
+    /* The boards' 40 px box. It reaches 8 px below the first row, over the spacer and the top of the
+       second row, so it is painted above them: a tap anywhere in it replays the boot (the review of
+       batch b-21, correctness 1). */
     .brand {
       order: 1;
       flex: none;
       font-size: 12px;
       padding: 12px 0;
       margin: -12px 0;
+      position: relative;
+      z-index: 2;
     }
     .ver {
       order: 2;
@@ -170,6 +186,20 @@
       order: 5;
       flex: none;
       font-size: 10px;
+    }
+    /* The first row has no room left for it, so the résumé link sits on the second, after the run
+       state (D-070). Its 16 px line box, centred on the 12 px row, starts 2 px inside the brand's
+       box, which is painted above it, so the link's own target starts where the brand's ends. A
+       10 px pad below makes that target 24 px tall (spec 07 section 5); the margins (-2 px above,
+       -12 px below) take back what the line box and the pad add to the row, so the row keeps its
+       12 px and nothing else on the bar moves. The pad ends 1 px into the board's top padding, so
+       the link is painted above the board there. */
+    .cvl {
+      order: 6;
+      position: relative;
+      z-index: 1;
+      margin: -2px 0 -12px;
+      padding: 0 4px 10px;
     }
     .badge {
       order: 6;

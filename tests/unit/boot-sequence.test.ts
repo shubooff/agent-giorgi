@@ -41,6 +41,14 @@ function stubPage(boot: string | null): void {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width") }));
 }
 
+// A key whose `timeStamp` (milliseconds since the page's time origin, as a browser gives it) is
+// `at`: older or newer than the moment the sequence started.
+function keyAt(at: number): Event {
+  const event = new Event("keydown");
+  Object.defineProperty(event, "timeStamp", { value: at });
+  return event;
+}
+
 function sequence(): ReturnType<typeof createSequence> {
   return createSequence({
     lines: LINES,
@@ -76,6 +84,62 @@ describe("the boot sequence", () => {
     expect(boot.view().phase).toBe("off");
     expect(ui.bootSeen).toBe(true);
     expect(ui.drawerOpen).toBe(true);
+  });
+});
+
+// #217: the boot the head script starts is on screen from the first paint, before any island has
+// hydrated. A key pressed then makes React hydrate the page synchronously inside that key's own
+// dispatch, so the island mounts, and the sequence starts, after the key's timeStamp. Only a
+// replay ignores a key older than itself (the key or click that asked for it); the first boot
+// takes every key since the page began.
+describe("a key during the boot", () => {
+  it("skips the first boot even when the key is older than the island's mount", () => {
+    stubPage("");
+    const boot = sequence();
+    const before = performance.now();
+    vi.advanceTimersByTime(40);
+    boot.mount();
+    expect(boot.view().phase).toBe("play");
+    boot.skip(keyAt(before));
+    expect(boot.view()).toEqual({ phase: "fade", shown: LINES });
+    expect(attribute).toBe("assemble");
+    expect(storage.get(BOOT_KEY)).toBe("1");
+    expect(ui.bootSeen).toBe(true);
+  });
+
+  it("skips the first boot at any line", () => {
+    stubPage("");
+    const boot = sequence();
+    boot.mount();
+    vi.advanceTimersByTime(lineAt(4));
+    boot.skip(keyAt(performance.now()));
+    expect(boot.view().phase).toBe("fade");
+  });
+
+  it("ignores the key that asked for a replay, and takes the next one", () => {
+    stubPage(null);
+    const boot = sequence();
+    boot.mount();
+    const asked = performance.now();
+    vi.advanceTimersByTime(5);
+    boot.replay();
+    expect(boot.view().phase).toBe("play");
+    boot.skip(keyAt(asked));
+    expect(boot.view().phase).toBe("play");
+    vi.advanceTimersByTime(lineAt(1));
+    boot.skip(keyAt(performance.now()));
+    expect(boot.view().phase).toBe("fade");
+  });
+
+  it("resumes a development double mount with the same rule as the first boot", () => {
+    stubPage("");
+    const boot = sequence();
+    const before = performance.now();
+    vi.advanceTimersByTime(40);
+    boot.mount()();
+    boot.mount();
+    boot.skip(keyAt(before));
+    expect(boot.view().phase).toBe("fade");
   });
 });
 

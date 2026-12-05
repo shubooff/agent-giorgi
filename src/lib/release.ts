@@ -32,6 +32,12 @@ export function currentRelease(repository: string): Release {
   return releaseOf(releaseTag, repository);
 }
 
+// The tag alone, for a surface that names the version without linking it: the MCP server's
+// `serverInfo.version` (spec 05 section 1).
+export function currentTag(): string | null {
+  return ReleaseTagSchema.nullable().parse(releaseTag);
+}
+
 // The build facts the same module holds (D-052): each package's installed major version, or null
 // when it is not installed, and whether the MCP server's route was in the tree. Parsed here like the
 // tag, so a stale or hand-edited module fails the build rather than reaching the Colophon. A record
