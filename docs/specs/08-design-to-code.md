@@ -264,6 +264,19 @@ The first run found two axe failures, filed as #176 (colour contrast of the dimm
 
 A board costs about 1.2 s to open and extract both sides and about 1.3 s for its axe run; `--region` saves little, because both pages are opened and settled whatever is compared. The whole of 5.1 and 5.4 is well inside the 5 minutes. 5.3 has no interaction to run yet and 5.2 is not built, so their rows are still the allocation. U-2's by-hand figure was about 2.5 s per board. After #181 the 80 axe tests take 97.7 s of the 125.7 s, about 1.2 s each: each region that waits on #180 opens and settles the page for its own axe run, so the run shrinks back by about a minute once #180 lands and those marks go. It did: after #180 the 24 boards run 219 tests in 58.6 s, the build included.
 
+### 5.7 Bounds
+
+Every browser step of the suite has a bound of its own, inside the 60 s test timeout, so a page or a context that stalls fails its test with the step named (#195, `tests/design/bound.ts`):
+
+| Step | Bound | Named in the failure as |
+|---|---|---|
+| opening a context | 40 s (`PAGE_WORK_MS`) | `<board> · axe over <regions>: browser.newContext`, or `<board> · extract the board` / `the page` |
+| the page work of one side or one axe run: open, settle, extract or analyze, describe | 40 s (`PAGE_WORK_MS`) | `<board> · axe over <regions>`, `<board> · extract the page` |
+| closing the context | 10 s (`CLOSE_MS`) | the same, then `: context.close` |
+| the whole run | 10 minutes (`globalTimeout`, twice section 5.6's budget), kept by the runner apart from the worker | Playwright's global timeout |
+
+The context is closed whether or not its work settled; when both fail, the work's failure is reported. A close that never settles leaves the context open, and Playwright replaces the worker and its browser after the failure. A bound whose timer fires more than 2 s past its delay says so and how late: the process did not run meanwhile. On macOS the monotonic clock runs on while the machine sleeps, so a sleep in the middle of a test ends, on wake, in a timeout that reads like minutes of hanging. That is what #195 was: `idle@1440 › axe` reported 8.1 minutes because the Mac slept for 487 s at 23:19:06 and woke at 23:27:13 (`pmset -g log`), not because a step hung. A run is only evidence while the machine stays awake.
+
 ---
 
 ## 6. What a session does when a check fails
@@ -343,6 +356,7 @@ A session comparing one region by hand uses the `design-check` skill, not these 
 | Reduced motion ends in the same state with nothing animating | check 5.3's second run | PR |
 | No board state has a serious or critical accessibility issue | check 5.4 | PR |
 | No compared word goes unmeasured by axe's contrast rule, unless another region covers it or a waiver names it | check 5.4's `incomplete` rule; `tests/unit/design-extract.test.ts` for `axeFindings` and the contrast waivers' use (D-063) | PR |
+| A stalled page, axe run or context close fails its test within its own bound, named, and a run that slept says so | `tests/unit/design-bound.test.ts` (`within`, `inContext`, with never-settling promises and a clock that jumps); section 5.7's bounds in `tests/design/` | PR |
 | Every board passes | 5.1, 5.3 and 5.4 over the whole manifest | milestone |
 | The built pages match the boards within the pixel tolerance | check 5.2, in CI on Linux | milestone |
 | States are never reached on a deployment | checks run on a local build with `NEXT_PUBLIC_E2E=1`; `pnpm check:routes` proves an unflagged build has no state route (rule 19) | PR |
