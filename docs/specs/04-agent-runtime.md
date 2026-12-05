@@ -240,9 +240,11 @@ S-3's "done when": a fixture for each failing check produces its verdict on the 
 **What S-1 ships in its place (D-064).** The run's order needs a `gate-result` before `context-ready`, so S-1 ships the `Gate` type and `lengthOnlyGate`: the `length` check of section 7.2 runs for real, and `injection`, `on-topic` and `personal-data` pass with the detail "not run yet: the input gate arrives with S-4". S-4 replaces the function behind the same type; the route does not change. No trace is recorded until it has.
 
 ```
-gate(prompt: string, lists: { injectionPhrases: readonly string[]; topicKeywords: readonly string[]; maxPromptChars: number })
+gate(prompt: string, limits: { maxPromptChars: number })
   : { verdict: 'pass' | 'refuse'; checks: GateCheck[] }      // exactly the gate-result event's fields
 ```
+
+This is the `Gate` type S-1 ships, unchanged. The lists are not arguments: S-4's gate reads `config.gate.injectionPhrases` and `registry.topicKeywords` itself, from the modules it imports, so the route passes only the limit and does not change when S-4 lands (correctness 8 of batch b-19's review).
 
 ### 7.1 Normalisation
 
