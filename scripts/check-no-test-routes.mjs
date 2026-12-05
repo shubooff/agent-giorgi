@@ -27,8 +27,8 @@
 //    key) or where the env module's own error text is, and source maps are skipped. Words inside a
 //    string pass, but for the few shapes the leak module's header names, which fail on the
 //    stricter side. The shapes, measured on a real leak, are in `scripts/server-name-leaks.mjs`.
-// 4b. Not rule 19's: the built POST /api/agent bundles no mail client and no contact sender
-//    (finding R2's build half, scripts/agent-route-build.mjs). It is here because this is the
+// 4b. Not rule 19's: the built POST /api/agent, and the MCP server's route, bundle no mail client
+//    and no contact sender (finding R2's build half, scripts/agent-route-build.mjs; W-1). It is here because this is the
 //    script CI runs over an unflagged build.
 // 5. The built server answers 404 for each route, and `/?state=answer` serves the same page as
 //    `/`: the state route is inert without the flag. The behaviour, not the artefact.
@@ -280,6 +280,14 @@ check(
       agent.failures.length > 0 ? `: ${agent.failures.join("; ")}` : ""
     })`,
   );
+  // The MCP server's route (W-1, D-069) is public everywhere and only reads: the same holds for it.
+  const mcp = agentRouteBuild(nextDir, "app/api/mcp/route");
+  check(
+    mcp.failures.length === 0,
+    `/api/mcp's build loads no resend and no contact sender (${mcp.chunks} chunk(s), ${mcp.sources} source(s)${
+      mcp.failures.length > 0 ? `: ${mcp.failures.join("; ")}` : ""
+    })`,
+  );
 }
 
 await serves(routes);
@@ -290,5 +298,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, no page marker, fixture or server variable reaches .next/static/, and the agent route's build holds no mail client or sender.",
+  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, no page marker, fixture or server variable reaches .next/static/, and neither the agent route's build nor the MCP route's holds a mail client or sender.",
 );
