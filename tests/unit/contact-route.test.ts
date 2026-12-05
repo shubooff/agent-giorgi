@@ -20,7 +20,7 @@ const HOST = "agent.example.test";
 
 const state = vi.hoisted(() => ({
   order: [] as string[],
-  bot: { isBot: false, throws: false },
+  bot: { isBot: false, throws: false, answer: undefined as unknown },
   botOptions: [] as unknown[],
   sends: [] as Record<string, unknown>[],
   providerError: null as { name: string; message: string; statusCode: number } | null,
@@ -31,6 +31,7 @@ vi.mock("botid/server", () => ({
     state.order.push("checkBotId");
     state.botOptions.push(options);
     if (state.bot.throws) throw new Error("VERCEL_OIDC_TOKEN is not set for owner@example.test");
+    if (state.bot.answer !== undefined) return Promise.resolve(state.bot.answer);
     return Promise.resolve({
       isBot: state.bot.isBot,
       isHuman: !state.bot.isBot,
@@ -106,7 +107,7 @@ async function read(response: Response) {
 
 beforeEach(() => {
   state.order = [];
-  state.bot = { isBot: false, throws: false };
+  state.bot = { isBot: false, throws: false, answer: undefined };
   state.botOptions = [];
   state.sends = [];
   state.providerError = null;
@@ -230,6 +231,27 @@ describe("POST /api/contact · BotID comes first (D-014)", () => {
     expect(state.order).toEqual(["checkBotId"]);
     expect(logged.join("\n")).toContain("the bot check could not run (Error)");
     expectQuietLogs();
+  });
+
+  // botid 1.5.14 reads Vercel's reply without checking its status, and sets `isHuman` to `!isBot`:
+  // an error body without `isBot` reads as human (correctness 1, security M1 of batch b-20's review).
+  it.each([
+    ["an empty answer", {}],
+    ["human with no isBot", { isHuman: true }],
+    ["an error-shaped answer", { isHuman: true, error: "internal", status: 500 }],
+    ["isBot as a string", { isBot: "false", isHuman: true }],
+    ["not a bot, not human", { isBot: false, isHuman: false }],
+    ["no answer at all", null],
+  ])("fails closed with a 503 when the verdict is %s", async (_, answer) => {
+    state.bot.answer = answer;
+    const response = await post(REQUEST);
+    expect(response.status).toBe(503);
+    expect(await read(response)).toEqual({
+      state: "refused",
+      message: "The bot check could not run, so nothing was sent.",
+    });
+    expect(state.order).toEqual(["checkBotId"]);
+    expect(state.sends).toEqual([]);
   });
 
   it("refuses to run the check while OVERRIDE_BOTID_SERVER_URL is set (D-066)", async () => {

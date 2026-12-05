@@ -38,6 +38,21 @@ function isJson(contentType: string | null): boolean {
   return contentType?.split(";")[0]?.trim().toLowerCase() === "application/json";
 }
 
+// BotID's verdict as the route may trust it (correctness 1 and security M1 of the review of batch
+// b-20). `botid` 1.5.14 reads Vercel's reply without checking its status and answers
+// `isHuman: !reply.isBot`, so an error body without `isBot` came back as `{ isHuman: true }` with
+// `isBot` undefined, which a plain `if (isBot)` let through. Only both booleans, set the right way,
+// are a human; a bot is a bot; anything else is a check that could not run.
+export type BotVerdict = "human" | "bot" | "unknown";
+
+export function botVerdict(answer: unknown): BotVerdict {
+  if (typeof answer !== "object" || answer === null) return "unknown";
+  const isBot: unknown = Reflect.get(answer, "isBot");
+  const isHuman: unknown = Reflect.get(answer, "isHuman");
+  if (isBot === true) return "bot";
+  return isBot === false && isHuman === true ? "human" : "unknown";
+}
+
 /** Null when the request may be read; otherwise which check it failed, before the body is read. */
 export function checkContactRequest(request: Request): ContactRefusal | null {
   const own = new Set<string>();

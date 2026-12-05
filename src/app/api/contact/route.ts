@@ -1,6 +1,6 @@
 import { checkBotId } from "botid/server";
 import { env, isLocalDevelopment } from "@/env";
-import { checkContactRequest, CONTACT_BODY_MAX_BYTES } from "@/lib/agent/contact-guard";
+import { botVerdict, checkContactRequest, CONTACT_BODY_MAX_BYTES } from "@/lib/agent/contact-guard";
 import { type DispatchOutcome, dispatchContact, fieldOf } from "@/lib/agent/dispatch";
 import { logError, logInfo } from "@/lib/agent/log";
 import { readCappedBody } from "@/lib/agent/request-guard";
@@ -73,16 +73,23 @@ export async function POST(request: Request): Promise<Response> {
   // production server (`next start`, what `pnpm test:e2e` runs) has no request context and no OIDC
   // token, and the check throws: that is a check that could not run, so this fails closed rather
   // than guessing (spec 06 section 4).
-  let isBot: boolean;
+  // The verdict counts as human only when `isBot` is `false` and `isHuman` is `true`, both booleans:
+  // `botid` does not check the status of Vercel's reply, so an error body reads as `{ isHuman:
+  // true }` with no `isBot`, and that is a check that could not run, not a human (security M1).
+  let verdict: ReturnType<typeof botVerdict>;
   try {
-    ({ isBot } = await checkBotId({ developmentOptions: { isDevelopment: local } }));
+    verdict = botVerdict(await checkBotId({ developmentOptions: { isDevelopment: local } }));
   } catch (cause) {
     logError("api/contact", `${requestId} the bot check could not run`, cause);
     return refuse(BOT_CHECK_DOWN, 503);
   }
-  if (isBot) {
+  if (verdict === "bot") {
     logInfo("api/contact", `${requestId} refused: a bot`);
     return refuse("Access denied. Nothing was sent.", 403);
+  }
+  if (verdict !== "human") {
+    logInfo("api/contact", `${requestId} the bot check could not run (no usable verdict)`);
+    return refuse(BOT_CHECK_DOWN, 503);
   }
 
   const refused = checkContactRequest(request);
