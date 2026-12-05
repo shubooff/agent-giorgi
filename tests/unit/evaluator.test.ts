@@ -9,7 +9,7 @@ import {
   type EvaluatorInput,
 } from "../../src/lib/agent/evaluator";
 import type { LedgerEntry } from "../../src/lib/agent/ledger";
-import { draftContact, getProjects, getRoles } from "../../src/lib/agent/tools";
+import { draftContact, getAbout, getProjects, getRoles } from "../../src/lib/agent/tools";
 import { registry } from "../../src/lib/content/registry";
 import {
   EvalResultEventSchema,
@@ -28,6 +28,8 @@ const LIMITS = { maxSteps: 4, maxOutputTokens: 1200 } as const;
 const roles = await getRoles({ role: "tech lead" });
 const projects = await getProjects({ role: "lead", detail: false });
 const draft = await draftContact({ intent: "question" });
+const contactOnly = await getAbout({ fields: ["contact"] });
+const storyOnly = await getAbout({ fields: ["story"] });
 
 function ok(callId: string, tool: LedgerEntry["tool"], output: unknown): LedgerEntry {
   return { callId, tool, input: {}, durationMs: 5, ok: true, output };
@@ -99,6 +101,15 @@ describe("citedIds", () => {
       input({ text: `Led [${ROLE_ID}]. More at [his site](https://example.com). [x] checked.` }),
     );
     expect(named(result.checks, "grounding").pass).toBe(true);
+  });
+
+  // #248, D-075: the about item and its contact block are cited by their own ids, which get_about
+  // shows, exactly: no other word of those kinds is an id.
+  it("reads [about] and [contact] exactly, and no longer or capitalised word", () => {
+    expect(citedIds("Write to him [contact]; his story [about].")).toEqual(["contact", "about"]);
+    expect(
+      citedIds("[About] [CONTACT] [contacts] [contact-form] [about-me] [contact](mailto:a@b.c)"),
+    ).toEqual([]);
   });
 
   it("does not read a bracketed word longer than an id can be", () => {
@@ -217,6 +228,51 @@ describe("evaluate · grounding", () => {
     });
     // A tool ran and returned, so tool-use passes too (spec 04 section 6, edge cases).
     expect(named(result.checks, "tool-use").pass).toBe(true);
+  });
+});
+
+// #248: get_about with only the contact section, or only the story, returns no principle; the ids
+// it reports are `contact` or `about`, and an answer cites them as it cites any other (D-075).
+describe("evaluate · grounding of the about item and its contact block (#248)", () => {
+  const CONTACT = ok("a1", "get_about", contactOnly);
+  const DRAFT = ok("d1", "draft_contact", draft);
+  const contactCards = [
+    ...cardsFor("get_about", contactOnly, { callId: "a1" }),
+    ...cardsFor("draft_contact", draft, { callId: "d1" }),
+  ];
+
+  it("passes a contact run whose text cites [contact], the one id get_about returned", () => {
+    expect([...returnedIds([CONTACT, DRAFT])]).toEqual(["contact"]);
+    const result = evaluate(
+      input({
+        ledger: [CONTACT, DRAFT],
+        cards: contactCards,
+        text: "Write to him at the address on the card [contact], or send the draft below.",
+      }),
+    );
+    expect(named(result.checks, "grounding")).toEqual({
+      name: "grounding",
+      pass: true,
+      detail: "cited contact; all returned",
+    });
+    expect(result.verdict).toBe("verified");
+  });
+
+  it("still fails a contact run whose text cites nothing", () => {
+    const result = evaluate(
+      input({ ledger: [CONTACT, DRAFT], cards: contactCards, text: "Write to him." }),
+    );
+    expect(failing(result)).toEqual(["grounding"]);
+    expect(named(result.checks, "grounding").detail).toBe("1 id returned and none cited");
+  });
+
+  it("passes a story-only run cited [about], and fails one that cites [contact] it never returned", () => {
+    const STORY = ok("a2", "get_about", storyOnly);
+    const cards = cardsFor("get_about", storyOnly, { callId: "a2" });
+    const cited = evaluate(input({ ledger: [STORY], cards, text: "He began in code [about]." }));
+    expect(named(cited.checks, "grounding").pass).toBe(true);
+    const wrong = evaluate(input({ ledger: [STORY], cards, text: "Reach him [contact]." }));
+    expect(named(wrong.checks, "grounding").detail).toBe("cited contact; not returned: contact");
   });
 });
 

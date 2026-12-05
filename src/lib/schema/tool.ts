@@ -35,13 +35,20 @@ export const GetAboutInputSchema = z.strictObject({
 
 // A section is null when it was not asked for. The about item is one item, so its one `sample`
 // flag covers every section.
+//
+// The output shows every id resultFacts reports for it, so the model can cite what the grounding
+// check counts (#248, D-075): `id` is the about item's when the story, the principles or the now
+// line came back, and null otherwise; the contact block carries its own `contact`; each principle
+// carries its own id already.
 export const GetAboutOutputSchema = z
   .strictObject({
+    id: AboutSchema.shape.id.nullable(),
     story: AboutSchema.shape.story.nullable(),
     principles: AboutSchema.shape.principles.nullable(),
     now: AboutSchema.shape.now.nullable(),
     contact: z
       .strictObject({
+        id: ContactBlockSchema.shape.id,
         email: ContactBlockSchema.shape.email,
         availability: ContactBlockSchema.shape.availability,
         links: z.array(AgentLinkSchema),
@@ -57,6 +64,14 @@ export const GetAboutOutputSchema = z
       sections.filter((section) => section !== null).length,
       ctx,
     );
+    const ofTheItem = output.story !== null || output.principles !== null || output.now !== null;
+    if ((output.id !== null) !== ofTheItem) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["id"],
+        message: "id is about only when the story, the principles or the now line came back",
+      });
+    }
   });
 
 // A case-insensitive exact match on the area. There is no filter by role: matching skills to a

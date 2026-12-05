@@ -32,11 +32,13 @@ export type EvaluatorResult = { readonly checks: EvalCheck[]; readonly verdict: 
 const DETAIL_MAX = 300;
 
 // `[project-checkout]`: the citation form the system prompt asks for (spec 04 section 10,
-// instruction 4). Only a content id is a citation (correctness 4 of the review of batch b-19): one
-// of the five kinds' prefixes (spec 01 section 1.1, `src/lib/schema/content.ts`), then IdSchema's
-// characters, at most its 64 in all. A markdown link's text (`[project-a](…)`), a checkbox (`[x]`)
-// and a bracketed word are not, so an honest answer that uses them does not fail grounding.
-const CITATION = /\[((?:principle|skill|project|role|lab)-[a-z0-9-]+)\](?!\()/g;
+// instruction 4). Only a content id is a citation (correctness 4 of the review of batch b-19): the
+// about item's `about` and its contact block's `contact`, exactly, which get_about shows (#248,
+// D-075), or one of the five kinds' prefixes (spec 01 section 1.1, `src/lib/schema/content.ts`)
+// then IdSchema's characters, at most its 64 in all. A markdown link's text (`[project-a](…)`), a
+// checkbox (`[x]`) and a bracketed word are not, so an honest answer that uses them does not fail
+// grounding.
+const CITATION = /\[(about|contact|(?:principle|skill|project|role|lab)-[a-z0-9-]+)\](?!\()/g;
 const ID_MAX = 64;
 
 /** The content ids the text cites, each once, in the order they first appear. */
