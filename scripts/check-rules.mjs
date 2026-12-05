@@ -25,10 +25,11 @@
 //            source scanner missed and its backstop found is reported (b-19, correctness 7)
 //   rule  5  `resend` is imported by src/lib/agent/dispatch.ts alone; the sender's module is
 //            imported and dispatchContact named by src/app/api/contact/route.ts alone; no
-//            absolute URL literal under src/ but the SVG namespace; no fetch( or new Request(
-//            of a value that is not a literal (or a template of a path on this origin), and
-//            the global fetch passed as a value only by src/lib/contact/endpoint.ts; no load
-//            the scanner cannot read; the sender never takes a recipient from a parsed request
+//            absolute URL literal under src/ but URL_ALLOWED's, by file and value; no fetch(
+//            or new Request( of a value that is not a literal (or a template of a path on this
+//            origin), and the global fetch passed as a value only by
+//            src/lib/contact/endpoint.ts; no load the scanner cannot read; the sender never
+//            takes a recipient from a parsed request
 //   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
 //            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css; the colour
 //            checks skip comments, where `#142` is an issue reference (rule 22)
@@ -990,12 +991,13 @@ for (const file of srcCode) {
 //   is the import, not a call the check has to recognise;
 // - no string or template literal holds an absolute URL (`https://`, `http://`, `wss://`, `ws://`,
 //   or a scheme-relative `//`), so a provider cannot be reached by `fetch`, `globalThis.fetch`, a
-//   constant, `new Request(` or `new URL(`; the one exemption is the SVG namespace, which nothing
-//   fetches. A URL that is assembled from parts or read from configuration does not get through
-//   either: `fetch` and `new Request(` with an argument that is not a literal are reported
-//   (`new URL(` only parses, and src/env.ts parses the site origin with it), and the global
-//   `fetch` is not passed around as a value, except by the contact card's
-//   poster (src/lib/contact/endpoint.ts), which takes it as an option so its test can stub it;
+//   constant, `new Request(` or `new URL(`; the exemptions, by file and exact value, are listed
+//   in URL_ALLOWED with their reasons. A URL that is assembled from parts or read from
+//   configuration does not get through either: `fetch` and `new Request(` with an argument that
+//   is not a literal are reported (`new URL(` only parses, and src/env.ts parses the site origin
+//   with it), and the global `fetch` is not passed around as a value, except by the contact
+//   card's poster (src/lib/contact/endpoint.ts), which takes it as an option so its test can
+//   stub it;
 // - no load the scanner cannot read (a `require` not called by name, `module.require`,
 //   `createRequire`, `eval`, `Function`, an `import()` or glob of a non-literal), because whether
 //   it loads `resend` cannot be known;
@@ -1010,7 +1012,17 @@ const DISPATCH_FILE = "src/lib/agent/dispatch.ts";
 const CONTACT_ROUTE = "src/app/api/contact/route.ts";
 const SENDER_MODULE = /^src\/lib\/agent\/dispatch(?:\.[cm]?[jt]sx?|\/index\.[cm]?[jt]sx?)$/;
 const ABSOLUTE_URL = /\b(?:https?|wss?):\/\/|^\/\//i;
-const URL_ALLOWED = new Set(["http://www.w3.org/2000/svg"]);
+// The absolute URL literals src/ holds on purpose, by file and exact value (a template by its text
+// before the first `${`), each with its reason. A new one anywhere else fails.
+const URL_ALLOWED = new Map([
+  // The SVG namespace, which nothing fetches.
+  ["src/components/board/Wires.tsx", new Set(["http://www.w3.org/2000/svg"])],
+  // The model provider's base URL, pinned so the environment cannot redirect the key (security M4
+  // of the review of batch b-19, D-065); the AI SDK's client sends to it, not a fetch here.
+  ["src/lib/agent/provider.ts", new Set(["https://api.anthropic.com/v1"])],
+  // The loopback origins a live request may come from (`http://${host}`), compared, never fetched.
+  ["src/lib/agent/request-guard.ts", new Set(["http://", "https://"])],
+]);
 const FETCH_VALUE_ALLOWED = new Set(["src/lib/contact/endpoint.ts"]);
 const GLOBAL_NAMES = new Set(["globalThis", "global", "window", "self"]);
 // `to:`, `recipient:` or `email:` whose value names a parsed body. `replyTo` is not matched — the
@@ -1067,7 +1079,7 @@ const RECIPIENT_FROM_INPUT =
       }
     }
     for (const literal of masked.literals) {
-      if (ABSOLUTE_URL.test(literal.value) && !URL_ALLOWED.has(literal.value)) {
+      if (ABSOLUTE_URL.test(literal.value) && !URL_ALLOWED.get(relative)?.has(literal.value)) {
         report(
           file,
           5,
