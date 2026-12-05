@@ -137,6 +137,16 @@ for (const viewport of [
           sameAs: config.links.filter((link) => link.kind !== "email").map((link) => link.href),
         },
       });
+      // The descriptions search results and link previews show say SAMPLE CONTENT first while
+      // samples remain, as the JSON-LD does (D-016; the review of batch b-21, security 1).
+      const description = `${registry.hasSamples ? "SAMPLE CONTENT — " : ""}${config.identity.summary}`;
+      for (const selector of [
+        'meta[name="description"]',
+        'meta[property="og:description"]',
+        'meta[name="twitter:description"]',
+      ]) {
+        await expect(page.locator(selector), selector).toHaveAttribute("content", description);
+      }
       const image = page.locator('meta[property="og:image"]');
       await expect(image).toHaveAttribute("content", /\/opengraph-image(\?|$)/);
       await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
