@@ -23,9 +23,11 @@ Batches `batch/b-2` to `batch/b-16` are in `main` (b-16 as 42ba0c1). Since b-10:
 
 Batches b-18 (#208), b-19 (#209) and the CI pull request #210 reached `main` on 2026-12-05: U's flaky tests (#195, #187); `check:routes` and the design suite in CI (#73, #207); and milestone S's first batch, S-1 (the live endpoint and adapter, with #165), S-2 (the old review's security fixes) and S-3 (the evaluator), reviewed with `/code-review high` and `/security-review` (D-034). Live runs happen only under local `next dev` (D-065). No real model request has run yet: the first is the owner's, with the key in the main checkout.
 
-**The current batch is `batch/b-20`** (milestone S, touches `/api/agent` and `/api/contact`, D-034): S-4 (#118, the input gate) and S-5 (#119, contact dispatch and `POST /api/contact`), built side by side, then #174 (the scripted contact sequence, which needs S-3 and S-4). S-4's lists need the owner's approval (D-030) before the batch reaches `main`; S-5's local delivery check needs `CONTACT_TO`.
+Batch b-20 (#221) reached `main` on 2026-12-05 as 2b1e5bd: S-4 (the input gate, its lists approved by the owner without the topic word `about`), S-5 (contact dispatch and `POST /api/contact`) and #174 (the scripted contact sequence), reviewed with `/code-review high` and `/security-review`. Contact delivers on production: the WAF rate limit on `/api/contact` (3 requests per IP in 600 s, 429) and `CONTACT_SEND=on` are set, and the owner's first message from agent-giorgi.vercel.app arrived (B-7, #100, closed).
 
-Open beside it: #213 (the gate's check row overflows at 820 on Linux), #217 (a flaky boot test), #197 (the screen-reader pass) and #184 (the owner's).
+**The current batch is `batch/b-21`** (milestone W): W-1 (#122, the MCP server), W-2 (#123, `/llms.txt` and the Markdown view), W-3 (#124, `/resume`, JSON-LD and the OG image) and #217 (the flaky boot test). W-1 is a new public route, so the batch is reviewed with `/security-review` as well as `/code-review high`.
+
+Open beside it: S-6 (recorded traces, which need a real model call with the owner's key), S-7, W-4, W-5, W-6 (the owner's real content), #213, #197, #184 and #152.
 
 The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent-runtime`, `archive/r-2-artifact-stage`, `archive/r-3-content-blocks`, `archive/r-4-contact-card-and-approval`). The ports of milestones B and U are done; S-1 and S-5 port the agent runtime and the contact path from `archive/a-agent-runtime`, and S-2 fixes the old runtime review's findings that spec 04 lists (D-033).
 
@@ -52,12 +54,9 @@ The old graph build is on the archive tags (`archive/batch-m1`, `archive/a-agent
 
 1. **Accept milestone U's pass** (#189): the proposed severities of its findings (none proposed blocking), its eight clips (`fit`, `contact`, `mcp-skills` and the boot at 1440 and 390, recorded at about 25 fps), and then the tag `milestone/u` on the accepted commit, which the next pass diffs from (spec 10 §8; #189 called it `u-done`).
 2. **#184**: publish b-13's and b-14's design changes (D-060, D-062) back to the claude.ai design artifacts; the pinned source leads them.
-3. **`NEXT_PUBLIC_SITE_ORIGIN` in Vercel** (D-052). Production does not have it: on 2026-12-05 the MCP tab there says the install command is printed once the origin is configured.
-4. **`CONTACT_TO=<the owner's address>`** in `.env.local` and in the Vercel project, before S-5 (B-7). For the local test send, also `RESEND_API_KEY` and `CONTACT_SEND=on` in `.env.local` (spec 06 §3).
-5. **Contact sending on a deployment, in this order** (D-067, spec 06 §4): first add the WAF rate-limit rule on `/api/contact` and confirm it covers previews; only then set `CONTACT_SEND=on` in Vercel and redeploy. Until then every deployment answers the labelled mock, even with `RESEND_API_KEY` set.
-6. **Review the input gate's lists** in spec 04 before S-4 merges (D-030).
-7. **Real content** in place of the samples (W-6).
-8. **The batches' open questions**:
+3. **S-6's first real model request**: `corepack pnpm trace:record` against the local live endpoint, with the key in the main checkout's `.env.local`.
+4. **Real content** in place of the samples (W-6).
+5. **The batches' open questions**:
    - whether `get_lab`'s "after launch" card should also recede during a run, as a quiet card does (#179, review finding 6; spec 07 §3.7);
    - whether the open timeline bar, the one part of the board that does not recede behind the drawer, should (#185, D-062 item 2);
    - whether a boot cut during its assembly should still open the welcome pane; spec 02 §12 reads as no, and it does not (#198).
