@@ -3,8 +3,12 @@
   "reports": [
     { "file": "src/env.ts", "rule": 10 },
     { "file": "src/lib/alias.ts", "rule": 10 },
+    { "file": "src/lib/boxed.ts", "rule": 10 },
     { "file": "src/lib/bracket.ts", "rule": 10 },
+    { "file": "src/lib/computed.ts", "rule": 10 },
     { "file": "src/lib/destructure.ts", "rule": 10 },
-    { "file": "src/lib/leak.ts", "rule": 10 }
+    { "file": "src/lib/leak.ts", "rule": 10 },
+    { "file": "src/lib/module.mjs", "rule": 10 },
+    { "file": "src/lib/reflected.ts", "rule": 10 }
   ]
 }

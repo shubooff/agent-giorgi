@@ -161,7 +161,7 @@
         {
           "name": "completion",
           "pass": true,
-          "detail": "final reason stop · 0 of 4 limits reached"
+          "detail": "final reason stop · 2 / 4 steps · largest step 131 / 1200 tokens"
         }
       ],
       "verdict": "failed"

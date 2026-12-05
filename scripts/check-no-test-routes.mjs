@@ -27,6 +27,9 @@
 //    key) or where the env module's own error text is, and source maps are skipped. Words inside a
 //    string pass, but for the few shapes the leak module's header names, which fail on the
 //    stricter side. The shapes, measured on a real leak, are in `scripts/server-name-leaks.mjs`.
+// 4b. Not rule 19's: the built POST /api/agent bundles no mail client and no contact sender
+//    (finding R2's build half, scripts/agent-route-build.mjs). It is here because this is the
+//    script CI runs over an unflagged build.
 // 5. The built server answers 404 for each route, and `/?state=answer` serves the same page as
 //    `/`: the state route is inert without the flag. The behaviour, not the artefact.
 //
@@ -46,6 +49,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { agentRouteBuild } from "./agent-route-build.mjs";
 import { parseRouteArgs } from "./check-routes-args.mjs";
 import { ENV_MODULE_MARKER, serverNameLeaksIn, walk } from "./server-name-leaks.mjs";
 
@@ -264,6 +268,20 @@ check(
   `no server variable (${serverNames.length} read by src/env.ts) read, keyed or inlined in .next/static/, and not the env module (${exposed.join("; ")})`,
 );
 
+// Finding R2's build half (review of batch b-19, finding M5): the built agent route bundles no
+// mail client and no contact sender, read from its chunks' source maps and traced files. This
+// rides here because CI's `browser` job runs this script over its unflagged build, and the scripts
+// of spec 00 section 2 keep their names; the check is not rule 19's (scripts/agent-route-build.mjs).
+{
+  const agent = agentRouteBuild(nextDir);
+  check(
+    agent.failures.length === 0,
+    `POST /api/agent's build loads no resend and no contact sender (${agent.chunks} chunk(s), ${agent.sources} source(s)${
+      agent.failures.length > 0 ? `: ${agent.failures.join("; ")}` : ""
+    })`,
+  );
+}
+
 await serves(routes);
 
 if (failures.length > 0) {
@@ -272,5 +290,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, and no page marker, fixture or server variable reaches .next/static/.",
+  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, no page marker, fixture or server variable reaches .next/static/, and the agent route's build holds no mail client or sender.",
 );

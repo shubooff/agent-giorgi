@@ -10,7 +10,8 @@ import {
 } from "react";
 import { createPlayer, ownRunId, type Player } from "@/lib/replay/player";
 import { loadTrace, runErrorEvent } from "@/lib/replay/load";
-import { viewportPacing } from "@/lib/replay/pacer";
+import { costTable, createPacer, viewportPacing } from "@/lib/replay/pacer";
+import { playLive as playLiveBody, startLiveRun, type LiveStart } from "@/lib/agent/live-source";
 import { useStage } from "@/lib/replay/stage-store";
 import { type QueryFixtures, querySource } from "@/lib/replay/query-source";
 import { useApply } from "@/lib/run/store";
@@ -33,7 +34,20 @@ import type { Trace } from "@/lib/schema";
 type Play = (trace: Trace, meta: TraceMeta) => ReturnType<Player["play"]>;
 type PlayQuery = (queryId: string, options?: { readonly carry?: ContactCarry }) => void;
 
-type RunPlayerValue = { readonly play: Play; readonly playQuery: PlayQuery };
+// A live run (spec 04 section 3.6): the prompt is posted to `/api/agent` and its events are paced
+// into the same `apply` as a replay (rule 4). Resolves with the refusal when the server did not
+// start a run, for the ask box to show, and with `cancelled` when a newer start or the unmount
+// aborted the request. Whatever is on the board keeps playing until the server accepts the run
+// (correctness 5 of the review of batch b-19): only then is the replay or the earlier live run
+// stopped and the stage begun, so a refusal (live-off at launch) leaves the board as it was.
+// Nothing calls it until Y-2 wires the ask box (spec 03 section 3.2); S-1 leaves it as the seam.
+type PlayLive = (prompt: string) => Promise<LiveStart>;
+
+type RunPlayerValue = {
+  readonly play: Play;
+  readonly playQuery: PlayQuery;
+  readonly playLive: PlayLive;
+};
 
 const RunPlayerContext = createContext<RunPlayerValue | null>(null);
 
@@ -58,7 +72,16 @@ export function RunPlayer(props: {
   const [tickets] = useState(createTickets);
   // A run in flight when the page unmounts the player (a soft navigation) stops there, rather than
   // writing to a store nothing shows (spec 03 section 2).
-  useEffect(() => () => player.cancel(), [player]);
+  // The live run in flight, if any: every start aborts it, as every start cancels the player.
+  const [live] = useState(createLiveSlot);
+  const stopLive = (): void => live.stop();
+  useEffect(
+    () => () => {
+      player.cancel();
+      live.stop();
+    },
+    [player, live],
+  );
 
   // A run begins on the stage with the motion setting its pacer's table is chosen from.
   const begin = (trace: Trace): ReturnType<Player["play"]> => {
@@ -72,6 +95,7 @@ export function RunPlayer(props: {
   };
 
   const play: Play = (trace, meta) => {
+    stopLive();
     tickets.take();
     carry(null);
     setMeta(meta);
@@ -79,6 +103,7 @@ export function RunPlayer(props: {
   };
 
   const playQuery: PlayQuery = (queryId, options) => {
+    stopLive();
     const ticket = tickets.take();
     carry(options?.carry ?? null);
     void loadTrace(queryId, querySource(props.queryFixtures)).then((loaded) => {
@@ -99,7 +124,78 @@ export function RunPlayer(props: {
     });
   };
 
-  return createElement(RunPlayerContext.Provider, { value: { play, playQuery } }, props.children);
+  const playLive: PlayLive = async (prompt) => {
+    // A newer question supersedes a request still waiting for its answer, and nothing else yet.
+    const controller = live.request();
+    const started = await startLiveRun(prompt, controller.signal);
+    if (!started.ok) {
+      live.finish(controller);
+      return started;
+    }
+    if (controller.signal.aborted) {
+      await started.body.cancel().catch(() => {});
+      return { ok: false, cancelled: true };
+    }
+    // Accepted: from here this run owns the board, as any other start would.
+    live.accept(controller);
+    tickets.take();
+    carry(null);
+    player.cancel();
+    // The badge reads LIVE from the run's mode; a live run has no envelope (spec 03 section 2).
+    setMeta(null);
+    const pacing = viewportPacing();
+    stage.begin(!pacing.reducedMotion);
+    await playLiveBody(started.body, {
+      apply,
+      pacer: createPacer({ costs: costTable(pacing) }),
+      onClock: stage.run,
+      signal: controller.signal,
+    });
+    live.finish(controller);
+    return started;
+  };
+
+  return createElement(
+    RunPlayerContext.Provider,
+    { value: { play, playQuery, playLive } },
+    props.children,
+  );
+}
+
+// The abort controllers of the live path, behind methods so the component never writes to a value
+// `useState` returned: the request waiting for the server's answer, and the run that is playing.
+// They are two because a request that is refused must not stop the run on the board (correctness
+// 5); every other start, and the unmount, stops both.
+function createLiveSlot(): {
+  request: () => AbortController;
+  accept: (controller: AbortController) => void;
+  stop: () => void;
+  finish: (controller: AbortController) => void;
+} {
+  let waiting: AbortController | null = null;
+  let current: AbortController | null = null;
+  return {
+    request: () => {
+      waiting?.abort();
+      waiting = new AbortController();
+      return waiting;
+    },
+    accept: (controller) => {
+      if (waiting === controller) waiting = null;
+      if (current !== controller) current?.abort();
+      current = controller;
+    },
+    stop: () => {
+      waiting?.abort();
+      waiting = null;
+      current?.abort();
+      current = null;
+    },
+    finish: (controller) => {
+      if (waiting === controller) waiting = null;
+      if (current === controller) current = null;
+    },
+  };
 }
 
 function createTickets(): { take: () => number; isLatest: (ticket: number) => boolean } {
@@ -126,4 +222,9 @@ export function usePlayTrace(): Play {
 // Play a featured query's recorded run by its id: what a chip, a tool card and `/whoami` do.
 export function usePlayQuery(): PlayQuery {
   return useRunPlayer().playQuery;
+}
+
+// Post a question to the live endpoint and play its run (S-1's seam for Y-2's ask box).
+export function usePlayLive(): PlayLive {
+  return useRunPlayer().playLive;
 }

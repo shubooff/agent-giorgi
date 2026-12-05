@@ -1,0 +1,11 @@
+{
+  "rule": 1,
+  "reports": [
+    { "file": "src/app/api/echo/route.ts", "rule": 1 },
+    { "file": "src/app/api/local/route.ts", "rule": 1 },
+    { "file": "src/lib/agent/angle-any.ts", "rule": 1 },
+    { "file": "src/lib/agent/as-any.ts", "rule": 1 },
+    { "file": "src/lib/agent/launder.ts", "rule": 1 },
+    { "file": "src/lib/agent/satisfies-any.ts", "rule": 1 }
+  ]
+}

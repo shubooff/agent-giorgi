@@ -513,7 +513,7 @@ describe("drawer status (7.6)", () => {
       "failed · grounding: cited role-tech-lead, project-migration; not returned: project-migration",
     );
     expect(drawerStatus(end(ALL_RUNS.schema))).toBe(
-      "failed · schema: 1 output and 1 card checked; card c1-0 failed at proof.0.title",
+      "failed · schema: 2 outputs and 1 card checked; get_skills output c2 failed at itemCount",
     );
     expect(drawerStatus(end(ALL_RUNS.completion))).toBe(
       "failed · completion: final reason length · 2 / 4 steps · largest step 1200 / 1200 tokens",
