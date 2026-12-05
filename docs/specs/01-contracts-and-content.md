@@ -465,8 +465,9 @@ In `src/lib/schema/tool.ts`, one `…InputSchema` and one `…OutputSchema` per 
 ```
 get_about
   input  { fields: z.array(z.enum(['story', 'principles', 'now', 'contact'])).min(1).max(4).optional() }   // absent: all four
-  output { story: string | null, principles: [{ id, text }] | null, now: string | null,
-           contact: { email: string | null, availability, links: [{ label, href, kind }] } | null,
+  output { id: 'about' | null,                                   // 'about' exactly when story, principles or now came back
+           story: string | null, principles: [{ id, text }] | null, now: string | null,
+           contact: { id: 'contact', email: string | null, availability, links: [{ label, href, kind }] } | null,
            sample, itemCount }                                    // null: not asked for
 
 get_skills
@@ -490,7 +491,7 @@ draft_contact
   output { draft: ContactDraftSchema }                            // never sends (D-018)
 ```
 
-There is no `for` filter on `get_skills`: matching skills to a role the content never mentions is what the prototype's `skillMatch` invented. `itemCount` for `get_about` is the number of sections returned; for the others, the number of rows.
+`get_about` shows every id `resultFacts` reports for it (D-075): the about item's `id` beside its sections, `contact` on the contact block, each principle's own; so the model can cite what the grounding check counts (spec 04 §6, #248). A `.superRefine` refuses an `id` that does not match the sections returned. There is no `for` filter on `get_skills`: matching skills to a role the content never mentions is what the prototype's `skillMatch` invented. `itemCount` for `get_about` is the number of sections returned; for the others, the number of rows.
 
 ## 2. B-4 · Config and content registry
 
@@ -551,7 +552,7 @@ Edge cases: an item with `sample: false` among samples is allowed and shows no t
 The read tools are pure functions over the registry: no model, no network, no clock. Spec 04 §4 wires them into the live endpoint and spec 05 §1 into MCP.
 
 - `src/lib/agent/tools.ts` exports `getAbout`, `getSkills`, `getProjects`, `getRoles` and `draftContact`, each `(input: ToolInput<K>) => Promise<ToolOutput<K>>`. The output is parsed with its schema before it is returned, so no tool leaks an unvalidated shape (rule 1). `get_lab` has a schema and no function until it is built (D-029); the snake_case name is what the SDK and MCP see, the camelCase function is the code's.
-- `src/lib/agent/results.ts` exports `resultFacts(tool: ToolName, output: unknown) → { summary, itemCount, sourceIds } | null`, the one place a tool output becomes the fields of a `tool-result` event. The output is `unknown` because the adapter's stream part and the recorder's MCP response are where the type ends; `resultFacts` parses it with the tool's output schema and returns `null` when that fails, which the evaluator's `schema` check reports. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. `sourceIds` are, per tool: for `get_about`, `about` when the story, the principles or the now line came back, each principle's id, and `contact` when the contact block did; for `get_skills` and `get_roles`, each row's id and its proof projects' ids; for `get_projects` and `get_lab`, each row's id; for `draft_contact`, none, with `itemCount` 0, because a draft is not a content item. Ported from `archive/a-agent-runtime`.
+- `src/lib/agent/results.ts` exports `resultFacts(tool: ToolName, output: unknown) → { summary, itemCount, sourceIds } | null`, the one place a tool output becomes the fields of a `tool-result` event. The output is `unknown` because the adapter's stream part and the recorder's MCP response are where the type ends; `resultFacts` parses it with the tool's output schema and returns `null` when that fails, which the evaluator's `schema` check reports. The summary is a count of what came back, in words: `3 projects`, `1 area · 3 skills`, `story · 3 principles`, `draft · waits for you`. `sourceIds` are, per tool: for `get_about`, the output's `id` (`about` when the story, the principles or the now line came back), each principle's id, and the contact block's `id` (`contact`) when it came back, all read from the output that shows them (D-075); for `get_skills` and `get_roles`, each row's id and its proof projects' ids; for `get_projects` and `get_lab`, each row's id; for `draft_contact`, none, with `itemCount` 0, because a draft is not a content item. Ported from `archive/a-agent-runtime`.
 - `src/lib/agent/cards.ts` exports `cardsFor`:
 
 ```
