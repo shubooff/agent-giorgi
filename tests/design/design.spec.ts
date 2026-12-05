@@ -9,7 +9,9 @@
 // enforced region whose axe run waits for an issue (`axeExpectedFail`, D-059), and the waiver check
 // of section 4.3. An axe run takes the decoration drawn over the regions' text out of axe's view
 // first, and an `incomplete` colour-contrast result fails it like a violation (D-063). Checks 5.2
-// and 5.3 are not built (#151's pull request says why).
+// and 5.3 are not built (#151's pull request says why). Each context's open, page work and close run
+// inside their own named bounds, cut to the time left in the test (`tests/design/bound.ts`,
+// section 5.7, #195): each test reads its deadline first and passes it down.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser } from "@playwright/test";
 import { boards, type Board, type Region } from "../../design/manifest.ts";
@@ -32,6 +34,7 @@ import {
   type Origins,
   type RegionReport,
 } from "./board.ts";
+import { SUITE_BOUNDS, deadlineOf, inContext } from "./bound.ts";
 
 const onlyBoards = (process.env.DESIGN_BOARD ?? "").split(",").filter(Boolean);
 const onlyRegion = process.env.DESIGN_REGION ?? "";
@@ -50,17 +53,37 @@ const selected = boards.filter(
 
 const extracts = new Map<string, Promise<BoardExtract>>();
 
-function extractOnce(browser: Browser, board: Board, origins: Origins): Promise<BoardExtract> {
+/** The test's deadline on `performance.now()`'s clock, read as its body starts. */
+function testDeadline(): number | undefined {
+  return deadlineOf(test.info().timeout);
+}
+
+/**
+ * A board's two sides, extracted once and shared by its tests. The extraction runs under the
+ * deadline of the test that started it, the earliest of the tests that read it.
+ */
+function extractOnce(
+  browser: Browser,
+  board: Board,
+  origins: Origins,
+  deadline: number | undefined,
+): Promise<BoardExtract> {
   let pending = extracts.get(board.id);
   if (!pending) {
-    pending = extractBoard(browser, board, regionsOf(board), origins);
+    pending = extractBoard(browser, board, regionsOf(board), origins, deadline);
     extracts.set(board.id, pending);
   }
   return pending;
 }
 
-async function reportsOf(browser: Browser, board: Board, baseURL: string): Promise<RegionReport[]> {
-  const extract = await extractOnce(browser, board, { app: baseURL, boards: boardsOrigin });
+async function reportsOf(
+  browser: Browser,
+  board: Board,
+  baseURL: string,
+  deadline: number | undefined,
+): Promise<RegionReport[]> {
+  const origins = { app: baseURL, boards: boardsOrigin };
+  const extract = await extractOnce(browser, board, origins, deadline);
   return regionsOf(board).map((region, i) => compareBoardRegion(board, region, extract, i));
 }
 
@@ -75,36 +98,41 @@ async function runAxe(
   board: Board,
   baseURL: string,
   regions: readonly Region[],
+  deadline: number | undefined,
 ): Promise<AxeOutcome> {
   if (regions.length === 0) return { failures: [], absorbed: new Map(), summary: "" };
-  const context = await browser.newContext({ viewport: board.viewport, colorScheme: "dark" });
-  try {
-    const page = await context.newPage();
-    await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
-    await settle(page);
-    const hiding = AXE_OUT_OF_VIEW.map((n) => n.selector);
-    const problems = await page.evaluate(outOfViewProblems, hiding);
-    await page.addStyleTag({ content: outOfViewStyle() });
-    let builder = new AxeBuilder({ page });
-    for (const r of regions) builder = builder.include(r.pageSelector);
-    const result = await builder.analyze();
-    const targets = result.incomplete
-      .filter((rule) => rule.id === CONTRAST_RULE)
-      .flatMap((rule) => rule.nodes.map(axeTarget))
-      .filter((t): t is string => t !== null);
-    const described = await page.evaluate(describeAxeNodes, {
-      targets,
-      // Every region of the board, whatever is selected: a cover may be one not compared here.
-      regions: board.regions.map((r) => ({ name: r.region, selector: r.pageSelector })),
-      waivers: contrastWaivers(board, regions).map(({ waiver }) => waiver.match?.selector ?? ""),
-    });
-    const info = new Map(targets.map((t, i) => [t, described[i] ?? noInfo]));
-    const outcome = axeFindings(board, regions, result, info);
-    outcome.failures.unshift(...problems.map((p) => `${board.id} · axe  out of view: ${p}`));
-    return outcome;
-  } finally {
-    await context.close();
-  }
+  // The context open, page work and context close are bounded and named, and cut to the test's
+  // deadline (#195, spec 08 section 5.7).
+  return inContext(
+    () => browser.newContext({ viewport: board.viewport, colorScheme: "dark" }),
+    `${board.id} · axe over ${regions.map((r) => r.region).join(", ")}`,
+    async (context) => {
+      const page = await context.newPage();
+      await page.goto(`${baseURL}${board.route}`, { waitUntil: "networkidle" });
+      await settle(page);
+      const hiding = AXE_OUT_OF_VIEW.map((n) => n.selector);
+      const problems = await page.evaluate(outOfViewProblems, hiding);
+      await page.addStyleTag({ content: outOfViewStyle() });
+      let builder = new AxeBuilder({ page });
+      for (const r of regions) builder = builder.include(r.pageSelector);
+      const result = await builder.analyze();
+      const targets = result.incomplete
+        .filter((rule) => rule.id === CONTRAST_RULE)
+        .flatMap((rule) => rule.nodes.map(axeTarget))
+        .filter((t): t is string => t !== null);
+      const described = await page.evaluate(describeAxeNodes, {
+        targets,
+        // Every region of the board, whatever is selected: a cover may be one not compared here.
+        regions: board.regions.map((r) => ({ name: r.region, selector: r.pageSelector })),
+        waivers: contrastWaivers(board, regions).map(({ waiver }) => waiver.match?.selector ?? ""),
+      });
+      const info = new Map(targets.map((t, i) => [t, described[i] ?? noInfo]));
+      const outcome = axeFindings(board, regions, result, info);
+      outcome.failures.unshift(...problems.map((p) => `${board.id} · axe  out of view: ${p}`));
+      return outcome;
+    },
+    { ...SUITE_BOUNDS, deadline },
+  );
 }
 
 const noInfo = { region: null, waivers: [], coveredBy: null };
@@ -116,11 +144,12 @@ function axeOnce(
   board: Board,
   baseURL: string,
   regions: readonly Region[],
+  deadline: number | undefined,
 ): Promise<AxeOutcome> {
   const key = `${board.id}|${regions.map((r) => r.region).join(",")}`;
   let pending = axeRuns.get(key);
   if (!pending) {
-    pending = runAxe(browser, board, baseURL, regions);
+    pending = runAxe(browser, board, baseURL, regions, deadline);
     axeRuns.set(key, pending);
   }
   return pending;
@@ -132,8 +161,9 @@ async function axe(
   board: Board,
   baseURL: string,
   regions: readonly Region[],
+  deadline: number | undefined,
 ): Promise<string[]> {
-  const outcome = await axeOnce(browser, board, baseURL, regions);
+  const outcome = await axeOnce(browser, board, baseURL, regions, deadline);
   if (outcome.summary !== "") console.log(outcome.summary);
   return outcome.failures;
 }
@@ -153,8 +183,9 @@ for (const board of selected) {
       if (planned.kind === "region") {
         const { region } = planned;
         test(planned.title, async ({ browser, baseURL }) => {
+          const deadline = testDeadline();
           test.fail(planned.expectFail !== null, `#${planned.expectFail ?? 0}`);
-          const reports = await reportsOf(browser, board, baseURL ?? "");
+          const reports = await reportsOf(browser, board, baseURL ?? "", deadline);
           const report = reports.find((r) => r.region === region);
           if (!report) throw new Error(`${board.id} · ${region.region}: not compared`);
           // Printed as well as annotated: the list reporter shows a test's output, not its
@@ -163,18 +194,20 @@ for (const board of selected) {
           console.log(report.unmatched);
           const failures = [...report.failures];
           if (planned.withAxe)
-            failures.push(...(await axe(browser, board, baseURL ?? "", [region])));
+            failures.push(...(await axe(browser, board, baseURL ?? "", [region], deadline)));
           expect(failures, [report.unmatched, ...failures].join("\n")).toEqual([]);
         });
       } else if (planned.kind === "axe") {
         test(planned.title, async ({ browser, baseURL }) => {
+          const deadline = testDeadline();
           test.fail(planned.expectFail !== null, `#${planned.expectFail ?? 0}`);
-          const failures = await axe(browser, board, baseURL ?? "", planned.regions);
+          const failures = await axe(browser, board, baseURL ?? "", planned.regions, deadline);
           expect(failures, failures.join("\n")).toEqual([]);
         });
       } else {
         test(planned.title, async ({ browser, baseURL }) => {
-          const reports = await reportsOf(browser, board, baseURL ?? "");
+          const deadline = testDeadline();
+          const reports = await reportsOf(browser, board, baseURL ?? "", deadline);
           // The contrast waivers' uses come from the board's axe runs, the same runs its axe tests
           // made (they are made once and shared).
           const absorbed = new Map<number, number>();
@@ -186,7 +219,7 @@ for (const board of selected) {
                   ? [other.region]
                   : [];
             if (regions.length === 0) continue;
-            const outcome = await axeOnce(browser, board, baseURL ?? "", regions);
+            const outcome = await axeOnce(browser, board, baseURL ?? "", regions, deadline);
             for (const [index, n] of outcome.absorbed)
               absorbed.set(index, (absorbed.get(index) ?? 0) + n);
           }
