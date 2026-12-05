@@ -16,7 +16,11 @@ type FixtureEvent = {
   readonly tool?: string;
   readonly sourceIds?: readonly string[];
   readonly block?: { readonly id: string; readonly card: string };
-  readonly checks?: readonly { readonly name: string; readonly pass: boolean }[];
+  readonly checks?: readonly {
+    readonly name: string;
+    readonly pass: boolean;
+    readonly detail: string;
+  }[];
 };
 type Fixture = {
   readonly queryId: string;
@@ -144,6 +148,36 @@ test.describe("the Answer tab", () => {
       config.ui.ask.chips.length,
     );
   });
+
+  // Rule 24 on screen (S-3): each evaluator fixture's failing check reaches the board. The words
+  // are read from the fixture, which tests/unit/rule-24.test.ts ties to the evaluator itself.
+  for (const check of ["schema", "grounding", "tool-use", "completion"] as const) {
+    test(`eval-${check}-run names its failing check on the status line`, async ({ page }) => {
+      const run = fixture(`eval-${check}-run`);
+      const failed = run.events
+        .flatMap((event) => (event.type === "eval-result" ? (event.checks ?? []) : []))
+        .filter((item) => !item.pass);
+      expect(failed.map((item) => item.name)).toEqual([check]);
+      const detail = failed[0]?.detail ?? "";
+
+      await page.goto(`/?state=answer&fixture=eval-${check}-run`);
+      await expect(page.locator('main[data-region="board"]')).toHaveAttribute(
+        "data-run",
+        "finished",
+      );
+      const status = page.locator('[data-part="drawer-status"]');
+      const state = page.locator('[data-part="run-state"]');
+      await expect(state).toHaveAttribute("data-s", "error");
+      if (check === "tool-use") {
+        await expect(status).toHaveText(`ungrounded · ${detail}`);
+        await expect(state).toHaveText("answered · ungrounded");
+      } else {
+        await expect(status).toHaveText(`failed · ${check}: ${detail}`);
+        await expect(status.locator(".bad")).toHaveText(check);
+        await expect(state).toHaveText("answered · failed checks");
+      }
+    });
+  }
 
   test("a run-error shows the error and its message", async ({ page }) => {
     await page.goto("/?state=nope");

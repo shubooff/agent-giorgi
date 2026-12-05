@@ -182,7 +182,7 @@ Why the visitor fields start empty: the message is the visitor's (ARCHITECTURE �
 
 `src/lib/agent/evaluator.ts`, `eval://engineering-standards`. A pure function, no model call, no clock (D-004 with D-019). Ported from `archive/a-agent-runtime` with the completion check fixed.
 
-**The seam S-1 leaves.** `runAdapter` takes an optional `evaluate(input)` with this input (`cards`, `text`, `ledger`, `steps`, `final`) and calls it on `finish`, before `run-finish`. Without it no `eval-result` is emitted, which the reducer accepts; S-3 passes `evaluate` from the route with the config's limits. No trace is recorded before it does (section 9).
+**The seam S-1 leaves, and how S-3 fills it.** `runAdapter` takes an optional `evaluate(input)` with this input (`cards`, `text`, `ledger`, `steps`, `final`) and calls it on `finish`, before `run-finish`. Without it no `eval-result` is emitted, which the reducer accepts. The route passes `createEvaluate({ maxSteps, maxOutputTokens })`, read from `config.model`, which binds the limits to the seam and calls `evaluate` below; so the limit a check reports against is the limit the call was made with, and every live run that finishes emits `eval-result` then `run-finish` (S-3).
 
 ```
 evaluate(input: {
@@ -201,6 +201,19 @@ evaluate(input: {
 | `grounding` | every content id cited in `text` (the `[project-checkout]` form) was returned by a tool in this run, **and** if tools returned any ids the text cites at least one | the cited ids, and which were not returned |
 | `tool-use` | at least one read tool returned, **or** a `draft_contact` call was validated and raised an approval | the number of tool results, or that the draft awaits a person |
 | `completion` | the final finish reason is `stop`, **and** no step finished with `length`, **and** no step's output tokens reached `maxOutputTokens` | the final reason, the step count against `maxSteps`, and the largest step's output tokens against the per-step limit |
+
+**The details, as built** (S-3). Each is made by `evaluator.ts` from counts, finish reasons and content ids, never from the model's prose or a provider's text, and is cut to the event's 300 characters with `…`:
+
+| Check | Pass | Fail |
+|---|---|---|
+| `schema` | `2 outputs and 3 cards re-parsed` | `2 outputs and 1 card checked; get_skills output c2 failed at itemCount`, or `… card c1-0 failed at sourceIds.0`: the first failure, outputs before cards |
+| `grounding` | `cited role-tech-lead, project-checkout; all returned`, or `nothing cited and no tool returned ids` | `cited role-tech-lead, project-migration; not returned: project-migration`, or `4 ids returned and none cited` |
+| `tool-use` | `4 tool results`, with `· 1 tool error` when a call failed or its output did not parse, and `· a draft awaits a person` beside a validated draft; a contact run alone reads `a draft awaits a person` | `0 tool results and no draft`, with the errors counted |
+| `completion` | `final reason stop · 3 / 4 steps · largest step 96 / 1200 tokens`, with `· 1 count missing` for a `null` count, or `no step reported its output tokens` | the same words; the pass flag says it failed |
+
+A citation is `[id]` with the id's own pattern, at most 64 characters, so a bracketed word the content could not hold as an id is not read as one. Returned ids are read from the ledger's outputs with `resultFacts`, the reader that fills `tool-result.sourceIds`, so the ids a check compares against are the ids the board lit; an output that fails its schema returned nothing, as the adapter shows it as a `tool-error`.
+
+**`schema` is a defence in depth.** With the code as it stands it cannot fail on a live run: every tool parses its own output before returning it (a bad one becomes a `tool-error` through the ledger's `fail`), and the emitter parses every `block` event, so a card that would not parse ends the run in `run-error` before `finish`. The check still re-parses both, because a type says nothing about the value that reached it (rule 1) and the next tool may not parse its own. Its rule-24 fixture shows the case the adapter does handle: an output that did not match its schema, shown as a `tool-error` (`eval-schema-run`).
 
 Verdict: `ungrounded` when `tool-use` fails, whatever else did; `failed` when any other check fails; `verified` when all four pass.
 
@@ -388,6 +401,8 @@ S-1 ports the adapter in its fixed shape where the fix is local to it, with test
 | Each gate check passes and fails | `tests/unit/gate.test.ts`: a passing and a failing case per check, the unit cases of section 7.4, and the normalisation cases (zero-width characters, full-width letters). |
 | A refused gate never calls the model | `tests/unit/agent-route.test.ts` with `streamText` mocked: a refused prompt streams exactly the three events of section 7.5 and the mock is never called. |
 | Each evaluator check passes and fails | `tests/unit/evaluator.test.ts`: a card that fails re-parsing; a citation of an unreturned id; no citation while tools returned ids; no tool result; a step finishing on `length`; a final reason of `tool-calls`. Plus the R3 cases that must **pass**: two steps of 700 output tokens each, and four steps ending on `stop`. |
+| A live run ends on the evaluator's verdict, against the config's limits | `tests/unit/agent-route-eval.test.ts`, with the provider mocked: a run citing what its tool returned is `verified`; citing nothing fails `grounding`; no tool is `ungrounded`; a step cut off on `length` fails `completion`; the last two events are `eval-result` and `run-finish` (S-3). |
+| Each evaluator fixture is what the evaluator returns | `tests/unit/rule-24.test.ts` rebuilds the ledger by running the real tools over each fixture's call inputs (each rebuilt output must give the `sourceIds` the fixture shows), runs `evaluate` over the fixture's events, and asserts its exact `eval-result`; then folds each failing fixture to the top bar and the drawer status. `tests/e2e/answer.spec.ts` plays each `eval-<check>-run` in the browser and reads the failing check on the status line (S-3). |
 | Every check's failing state is reachable on the board | one fixture per failing gate and evaluator check (rule 24; spec 03's fixture table, spec 09's tests). |
 | Approve and deny end in the right state | `tests/e2e/approval.spec.ts` with the agent mocked by captured NDJSON and `/api/contact` mocked; both outcomes on the card status and the run state. |
 | `draft_contact` cannot send | `tests/unit/tools.test.ts` asserts its output is a draft; rule 5's script asserts `dispatchContact` is called only by `src/app/api/contact/route.ts`. |

@@ -323,7 +323,7 @@
         {
           "name": "completion",
           "pass": true,
-          "detail": "final reason stop · 3 / 4 steps · largest step 96 / 1200 tokens"
+          "detail": "final reason stop · 3 / 4 steps · largest step 96 / 1200 tokens · 1 count missing"
         }
       ],
       "verdict": "verified"
