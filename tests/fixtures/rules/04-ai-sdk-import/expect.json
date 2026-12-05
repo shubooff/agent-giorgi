@@ -1,0 +1,10 @@
+{
+  "rule": 4,
+  "reports": [
+    { "file": "src/components/board/Live.tsx", "rule": 4 },
+    { "file": "src/components/board/Mode.tsx", "rule": 4 },
+    { "file": "src/lib/replay/bare.ts", "rule": 4 },
+    { "file": "src/lib/replay/dynamic.ts", "rule": 4 },
+    { "file": "src/lib/replay/reexport.ts", "rule": 4 }
+  ]
+}

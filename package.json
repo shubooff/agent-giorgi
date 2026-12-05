@@ -25,6 +25,8 @@
     "prepare": "lefthook install"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.114",
+    "ai": "7.1.0",
     "geist": "1.9.2",
     "next": "16.4.6",
     "react": "19.3.1",

@@ -1,0 +1,152 @@
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { isStepCount, streamText } from "ai";
+import { env } from "@/env";
+import { lengthOnlyGate } from "@/lib/agent/gate";
+import { createRunLedger } from "@/lib/agent/ledger";
+import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
+import { liveTools } from "@/lib/agent/live-tools";
+import { logError, logInfo } from "@/lib/agent/log";
+import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
+import { registry } from "@/lib/content/registry";
+import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/schema";
+
+// S-1 · POST /api/agent (spec 04 sections 1 and 2), ported from `archive/a-agent-runtime`. One
+// request, one run, one reader of the stream, and a body that is exactly `{ prompt }` (D-018).
+// The response is newline-delimited JSON, one `AgentEvent` per line and nothing else.
+//
+// Nothing reachable from this file imports a mail sender: `draft_contact` returns a draft, the
+// adapter raises `approval-request`, and only POST /api/contact sends (D-018, rule 5). S-2 adds the
+// module-graph test that proves it (finding R2).
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
+function refuse(body: unknown, status: number): Response {
+  return new Response(JSON.stringify(AgentRefusalSchema.parse(body)), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", ...NO_STORE },
+  });
+}
+
+const LIVE_OFF = { error: "live-off", message: "Live mode is off. The chips play recorded runs." };
+
+export async function POST(request: Request): Promise<Response> {
+  // Before the body is read: production runs with LIVE_AGENT=off and pays one comparison (D-013).
+  if (env.LIVE_AGENT !== "on") return refuse(LIVE_OFF, 503);
+  // The deployed guard (spec 04 section 2 step 2, finding R1): until Y-1's limits exist, live runs
+  // happen on the owner's machine only, so a Vercel preview or production deployment answers
+  // live-off whatever the switch says.
+  if (env.VERCEL_ENV === "preview" || env.VERCEL_ENV === "production") {
+    return refuse(LIVE_OFF, 503);
+  }
+  const apiKey = env.ANTHROPIC_API_KEY;
+  if (apiKey === undefined) {
+    return refuse({ error: "live-off", message: "Live mode is off: there is no model key." }, 503);
+  }
+
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return refuse({ error: "bad-json", message: "The body is not JSON." }, 400);
+  }
+  const parsed = AgentRequestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const path = issue?.path.join(".") ?? "";
+    // An unknown key names itself (strict schema); a bad value names its field.
+    const keys = issue !== undefined && "keys" in issue ? issue.keys : [];
+    const field = (path.length > 0 ? path : (keys[0] ?? "body")).slice(0, 40);
+    return refuse({ error: "bad-request", field, message: "The body must be { prompt }." }, 400);
+  }
+
+  const config = registry.config;
+  const prompt = parsed.data.prompt;
+  const trimmed = prompt.trim();
+  const runId = crypto.randomUUID();
+  const encoder = new TextEncoder();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const write = (event: AgentEvent): void => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      };
+      const emitter = createEmitter({ write });
+      try {
+        emitter.emit({
+          type: "run-start",
+          runId,
+          mode: "live",
+          source: "web",
+          prompt,
+          queryId: null,
+        });
+
+        // The gate's seam: S-1 runs only the length check (src/lib/agent/gate.ts); S-4 replaces it.
+        const gate = lengthOnlyGate(prompt, { maxPromptChars: config.model.maxPromptChars });
+        emitter.emit({ type: "gate-result", verdict: gate.verdict, checks: gate.checks });
+        if (gate.verdict === "refuse") {
+          // Spec 04 section 7.5: a refused run ends here and the model is never called. The log
+          // carries the run id and the failed checks, never the prompt.
+          const failed = gate.checks.filter((check) => !check.pass).map((check) => check.name);
+          logInfo("api/agent", `run ${runId} refused by the gate: ${failed.join(", ")}`);
+          emitter.emit({
+            type: "run-finish",
+            usage: { inputTokens: null, outputTokens: null, steps: 0, finishReason: null },
+            totalMs: emitter.atMs(),
+          });
+          return;
+        }
+
+        const ledger = createRunLedger();
+        const tools = liveTools(ledger);
+        emitter.emit({
+          type: "context-ready",
+          promptChars: trimmed.length,
+          toolCount: Object.keys(tools).length,
+        });
+
+        const result = streamText({
+          model: createAnthropic({ apiKey })(config.model.id),
+          // `instructions`: AI SDK 7.1 deprecates `system` in its favour (read from the installed
+          // package's types, 2026-12-05).
+          instructions: SYSTEM_PROMPT,
+          prompt: trimmed,
+          tools,
+          stopWhen: isStepCount(config.model.maxSteps),
+          maxOutputTokens: config.model.maxOutputTokens,
+          abortSignal: request.signal,
+          // Errors reach the adapter as `error` parts; this keeps the SDK from printing the
+          // provider's text a second time.
+          onError: () => {},
+        });
+
+        // Awaited, and that is load-bearing: the adapter writes `run-finish` after the model's
+        // `finish` part, and a producer that closed without waiting would drop it (old ruling R11).
+        await runAdapter({
+          stream: result.stream,
+          emitter,
+          ledger,
+          offered: new Set(Object.keys(tools)),
+        });
+      } catch (cause) {
+        logError("api/agent", `run ${runId} failed`, cause);
+        if (!emitter.ended()) {
+          try {
+            emitter.emit({ type: "run-error", message: safeErrorMessage(cause) });
+          } catch (writeCause) {
+            logError("api/agent", "the response stream could not be written", writeCause);
+          }
+        }
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...NO_STORE },
+  });
+}

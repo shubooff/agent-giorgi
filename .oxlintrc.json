@@ -28,6 +28,12 @@
       }
     },
     {
+      "files": ["src/lib/agent/log.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
       "files": ["src/app/e2e/**"],
       "rules": {
         "jsx-a11y/anchor-is-valid": "off",

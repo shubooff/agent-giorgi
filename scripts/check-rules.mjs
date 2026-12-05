@@ -13,6 +13,8 @@
 //   rule  2  nothing but src/lib/run/store.ts and the UI store (src/lib/ui/store.ts) calls
 //            .setState(, nothing outside src/lib/run/ imports the reducer, and the UI store
 //            imports nothing from src/lib/run/ and no event schema
+//   rule  4  `ai` and `@ai-sdk/*` are imported only under src/lib/agent/ and by
+//            src/app/api/agent/route.ts; `useRunMode` is read only by ReplayBadge.tsx (S-1)
 //   rule  7  no colour literal, gradient, blur, drop-shadow or glow-sized box-shadow in CSS or
 //            TS/TSX under src/, with one carve-out: the generated src/app/tokens.css; the colour
 //            checks skip comments, where `#142` is an issue reference (rule 22)
@@ -603,6 +605,35 @@ function withoutCommentsKeepingLines(text) {
   }
 }
 
+// Rule 4 — replay and live emit the same union, and the SDK stays on the server (spec 00 section 4).
+//
+// Two file-text facts, matched against the file with its comments removed: `ai`, `ai/<path>` and
+// `@ai-sdk/<package>` are imported only under src/lib/agent/ and by src/app/api/agent/route.ts, so
+// the SDK never reaches a client bundle and no component can tell a live run by its source; and
+// the run's mode is read through `useRunMode` by src/components/shell/ReplayBadge.tsx alone (its
+// definition in src/lib/run/store.ts is not a read). Every import form is matched: `from`, a bare
+// `import "…"`, `export … from`, a dynamic `import()` and `require()`.
+const AI_SDK_IMPORT =
+  /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'`](?:ai|ai\/[^"'`]*|@ai-sdk\/[^"'`]*)["'`]/;
+const AI_SDK_HOMES = (relative) =>
+  relative.startsWith("src/lib/agent/") || relative === "src/app/api/agent/route.ts";
+const MODE_READERS = new Set(["src/components/shell/ReplayBadge.tsx", "src/lib/run/store.ts"]);
+
+{
+  for (const file of allFiles) {
+    if (!/\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(file)) continue;
+    const relative = path.relative(scanRoot, file).split(path.sep).join("/");
+    if (!relative.startsWith("src/")) continue;
+    const code = withoutComments(readFileSync(file, "utf8"));
+    if (!AI_SDK_HOMES(relative) && AI_SDK_IMPORT.test(code)) {
+      report(file, 4, "imports the AI SDK outside src/lib/agent/ and src/app/api/agent/route.ts");
+    }
+    if (!MODE_READERS.has(relative) && /\buseRunMode\b/.test(code)) {
+      report(file, 4, "reads the run's mode; only ReplayBadge.tsx may (useRunMode)");
+    }
+  }
+}
+
 // Rule 15 — the URI strings shown on screen live in the config and the registry (spec 00 section 4).
 //
 // `agent://` and `eval://` appear in `agent.config.ts` and `src/lib/content/registry.ts` only; code
@@ -808,5 +839,5 @@ if (reports.length > 0) {
 }
 
 console.log(
-  "check:rules: rules 2, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19 and 22 pass. The other parser-backed rules (1, 3, 4, 5, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
+  "check:rules: rules 2, 4, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19 and 22 pass. The other parser-backed rules (1, 3, 5, 17, 18) and their fixtures arrive with the code they guard; rule 24 is enforced by tests — see the header of this file.",
 );
