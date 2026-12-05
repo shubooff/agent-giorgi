@@ -167,13 +167,14 @@ function checkJson(request: Request): RequestRefusal | null {
   return null;
 }
 
-// The one header the per-IP limit reads on a deployment (spec 06 section 5, D-076). Vercel's edge
-// sets `x-vercel-forwarded-for` to the address the connection came from and overwrites whatever
-// the visitor sent ("we currently overwrite the X-Forwarded-For header and do not forward external
-// IPs. This restriction is in place to prevent IP spoofing", Vercel's request-headers page, read
-// 2026-12-05); unlike `x-forwarded-for`, a proxy in front of Vercel cannot replace it. Anything
-// that is not exactly one address is refused, not guessed at: on Vercel it does not happen, and a
-// guess would put every such request in one bucket or none.
+// The one header the per-IP limit reads on a deployment (spec 06 section 5, D-076). What Vercel's
+// request-headers page says of it (read 2026-12-06) is only that it is "identical to the
+// `x-forwarded-for` header", which `x-forwarded-for` may not stay behind a proxy on top of Vercel;
+// of `x-forwarded-for` it says it is the client's public address and that Vercel overwrites it "to
+// prevent IP spoofing". That Vercel also overwrites an `x-vercel-forwarded-for` the visitor sends
+// is not documented, and is checked on the deployment before live prompts open (spec 06 section 8,
+// Y-4; review of batch b-24, finding 3). Anything that is not exactly one address is refused, not
+// guessed at: a guess would put every such request in one bucket or none.
 const CLIENT_IP_HEADER = "x-vercel-forwarded-for";
 const IPV4 =
   /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$/;

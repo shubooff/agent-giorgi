@@ -6,13 +6,14 @@ import { createEvaluate } from "@/lib/agent/evaluator";
 import { gate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
-import { checkLimits, type LimitVerdict, recordUsage } from "@/lib/agent/limits";
+import { checkLimits, type LimitVerdict, settleAfterResponse } from "@/lib/agent/limits";
 import type { AdapterStreamPart } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
 import { liveModel } from "@/lib/agent/provider";
 import { checkLiveRequest, clientKey, readCappedBody } from "@/lib/agent/request-guard";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
+import { createUsageMeter, type UsageMeter } from "@/lib/agent/usage-meter";
 import { registry } from "@/lib/content/registry";
 import { AgentRefusalSchema, AgentRequestSchema, type AgentEvent } from "@/lib/schema";
 
@@ -50,18 +51,15 @@ function refuse(
   });
 }
 
-// The model's stream, passed through unchanged, with the `finish` part's total output tokens kept
-// for the budget (spec 06 section 5: "recordUsage runs from the finish part with the real output
-// tokens"). The adapter reads the same parts it always did.
+// The model's stream, passed through unchanged, with every part shown to the meter that works out
+// what the run is charged (spec 06 section 5, src/lib/agent/usage-meter.ts). The adapter reads the
+// same parts it always did.
 async function* metered(
   stream: AsyncIterable<AdapterStreamPart>,
-  seen: { outputTokens: number | null },
+  meter: UsageMeter,
 ): AsyncGenerator<AdapterStreamPart> {
   for await (const part of stream) {
-    if (part.type === "finish") {
-      const tokens = part.totalUsage.outputTokens;
-      seen.outputTokens = typeof tokens === "number" ? tokens : null;
-    }
+    meter.observe(part);
     yield part;
   }
 }
@@ -202,11 +200,21 @@ export async function POST(request: Request): Promise<Response> {
   const runId = crypto.randomUUID();
   const encoder = new TextEncoder();
 
+  // The run holds its reservation of the day's budget from here (review of batch b-24, finding 1).
+  // What it spent is known when the stream below ends, however it ends; the settle that gives the
+  // rest back is scheduled now with `after()`, so it runs once the response has finished, a
+  // visitor who left included, and the response never waits on the store.
+  let ended: (spent: number) => void = () => {};
+  const spent = new Promise<number>((resolve) => {
+    ended = resolve;
+  });
+  settleAfterResponse(limit.reservation, spent);
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      // Set when the model is called: null until its `finish` part says otherwise, and a run that
-      // ends without one is counted as the most it could have spent (src/lib/agent/limits.ts).
-      let meter: { outputTokens: number | null } | null = null;
+      // Set when the model is called. Until then the run has spent nothing, and a run the gate
+      // refuses gives its whole reservation back.
+      let meter: UsageMeter | null = null;
       const write = (event: AgentEvent): void => {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       };
@@ -246,8 +254,7 @@ export async function POST(request: Request): Promise<Response> {
           toolCount: Object.keys(tools).length,
         });
 
-        const usage: { outputTokens: number | null } = { outputTokens: null };
-        meter = usage;
+        meter = createUsageMeter(config.model.maxOutputTokens);
         const result = streamText({
           // Anthropic's own URL, whatever `ANTHROPIC_BASE_URL` says (security M4).
           model: liveModel(apiKey, config.model.id),
@@ -268,7 +275,7 @@ export async function POST(request: Request): Promise<Response> {
         // after the model's `finish` part, and a producer that closed without waiting would drop
         // them (old ruling R11). The evaluator gets the limits this call was made with (S-3).
         await runAdapter({
-          stream: metered(result.stream, usage),
+          stream: metered(result.stream, meter),
           emitter,
           ledger,
           evaluate: createEvaluate({
@@ -287,16 +294,15 @@ export async function POST(request: Request): Promise<Response> {
           }
         }
       } finally {
-        // After the stream ended, however it ended: once the model was called, its output counts
-        // against the day's budget. A store that fails here is logged; the run already happened.
-        if (meter !== null) {
-          try {
-            await recordUsage(meter.outputTokens);
-          } catch (cause) {
-            logError("api/agent", `run ${runId} usage could not be recorded`, cause);
-          }
+        // However the run ended: what it spent goes to the settle `after()` holds. The response
+        // never waits on the store (review of batch b-24, finding 7). A reader that cancelled has
+        // closed the stream already, and `close()` throws then; that must not lose the count.
+        ended(meter === null ? 0 : meter.spent());
+        try {
+          controller.close();
+        } catch {
+          // Already closed by a cancelled reader.
         }
-        controller.close();
       }
     },
   });
