@@ -77,12 +77,17 @@ export type LiveDeps = {
 };
 
 export type LiveOutcome = {
-  readonly outcome: "ended" | "cancelled";
+  // `cut`: the body ended, or broke, before a terminal event (correctness 3 of the review of batch
+  // b-19): a `maxDuration` cut, a dropped connection, a last line lost. The run is ended locally.
+  readonly outcome: "ended" | "cancelled" | "cut";
   // Lines that were not an event, dropped and counted (spec 04 section 3.6).
   readonly dropped: number;
 };
 
 type Arrival = { readonly event: AgentEvent; readonly at: number };
+
+/** The message of the run-error a cut stream ends on. */
+export const LIVE_STREAM_CUT = "The live run's connection ended before the run finished.";
 
 function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolve) => {
@@ -141,6 +146,8 @@ export async function playLive(
   deps.pacer.reset();
   let lastReleaseAt: number | null = null;
   let lastAtMs = 0;
+  let lastSeq = -1;
+  let ended = false;
 
   for (;;) {
     if (cancelled()) break;
@@ -169,7 +176,9 @@ export async function playLive(
     deps.apply(next.event);
     lastReleaseAt = now();
     lastAtMs = next.event.atMs;
+    lastSeq = next.event.seq;
     const terminal = next.event.type === "run-finish" || next.event.type === "run-error";
+    if (terminal) ended = true;
     deps.onClock?.(
       terminal
         ? null
@@ -178,7 +187,21 @@ export async function playLive(
   }
 
   await reader;
-  return { outcome: cancelled() ? "cancelled" : "ended", dropped };
+  if (cancelled()) return { outcome: "cancelled", dropped };
+  if (ended) return { outcome: "ended", dropped };
+  // The body ended with the run still open: the clock stops, and the run ends on a run-error of the
+  // board's own making, after the last event released and at its time, so nothing is shown past
+  // what arrived (rule 3). It carries no runId, so it is the current run's (#165, D-049).
+  deps.onClock?.(null);
+  deps.apply(
+    AgentEventSchema.parse({
+      type: "run-error",
+      seq: lastSeq + 1,
+      atMs: lastAtMs,
+      message: LIVE_STREAM_CUT,
+    }),
+  );
+  return { outcome: "cut", dropped };
 }
 
 export type LiveStart =
