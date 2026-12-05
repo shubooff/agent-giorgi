@@ -22,6 +22,16 @@ export const BUDGETS = Object.freeze({
   scriptTransferBytes: 240_000,
 });
 
+/**
+ * How far apart Lighthouse's uncompressed script bytes and the `.next/` figure may be before the
+ * script fails (b-22 review, finding 1). On 2026-12-05 a deployment's build and the local build of
+ * the same commit differed by 512 bytes (its build environment), and `next start` over the local
+ * build by 0; a chunk of the app is several kilobytes. Past this, Lighthouse measured another page,
+ * another build, or a chunk the document does not name (a dynamic import): either way not the
+ * figure the budget is about.
+ */
+export const SCRIPT_BYTES_TOLERANCE = 2_048;
+
 /** The port `--serve` starts `next start` on when no `--port` is given. */
 export const DEFAULT_PORT = 3160;
 /** Lighthouse runs per target; the median is the measurement (spec 09 §9). */
@@ -134,6 +144,8 @@ const NumericAudit = z.object({ numericValue: z.number().nonnegative() });
 export const LighthouseReportSchema = z.object({
   lighthouseVersion: z.string(),
   requestedUrl: z.string(),
+  mainDocumentUrl: z.string(),
+  finalDisplayedUrl: z.string(),
   configSettings: z.object({
     formFactor: z.string(),
     throttlingMethod: z.string(),
@@ -147,6 +159,7 @@ export const LighthouseReportSchema = z.object({
           z.object({
             url: z.string(),
             resourceType: z.string().optional(),
+            statusCode: z.number().optional(),
             transferSize: z.number().nonnegative().optional(),
             resourceSize: z.number().nonnegative().optional(),
           }),
@@ -157,19 +170,26 @@ export const LighthouseReportSchema = z.object({
 });
 
 /**
- * One Lighthouse run, read: LCP, CLS and the JavaScript the page loaded, transferred and
- * uncompressed. Throws a Zod error on a report of another shape.
+ * One Lighthouse run, read: where it ended (the main document's URL, the URL displayed at the end,
+ * and the main document's status, `null` when the document is not among the requests), LCP, CLS
+ * and the JavaScript the page loaded, transferred and uncompressed. Throws a Zod error on a report
+ * of another shape.
  *
  * @param {unknown} json the parsed report
  */
 export function readLighthouse(json) {
   const report = LighthouseReportSchema.parse(json);
-  const scripts = report.audits["network-requests"].details.items.filter(
-    (item) => item.resourceType === "Script",
+  const items = report.audits["network-requests"].details.items;
+  const scripts = items.filter((item) => item.resourceType === "Script");
+  const document = items.find(
+    (item) => item.resourceType === "Document" && item.url === report.mainDocumentUrl,
   );
   return {
     version: report.lighthouseVersion,
     url: report.requestedUrl,
+    mainDocumentUrl: report.mainDocumentUrl,
+    finalUrl: report.finalDisplayedUrl,
+    documentStatus: document?.statusCode ?? null,
     formFactor: report.configSettings.formFactor,
     throttling: report.configSettings.throttlingMethod,
     lcpMs: report.audits["largest-contentful-paint"].numericValue,
@@ -178,6 +198,72 @@ export function readLighthouse(json) {
     scriptTransferBytes: scripts.reduce((sum, item) => sum + (item.transferSize ?? 0), 0),
     scriptBytes: scripts.reduce((sum, item) => sum + (item.resourceSize ?? 0), 0),
   };
+}
+
+/** @param {string} url */
+function originOf(url) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Why a Lighthouse run did not measure the app at `origin`, one line per reason; none when it did
+ * (b-22 review, finding 1). A run that loaded no script, ended on another origin (a sign-in
+ * redirect, a wrong `--url`) or got a main document that is not 2xx measured some other page, and
+ * its figures — 0 bytes, a fast LCP — would pass every budget.
+ *
+ * @param {ReturnType<typeof readLighthouse>} run a run, as `readLighthouse` reads it
+ * @param {string} origin the origin that was asked for, as `new URL(...).origin` writes it
+ * @returns {string[]}
+ */
+export function runProblems(run, origin) {
+  const problems = [];
+  for (const [what, url] of /** @type {const} */ ([
+    ["the main document", run.mainDocumentUrl],
+    ["the page displayed at the end", run.finalUrl],
+  ])) {
+    if (originOf(url) !== origin) problems.push(`${what} is ${url}, not on ${origin}`);
+  }
+  const status = run.documentStatus;
+  if (status === null || status < 200 || status > 299) {
+    problems.push(`the main document answered ${status ?? "nothing Lighthouse recorded"}, not 2xx`);
+  }
+  if (run.scriptCount === 0) problems.push("the page loaded no script: not the app");
+  return problems;
+}
+
+/**
+ * Whether Lighthouse's uncompressed script bytes and the `.next/` figure are the same measurement,
+ * within `SCRIPT_BYTES_TOLERANCE` either way.
+ *
+ * @param {number} lighthouseBytes the median of the runs' uncompressed script bytes
+ * @param {number} nextBytes the `.next/` figure
+ */
+export function scriptBytesAgree(lighthouseBytes, nextBytes) {
+  return Math.abs(lighthouseBytes - nextBytes) <= SCRIPT_BYTES_TOLERANCE;
+}
+
+/**
+ * Whether anything answers HTTP at `origin` within `timeoutMs`: any response, whatever its status.
+ * `--serve` asks before it starts `next start`, so it never measures a server it did not start.
+ *
+ * @param {string} origin
+ * @param {number} [timeoutMs]
+ */
+export async function originAnswers(origin, timeoutMs = 2_000) {
+  try {
+    const response = await fetch(origin, {
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: "manual",
+    });
+    await response.body?.cancel();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

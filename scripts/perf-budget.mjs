@@ -16,10 +16,15 @@
 // 2. With `--url <origin>` or `--serve`: Lighthouse, pinned as a dev dependency (13.6.0), its
 //    default mobile preset with simulated throttling — the lab mobile run the budgets mean — run
 //    `--runs` times (default 3) against `<origin>/`, and the median of each figure: LCP, CLS, and
-//    the scripts' bytes transferred and uncompressed. `--url` is the deployment (the preview, or
+//    the scripts' bytes transferred and uncompressed. A run that did not load the app fails, and
+//    its figures are not judged: no script loaded, a main document or final page on another origin
+//    (a sign-in redirect, a wrong `--url`), or a main document that is not 2xx. When `.next/` was
+//    measured too, a Lighthouse median of uncompressed bytes more than SCRIPT_BYTES_TOLERANCE
+//    (2,048 bytes) from it fails: one of the two is not the page or the build the other is. `--url` is the deployment (the preview, or
 //    the production alias when the preview is behind Vercel Authentication; spec 09 §8). `--serve`
 //    starts `next start` on `--port` (default 3160) over the local build and measures that: a
-//    local number, printed as one, never the deployment's. Chromium is CHROME_PATH, or
+//    local number, printed as one, never the deployment's. It refuses a port that already answers,
+//    before it builds or measures anything, so it never measures a server it did not start. Chromium is CHROME_PATH, or
 //    Playwright's when it is unset. `--out <dir>` keeps every report (the deep pass uses `qa/`).
 //
 // It exits 0 when every measured figure is within its budget, 1 when one is over or a measurement
@@ -35,8 +40,12 @@ import {
   documentScripts,
   judge,
   median,
+  originAnswers,
   parsePerfArgs,
   readLighthouse,
+  runProblems,
+  SCRIPT_BYTES_TOLERANCE,
+  scriptBytesAgree,
 } from "./perf-budget-core.mjs";
 import { walk } from "./server-name-leaks.mjs";
 
@@ -51,6 +60,7 @@ if (!parsed.ok) {
   process.exit(2);
 }
 const { build, url, serve, port, runs, out } = parsed;
+const serveOrigin = `http://127.0.0.1:${port}`;
 
 let failed = false;
 let judged = 0;
@@ -94,6 +104,12 @@ if (process.env.NEXT_PUBLIC_E2E !== undefined) {
   );
   process.exit(1);
 }
+if (serve && (await originAnswers(serveOrigin))) {
+  console.error(
+    `perf-budget: ${serveOrigin.slice("http://".length)} already answers; --serve measures only the next start it launches. Stop that server or give another --port.`,
+  );
+  process.exit(1);
+}
 if (build) {
   console.log("perf-budget: building without NEXT_PUBLIC_E2E (node --run build)");
   const made = spawnSync(process.execPath, ["--run", "build"], {
@@ -109,6 +125,9 @@ if (build) {
 
 console.log("\nLocal production build (.next/), the document of / and the scripts it loads:");
 const documentPath = path.join(nextDir, "server", "app", "index.html");
+/** The `.next/` figure, when it was measured: Lighthouse's uncompressed bytes are compared with it. */
+/** @type {number | null} */
+let nextBytes = null;
 if (!existsSync(documentPath)) {
   fail(
     `${path.relative(repoRoot, documentPath)} is missing: build first (--build), / must prerender`,
@@ -143,7 +162,10 @@ if (!existsSync(documentPath)) {
     `  ${sources.length} scripts: ${fmt(raw)} B uncompressed, ${fmt(gzip)} B gzip -9, ${fmt(brotli)} B brotli 11 (compressed sizes are for the record)`,
   );
   if (sources.length === 0) fail("the document of / loads no script: not the page this measures");
-  else report({ scriptBytes: raw });
+  else {
+    report({ scriptBytes: raw });
+    nextBytes = raw;
+  }
 }
 
 // --- 2. Lighthouse, lab mobile -----------------------------------------------------------------
@@ -185,11 +207,26 @@ async function lighthouse(origin, where) {
       fail(`Lighthouse run ${run} failed (${done.status ?? done.signal})`);
       return;
     }
-    const result = readLighthouse(JSON.parse(readFileSync(file, "utf8")));
-    results.push(result);
+    /** @type {ReturnType<typeof readLighthouse>} */
+    let result;
+    try {
+      result = readLighthouse(JSON.parse(readFileSync(file, "utf8")));
+    } catch (error) {
+      fail(
+        `Lighthouse run ${run} wrote a report the budgets cannot read (${file}): ${String(error)}`,
+      );
+      return;
+    }
     console.log(
-      `  run ${run}: LCP ${show.lcpMs(result.lcpMs)}, CLS ${show.cls(result.cls)}, ${result.scriptCount} scripts ${fmt(result.scriptTransferBytes)} B transferred, ${fmt(result.scriptBytes)} B uncompressed`,
+      `  run ${run}: ${result.finalUrl} (${result.documentStatus ?? "no status"}), LCP ${show.lcpMs(result.lcpMs)}, CLS ${show.cls(result.cls)}, ${result.scriptCount} scripts ${fmt(result.scriptTransferBytes)} B transferred, ${fmt(result.scriptBytes)} B uncompressed`,
     );
+    const problems = runProblems(result, origin);
+    if (problems.length > 0) {
+      for (const problem of problems) fail(`run ${run} did not measure the app: ${problem}`);
+      console.error(`  its figures are not judged; the report is ${file}`);
+      return;
+    }
+    results.push(result);
   }
   const first = results[0];
   if (first === undefined) return;
@@ -202,18 +239,28 @@ async function lighthouse(origin, where) {
     `  Lighthouse ${first.version}, ${first.formFactor}, ${first.throttling} throttling; reports in ${dir}`,
   );
   console.log(`  median of ${results.length}:`);
+  const scriptBytes = median(results.map((r) => r.scriptBytes));
   report({
     lcpMs: median(results.map((r) => r.lcpMs)),
     cls: median(results.map((r) => r.cls)),
-    scriptBytes: median(results.map((r) => r.scriptBytes)),
+    scriptBytes,
     scriptTransferBytes: median(results.map((r) => r.scriptTransferBytes)),
   });
+  if (nextBytes !== null) {
+    const line = `Lighthouse's ${fmt(scriptBytes)} B uncompressed against .next/'s ${fmt(nextBytes)} B: ${fmt(Math.abs(scriptBytes - nextBytes))} B apart (at most ${fmt(SCRIPT_BYTES_TOLERANCE)})`;
+    if (scriptBytesAgree(scriptBytes, nextBytes)) console.log(`  ok    ${line}`);
+    else {
+      fail(
+        `${line}: Lighthouse measured another build or page, or the page loads a chunk its document does not name`,
+      );
+    }
+  }
 }
 
 if (url !== null) {
   await lighthouse(url, "the deployment");
 } else if (serve) {
-  const origin = `http://127.0.0.1:${port}`;
+  const origin = serveOrigin;
   const server = spawn(bin("next"), ["start", "--port", String(port), "--hostname", "127.0.0.1"], {
     cwd: repoRoot,
     env: { ...process.env, NEXT_PUBLIC_E2E: undefined },
@@ -236,6 +283,8 @@ if (url !== null) {
         await new Promise((resolve) => setTimeout(resolve, 250));
       }
     }
+    // The port was free before it started, so the answer is this next start's, unless it died.
+    if (exited !== null) throw new Error(`next start exited (${exited}) before it answered`);
     await lighthouse(origin, "the LOCAL production build, not the deployment the lab budgets name");
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
