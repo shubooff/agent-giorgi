@@ -27,6 +27,21 @@ All in the worktree on 2026-12-05.
   - `contact`, `ask`, `drawer`, `states` and `replay` specs: 102 passed, including every contact case and the new one.
   - The whole suite: 261 passed and 5 failed. The 5 were all in `mcp-tab`, because Playwright ran without the build's origin in its environment: the expected install command said port 3100, the page said 3642. The S-4 log saw the same. Run again with `NEXT_PUBLIC_SITE_ORIGIN=http://127.0.0.1:3642`, `mcp-tab` passed 8 of 8.
 
+### After merging S-5
+
+S-5 (#223) reached `batch/b-20` while this pull request was open. `origin/batch/b-20` was merged in (a merge, not a rebase). There were two conflicts:
+
+- **Spec 03 §10:** S-5's contact-flow row was kept, and so were this task's sequence and carry rows.
+- **The contact e2e header:** both texts were kept.
+
+Re-run on the merged tree:
+
+- `corepack pnpm check`: 1213 unit tests passed.
+- `corepack pnpm check:rules` passed.
+- A new flagged build, then the `contact`, `ask`, `drawer`, `states` and `replay` specs on port 3642 with the build's origin: 102 passed. That includes S-5's BotID stand-in cases and the case that reaches the build's own route.
+- `corepack pnpm check:routes --build --port 3643` passed.
+- The whole e2e suite was not re-run after the merge.
+
 ## Not verified
 
 - The design suite was not run. No board shows the contact run or the draft card (`design/manifest.ts` names no contact region, D-057), and the boards' fixtures did not change.
