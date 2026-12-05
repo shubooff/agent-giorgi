@@ -59,8 +59,12 @@ export function createSequence(deps: Deps): {
 } {
   let view: View = OFF;
   let timers: number[] = [];
-  // When the sequence started, so the click or key that asked for a replay never also skips it.
-  let startedAt = 0;
+  // The oldest key or click that skips the sequence, by `event.timeStamp`. A replay starts it at
+  // the replay, so the click or key that asked for one never also skips it. The first boot takes
+  // every key since the page began: the head script showed the overlay before the first paint, and
+  // a key pressed before the island hydrated makes React hydrate inside that key's own dispatch, so
+  // the island mounts after the key was pressed (#217).
+  let skipsFrom = Number.NEGATIVE_INFINITY;
   // Whether the last cleanup cut a playing sequence short. React's development Strict Mode runs the
   // mount effect, its cleanup and the effect again on the same instance, so on this sequence: the
   // second mount then plays the boot again rather than reading the cleared attribute as a seen boot.
@@ -114,9 +118,9 @@ export function createSequence(deps: Deps): {
     });
   };
 
-  const play = (): void => {
+  const play = (from: number): void => {
     clear();
-    startedAt = performance.now();
+    skipsFrom = from;
     running = true;
     deps.setUi({ bootSeen: false });
     setBoot("play");
@@ -158,7 +162,7 @@ export function createSequence(deps: Deps): {
 
   const still = (): void => {
     clear();
-    startedAt = performance.now();
+    skipsFrom = performance.now();
     deps.setUi({ bootSeen: false });
     show({ phase: "still", shown: deps.lines });
   };
@@ -178,7 +182,7 @@ export function createSequence(deps: Deps): {
       cut = false;
       seenPending = false;
       if (state === "hold") show({ phase: "hold", shown: BOOT_FRAME.lines });
-      else if (state === "" || state === "play" || resume) play();
+      else if (state === "" || state === "play" || resume) play(Number.NEGATIVE_INFINITY);
       else deps.setUi({ bootSeen: true });
       return unmount;
     },
@@ -195,10 +199,10 @@ export function createSequence(deps: Deps): {
         return;
       }
       deps.setUi({ drawerOpen: false });
-      play();
+      play(performance.now());
     },
     skip: (event) => {
-      if (event.timeStamp < startedAt) return;
+      if (event.timeStamp < skipsFrom) return;
       if (view.phase === "play") finish();
       else if (view.phase === "still") {
         deps.setUi({ bootSeen: true });
