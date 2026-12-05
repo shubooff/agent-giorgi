@@ -32,8 +32,8 @@ import { type ContactWords, DraftCardView } from "./draft-views";
 export function DraftCard(props: {
   readonly view: DraftView;
   readonly words: ContactWords;
-  // Where it sends (spec 03 section 8.4): a path is posted to on every approval; the flagged
-  // build's test target only under `?contact=endpoint`; null is the mock (D-059 item 2).
+  // Where it sends (spec 03 section 8.4): a path is posted to on every approval; null is the mock
+  // (D-059 item 2, D-066).
   readonly target: ContactTarget;
 }): ReactNode {
   const { view, words } = props;
@@ -96,7 +96,7 @@ export function DraftCard(props: {
     getRun,
     now: () => performance.now(),
     shownAt: shownAt.current ?? performance.now(),
-    post: sendTo(props.target, { words, search: () => window.location.search }),
+    post: sendTo(props.target, { words }),
     holdMs: costTable(viewportPacing())["approval-response"].first,
     wait: (ms) =>
       new Promise((resolve) => {

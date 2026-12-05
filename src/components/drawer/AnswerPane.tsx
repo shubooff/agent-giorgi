@@ -21,8 +21,7 @@ export function AnswerPane(props: {
   readonly suggestions: readonly ChipView[];
   // Each featured query's follow-up chips, by query id.
   readonly followUps: Readonly<Record<string, readonly ChipView[]>>;
-  // The draft card's words, and where it sends (`ContactTarget`): the browser tests' switch in a
-  // flagged build, else the mock until S-5 passes the path.
+  // The draft card's words, and where it sends (`ContactTarget`): `POST /api/contact` (S-5).
   readonly contact: ContactWords;
   readonly contactTarget: ContactTarget;
 }): ReactNode {

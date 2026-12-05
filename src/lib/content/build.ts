@@ -15,6 +15,7 @@ import {
   type ToolName,
 } from "@/lib/schema";
 import type { ContentFile } from "@/lib/content/load";
+import { normalise, words } from "@/lib/normalise";
 
 const CONFIG_PATH = "agent.config.ts";
 const KIND_ORDER: readonly ContentItem["kind"][] = ["about", "skill", "project", "role", "lab"];
@@ -191,11 +192,10 @@ function contentWords(items: readonly ContentItem[]): string[] {
         return [];
     }
   });
+  // Normalised as the gate normalises a question (NFKC, invisible characters dropped, lower case),
+  // so a word in a compatibility form still matches (correctness 7 of the review of batch b-20).
   return phrases.flatMap((phrase) =>
-    phrase
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter((word) => word.length >= 3 && !STOP_WORDS.has(word)),
+    words(normalise(phrase)).filter((word) => word.length >= 3 && !STOP_WORDS.has(word)),
   );
 }
 

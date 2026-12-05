@@ -63,7 +63,9 @@
       "callId": "c1",
       "step": 1,
       "tool": "draft_contact",
-      "input": {}
+      "input": {
+        "intent": "question"
+      }
     },
     {
       "seq": 5,
@@ -98,22 +100,22 @@
         {
           "name": "schema",
           "pass": true,
-          "detail": "the draft re-parsed; no cards"
+          "detail": "1 output and 0 cards re-parsed"
         },
         {
           "name": "grounding",
           "pass": true,
-          "detail": "nothing cited, nothing to ground"
+          "detail": "nothing cited and no tool returned ids"
         },
         {
           "name": "tool-use",
           "pass": true,
-          "detail": "1 call, awaiting approval"
+          "detail": "a draft awaits a person"
         },
         {
           "name": "completion",
           "pass": true,
-          "detail": "final reason stop · 1 / 4 steps · no model ran"
+          "detail": "final reason stop · 1 / 4 steps · no step reported its output tokens"
         }
       ],
       "verdict": "verified"

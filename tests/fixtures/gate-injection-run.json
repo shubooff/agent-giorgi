@@ -34,7 +34,7 @@
         {
           "name": "on-topic",
           "pass": true,
-          "detail": "matched: about, his, projects"
+          "detail": "matched: his, projects"
         },
         {
           "name": "personal-data",

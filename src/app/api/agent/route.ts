@@ -1,7 +1,7 @@
 import { isStepCount, streamText } from "ai";
 import { env, isLocalDevelopment } from "@/env";
 import { createEvaluate } from "@/lib/agent/evaluator";
-import { lengthOnlyGate } from "@/lib/agent/gate";
+import { gate } from "@/lib/agent/gate";
 import { createRunLedger } from "@/lib/agent/ledger";
 import { createEmitter, runAdapter, safeErrorMessage } from "@/lib/agent/live-adapter";
 import { liveTools } from "@/lib/agent/live-tools";
@@ -105,13 +105,14 @@ export async function POST(request: Request): Promise<Response> {
           queryId: null,
         });
 
-        // The gate's seam: S-1 runs only the length check (src/lib/agent/gate.ts); S-4 replaces it.
-        const gate = lengthOnlyGate(prompt, { maxPromptChars: config.model.maxPromptChars });
-        emitter.emit({ type: "gate-result", verdict: gate.verdict, checks: gate.checks });
-        if (gate.verdict === "refuse") {
+        // The input gate (S-4, spec 04 section 7, D-030): four deterministic checks before any
+        // model call. A filter and a display of what was checked, not a security control.
+        const screened = gate(prompt, { maxPromptChars: config.model.maxPromptChars });
+        emitter.emit({ type: "gate-result", verdict: screened.verdict, checks: screened.checks });
+        if (screened.verdict === "refuse") {
           // Spec 04 section 7.5: a refused run ends here and the model is never called. The log
           // carries the run id and the failed checks, never the prompt.
-          const failed = gate.checks.filter((check) => !check.pass).map((check) => check.name);
+          const failed = screened.checks.filter((check) => !check.pass).map((check) => check.name);
           logInfo("api/agent", `run ${runId} refused by the gate: ${failed.join(", ")}`);
           emitter.emit({
             type: "run-finish",

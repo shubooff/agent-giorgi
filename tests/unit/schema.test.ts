@@ -405,6 +405,30 @@ describe("AgentConfigSchema (spec 01 §1.3)", () => {
     );
   });
 
+  // Correctness 7 of batch b-20's review: the gate matches one word at a time, against the
+  // normalised text, so a keyword of two words, or one not in its normalised form, never matched.
+  it("7. keeps each topic keyword one word, in its own normalised form", () => {
+    for (const keyword of ["tech lead", "tech-lead", "ｔｅｃｈ", "te\u200Bch", "c#", "ﬁt"]) {
+      bad(
+        AgentConfigSchema,
+        broken((draft) => {
+          draft.gate = { ...draft.gate, topicKeywords: [keyword] };
+        }),
+        "must be one word in its normalised form",
+      );
+    }
+    for (const keyword of ["tech", "café", "ai2", "გიორგი"]) {
+      expect(
+        AgentConfigSchema.safeParse(
+          broken((draft) => {
+            draft.gate = { ...draft.gate, topicKeywords: [keyword] };
+          }),
+        ).success,
+        keyword,
+      ).toBe(true);
+    }
+  });
+
   it("8. names each gate check, loop step and drawer tab once, and chips name featured queries", () => {
     bad(
       AgentConfigSchema,
