@@ -31,7 +31,9 @@ Batch b-22 (#237) reached `main` on 2026-12-05 as aa3dd6c: W-4 (#125, the perfor
 
 Batch b-23 (#246) reached `main` on 2026-12-05 as f460866: S-6 (#120, recorded traces; six chips play runs recorded with the owner's key, D-074) and #233 (rule 17's check), with #239 (the byte budget in CI, D-073) merged into `main` beside it, reviewed with `/code-review high` and `/security-review`.
 
-**The current batch is `batch/b-24`** (milestones S and Y, agent runtime, so a batch of its own under D-034): Y-1 (#130, the shared limits of spec 06 §5, pulled forward by the owner on 2026-12-05 with Upstash Redis as the store; production stays `LIVE_AGENT=off` until Y-4) and #248 (the grounding check cannot pass a `get_about` call whose only returned ids are `about` or `contact`, and the model did not draft for a contact question). The contact chip keeps its scripted sequence (#174, D-074 item 3).
+Batch b-24 (#252) reached `main` on 2026-12-06 as 43ac60d: #248 (contact grounding, D-075) and Y-1 (#130, the shared limits, D-076, pulled forward by the owner with Upstash Redis), reviewed with `/code-review high` and `/security-review`. Production keeps `LIVE_AGENT` unset and answers 503 `live-off`.
+
+**The current batch is `batch/b-25`** (milestone Y): Y-2 (#131, live mode in the ask box). `features.livePrompts` stays `false` in the committed config until Y-4.
 
 Open beside it: S-7, W-6 (the owner's real content), W-7, #229 and #242 (both wait on an owner decision), #197, #184 and #152.
 
