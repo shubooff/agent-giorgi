@@ -442,10 +442,18 @@ describe("POST /api/contact · the recipient comes from configuration only", () 
 });
 
 describe("POST /api/contact · methods", () => {
-  it("exports POST alone, so Next.js answers every other method 405", async () => {
+  it("exports POST and its own 405 for every other method (#263)", async () => {
     const route = await import("@/app/api/contact/route");
-    const handlers = Object.keys(route).filter((name) => /^[A-Z]+$/.test(name));
-    expect(handlers).toEqual(["POST"]);
+    const handlers = Object.keys(route)
+      .filter((name) => /^[A-Z]+$/.test(name))
+      .toSorted();
+    expect(handlers).toEqual(["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]);
+    // Every one but POST is the shared 405, which reads nothing of the request
+    // (tests/unit/route-methods.test.ts drives each through Next.js's own method table).
+    for (const name of ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "PUT"] as const) {
+      expect(route[name], name).toBe(route.GET);
+    }
+    expect(route.POST).not.toBe(route.GET);
     expect(route.runtime).toBe("nodejs");
   });
 });

@@ -1,3 +1,5 @@
+import { NO_STORE_HEADERS } from "@/lib/agent/route-headers";
+
 // What `/api/mcp` does around `mcp-handler` (spec 05 section 1, D-069). The route is public on every
 // deployment and reads no secret, so what it guards is the function's memory and the client's
 // cache, not a key:
@@ -12,7 +14,7 @@
 
 export const MCP_BODY_MAX_BYTES = 16 * 1024;
 
-const COMMON = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
+const COMMON = NO_STORE_HEADERS;
 
 function withCommonHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
