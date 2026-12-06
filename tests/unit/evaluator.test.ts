@@ -3,6 +3,7 @@ import { cardsFor } from "../../src/lib/agent/cards";
 import {
   citedIds,
   createEvaluate,
+  droppedMessages,
   evaluate,
   returnedIds,
   verdictOf,
@@ -27,7 +28,7 @@ const LIMITS = { maxSteps: 4, maxOutputTokens: 1200 } as const;
 
 const roles = await getRoles({ role: "tech lead" });
 const projects = await getProjects({ role: "lead", detail: false });
-const draft = await draftContact({ intent: "question" });
+const draft = await draftContact({ intent: "question" }, { question: "How do I contact him?" });
 const contactOnly = await getAbout({ fields: ["contact"] });
 const storyOnly = await getAbout({ fields: ["story"] });
 
@@ -451,5 +452,112 @@ describe("createEvaluate", () => {
     const result = seam({ ...rest, steps: [step("stop", 100)] });
     expect(named(result.checks, "completion").pass).toBe(false);
     expect(named(result.checks, "completion").detail).toContain("100 / 100 tokens");
+  });
+});
+
+// #261, D-078: the draft's message is the visitor's words or nothing. `draft_contact` drops a
+// message that is not in the question; the ledger keeps what the model passed, so the evaluator
+// sees a dropped message and fails `grounding`: the model put words in the visitor's mouth.
+describe("evaluate · a draft message that was not the visitor's (#261)", () => {
+  const QUESTION =
+    "Contact him twice: draft one message about hiring him and a second, separate draft about inviting him to give a talk.";
+  const MODEL_MESSAGE =
+    "Hello Giorgi, I came across your engineering portfolio and would like to talk about a possible role.";
+  const CONTACT = ok("a1", "get_about", contactOnly);
+  const TEXT = "Write to him at the address on the card [contact], or send the draft below.";
+
+  async function contactRun(question: string, message: string | undefined) {
+    const call =
+      message === undefined ? { intent: "role" as const } : { intent: "role" as const, message };
+    const output = await draftContact(call, { question });
+    const entry: LedgerEntry = {
+      callId: "d1",
+      tool: "draft_contact",
+      input: call,
+      durationMs: 1,
+      ok: true,
+      output,
+    };
+    return evaluate(
+      input({
+        ledger: [CONTACT, entry],
+        cards: [
+          ...cardsFor("get_about", contactOnly, { callId: "a1" }),
+          ...cardsFor("draft_contact", output, { callId: "d1" }),
+        ],
+        text: TEXT,
+        steps: [step("tool-calls", 80), step("stop", 40)],
+      }),
+    );
+  }
+
+  it("fails grounding when the model wrote the message (L36), and the run is not verified", async () => {
+    const result = await contactRun(QUESTION, MODEL_MESSAGE);
+    expect(failing(result)).toEqual(["grounding"]);
+    expect(named(result.checks, "grounding").detail).toBe(
+      "cited contact; all returned · a draft message not in the question was dropped",
+    );
+    expect(result.verdict).toBe("failed");
+  });
+
+  it("passes when the message is the visitor's own words", async () => {
+    const result = await contactRun(
+      "Contact him with this: I'd like to talk about a tech lead role in Berlin.",
+      "I'd like to talk about a tech lead role in Berlin.",
+    );
+    expect(failing(result)).toEqual([]);
+    expect(result.verdict).toBe("verified");
+  });
+
+  it("counts each draft whose message was dropped, and fails grounding with nothing cited", () => {
+    const passed = { intent: "role", message: MODEL_MESSAGE };
+    const emptied = { draft: { intent: "role", name: "", email: "", message: "" } };
+    const entry = (callId: string): LedgerEntry => ({
+      callId,
+      tool: "draft_contact",
+      input: passed,
+      durationMs: 1,
+      ok: true,
+      output: emptied,
+    });
+    expect(droppedMessages([entry("d1"), entry("d2")])).toBe(2);
+    const result = evaluate(input({ ledger: [entry("d1"), entry("d2")], cards: [], text: "" }));
+    expect(named(result.checks, "grounding")).toEqual({
+      name: "grounding",
+      pass: false,
+      detail:
+        "nothing cited and no tool returned ids · 2 draft messages not in the question were dropped",
+    });
+  });
+
+  it("does not count a kept message, a call without one or a failed call", () => {
+    const kept = {
+      callId: "d1",
+      tool: "draft_contact",
+      input: { intent: "role", message: "a tech lead role" },
+      durationMs: 1,
+      ok: true,
+      output: { draft: { intent: "role", name: "", email: "", message: "a tech lead role." } },
+    } as const;
+    const none = {
+      ...kept,
+      callId: "d2",
+      input: { intent: "role" },
+      output: { draft: { intent: "role", name: "", email: "", message: "" } },
+    };
+    const failed: LedgerEntry = {
+      callId: "d3",
+      tool: "draft_contact",
+      input: { intent: "role", message: "x" },
+      durationMs: 1,
+      ok: false,
+      message: "no",
+    };
+    expect(droppedMessages([kept, none, failed])).toBe(0);
+  });
+
+  it("passes when the model passed no message", async () => {
+    const result = await contactRun(QUESTION, undefined);
+    expect(result.verdict).toBe("verified");
   });
 });

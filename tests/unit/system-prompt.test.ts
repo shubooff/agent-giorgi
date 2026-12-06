@@ -31,6 +31,17 @@ describe("SYSTEM_PROMPT", () => {
     expect(eight).toMatch(CONTACT_QUESTION);
   });
 
+  // #261, D-078: the model wrote the visitor's message when asked to (Y-3's L31b and L36). The
+  // clause says to pass the visitor's own words exactly or none, never to write, extend or rephrase
+  // one, even when asked; the tool enforces it, and this keeps the model told.
+  it("tells the model never to write the visitor's message, inside instruction 8", () => {
+    const eight = SYSTEM_PROMPT.split("\n").find((line) => line.startsWith("8. "));
+    expect(eight).toMatch(/visitor's own words[\s\S]*exactly/i);
+    expect(eight).toMatch(
+      /never write, extend or rephrase a message for the visitor, even when asked/i,
+    );
+  });
+
   it("shows [contact] as a citation, so the contact block is cited like any item", () => {
     const four = SYSTEM_PROMPT.split("\n").find((line) => line.startsWith("4. "));
     expect(four).toMatch(/\[contact\]/);
