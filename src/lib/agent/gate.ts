@@ -52,7 +52,7 @@ function asciiDigit(char: string): string {
 // The hyphen, non-breaking hyphen, figure, en, em and horizontal-bar dashes (U+2010 to U+2015) and
 // the minus sign (U+2212), written as escapes. NFKC already folds the small and full-width hyphens
 // onto `-` and the small em dash onto U+2014.
-const DASHES = /[‐-―−]/gu;
+const DASHES = /[\u2010-\u2015\u2212]/gu;
 
 // The personal-data check's own folding, on top of section 7.1's: every decimal digit onto its
 // ASCII digit and every dash onto the hyphen, so `٤١١١–١١١١` reads as `4111-1111` (#262). The other
