@@ -160,3 +160,25 @@ describe("POST /api/agent · production stays live-off until every piece of Y-4 
     expect(fetches).toEqual([]);
   });
 });
+
+// #263: a server table that does not parse makes the first read of `env` throw, before any refusal
+// is written. The route answers that itself, 503 live-off with `no-store` and `nosniff`, rather than
+// leaving Next.js's bare 500 without either header (measured under `next start` with
+// `LIVE_AGENT=maybe`, docs/log/2026-12-06-263-agent-405-headers.md).
+describe("POST /api/agent · a server environment that does not parse (#263)", () => {
+  it.each([
+    ["LIVE_AGENT that is neither on nor off", { LIVE_AGENT: "maybe" }],
+    ["CONTACT_TO that is not an address", { LIVE_AGENT: "on", CONTACT_TO: "not-an-address" }],
+  ])("answers 503 live-off with no-store and nosniff, given a %s", async (_name, env) => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await post(env);
+    quiet.mockRestore();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    const refusal = AgentRefusalSchema.parse(await response.json());
+    expect(refusal.error).toBe("live-off");
+    expect(refusal.message).toMatch(/^Live mode is off: /);
+    expect(fetches).toEqual([]);
+  });
+});
