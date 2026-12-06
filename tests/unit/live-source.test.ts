@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   eventLines,
   LIVE_STREAM_CUT,
   parseEventLine,
   playLive,
+  retryAfterSeconds,
+  startLiveRun,
 } from "../../src/lib/agent/live-source";
 import { createInstantPacer, createPacer, ZERO_COSTS } from "../../src/lib/replay/pacer";
 import type { StageClock } from "../../src/lib/replay/stage";
@@ -242,5 +244,130 @@ describe("live-source", () => {
     expect(outcome.outcome).toBe("ended");
     expect(lines.length).toBeGreaterThan(5);
     expect(live.size).toBe(0);
+  });
+});
+
+// Y-2 (spec 03 section 3.2, spec 04 section 3.6): a start the server refused carries what the
+// response said, its body, its status and its `Retry-After`, so the ask box can say it, and nothing
+// it did not say.
+describe("startLiveRun's refusals (Y-2)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const answer = (response: () => Response): void => {
+    vi.stubGlobal("fetch", async () => response());
+  };
+  const json = (body: unknown, status: number, headers: Record<string, string> = {}): Response =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json; charset=utf-8", ...headers },
+    });
+
+  it("posts { prompt } as JSON to /api/agent", async () => {
+    const calls: { url: unknown; init: RequestInit | undefined }[] = [];
+    vi.stubGlobal("fetch", async (url: unknown, init?: RequestInit) => {
+      calls.push({ url, init });
+      return json({ error: "live-off", message: "Live mode is off." }, 503);
+    });
+    await startLiveRun("What has he built?");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe("/api/agent");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(new Headers(calls[0]?.init?.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ prompt: "What has he built?" });
+  });
+
+  it("a 503 live-off: the body and the status, no Retry-After", async () => {
+    answer(() => json({ error: "live-off", message: "Live mode is off." }, 503));
+    expect(await startLiveRun("q")).toEqual({
+      ok: false,
+      cancelled: false,
+      refusal: { error: "live-off", message: "Live mode is off." },
+      status: 503,
+      retryAfterSec: null,
+    });
+  });
+
+  it("a 429 rate-limited: the seconds Retry-After gave", async () => {
+    answer(() =>
+      json({ error: "rate-limited", message: "Too many." }, 429, { "Retry-After": "241" }),
+    );
+    expect(await startLiveRun("q")).toMatchObject({
+      refusal: { error: "rate-limited" },
+      status: 429,
+      retryAfterSec: 241,
+    });
+  });
+
+  it("a 200 resting is a refusal, not a stream", async () => {
+    answer(() => json({ error: "resting", message: "Resting." }, 200));
+    expect(await startLiveRun("q")).toMatchObject({
+      ok: false,
+      cancelled: false,
+      refusal: { error: "resting" },
+      status: 200,
+    });
+  });
+
+  it("a 400 names its field", async () => {
+    answer(() =>
+      json({ error: "bad-request", field: "prompt", message: "The body must be { prompt }." }, 400),
+    );
+    expect(await startLiveRun("q")).toMatchObject({
+      refusal: { error: "bad-request", field: "prompt" },
+      status: 400,
+    });
+  });
+
+  it("an answer it cannot read keeps its status and no body", async () => {
+    answer(
+      () =>
+        new Response("<html>Bad gateway</html>", {
+          status: 502,
+          headers: { "Content-Type": "text/html" },
+        }),
+    );
+    expect(await startLiveRun("q")).toEqual({
+      ok: false,
+      cancelled: false,
+      refusal: null,
+      status: 502,
+      retryAfterSec: null,
+    });
+  });
+
+  it("a network failure has no status at all", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    expect(await startLiveRun("q")).toEqual({
+      ok: false,
+      cancelled: false,
+      refusal: null,
+      status: null,
+      retryAfterSec: null,
+    });
+  });
+});
+
+describe("retryAfterSeconds", () => {
+  it("reads delay-seconds", () => {
+    expect(retryAfterSeconds("0")).toBe(0);
+    expect(retryAfterSeconds(" 600 ")).toBe(600);
+  });
+
+  it("reads an HTTP-date against now, a past one as 0", () => {
+    const now = Date.parse("Sun, 06 Dec 2026 12:00:00 GMT");
+    expect(retryAfterSeconds("Sun, 06 Dec 2026 12:04:01 GMT", now)).toBe(241);
+    expect(retryAfterSeconds("Sun, 06 Dec 2026 11:00:00 GMT", now)).toBe(0);
+  });
+
+  it("gives null for a missing header or one it cannot read", () => {
+    expect(retryAfterSeconds(null)).toBeNull();
+    expect(retryAfterSeconds("soon")).toBeNull();
+    expect(retryAfterSeconds("-5")).toBeNull();
+    expect(retryAfterSeconds("1.5")).toBeNull();
+    expect(retryAfterSeconds("99999999999999999999")).toBeNull();
   });
 });

@@ -162,7 +162,8 @@ UiSchema = z.strictObject({                // every word the page shows that is 
   top:      { replayTitle, sourceLabel, badge, badgeTitle, versionTitle, untagged, resume },  // resume: the top bar's link to /resume (W-3, D-070)
   boot:     { skipKey, skipTap, identity, content, items, sample, tools, gate, checks, mcp, exposed, model, limits, chars, steps, tokens, release },  // spec 02 §12's labels and units (U-11, D-048)
   context:  { label, title, note },          // the region's accessible name and the column heading
-  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink, liveOff },  // liveOff: the hint under a question while live mode is off (spec 03 §3.2, D-047)
+  ask:      { region, label, placeholder, submit, chips: QueryId[1..5], noScript, noScriptLink, liveOff,  // liveOff: the hint under a question while live mode is off, and on a live-off answer (spec 03 §3.2, D-047)
+              live: { busy, resting, rateLimited, rateLimitedLater, refused, unreachable, unreadable, dropped } },  // live mode's notices (spec 03 §3.2, Y-2, D-077); rateLimited holds {minutes} once, dropped {count} once
   agent:    { label, name, idle, loop: [{ step: LoopStep, name, caption }] × 4 },
   timeline: { title, idle, empty },
   tools:    { label, title, note },
