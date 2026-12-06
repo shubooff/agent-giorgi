@@ -482,6 +482,15 @@ describe("retryAfterSeconds", () => {
     expect(retryAfterSeconds("Sun, 06 Dec 2026 11:00:00 GMT", now)).toBe(0);
   });
 
+  // Finding 5 of the review of batch b-25: RFC 9110's obsolete asctime-date names no zone. It is
+  // read as no time, so the box names none rather than one taken from a zone it guessed (rule 3).
+  it("reads an asctime date, which names no zone, as no time", () => {
+    const now = Date.parse("Sun, 06 Dec 2026 12:00:00 GMT");
+    expect(retryAfterSeconds("Sun Dec  6 12:04:01 2026", now)).toBeNull();
+    // The other obsolete form, RFC 850's, ends in GMT and is read.
+    expect(retryAfterSeconds("Sunday, 06-Dec-26 12:04:01 GMT", now)).toBe(241);
+  });
+
   it("gives null for a missing header or one it cannot read", () => {
     expect(retryAfterSeconds(null)).toBeNull();
     expect(retryAfterSeconds("soon")).toBeNull();

@@ -235,9 +235,9 @@ export type LiveStart =
 
 const CANCELLED: LiveStart = { ok: false, cancelled: true };
 
-// `Retry-After` in whole seconds from `now`: either form RFC 9110 allows, delay-seconds or an
-// HTTP-date. A date in the past is 0; anything else is null, and the ask box then names no time
-// rather than invent one (rule 3).
+// `Retry-After` in whole seconds from `now`: delay-seconds, or an HTTP-date that names its zone. A
+// date in the past is 0; anything else is null, and the ask box then names no time rather than
+// invent one (rule 3).
 export function retryAfterSeconds(header: string | null, now: number = Date.now()): number | null {
   if (header === null) return null;
   const value = header.trim();
@@ -245,8 +245,12 @@ export function retryAfterSeconds(header: string | null, now: number = Date.now(
     const seconds = Number(value);
     return Number.isSafeInteger(seconds) ? seconds : null;
   }
-  // Every HTTP-date form ends in GMT (RFC 9110 section 5.6.7); `Date.parse` alone would also take
-  // "1.5" or "-5" as dates.
+  // Only a date that ends in GMT is read: the IMF-fixdate and the obsolete RFC 850 form do. The
+  // obsolete asctime form (RFC 9110 section 5.6.7, `Sun Nov  6 08:49:37 1994`) names no zone, and a
+  // recipient should take it as UTC, but `Date.parse` would read it in the browser's own zone, so it
+  // is read as no time: the box then says "later" rather than a figure off by the visitor's offset
+  // (finding 5 of the review of batch b-25). The check also keeps `Date.parse` from taking "1.5" or
+  // "-5" as dates.
   if (!value.endsWith("GMT")) return null;
   const at = Date.parse(value);
   if (Number.isNaN(at)) return null;
