@@ -33,7 +33,9 @@ Batch b-23 (#246) reached `main` on 2026-12-05 as f460866: S-6 (#120, recorded t
 
 Batch b-24 (#252) reached `main` on 2026-12-06 as 43ac60d: #248 (contact grounding, D-075) and Y-1 (#130, the shared limits, D-076, pulled forward by the owner with Upstash Redis), reviewed with `/code-review high` and `/security-review`. Production keeps `LIVE_AGENT` unset and answers 503 `live-off`.
 
-**The current batch is `batch/b-25`** (milestone Y): Y-2 (#131, live mode in the ask box). `features.livePrompts` stays `false` in the committed config until Y-4.
+Batch b-25 (#256) reached `main` on 2026-12-06 as cc31997: Y-2 (#131, live mode in the ask box, D-077), reviewed with `/code-review high` and `/security-review`. The committed `livePrompts` stays `false`.
+
+**The current batch is `batch/b-26`** (milestone Y): Y-3 (#132, the abuse pass of spec 06 §6, against the local live endpoint with the owner's key, which the owner approved on 2026-12-06), then the fixes of what it finds.
 
 Open beside it: S-7, W-6 (the owner's real content), W-7, #229 and #242 (both wait on an owner decision), #197, #184 and #152.
 
