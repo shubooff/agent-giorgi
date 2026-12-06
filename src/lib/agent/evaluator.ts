@@ -117,26 +117,59 @@ function schemaCheck(input: EvaluatorInput): EvalCheck {
     : check("schema", false, `${counted} checked; ${failure}`);
 }
 
+/**
+ * How many `draft_contact` calls passed a message the draft did not keep (#261, D-078). The tool
+ * keeps a message only as the visitor's own words from the question; the ledger holds what the
+ * model passed beside what the tool returned, so a message passed and an empty one returned is a
+ * message the model wrote for the visitor. A call whose input or output does not parse is the
+ * schema and tool-use checks' to report.
+ */
+export function droppedMessages(ledger: RunLedgerSnapshot): number {
+  let dropped = 0;
+  for (const entry of ledger) {
+    if (!entry.ok || entry.tool !== "draft_contact") continue;
+    const passed = toolSchemas.draft_contact.input.safeParse(entry.input);
+    const returned = toolSchemas.draft_contact.output.safeParse(entry.output);
+    if (!passed.success || !returned.success) continue;
+    if (passed.data.message !== undefined && returned.data.draft.message === "") dropped += 1;
+  }
+  return dropped;
+}
+
 // Every id the text cites was returned in this run, and the text cites one when any was returned.
 // The text is the one part of the answer the model authors, which is why this judges it (D-019).
+// A draft's message is the other part a model could author, and its only source is the visitor's
+// question: a message that was not the visitor's words, which `draft_contact` dropped, fails the
+// check too (#261, D-078).
 function groundingCheck(input: EvaluatorInput): EvalCheck {
   const cited = citedIds(input.text);
   const returned = returnedIds(input.ledger);
   const unreturned = cited.filter((id) => !returned.has(id));
+  const dropped = droppedMessages(input.ledger);
+  const drafts =
+    dropped === 0
+      ? ""
+      : dropped === 1
+        ? " · a draft message not in the question was dropped"
+        : ` · ${String(dropped)} draft messages not in the question were dropped`;
 
   if (unreturned.length > 0) {
     return check(
       "grounding",
       false,
-      `cited ${cited.join(", ")}; not returned: ${unreturned.join(", ")}`,
+      `cited ${cited.join(", ")}; not returned: ${unreturned.join(", ")}${drafts}`,
     );
   }
   if (cited.length === 0) {
     return returned.size === 0
-      ? check("grounding", true, "nothing cited and no tool returned ids")
-      : check("grounding", false, `${count(returned.size, "id", "ids")} returned and none cited`);
+      ? check("grounding", dropped === 0, `nothing cited and no tool returned ids${drafts}`)
+      : check(
+          "grounding",
+          false,
+          `${count(returned.size, "id", "ids")} returned and none cited${drafts}`,
+        );
   }
-  return check("grounding", true, `cited ${cited.join(", ")}; all returned`);
+  return check("grounding", dropped === 0, `cited ${cited.join(", ")}; all returned${drafts}`);
 }
 
 // At least one read tool returned an output that parses, or `draft_contact` returned a draft that

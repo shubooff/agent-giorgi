@@ -57,7 +57,10 @@ const RUNS: Record<Exclude<ToolName, "get_lab">, (input: never) => Promise<unkno
   get_skills: getSkills,
   get_projects: getProjects,
   get_roles: getRoles,
-  draft_contact: draftContact,
+  // The traces' drafts carry no message (`contact-run` is the scripted sequence), so the question
+  // the runtime would give the tool changes nothing here (#261, D-078).
+  draft_contact: (input: Parameters<typeof draftContact>[0]) =>
+    draftContact(input, { question: "" }),
 };
 
 function trace(name: string): readonly AgentEvent[] {

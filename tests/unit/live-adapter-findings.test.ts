@@ -42,7 +42,7 @@ async function live(steps: Steps): Promise<AgentEvent[]> {
   const events: AgentEvent[] = [];
   const emitter = createEmitter({ write: (event) => events.push(event), log: () => {} });
   const ledger = createRunLedger();
-  const tools = liveTools(ledger);
+  const tools = liveTools(ledger, { question: "What has he built?" });
   const result = streamText({
     model: scriptedModel(steps),
     prompt: "What has he built?",
