@@ -167,7 +167,7 @@ test.describe("live mode on, at 1440", () => {
     expect(replayTrace.map(runFields)).toEqual(liveTrace.map(runFields));
   });
 
-  test("the badge is absent while the live run plays, at every width", async ({ page }) => {
+  test("the badge reads LIVE while the live run plays, at every width", async ({ page }) => {
     await page.route("**/api/agent", (route) => streamed(route, ndjson(liveEvents(QUESTION))));
     for (const viewport of [
       { width: 1440, height: 900 },
