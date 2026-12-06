@@ -5,6 +5,7 @@ import { createPlayer } from "@/lib/replay/player";
 import { reduce, reduceAll } from "@/lib/run/reducer";
 import { initialState } from "@/lib/run/state";
 import { AgentEventSchema, type AgentEvent, type Trace } from "@/lib/schema";
+import { LIVE_RESPONSE_TIMEOUT_MS } from "@/lib/agent/live-source";
 import { fixture } from "./helpers/runs";
 
 // Spec 03 section 2 and spec 02 section 10.1: `cancel()` ends the pending wait at once, and the
@@ -84,6 +85,7 @@ type PlayerValue = {
   play: Play;
   playQuery: (queryId: string, options?: { carry: Carry }) => void;
   playLive: (prompt: string, options?: { onAccept?: () => void }) => Promise<LiveResult>;
+  stopLive: () => void;
 };
 
 // One long recorded gap after the first event, so a run is in a wait when it is cancelled.
@@ -635,7 +637,71 @@ describe("RunPlayer.playLive (correctness 5)", () => {
     );
     await vi.advanceTimersByTimeAsync(10);
     void value.play(slowTrace(), { kind: "sample" });
-    expect(await asked).toEqual({ kind: "played", outcome: "cancelled", dropped: 0 });
+    expect(await asked).toEqual({ kind: "cancelled" });
+    void value.playLive("next");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+  });
+
+  // Finding 1 of the review of batch b-25: a recorded start that stops an accepted live run is a
+  // cancel, whatever the run had dropped, so no dropped-lines note appears under the run that
+  // replaced it. The tool cards and `/whoami` start through `playQuery` with a query id, the contact
+  // query plays its run in hand at once, and a trace in hand starts through `play`.
+  const starters: { name: string; start: (value: PlayerValue) => void }[] = [
+    { name: "a trace in hand", start: (value) => void value.play(slowTrace(), { kind: "sample" }) },
+    { name: "a tool card or /whoami (a query id)", start: (value) => value.playQuery("about") },
+    { name: "the contact run", start: (value) => value.playQuery(CONTACT_RUN.queryId) },
+  ];
+  for (const { name, start } of starters) {
+    it(`${name} started while an accepted live run plays resolves it cancelled, dropped lines or not`, async () => {
+      const value = player();
+      const events = liveEvents();
+      const open = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(`not an event\n${JSON.stringify(events[0])}\n`),
+          );
+        },
+      });
+      const asked = value.playLive("q");
+      await vi.advanceTimersByTimeAsync(0);
+      pending[0]?.answer(
+        () => new Response(open, { headers: { "Content-Type": "application/x-ndjson" } }),
+      );
+      await vi.advanceTimersByTimeAsync(10);
+      expect(applied).toEqual([events[0]]);
+      start(value);
+      expect(await asked).toEqual({ kind: "cancelled" });
+    });
+  }
+
+  // Finding 2 of the review of batch b-25: the boot's replay stops the live question through the
+  // player, so a request still waiting for the server is cancelled and its run never plays.
+  it("stopLive cancels a request still waiting for the server, and the next question is asked", async () => {
+    const value = player();
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(0);
+    value.stopLive();
+    expect(await asked).toEqual({ kind: "cancelled" });
+    expect(applied).toEqual([]);
+    void value.playLive("next");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+  });
+
+  // Finding 4 of the review of batch b-25: a request with no response in time is given up, so the
+  // box is no longer busy and the next question is asked.
+  it("a request with no response within the deadline is unreachable, and the slot is free", async () => {
+    const value = player();
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(LIVE_RESPONSE_TIMEOUT_MS);
+    expect(await asked).toEqual({
+      kind: "refused",
+      refusal: null,
+      status: null,
+      retryAfterSec: null,
+    });
+    expect(applied).toEqual([]);
     void value.playLive("next");
     await vi.advanceTimersByTimeAsync(0);
     expect(pending).toHaveLength(2);

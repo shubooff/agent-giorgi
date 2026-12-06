@@ -45,6 +45,10 @@ export type Deps = {
   readonly setUi: (fields: Partial<UiFields>) => void;
   readonly getUi: () => UiFields;
   readonly getRun: () => RunState;
+  // Stops the live question in flight, a request still waiting for the server included (D-077
+  // item 3, finding 2 of the review of batch b-25): a replay that starts calls it first, so an
+  // accepted live run never plays over the boot. `RunPlayer`'s `useStopLive()`.
+  readonly stopLive: () => void;
 };
 
 // The sequence, outside React: its phase, its timers and the <html> attribute. The island renders
@@ -187,13 +191,14 @@ export function createSequence(deps: Deps): {
       return unmount;
     },
     // The mark or `/replay`. Ignored while a sequence shows, and while a run is in progress (spec
-    // 02 section 12). A played replay closes the drawer, as the board assembles from nothing; the
+    // 02 section 12); otherwise it first stops a live question still waiting for the server. A played replay closes the drawer, as the board assembles from nothing; the
     // still list under reduced motion leaves the board, the drawer included, as it was (review of
     // batch b-9, finding 3).
     replay: () => {
       if (view.phase !== "off") return;
       const status = deps.getRun().status;
       if (status === "running" || status === "awaiting-approval") return;
+      deps.stopLive();
       if (reducedMotion()) {
         still();
         return;

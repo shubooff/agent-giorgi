@@ -19,9 +19,9 @@ import {
   focusesAsk,
   isCommandText,
   liveModeOn,
-  liveNotice,
   readSubmission,
   runInProgress,
+  settledNotice,
   withSlash,
 } from "@/lib/ui/ask";
 import { useAnnounce, useRequestBoot, useRequestDrawer, useSetUi, useUi } from "@/lib/ui/store";
@@ -108,7 +108,8 @@ export function AskBox(props: {
 
   // A live question (Y-2). The box keeps the text until the server accepts the run, so a refusal
   // leaves it to send again; once accepted, the question is on the board and the box is cleared
-  // for the next, unless it was typed in since. When the question ends, a `busy` notice it caused
+  // for the next, unless it was typed in since. A refusal is shown only while the box still holds
+  // the question it answered (`settledNotice`). When the question ends, a `busy` notice it caused
   // is no longer true and goes.
   const ask = (prompt: string): void => {
     void playLive(prompt, {
@@ -116,7 +117,7 @@ export function AskBox(props: {
         if ((inputRef.current?.value ?? "").trim() === prompt) clear();
       },
     }).then((result) => {
-      const next = liveNotice(result, props.words);
+      const next = settledNotice(result, props.words, prompt, inputRef.current?.value ?? "");
       if (next !== null) show(next);
       else if (shown.current?.lasts === "question") show(null);
     });

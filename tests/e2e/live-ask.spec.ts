@@ -167,7 +167,7 @@ test.describe("live mode on, at 1440", () => {
     expect(replayTrace.map(runFields)).toEqual(liveTrace.map(runFields));
   });
 
-  test("the badge is absent while the live run plays, at every width", async ({ page }) => {
+  test("the badge reads LIVE while the live run plays, at every width", async ({ page }) => {
     await page.route("**/api/agent", (route) => streamed(route, ndjson(liveEvents(QUESTION))));
     for (const viewport of [
       { width: 1440, height: 900 },
@@ -346,6 +346,109 @@ test.describe("live mode on, at 1440", () => {
     await expect.poll(() => aborted, { timeout: 10_000 }).toBe(true);
     await expect(page.locator(board)).toHaveAttribute("data-run", "finished", { timeout: 30_000 });
     await expect(page.locator(hint)).toHaveCount(0);
+  });
+
+  // Finding 1 of the review of batch b-25: a recorded run that stops a live run is a cancel, so the
+  // live run's dropped lines say nothing under the run that replaced it. The contact chip plays its
+  // run in hand, so its run-start lands before the stopped live run settles.
+  test("a recorded run started while the live run plays leaves no dropped-lines note", async ({
+    page,
+  }) => {
+    const lines: unknown[] = ["not an event", ...liveEvents(QUESTION)];
+    await page.route("**/api/agent", (route) => streamed(route, ndjson(lines)));
+    await openLive(page);
+    await askQuestion(page, QUESTION);
+    await expect(page.locator(badge)).toHaveText("LIVE");
+    await page.locator(`${ask} [data-chip-id="contact"]`).click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expect(page.locator(hint)).toHaveCount(0);
+  });
+
+  // Finding 2 of the review of batch b-25 (D-077 item 3): `/replay` and the brand abort a live
+  // question still waiting for the server, so its run never plays over the boot.
+  for (const [name, replay] of [
+    [
+      "/replay",
+      async (page: Page) => {
+        await askQuestion(page, "/replay");
+      },
+    ],
+    [
+      "the brand",
+      async (page: Page) => {
+        await page.locator('[data-region="top-bar"] .brand').click();
+      },
+    ],
+  ] as const) {
+    test(`${name} while a question waits for the server aborts it, and nothing live plays`, async ({
+      page,
+    }) => {
+      let aborted = false;
+      let calls = 0;
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/api/agent", async (route) => {
+        calls += 1;
+        await held;
+        await streamed(route, ndjson(liveEvents(QUESTION))).catch(() => {
+          aborted = true;
+        });
+      });
+      page.on("requestfailed", (request) => {
+        if (new URL(request.url()).pathname === "/api/agent") aborted = true;
+      });
+      await openLive(page);
+      await askQuestion(page, QUESTION);
+      // The request has reached the server, which has not answered (BotID's wrapped fetch loads
+      // its challenge first, so the request is sent a moment after the Enter).
+      await expect.poll(() => calls).toBe(1);
+      await replay(page);
+      await expect(page.locator('[data-region="boot"]')).toHaveAttribute("data-phase", "play");
+      await expect.poll(() => aborted, { timeout: 10_000 }).toBe(true);
+      release();
+      await expect(page.locator('[data-region="boot"]')).toBeHidden({ timeout: 10_000 });
+      await page.waitForTimeout(500);
+      await expect(page.locator(board)).toHaveAttribute("data-run", "idle");
+      await expect(page.locator(hint)).toHaveCount(0);
+    });
+  }
+
+  // Finding 3 of the review of batch b-25: a refusal belongs to the question it answered, so it is
+  // shown only while the box still holds that question.
+  test("a refusal that arrives once the box holds another question is not shown", async ({
+    page,
+  }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    await page.route("**/api/agent", async (route) => {
+      calls += 1;
+      await held;
+      await refusal(
+        route,
+        429,
+        { error: "rate-limited", message: "Too many." },
+        { "Retry-After": "241" },
+      );
+    });
+    await openLive(page);
+    await askQuestion(page, QUESTION);
+    await expect.poll(() => calls).toBe(1);
+    await askQuestion(page, "And what else?");
+    await expect(page.locator(hint)).toHaveText(live.busy);
+    release();
+    // The first question has ended: its refusal is not the second's, and busy is no longer true.
+    await expect(page.locator(hint)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(page.locator(hint)).toHaveCount(0);
+    await expect(page.locator(`${ask} input`)).toHaveValue("And what else?");
+    expect(calls).toBe(1);
   });
 
   test("axe finds nothing serious in the ask region with a notice", async ({ page }) => {

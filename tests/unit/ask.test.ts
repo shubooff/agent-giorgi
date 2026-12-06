@@ -8,6 +8,7 @@ import {
   liveModeOn,
   liveNotice,
   matchCommand,
+  settledNotice,
   readSubmission,
   retryMinutes,
   runInProgress,
@@ -253,6 +254,50 @@ describe("liveNotice", () => {
     ] as const) {
       expect(refused({ error }, 400)?.text).not.toContain("The server's own words.");
     }
+  });
+});
+
+// Finding 3 of the review of batch b-25: a refusal belongs to the question it answered, so it is
+// shown only while the box still holds that question; the busy and dropped notices are not about
+// the box's text and are kept.
+describe("settledNotice", () => {
+  const words: AskWords = { liveOff: realConfig.ui.ask.liveOff, live: realConfig.ui.ask.live };
+  const live = words.live;
+  const limited = {
+    kind: "refused",
+    refusal: { error: "rate-limited", message: "Too many." },
+    status: 429,
+    retryAfterSec: 241,
+  } as const;
+  const asked = "What has he built?";
+
+  it("shows a refusal while the box holds the question, its spaces aside", () => {
+    expect(settledNotice(limited, words, asked, `  ${asked} `)?.text).toBe(
+      live.rateLimited.replace("{minutes}", "5"),
+    );
+  });
+
+  it("drops a refusal once the box holds another question, or was edited, or emptied", () => {
+    expect(settledNotice(limited, words, asked, "And what else?")).toBeNull();
+    expect(settledNotice(limited, words, asked, `${asked}!`)).toBeNull();
+    expect(settledNotice(limited, words, asked, "")).toBeNull();
+    const unreachable = {
+      kind: "refused",
+      refusal: null,
+      status: null,
+      retryAfterSec: null,
+    } as const;
+    expect(settledNotice(unreachable, words, asked, "other")).toBeNull();
+  });
+
+  it("keeps what is not about the box's text: busy, and a run's dropped lines", () => {
+    expect(settledNotice({ kind: "busy" }, words, asked, "other")).toEqual({
+      text: live.busy,
+      lasts: "question",
+    });
+    expect(
+      settledNotice({ kind: "played", outcome: "ended", dropped: 1 }, words, asked, ""),
+    ).toEqual({ text: live.dropped.replace("{count}", "1"), lasts: "run" });
   });
 });
 
