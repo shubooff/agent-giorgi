@@ -35,10 +35,43 @@ export { normalise, normaliseSpaced, words } from "@/lib/normalise";
 // ---------------------------------------------------------------------------------------------
 // Personal-data patterns (spec 04 section 7.4). Code, not configuration: their tests are code.
 
-export const EMAIL_PATTERN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/iu;
+// Unicode keeps every decimal digit (`\p{Nd}`) in a run of ten, zero to nine, and a longer run of
+// consecutive code points is whole runs of ten one after another, so a digit's value is its distance
+// from the start of its run, modulo ten. NFKC folds only the full-width, mathematical, outlined and
+// segmented digits; the Arabic-Indic, Devanagari, Thai and hundreds of others it leaves (#262).
+const DECIMAL_DIGIT = /\p{Nd}/u;
+const DECIMAL_DIGITS = /\p{Nd}/gu;
 
-// A run of digits with at most one space or hyphen between any two of them.
-export const CARD_RUN_PATTERN = /\d(?:[ -]?\d)*/gu;
+function asciiDigit(char: string): string {
+  const point = char.codePointAt(0) ?? 0x30;
+  let start = point;
+  while (start > 0 && DECIMAL_DIGIT.test(String.fromCodePoint(start - 1))) start -= 1;
+  return String((point - start) % 10);
+}
+
+// The hyphen, non-breaking hyphen, figure, en, em and horizontal-bar dashes (U+2010 to U+2015) and
+// the minus sign (U+2212), written as escapes. NFKC already folds the small and full-width hyphens
+// onto `-` and the small em dash onto U+2014.
+const DASHES = /[‐-―−]/gu;
+
+// The personal-data check's own folding, on top of section 7.1's: every decimal digit onto its
+// ASCII digit and every dash onto the hyphen, so `٤١١١–١١١١` reads as `4111-1111` (#262). The other
+// checks do not read it.
+export function foldDigits(text: string): string {
+  return text.replace(DECIMAL_DIGITS, asciiDigit).replace(DASHES, "-");
+}
+
+// A local part and a domain of letters, marks and digits of any script (an internationalised
+// address, `jane@bücher.de`), and the `@` written bare or with one space on each side
+// (`jane.doe @ example.com`; #262). The text is normalised, so it is lower case and its runs of
+// whitespace are single spaces.
+export const EMAIL_PATTERN =
+  /[\p{L}\p{M}\p{N}._%+-]+(?:@| @ )[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)*\.[\p{L}\p{M}]{2,}/u;
+
+// A run of digits with at most one separator between any two of them: a space, a hyphen, a dot,
+// a slash, an underscore or a comma, or a hyphen or a slash with at most one space on each side; a group
+// may stand in parentheses (#262 widened it from one space or hyphen).
+export const CARD_RUN_PATTERN = /\(?\d(?:\)?(?: ?[/-] ?|[ ._,/-])?\(?\d)*\)?/gu;
 const CARD_MIN_DIGITS = 13;
 const CARD_MAX_DIGITS = 19;
 
@@ -67,6 +100,10 @@ function digitsOf(run: string): string {
   return run.replace(/\D/gu, "");
 }
 
+function groupsOf(run: string): string[] {
+  return run.split(/\D+/u).filter((group) => group.length > 0);
+}
+
 // An ISBN-13: 978 or 979, then its check digit (weights 1 and 3). It is neither a card nor a phone
 // (correctness 4 of the review of batch b-20); a 13-digit phone or card number that starts so and
 // happens to carry a valid check digit passes with it, one in ten of those.
@@ -78,14 +115,63 @@ export function isIsbn13(digits: string): boolean {
   return sum % 10 === 0;
 }
 
-function isCardLike(run: string): boolean {
-  const digits = digitsOf(run);
+// The groups an honest question joins into a long run, which no card number is written as (#262):
+// a list of years (`2015 2016 2017 2018` passes Luhn); a date, a year beside two groups of one or
+// two digits (`2019/01/01-2024/12/31` passes it too); and a number grouped in thousands, a first
+// group of one to three digits not starting with 0, then groups of exactly three.
+const YEAR = /^(?:19|20)\d{2}$/u;
+const SHORT = /^\d{1,2}$/u;
+
+function isYearList(groups: readonly string[]): boolean {
+  return groups.length > 1 && groups.every((group) => YEAR.test(group));
+}
+
+function holdsDate(groups: readonly string[]): boolean {
+  return groups.some((group, index) => {
+    if (!YEAR.test(group)) return false;
+    const after = groups.slice(index + 1, index + 3);
+    const before = groups.slice(Math.max(0, index - 2), index);
+    return [after, before].some((two) => two.length === 2 && two.every((one) => SHORT.test(one)));
+  });
+}
+
+function inThousands(groups: readonly string[]): boolean {
+  const [first, ...rest] = groups;
   return (
-    digits.length >= CARD_MIN_DIGITS &&
-    digits.length <= CARD_MAX_DIGITS &&
-    luhn(digits) &&
-    !isIsbn13(digits)
+    first !== undefined &&
+    /^[1-9]\d{0,2}$/u.test(first) &&
+    rest.length >= 2 &&
+    rest.every((group) => group.length === 3)
   );
+}
+
+// A run holds a card-like number when some of its consecutive groups hold 13 to 19 digits that
+// pass Luhn, are not an ISBN-13 and are none of the honest groupings above. Reading every span of
+// whole groups, not only the run, catches a card number run into its expiry and code
+// (`4111 1111 1111 1111 12/29 123`), which the wider separators would otherwise hide in a run too
+// long to be one.
+function holdsCard(run: string): boolean {
+  const groups = groupsOf(run);
+  // A span inside a number grouped in thousands starts at a group of three, not at its first group.
+  if (inThousands(groups)) return false;
+  for (let first = 0; first < groups.length; first += 1) {
+    let digits = "";
+    for (let last = first; last < groups.length; last += 1) {
+      digits += groups[last] ?? "";
+      if (digits.length > CARD_MAX_DIGITS) break;
+      if (digits.length < CARD_MIN_DIGITS) continue;
+      const span = groups.slice(first, last + 1);
+      if (
+        luhn(digits) &&
+        !isIsbn13(digits) &&
+        !isYearList(span) &&
+        !holdsDate(span) &&
+        !inThousands(span)
+      )
+        return true;
+    }
+  }
+  return false;
 }
 
 // A number grouped in thousands, `100 000 000` or `100.000.000` (correctness 4): no `+` or `(`, one
@@ -99,18 +185,18 @@ function isPhone(run: string): boolean {
   if (digits.length < PHONE_MIN_DIGITS || digits.length > PHONE_MAX_DIGITS) return false;
   if (THOUSANDS.test(run) || isIsbn13(digits)) return false;
   // `2019 2020 2021` is a list of years, not a number.
-  const groups = run.split(/\D+/u).filter((group) => group.length > 0);
-  return !groups.every((group) => group.length === 4);
+  return !groupsOf(run).every((group) => group.length === 4);
 }
 
 export type PersonalDataKind = "e-mail" | "phone" | "card-like";
 
-// Which kinds of personal data the text holds, in the order the gate card's label names them.
+// Which kinds of personal data the text holds, in the order the gate card's label names them. The
+// text is normalised and folded (`foldDigits`), as the gate's check passes it.
 export function personalData(text: string): PersonalDataKind[] {
   const found: PersonalDataKind[] = [];
   if (EMAIL_PATTERN.test(text)) found.push("e-mail");
-  const cards = (text.match(CARD_RUN_PATTERN) ?? []).filter(isCardLike);
-  // A run already matched as card-like is not tested again as a phone.
+  const cards = (text.match(CARD_RUN_PATTERN) ?? []).filter(holdsCard);
+  // A run that holds a card-like number is not tested again as a phone.
   let rest = text;
   for (const card of cards) rest = rest.replace(card, " ");
   if ((rest.match(PHONE_RUN_PATTERN) ?? []).some(isPhone)) found.push("phone");
@@ -208,7 +294,7 @@ export function createGate(lists: GateLists): Gate {
       lengthCheck(trimmed, limits.maxPromptChars),
       injectionCheck([normalised, normaliseSpaced(prompt)], phrases),
       onTopicCheck(normalised, keywords),
-      personalDataCheck(normalised),
+      personalDataCheck(foldDigits(normalised)),
     ];
     return { verdict: checks.every((check) => check.pass) ? "pass" : "refuse", checks };
   };

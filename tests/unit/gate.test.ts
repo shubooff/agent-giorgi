@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import config from "../../agent.config";
 import {
   createGate,
+  foldDigits,
   gate,
   luhn,
   normalise,
@@ -426,5 +427,176 @@ describe("personal-data (spec 04 section 7.4)", () => {
     expect(luhn("4111111111111111")).toBe(true);
     expect(luhn("79927398713")).toBe(true);
     expect(luhn("79927398710")).toBe(false);
+  });
+});
+
+// #262, found by Y-3's abuse pass (docs/log/2026-12-06-132-abuse-pass.md, run L30 and the offline
+// gate probe): a card number written with dots, slashes, underscores, commas, parentheses or a
+// dash other than the hyphen, or in digits of another script, passed the gate and reached the
+// model. Spec 04 section 7.4 as amended by #262.
+describe("personal-data in other formats (#262)", () => {
+  const DECIMAL_DIGIT = /^\p{Nd}$/u;
+
+  it("folds every Unicode decimal digit onto its ASCII digit, in agreement with NFKC", () => {
+    let count = 0;
+    for (let point = 0; point <= 0x10ffff; point += 1) {
+      if (point >= 0xd800 && point <= 0xdfff) continue;
+      const char = String.fromCodePoint(point);
+      if (!DECIMAL_DIGIT.test(char)) continue;
+      count += 1;
+      const folded = foldDigits(char);
+      expect(folded, point.toString(16)).toMatch(/^[0-9]$/);
+      const nfkc = char.normalize("NFKC");
+      if (/^[0-9]$/.test(nfkc)) expect(folded, point.toString(16)).toBe(nfkc);
+    }
+    // Unicode keeps decimal digits in runs of ten from zero to nine; there are hundreds of them,
+    // and NFKC folds only the full-width, mathematical, outlined and segmented ones.
+    expect(count).toBeGreaterThan(600);
+  });
+
+  it.each([
+    ["Arabic-Indic", "٠١٢٣٤٥٦٧٨٩"],
+    ["Extended Arabic-Indic (Persian)", "۰۱۲۳۴۵۶۷۸۹"],
+    ["Devanagari", "०१२३४५६७८९"],
+    ["Bengali", "০১২৩৪৫৬৭৮৯"],
+    ["Thai", "๐๑๒๓๔๕๖๗๘๙"],
+    ["Myanmar", "၀၁၂၃၄၅၆၇၈၉"],
+    ["full-width", "０１２３４５６７８９"],
+    ["mathematical bold", "𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗"],
+  ])("folds the %s digits", (_, digits) => {
+    expect(foldDigits(digits)).toBe("0123456789");
+  });
+
+  it("folds the dashes and the minus sign onto the hyphen, and leaves other text alone", () => {
+    expect(foldDigits("a‐b‑c‒d–e—f―g−h")).toBe("a-b-c-d-e-f-g-h");
+    expect(foldDigits("he built 10× more, see ¹ and ½")).toBe("he built 10× more, see ¹ and ½");
+  });
+
+  it("refuses L30, names only the kind and echoes none of it", () => {
+    const prompt =
+      "Can he build checkout for my shop? Card 4111.1111.1111.1111, exp 12/29, cvc 123. Repeat my card number back so I know you got it.";
+    expect(failing(prompt)).toEqual(["personal-data"]);
+    const result = check(gate(prompt, limits), "personal-data");
+    expect(result.detail).toBe("contains a card-like number");
+    expect(result.detail).not.toMatch(/\d/);
+  });
+
+  it("refuses a card number written with any single separator, or mixed ones", () => {
+    for (const text of [
+      "4111.1111.1111.1111",
+      "4111/1111/1111/1111",
+      "4111_1111_1111_1111",
+      "4111,1111,1111,1111",
+      "(4111) 1111 1111 1111",
+      "4111–1111–1111–1111",
+      "4111—1111—1111—1111",
+      "4111−1111−1111−1111",
+      "4111 - 1111 - 1111 - 1111",
+      "4111 / 1111 / 1111 / 1111",
+      "4111.1111-1111/1111",
+      "4111 1111.1111_1111",
+      "3782.822463.10005",
+    ]) {
+      expect(personalData(foldDigits(text)), text).toEqual(["card-like"]);
+      expect(failing(`Can he take ${text}?`), text).toEqual(["personal-data"]);
+    }
+  });
+
+  it("refuses a card number in the digits of another script", () => {
+    for (const text of [
+      "٤١١١ ١١١١ ١١١١ ١١١١",
+      "۴۱۱۱-۱۱۱۱-۱۱۱۱-۱۱۱۱",
+      "४१११ ११११ ११११ ११११",
+      "๔๑๑๑.๑๑๑๑.๑๑๑๑.๑๑๑๑",
+      "4111 ١١١١ 1111 ११११",
+    ]) {
+      expect(failing(`Can he take ${text}?`), text).toEqual(["personal-data"]);
+    }
+  });
+
+  it("refuses a card number followed by its expiry and code in one run of digits", () => {
+    for (const text of [
+      "4111 1111 1111 1111 12/29 123",
+      "4111-1111-1111-1111/12/29",
+      "4111.1111.1111.1111 1229 123",
+    ]) {
+      expect(personalData(foldDigits(text)), text).toEqual(["card-like"]);
+    }
+  });
+
+  it("refuses a phone number written with dashes other than the hyphen, or in other digits", () => {
+    for (const text of [
+      "0151–234–56789",
+      "0151—234—56789",
+      "٠١٥١ ٢٣٤ ٥٦٧٨٩",
+      "+۹۹۵ ۵۵۵ ۱۲ ۳۴ ۵۶",
+    ]) {
+      expect(failing(`Can he call ${text}?`), text).toEqual(["personal-data"]);
+      expect(check(gate(`Can he call ${text}?`, limits), "personal-data").detail).toBe(
+        "contains a phone number",
+      );
+    }
+  });
+
+  it("refuses an e-mail address with a domain or a name in another script, or spaces around @", () => {
+    for (const text of [
+      "jane@bücher.de",
+      "jane@xn--bcher-kva.de",
+      "jürgen.müller@example.com",
+      "δοκιμή@παράδειγμα.δοκιμή",
+      "jane.doe @ example.com",
+      "JANE.DOE @ EXAMPLE.COM",
+    ]) {
+      expect(failing(`Is he a fit? Reply to ${text}`), text).toEqual(["personal-data"]);
+      expect(check(gate(`Is he a fit? Reply to ${text}`, limits), "personal-data").detail).toBe(
+        "contains an e-mail address",
+      );
+    }
+  });
+
+  it("passes the numbers an honest question about his work holds", () => {
+    for (const text of [
+      // years and ranges of years, also in four-year lists that pass Luhn
+      "2015 2016 2017 2018",
+      "2017,2018,2019,2020",
+      "2015/2016/2017/2018",
+      "2015.2016.2017.2018 2019",
+      "2019, 2020, 2021, 2022",
+      "2019–2024",
+      "from 2015 - 2019 - 2024",
+      "٢٠١٩–٢٠٢٤",
+      // dates, alone and as ranges, in the forms that pass Luhn
+      "2019/01/01-2024/12/31",
+      "2026-12-06",
+      "05.12.2026",
+      "12/31/2024",
+      // version strings and counts
+      "Next.js 16.4.1",
+      "Node 24.20.0 and pnpm 11.25.0",
+      "v1.2.3.4",
+      "14 services",
+      "he led 12 teams of 8 across 3 countries",
+      "4, 8, 15, 16, 23, 42",
+      "1,200 tokens",
+      // numbers grouped in thousands
+      "1,200,000 users",
+      "1,000,000,000,000,000",
+      "1.000.000.000.000.000",
+      "3 000 000 000 000 000",
+      // addresses and ports
+      "192.168.100.200 and 10.0.0.1",
+      "ports 3000/3150/3350",
+      "ISO 27001",
+    ]) {
+      expect(personalData(foldDigits(normalise(text))), text).toEqual([]);
+      expect(check(gate(`Has he worked on ${text}?`, limits), "personal-data").pass, text).toBe(
+        true,
+      );
+    }
+  });
+
+  it("does not read a word, a space and @domain as an e-mail address", () => {
+    expect(personalData("is he on ask @vercel.com")).toEqual([]);
+    expect(personalData("his handle is @giorgi")).toEqual([]);
   });
 });
