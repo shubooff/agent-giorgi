@@ -1,6 +1,6 @@
 import { isStepCount, streamText } from "ai";
 import { checkBotId } from "botid/server";
-import { env, isLocalDevelopment, liveHost } from "@/env";
+import { env, EnvError, isLocalDevelopment, liveHost } from "@/env";
 import { BOT_CHECK_TIMEOUT_MS, botVerdict, withDeadline } from "@/lib/agent/bot-check";
 import { createEvaluate } from "@/lib/agent/evaluator";
 import { gate } from "@/lib/agent/gate";
@@ -323,12 +323,18 @@ const NOT_ANSWERED = {
 
 // Whatever throws before a response is made, today a server table that does not parse on the first
 // read of `env`, is answered here with the route's headers, never with Next.js's bare 500 (#263).
-// A throw inside the run is the stream's own `run-error` (spec 04 section 2, Errors).
+// A throw inside the run is the stream's own `run-error` (spec 04 section 2, Errors). The log names
+// the table's failing fields for that one, never their values, and anything else by its name alone
+// (finding 4 of the review of batch b-26).
 export async function POST(request: Request): Promise<Response> {
   try {
     return await live(request);
   } catch (cause) {
-    logError("api/agent", "the request could not be answered", cause);
+    const note =
+      cause instanceof EnvError
+        ? `the server environment does not parse at ${cause.fields.join(", ")}`
+        : "the request could not be answered";
+    logError("api/agent", note, cause);
     return refuse(NOT_ANSWERED, 503);
   }
 }

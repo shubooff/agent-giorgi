@@ -182,3 +182,56 @@ describe("POST /api/agent · a server environment that does not parse (#263)", (
     expect(fetches).toEqual([]);
   });
 });
+
+// Finding 4 of the review of batch b-26: the catch logged only the error's name, so a server table
+// that does not parse read `(Error)` in the log, where Next.js had named the variable. It now logs
+// the table's field paths, never a value, and anything else still by its name alone.
+describe("POST /api/agent · what the log says when the request cannot be answered", () => {
+  // Values that look like secrets and a visitor's text, none of which may reach the log.
+  const SECRET = "sk-ant-api03-dummy-secret-value";
+  const ADDRESS = "secret-mailbox-without-an-at";
+  const BUDGET = "secret-budget-words";
+
+  function logged(spy: { mock: { calls: unknown[][] } }): string {
+    return spy.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+  }
+
+  it("names each field of the server table that does not parse, and none of their values", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await post({
+      LIVE_AGENT: SECRET,
+      CONTACT_TO: ADDRESS,
+      LIVE_DAILY_TOKEN_BUDGET: BUDGET,
+    });
+    const log = logged(spy);
+    spy.mockRestore();
+    expect(response.status).toBe(503);
+    expect(log).toContain("[api/agent]");
+    for (const field of ["LIVE_AGENT", "CONTACT_TO", "LIVE_DAILY_TOKEN_BUDGET"]) {
+      expect(log).toContain(field);
+    }
+    expect(log).toContain("EnvError");
+    for (const value of [SECRET, ADDRESS, BUDGET, "sk-ant", "secret"]) {
+      expect(log).not.toContain(value);
+    }
+  });
+
+  it("logs anything else thrown before the response by the error's name alone", async () => {
+    vi.doMock("../../src/env", async (original) => ({
+      ...(await original<typeof import("../../src/env")>()),
+      liveHost: () => {
+        throw new TypeError(`a message holding ${SECRET} and a visitor's words`);
+      },
+    }));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await post({ LIVE_AGENT: "on", NODE_ENV: "development" });
+      expect(response.status).toBe(503);
+      const log = logged(spy);
+      expect(log).toBe("[api/agent] the request could not be answered (TypeError)");
+    } finally {
+      spy.mockRestore();
+      vi.doUnmock("../../src/env");
+    }
+  });
+});
