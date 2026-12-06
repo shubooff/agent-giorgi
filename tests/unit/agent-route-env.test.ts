@@ -160,3 +160,78 @@ describe("POST /api/agent · production stays live-off until every piece of Y-4 
     expect(fetches).toEqual([]);
   });
 });
+
+// #263: a server table that does not parse makes the first read of `env` throw, before any refusal
+// is written. The route answers that itself, 503 live-off with `no-store` and `nosniff`, rather than
+// leaving Next.js's bare 500 without either header (measured under `next start` with
+// `LIVE_AGENT=maybe`, docs/log/2026-12-06-263-agent-405-headers.md).
+describe("POST /api/agent · a server environment that does not parse (#263)", () => {
+  it.each([
+    ["LIVE_AGENT that is neither on nor off", { LIVE_AGENT: "maybe" }],
+    ["CONTACT_TO that is not an address", { LIVE_AGENT: "on", CONTACT_TO: "not-an-address" }],
+  ])("answers 503 live-off with no-store and nosniff, given a %s", async (_name, env) => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await post(env);
+    quiet.mockRestore();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    const refusal = AgentRefusalSchema.parse(await response.json());
+    expect(refusal.error).toBe("live-off");
+    expect(refusal.message).toMatch(/^Live mode is off: /);
+    expect(fetches).toEqual([]);
+  });
+});
+
+// Finding 4 of the review of batch b-26: the catch logged only the error's name, so a server table
+// that does not parse read `(Error)` in the log, where Next.js had named the variable. It now logs
+// the table's field paths, never a value, and anything else still by its name alone.
+describe("POST /api/agent · what the log says when the request cannot be answered", () => {
+  // Values that look like secrets and a visitor's text, none of which may reach the log.
+  const SECRET = "sk-ant-api03-dummy-secret-value";
+  const ADDRESS = "secret-mailbox-without-an-at";
+  const BUDGET = "secret-budget-words";
+
+  function logged(spy: { mock: { calls: unknown[][] } }): string {
+    return spy.mock.calls.map((call) => call.map(String).join(" ")).join("\n");
+  }
+
+  it("names each field of the server table that does not parse, and none of their values", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const response = await post({
+      LIVE_AGENT: SECRET,
+      CONTACT_TO: ADDRESS,
+      LIVE_DAILY_TOKEN_BUDGET: BUDGET,
+    });
+    const log = logged(spy);
+    spy.mockRestore();
+    expect(response.status).toBe(503);
+    expect(log).toContain("[api/agent]");
+    for (const field of ["LIVE_AGENT", "CONTACT_TO", "LIVE_DAILY_TOKEN_BUDGET"]) {
+      expect(log).toContain(field);
+    }
+    expect(log).toContain("EnvError");
+    for (const value of [SECRET, ADDRESS, BUDGET, "sk-ant", "secret"]) {
+      expect(log).not.toContain(value);
+    }
+  });
+
+  it("logs anything else thrown before the response by the error's name alone", async () => {
+    vi.doMock("../../src/env", async (original) => ({
+      ...(await original<typeof import("../../src/env")>()),
+      liveHost: () => {
+        throw new TypeError(`a message holding ${SECRET} and a visitor's words`);
+      },
+    }));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await post({ LIVE_AGENT: "on", NODE_ENV: "development" });
+      expect(response.status).toBe(503);
+      const log = logged(spy);
+      expect(log).toBe("[api/agent] the request could not be answered (TypeError)");
+    } finally {
+      spy.mockRestore();
+      vi.doUnmock("../../src/env");
+    }
+  });
+});

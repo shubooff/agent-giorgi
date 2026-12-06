@@ -40,7 +40,13 @@ export function drawerHeight(head: number, content: number, over: number): numbe
 
 // What a run's transition does to the drawer (spec 03 section 5.1), from the fields of run state it
 // reads and nothing else, so this file stays free of the run store: a run-start closes it, so the
-// board shows the run; the run's finish opens it on the Answer tab, or the MCP tab for an MCP run.
+// board shows the run; the run's end opens it on the Answer tab, or the MCP tab for an MCP run.
+// Its end is its finish or its own run-error: a run that fails after its cards arrived, a provider
+// failing on its second step or a stream cut short, opens the drawer as a finished one does, where
+// the Answer tab shows the error's message and the next chips (finding 3 of the review of batch
+// b-26, D-079 item 1). Nothing between the start and the end opens it, a card no more than the
+// answer's text: the board plays the whole run before the answer covers it, live as on replay,
+// wherever the model's cards fall in the run (D-079).
 // A run that finishes awaiting approval opens it on the Answer tab, where the draft card is (spec
 // 03 section 8.2). What the visitor's decision does afterwards (a denial, a send's answer) is not a
 // run-finish and moves nothing: the drawer is open on the card that took the decision.
@@ -58,16 +64,10 @@ export function drawerOnRun(next: RunMoment, previous: RunMoment): DrawerMove | 
   if (next.runId !== null && next.runId !== previous.runId) {
     return next.status === "running" ? { drawerOpen: false } : null;
   }
-  const ended = next.status === "finished" || next.status === "awaiting-approval";
+  const ended =
+    next.status === "finished" || next.status === "awaiting-approval" || next.status === "error";
   if (ended && previous.status === "running") {
     return { drawerOpen: true, tab: next.source === "mcp" ? "mcp" : "answer" };
   }
   return null;
-}
-
-// The run's answer reaching the drawer opens it on the Answer tab if it is closed (spec 07 section
-// 4.1): when the answer ticket lands, or at the first card where no ticket flies. The wires raise
-// it once per run, on its first card (`firstCard()` in `src/lib/run/wires.ts`).
-export function drawerOnAnswer(open: boolean): DrawerMove | null {
-  return open ? null : { drawerOpen: true, tab: "answer" };
 }

@@ -10,6 +10,7 @@ import {
 import { type DispatchOutcome, dispatchContact, fieldOf } from "@/lib/agent/dispatch";
 import { logError, logInfo } from "@/lib/agent/log";
 import { readCappedBody } from "@/lib/agent/request-guard";
+import { methodNotAllowed, NO_STORE_HEADERS } from "@/lib/agent/route-headers";
 import { ContactRequestSchema, type ContactResponse, ContactResponseSchema } from "@/lib/schema";
 
 // S-5 · POST /api/contact (spec 04 section 8, spec 06 section 4, D-066), ported from
@@ -29,7 +30,7 @@ import { ContactRequestSchema, type ContactResponse, ContactResponseSchema } fro
 
 export const runtime = "nodejs";
 
-const COMMON = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
+const COMMON = NO_STORE_HEADERS;
 
 function answer(body: ContactResponse, status: number): Response {
   return new Response(JSON.stringify(ContactResponseSchema.parse(body)), {
@@ -141,3 +142,15 @@ export async function POST(request: Request): Promise<Response> {
   const result = await dispatchContact(parsed.data, { requestId });
   return answer(result.response, STATUS_OF[result.outcome]);
 }
+
+// Every method but POST answers 405 with `Allow: POST`, `no-store` and `nosniff`, and no body
+// (spec 04 section 8, #263): Next.js's own answers to a method not exported here carry neither
+// header. None of them reaches BotID, the request or the sender.
+export {
+  methodNotAllowed as GET,
+  methodNotAllowed as HEAD,
+  methodNotAllowed as PUT,
+  methodNotAllowed as DELETE,
+  methodNotAllowed as PATCH,
+  methodNotAllowed as OPTIONS,
+};

@@ -1,6 +1,6 @@
 import { isStepCount, streamText } from "ai";
 import { checkBotId } from "botid/server";
-import { env, isLocalDevelopment, liveHost } from "@/env";
+import { env, EnvError, isLocalDevelopment, liveHost } from "@/env";
 import { BOT_CHECK_TIMEOUT_MS, botVerdict, withDeadline } from "@/lib/agent/bot-check";
 import { createEvaluate } from "@/lib/agent/evaluator";
 import { gate } from "@/lib/agent/gate";
@@ -12,6 +12,7 @@ import { liveTools } from "@/lib/agent/live-tools";
 import { logError, logInfo } from "@/lib/agent/log";
 import { liveModel } from "@/lib/agent/provider";
 import { checkLiveRequest, clientKey, readCappedBody } from "@/lib/agent/request-guard";
+import { methodNotAllowed, NO_STORE_HEADERS } from "@/lib/agent/route-headers";
 import { SYSTEM_PROMPT } from "@/lib/agent/prompt";
 import { createUsageMeter, type UsageMeter } from "@/lib/agent/usage-meter";
 import { registry } from "@/lib/content/registry";
@@ -37,8 +38,9 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // On every response of the route, refusal or stream: never cached, and never sniffed as another
-// type than the one it says (security L3 of the review of batch b-19).
-const COMMON = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
+// type than the one it says (security L3 of the review of batch b-19). The other methods' 405s
+// carry them too (the exports at the end of this file, #263).
+const COMMON = NO_STORE_HEADERS;
 
 function refuse(
   body: unknown,
@@ -78,7 +80,7 @@ const RESTING = {
   message: "Live mode is resting until tomorrow (UTC). The chips still play recorded runs.",
 };
 
-export async function POST(request: Request): Promise<Response> {
+async function live(request: Request): Promise<Response> {
   // Before the body is read: production runs with LIVE_AGENT=off and pays one comparison (D-013).
   if (env.LIVE_AGENT !== "on") return refuse(LIVE_OFF, 503);
   // The deployed guard (spec 04 section 2 step 2, finding R1, D-065 as amended by D-076). It is an
@@ -247,7 +249,9 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         const ledger = createRunLedger();
-        const tools = liveTools(ledger);
+        // The question the model is given, and the one `draft_contact` checks a message against: a
+        // draft carries only the visitor's own words from it (#261, D-078).
+        const tools = liveTools(ledger, { question: trimmed });
         emitter.emit({
           type: "context-ready",
           promptChars: trimmed.length,
@@ -311,3 +315,38 @@ export async function POST(request: Request): Promise<Response> {
     headers: { "Content-Type": "application/x-ndjson; charset=utf-8", ...COMMON },
   });
 }
+
+const NOT_ANSWERED = {
+  error: "live-off",
+  message: "Live mode is off: the server could not take the request.",
+};
+
+// Whatever throws before a response is made, today a server table that does not parse on the first
+// read of `env`, is answered here with the route's headers, never with Next.js's bare 500 (#263).
+// A throw inside the run is the stream's own `run-error` (spec 04 section 2, Errors). The log names
+// the table's failing fields for that one, never their values, and anything else by its name alone
+// (finding 4 of the review of batch b-26).
+export async function POST(request: Request): Promise<Response> {
+  try {
+    return await live(request);
+  } catch (cause) {
+    const note =
+      cause instanceof EnvError
+        ? `the server environment does not parse at ${cause.fields.join(", ")}`
+        : "the request could not be answered";
+    logError("api/agent", note, cause);
+    return refuse(NOT_ANSWERED, 503);
+  }
+}
+
+// Every method but POST answers 405 with `Allow: POST`, `no-store` and `nosniff` (spec 04 section 2,
+// #263). A method not exported here would get Next.js's bare 405, HEAD would get GET's, and OPTIONS
+// its automatic 204, without either header. None of them reads the environment or the request.
+export {
+  methodNotAllowed as GET,
+  methodNotAllowed as HEAD,
+  methodNotAllowed as PUT,
+  methodNotAllowed as DELETE,
+  methodNotAllowed as PATCH,
+  methodNotAllowed as OPTIONS,
+};

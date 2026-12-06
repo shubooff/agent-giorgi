@@ -115,7 +115,7 @@ describe("contactSequence (spec 03 section 8.1)", () => {
     const call = one(trace.events, "tool-call");
     expect(call).toMatchObject({ tool: "draft_contact", step: 1 });
     const input = toolSchemas.draft_contact.input.parse(call.input);
-    const output = await draftContact(input);
+    const output = await draftContact(input, { question: contactQuery(config).prompt.trim() });
     expect(one(trace.events, "approval-request")).toMatchObject({
       callId: call.callId,
       draft: output.draft,
@@ -130,7 +130,13 @@ describe("contactSequence (spec 03 section 8.1)", () => {
     const call = one(events, "tool-call");
     const ledger = createRunLedger();
     const input = toolSchemas.draft_contact.input.parse(call.input);
-    ledger.record(call.callId, call.tool, call.input, await draftContact(input), 0);
+    ledger.record(
+      call.callId,
+      call.tool,
+      call.input,
+      await draftContact(input, { question: contactQuery(config).prompt.trim() }),
+      0,
+    );
     const shown = one(events, "eval-result");
     const result = evaluate({
       cards: [],

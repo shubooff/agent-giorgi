@@ -71,8 +71,6 @@ describe("the UI store", () => {
     expect(Object.keys(state).toSorted()).toEqual([
       "announce",
       "announcement",
-      "answerArrival",
-      "arriveAnswer",
       "askText",
       "askUnknown",
       "bootRequest",
@@ -97,17 +95,6 @@ describe("the UI store", () => {
     expect(store.getState().announcement).toEqual({ n: 1, text: "Live questions are off." });
     store.getState().announce("Live questions are off.");
     expect(store.getState().announcement).toEqual({ n: 2, text: "Live questions are off." });
-  });
-
-  // Review of batch b-11, finding 1: the wires raise it when the answer ticket lands, and the drawer
-  // opens on each new arrival of the run it shows.
-  it("counts each answer arrival with the run it belongs to", () => {
-    const store = createUiStore();
-    expect(store.getState().answerArrival).toBeNull();
-    store.getState().arriveAnswer("run-1");
-    expect(store.getState().answerArrival).toEqual({ n: 1, runId: "run-1" });
-    store.getState().arriveAnswer("run-1");
-    expect(store.getState().answerArrival).toEqual({ n: 2, runId: "run-1" });
   });
 
   it("sets a preset in one write, so a subscriber sees it whole", () => {

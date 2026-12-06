@@ -1,20 +1,24 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type AgentEvent, DrawerTabSchema } from "@/lib/schema";
+import { type AgentEvent, AgentEventSchema, DrawerTabSchema } from "@/lib/schema";
 import { reduce, reduceAll } from "@/lib/run/reducer";
 import { runErrorEvent } from "@/lib/replay/load";
 import { initialState, type RunState } from "@/lib/run/state";
 import { firstCard } from "@/lib/run/wires";
-import { drawerHeight, drawerOnAnswer, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
+import { drawerHeight, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
 import { createUiStore, initialUi } from "@/lib/ui/store";
 import {
   contactApproved,
   contactDenied,
   contactRun,
   contactSendFailed,
+  evalRun,
   fitRun,
+  indexOf,
   mcpRun,
   refusedRun,
 } from "./helpers/runs";
+import { LiveFixtureSchema } from "./helpers/live-fixture";
 
 // Spec 03 section 5.1: the tablist's keys, the open height, and the UI store that holds the drawer.
 
@@ -76,7 +80,6 @@ describe("the UI store", () => {
         "contactCarry",
         "drawerOpen",
         "drawerRequest",
-        "answerArrival",
         "tab",
         "traceView",
       ].sort(),
@@ -84,53 +87,44 @@ describe("the UI store", () => {
   });
 });
 
-// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them. The
-// answer arrives at the first card's ticket landing; with no ticket left to land in between, here it
-// arrives with the card.
-function moves(events: readonly AgentEvent[], open = true): string[] {
+// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them. Only the
+// run's transitions move it: a card, the answer's text and the answer ticket never do (D-079).
+function moves(events: readonly AgentEvent[]): string[] {
   const out: string[] = [];
   let state: RunState = initialState();
-  let cards: string[] = [];
-  let drawerOpen = open;
   for (const event of events) {
-    if (event.type === "block") {
-      const next = [...cards, event.block.id];
-      const arrives = firstCard({ runId: "r", cards: next }, { runId: "r", cards });
-      cards = next;
-      const move = arrives ? drawerOnAnswer(drawerOpen) : null;
-      if (move !== null) {
-        drawerOpen = move.drawerOpen;
-        out.push(`block: open ${move.tab}`);
-      }
-      continue;
-    }
-    if (event.type === "text-delta") continue;
+    if (event.type === "text-delta" || event.type === "block") continue;
     const next = reduce(state, event);
     const move = drawerOnRun(next, state);
     state = next;
-    if (move !== null) {
-      drawerOpen = move.drawerOpen;
-      out.push(`${event.type}: ${move.drawerOpen ? `open ${move.tab}` : "close"}`);
-    }
+    if (move !== null) out.push(`${event.type}: ${move.drawerOpen ? `open ${move.tab}` : "close"}`);
   }
   return out;
 }
 
+// #260: one real response of the live endpoint, whose cards arrive with its first step's tool
+// results, long before the answer's text and the run's end.
+const captured = LiveFixtureSchema.parse(
+  JSON.parse(readFileSync(new URL("../fixtures/live/fit-stream.json", import.meta.url), "utf8")),
+);
+
 describe("the drawer over a run", () => {
-  it("closes on run-start, opens on Answer at the first card, and stays open at the finish", () => {
-    expect(moves(fitRun())).toEqual([
-      "run-start: close",
-      "block: open answer",
-      "run-finish: open answer",
-    ]);
+  it("closes on run-start and opens on Answer at the finish, and at nothing between", () => {
+    expect(moves(fitRun())).toEqual(["run-start: close", "run-finish: open answer"]);
   });
 
-  it("does not reopen on a later card once the visitor has closed it, nor move an open one", () => {
+  it("stays closed over a live run whose cards land at its first step (#260, D-079)", () => {
+    const events = captured.arrivals.map(({ line }) => AgentEventSchema.parse(JSON.parse(line)));
+    const types = events.map((event) => event.type);
+    // The shape that opened the drawer mid-run: a card before the model's second step.
+    expect(types.indexOf("block")).toBeLessThan(types.lastIndexOf("step-start"));
+    expect(moves(events)).toEqual(["run-start: close", "run-finish: open answer"]);
+  });
+
+  it("starts the answer ticket at a run's first card only", () => {
     expect(firstCard({ runId: "r", cards: ["a", "b"] }, { runId: "r", cards: ["a"] })).toBe(false);
     expect(firstCard({ runId: "r", cards: ["a"] }, { runId: "r", cards: [] })).toBe(true);
     expect(firstCard({ runId: "s", cards: ["a"] }, { runId: "r", cards: ["a"] })).toBe(true);
-    expect(drawerOnAnswer(true)).toBeNull();
-    expect(drawerOnAnswer(false)).toEqual({ drawerOpen: true, tab: "answer" });
   });
 
   it("opens on the MCP tab at an MCP run's finish", () => {
@@ -140,12 +134,64 @@ describe("the drawer over a run", () => {
   it("opens on Answer when the contact run finishes awaiting approval, and the decision moves nothing", () => {
     expect(moves(contactRun())).toEqual(["run-start: close", "run-finish: open answer"]);
     for (const run of [contactApproved(), contactSendFailed(), contactDenied()]) {
-      expect(moves(run, true)).toEqual(["run-start: close", "run-finish: open answer"]);
+      expect(moves(run)).toEqual(["run-start: close", "run-finish: open answer"]);
     }
   });
 
   it("opens on Answer at a refused run's finish, where no card lands", () => {
     expect(moves(refusedRun())).toEqual(["run-start: close", "run-finish: open answer"]);
+  });
+
+  // Finding 3 of the review of batch b-26: a run that ended in its own run-error after its cards
+  // had arrived left the drawer closed, since only the finish opened it. Every end of a run opens
+  // it now, live as on replay; the Answer tab shows the error's message (spec 03 section 6).
+  it("opens on Answer when a replayed run ends in its own run-error after its cards", () => {
+    const events = fitRun();
+    const cut = events.slice(0, indexOf(events, "block") + 1);
+    const last = cut.at(-1);
+    const error: AgentEvent = {
+      type: "run-error",
+      seq: cut.length,
+      atMs: (last?.atMs ?? 0) + 200,
+      message: "the model stopped answering",
+    };
+    expect(moves([...cut, error])).toEqual(["run-start: close", "run-error: open answer"]);
+  });
+
+  it("opens on Answer when a live run ends in its own run-error after its cards (#260's capture)", () => {
+    const events = captured.arrivals.map(({ line }) => AgentEventSchema.parse(JSON.parse(line)));
+    const cut = events.slice(0, events.findIndex((event) => event.type === "block") + 1);
+    const last = cut.at(-1);
+    const error: AgentEvent = {
+      type: "run-error",
+      seq: cut.length,
+      atMs: (last?.atMs ?? 0) + 200,
+      message: "the model stopped answering",
+    };
+    expect(moves([...cut, error])).toEqual(["run-start: close", "run-error: open answer"]);
+  });
+
+  // An evaluator's failed or ungrounded verdict still ends in run-finish, which opens the drawer:
+  // this held before the finding's fix too, and is pinned here beside it.
+  it("opens on Answer at the finish of a run the evaluator did not verify", () => {
+    for (const check of ["grounding", "completion", "schema", "tool-use"] as const) {
+      const run = evalRun(check);
+      const verdict = run.find((event) => event.type === "eval-result");
+      expect(verdict?.type === "eval-result" ? verdict.verdict : null, check).not.toBe("verified");
+      expect(moves(run), check).toEqual(["run-start: close", "run-finish: open answer"]);
+    }
+  });
+
+  it("opens on the MCP tab when an MCP run ends in its own run-error", () => {
+    const events = mcpRun();
+    const cut = events.slice(0, indexOf(events, "tool-call") + 1);
+    const error: AgentEvent = {
+      type: "run-error",
+      seq: cut.length,
+      atMs: (cut.at(-1)?.atMs ?? 0) + 10,
+      message: "the call failed",
+    };
+    expect(moves([...cut, error])).toEqual(["run-start: close", "run-error: open mcp"]);
   });
 
   it("neither opens nor closes for a query that cannot be loaded, after a run or before (D-049)", () => {

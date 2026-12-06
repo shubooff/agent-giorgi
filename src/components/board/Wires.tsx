@@ -23,7 +23,6 @@ import {
   wirePaths,
 } from "@/lib/run/wires";
 import type { AgentEvent, ContextCardId, RunStatus, ToolName } from "@/lib/schema";
-import { useArriveAnswer } from "@/lib/ui/store";
 
 // Spec 02 section 11: the wires, the tickets and the heartbeat, one client island. All of it is
 // decoration (`aria-hidden`); the timeline and the Trace tab carry the same information as text.
@@ -46,8 +45,6 @@ type Flight = {
   readonly fill: Animation;
   readonly lit: SVGPathElement;
   readonly lane: number | null;
-  // Called when the flight ends, landed or interrupted: the answer ticket's arrival at the drawer.
-  readonly done: (() => void) | null;
 };
 
 type Ghost = { readonly element: HTMLDivElement; readonly segment: SVGPathElement };
@@ -72,9 +69,8 @@ function settled(animation: Animation, then: () => void): void {
   animation.finished.then(then, () => undefined);
 }
 
-// `arrive` tells the drawer that the run's answer has reached it (the UI store's `answerArrival`);
 // `begun` is how many runs the page's own player has begun (the stage's `runs`).
-function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => number): Controller {
+function createWires(deps: Deps, begun: () => number): Controller {
   let svg: SVGSVGElement | null = null;
   let layer: HTMLDivElement | null = null;
   let dots: HTMLDivElement | null = null;
@@ -301,7 +297,6 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
     flight.fill.cancel();
     const busy = [...flights].some((other) => other.lit === flight.lit);
     if (!busy && flight.lit.isConnected) trail(flight.lit, fade);
-    flight.done?.();
   }
 
   // Rule 8 of spec 07 section 1: an interrupted ticket fades over `fast` with `exit`, never snaps.
@@ -331,9 +326,6 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
     settled(fade, then);
   }
 
-  // An interrupted answer ticket still arrives: a run-error, or a change to a phone or to reduced
-  // motion, leaves the drawer to open as it does where no ticket flies; after a run-start the drawer
-  // ignores the arrival, which names the run before it.
   function interrupt(flight: Flight): void {
     flights.delete(flight);
     if (flight.lane !== null) lanes.delete(flight.lane);
@@ -341,21 +333,13 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
     const { dot, glide } = flight;
     if (dot !== null && glide !== null) fadeOut(dot, [glide], () => dot.remove());
     freeze(flight.fill);
-    flight.done?.();
   }
 
-  // `done` is called when the ticket's flight ends, or at once when no ticket flies.
-  function start(spec: TicketSpec, done: (() => void) | null = null): void {
-    if (!moving() || layer === null || dots === null) {
-      done?.();
-      return;
-    }
+  function start(spec: TicketSpec): void {
+    if (!moving() || layer === null || dots === null) return;
     const d = paths.get(spec.wire)?.getAttribute("d");
     const lit = litFor(spec.wire, spec.signal);
-    if (d === undefined || d === null || lit === null) {
-      done?.();
-      return;
-    }
+    if (d === undefined || d === null || lit === null) return;
 
     // The state route (spec 03 section 9.2): what has arrived shows its trail, and a call still
     // open is held part-way, so the frame is the same every time.
@@ -366,7 +350,6 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
       }
       if (spec.kind !== "call") {
         trail(lit, false);
-        done?.();
         return;
       }
     }
@@ -394,7 +377,7 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
       ...timing,
       fill: "backwards",
     });
-    const flight: Flight = { spec, element, dot, travel, glide, fill, lit, lane, done };
+    const flight: Flight = { spec, element, dot, travel, glide, fill, lit, lane };
     flights.add(flight);
     if (held) {
       const at = spec.delay + duration * timeAt(tokens.easing.packet, heldProgress(heldCalls));
@@ -581,12 +564,11 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
         for (const spec of ticketsFor(event, run, deps.words, deps.contextKeys)) start(spec);
       }
     },
-    // Spec 07 section 4.1, the first `block`: the answer ticket flies to the closed drawer, which
-    // opens when it lands (DrawerTabs, on the arrival).
+    // Spec 07 section 4.1, the first `block`: the answer ticket flies to the closed drawer and lands
+    // on it. The drawer stays closed until the run ends (D-079): the board plays to its end first.
     answer: (next, previous) => {
-      const runId = next.runId;
-      if (runId === null || !firstCard(next, previous)) return;
-      start(answerTicket(deps.words), () => arrive(runId));
+      if (next.runId === null || !firstCard(next, previous)) return;
+      start(answerTicket(deps.words));
     },
     status: (next) => {
       status = next;
@@ -596,9 +578,8 @@ function createWires(deps: Deps, arrive: (runId: string) => void, begun: () => n
 }
 
 export function Wires(props: Deps): ReactNode {
-  const arrive = useArriveAnswer();
   const stage = useStage();
-  const [controller] = useState(() => createWires(props, arrive, () => stage.snapshot().runs));
+  const [controller] = useState(() => createWires(props, () => stage.snapshot().runs));
   const svgRef = useRef<SVGSVGElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
 
