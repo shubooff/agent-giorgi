@@ -417,6 +417,40 @@ test.describe("live mode on, at 1440", () => {
     });
   }
 
+  // Finding 3 of the review of batch b-25: a refusal belongs to the question it answered, so it is
+  // shown only while the box still holds that question.
+  test("a refusal that arrives once the box holds another question is not shown", async ({
+    page,
+  }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let calls = 0;
+    await page.route("**/api/agent", async (route) => {
+      calls += 1;
+      await held;
+      await refusal(
+        route,
+        429,
+        { error: "rate-limited", message: "Too many." },
+        { "Retry-After": "241" },
+      );
+    });
+    await openLive(page);
+    await askQuestion(page, QUESTION);
+    await expect.poll(() => calls).toBe(1);
+    await askQuestion(page, "And what else?");
+    await expect(page.locator(hint)).toHaveText(live.busy);
+    release();
+    // The first question has ended: its refusal is not the second's, and busy is no longer true.
+    await expect(page.locator(hint)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(page.locator(hint)).toHaveCount(0);
+    await expect(page.locator(`${ask} input`)).toHaveValue("And what else?");
+    expect(calls).toBe(1);
+  });
+
   test("axe finds nothing serious in the ask region with a notice", async ({ page }) => {
     await page.route("**/api/agent", (route) =>
       refusal(

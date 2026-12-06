@@ -166,3 +166,19 @@ export function liveNotice(play: LivePlay, words: AskWords): AskNotice | null {
     }
   }
 }
+
+// The notice for a live question once it has settled, given what the box holds then (finding 3 of
+// the review of batch b-25). A refusal answers the question that was asked, so it is shown only
+// while the box still holds that question, its spaces aside: a box the visitor has edited or filled
+// with another question since would read it as that one's. The busy and dropped-lines notices say
+// nothing about the box's text and are kept.
+export function settledNotice(
+  play: LivePlay,
+  words: AskWords,
+  prompt: string,
+  box: string,
+): AskNotice | null {
+  const next = liveNotice(play, words);
+  if (next === null || next.lasts !== "box") return next;
+  return box.trim() === prompt ? next : null;
+}
