@@ -141,9 +141,9 @@ export const UiSchema = z.strictObject({
     // and when the server answers `live-off` with live mode on.
     liveOff: copy(200),
     // Under the box with live mode on (spec 03 section 3.2, Y-2): a question asked while a live one
-    // is still going, the server's refusals by their `error`, a request that reached no server or
-    // got an answer the page cannot read, and a live run whose stream held lines that were not
-    // events. `rateLimited` takes the minutes read from `Retry-After`, and `rateLimitedLater`
+    // is still going, the server's refusals by their `error`, a request that got no response (none
+    // at all, or none within `LIVE_RESPONSE_TIMEOUT_MS`) or an answer the page cannot read, and a
+    // live run whose stream held lines that were not events. `rateLimited` takes the minutes read from `Retry-After`, and `rateLimitedLater`
     // stands in when the header gave none; `refused` and `unreadable` are followed by the HTTP
     // status (and the field a refusal names), as `contact.noReason` is.
     live: z.strictObject({

@@ -5,6 +5,7 @@ import { createPlayer } from "@/lib/replay/player";
 import { reduce, reduceAll } from "@/lib/run/reducer";
 import { initialState } from "@/lib/run/state";
 import { AgentEventSchema, type AgentEvent, type Trace } from "@/lib/schema";
+import { LIVE_RESPONSE_TIMEOUT_MS } from "@/lib/agent/live-source";
 import { fixture } from "./helpers/runs";
 
 // Spec 03 section 2 and spec 02 section 10.1: `cancel()` ends the pending wait at once, and the
@@ -682,6 +683,24 @@ describe("RunPlayer.playLive (correctness 5)", () => {
     await vi.advanceTimersByTimeAsync(0);
     value.stopLive();
     expect(await asked).toEqual({ kind: "cancelled" });
+    expect(applied).toEqual([]);
+    void value.playLive("next");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+  });
+
+  // Finding 4 of the review of batch b-25: a request with no response in time is given up, so the
+  // box is no longer busy and the next question is asked.
+  it("a request with no response within the deadline is unreachable, and the slot is free", async () => {
+    const value = player();
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(LIVE_RESPONSE_TIMEOUT_MS);
+    expect(await asked).toEqual({
+      kind: "refused",
+      refusal: null,
+      status: null,
+      retryAfterSec: null,
+    });
     expect(applied).toEqual([]);
     void value.playLive("next");
     await vi.advanceTimersByTimeAsync(0);

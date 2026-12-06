@@ -253,47 +253,91 @@ export function retryAfterSeconds(header: string | null, now: number = Date.now(
   return Math.max(0, Math.ceil((at - now) / 1000));
 }
 
+// How long a live request may go without a response before the page gives it up (finding 4 of the
+// review of batch b-25). The route's response, the stream's headers included, comes after BotID
+// (at most `BOT_CHECK_TIMEOUT_MS`, 5 s), the shared limits (at most `STORE_TIMEOUT_MS`, 2 s, per
+// store call) and the capped body, all within the route's `maxDuration` of 60 s, after which the
+// platform ends the function and answers for it (spec 04 section 2). The 10 s past it cover what
+// the function's clock does not: BotID's challenge script, which the wrapped `fetch` loads before
+// the request is sent, the request's transit and a cold start. A request with no response by then
+// will get none, so giving it up frees the box; giving up sooner could abandon a request the server
+// may still accept, which has reserved a run's worst case on the day's budget and counts against
+// the visitor's allowance (D-077 item 3). `tests/unit/live-source.test.ts` holds it past the route's
+// `maxDuration`.
+export const LIVE_RESPONSE_TIMEOUT_MS = 70_000;
+
+// A promise that rejects when `signal` aborts, so a read that ignores the signal can be raced.
+function onAbort(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+}
+
 // POST the prompt. A refusal (live-off, resting, rate-limited, a bad body) is parsed with
 // `AgentRefusalSchema` for the ask box to show (spec 03); anything else that is not a stream is a
-// refusal it cannot read, and a network failure is one with no status. An abort, at any point
-// before the stream is handed back, is `cancelled`.
-export async function startLiveRun(prompt: string, signal?: AbortSignal): Promise<LiveStart> {
-  let response: Response;
-  try {
-    response = await fetch("/api/agent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt }),
-      ...(signal === undefined ? {} : { signal }),
-    });
-  } catch {
-    return signal?.aborted === true
-      ? CANCELLED
-      : { ok: false, cancelled: false, refusal: null, status: null, retryAfterSec: null };
-  }
-  const type = response.headers.get("Content-Type") ?? "";
-  if (response.ok && type.startsWith("application/x-ndjson") && response.body !== null) {
-    if (signal?.aborted === true) {
-      await response.body.cancel().catch(() => {});
-      return CANCELLED;
-    }
-    return { ok: true, body: response.body };
-  }
-  let raw: unknown = null;
-  try {
-    raw = await response.json();
-  } catch {
-    raw = null;
-  }
-  if (signal?.aborted === true) return CANCELLED;
-  const refusal = AgentRefusalSchema.safeParse(raw);
-  return {
-    ok: false,
-    cancelled: false,
-    refusal: refusal.success ? refusal.data : null,
-    status: response.status,
-    retryAfterSec: retryAfterSeconds(response.headers.get("Retry-After")),
+// refusal it cannot read, and a network failure is one with no status. An abort of `signal`, at any
+// point before the stream is handed back, is `cancelled`. A request that has had no response
+// within `timeoutMs` is aborted and is a refusal with no status, as a network failure is; a
+// refusal whose body has not arrived by then keeps its status and has no body. The deadline ends
+// when the stream is handed back: the run's own length is bounded by the server (spec 04 section
+// 3.6).
+export async function startLiveRun(
+  prompt: string,
+  signal?: AbortSignal,
+  timeoutMs: number = LIVE_RESPONSE_TIMEOUT_MS,
+): Promise<LiveStart> {
+  const request = new AbortController();
+  const forward = (): void => {
+    request.abort(signal?.reason);
   };
+  if (signal?.aborted === true) forward();
+  signal?.addEventListener("abort", forward, { once: true });
+  const timer = setTimeout(() => {
+    request.abort(new DOMException("The live request had no response in time.", "TimeoutError"));
+  }, timeoutMs);
+  try {
+    let response: Response;
+    try {
+      response = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+        signal: request.signal,
+      });
+    } catch {
+      return signal?.aborted === true
+        ? CANCELLED
+        : { ok: false, cancelled: false, refusal: null, status: null, retryAfterSec: null };
+    }
+    const type = response.headers.get("Content-Type") ?? "";
+    if (response.ok && type.startsWith("application/x-ndjson") && response.body !== null) {
+      if (signal?.aborted === true) {
+        await response.body.cancel().catch(() => {});
+        return CANCELLED;
+      }
+      return { ok: true, body: response.body };
+    }
+    let raw: unknown = null;
+    try {
+      raw = await Promise.race([response.json(), onAbort(request.signal)]);
+    } catch {
+      raw = null;
+      await response.body?.cancel().catch(() => {});
+    }
+    if (signal?.aborted === true) return CANCELLED;
+    const refusal = AgentRefusalSchema.safeParse(raw);
+    return {
+      ok: false,
+      cancelled: false,
+      refusal: refusal.success ? refusal.data : null,
+      status: response.status,
+      retryAfterSec: retryAfterSeconds(response.headers.get("Retry-After")),
+    };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", forward);
+  }
 }
 
 // What asking one live question came to, as `RunPlayer`'s `playLive` resolves it (Y-2): `played`
