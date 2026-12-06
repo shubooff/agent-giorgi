@@ -554,6 +554,31 @@ describe("personal-data in other formats (#262)", () => {
     }
   });
 
+  // Finding 1 of the review of batch b-26: the thousands exemption let a card number written in
+  // groups of three through, which `main` refused.
+  it("refuses a card number written in groups of three, with any separator, mixed ones or a code after it", () => {
+    for (const text of [
+      "4 111 111 111 111 111",
+      "4.111.111.111.111.111",
+      "4,111,111,111,111,111",
+      "378 282 246 310 005",
+      "378.282.246.310.005",
+      "378,282,246,310,005",
+      "4,111.111-111/111 111",
+      "(4) 111 111 111 111 111",
+      "4 111 111 111 111 111 123",
+      "12 4 111 111 111 111 111",
+      "٤ ١١١ ١١١ ١١١ ١١١ ١١١",
+    ]) {
+      expect(personalData(foldDigits(normalise(text))), text).toEqual(["card-like"]);
+      expect(failing(`Can he take ${text}?`), text).toEqual(["personal-data"]);
+    }
+    expect(failing("my card is 4 111 111 111 111 111, can he invoice me?")).toEqual([
+      "personal-data",
+    ]);
+    expect(failing("card 378 282 246 310 005 for Giorgi")).toEqual(["personal-data"]);
+  });
+
   it("passes the numbers an honest question about his work holds", () => {
     for (const text of [
       // years and ranges of years, also in four-year lists that pass Luhn
@@ -583,6 +608,10 @@ describe("personal-data in other formats (#262)", () => {
       "1,000,000,000,000,000",
       "1.000.000.000.000.000",
       "3 000 000 000 000 000",
+      "14,000",
+      "1 200 000",
+      "a price of €1,250,000",
+      "9,999,999,999,999 tokens",
       // addresses and ports
       "192.168.100.200 and 10.0.0.1",
       "ports 3000/3150/3350",
