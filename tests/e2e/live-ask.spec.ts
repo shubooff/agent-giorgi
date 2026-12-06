@@ -366,6 +366,57 @@ test.describe("live mode on, at 1440", () => {
     await expect(page.locator(hint)).toHaveCount(0);
   });
 
+  // Finding 2 of the review of batch b-25 (D-077 item 3): `/replay` and the brand abort a live
+  // question still waiting for the server, so its run never plays over the boot.
+  for (const [name, replay] of [
+    [
+      "/replay",
+      async (page: Page) => {
+        await askQuestion(page, "/replay");
+      },
+    ],
+    [
+      "the brand",
+      async (page: Page) => {
+        await page.locator('[data-region="top-bar"] .brand').click();
+      },
+    ],
+  ] as const) {
+    test(`${name} while a question waits for the server aborts it, and nothing live plays`, async ({
+      page,
+    }) => {
+      let aborted = false;
+      let calls = 0;
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/api/agent", async (route) => {
+        calls += 1;
+        await held;
+        await streamed(route, ndjson(liveEvents(QUESTION))).catch(() => {
+          aborted = true;
+        });
+      });
+      page.on("requestfailed", (request) => {
+        if (new URL(request.url()).pathname === "/api/agent") aborted = true;
+      });
+      await openLive(page);
+      await askQuestion(page, QUESTION);
+      // The request has reached the server, which has not answered (BotID's wrapped fetch loads
+      // its challenge first, so the request is sent a moment after the Enter).
+      await expect.poll(() => calls).toBe(1);
+      await replay(page);
+      await expect(page.locator('[data-region="boot"]')).toHaveAttribute("data-phase", "play");
+      await expect.poll(() => aborted, { timeout: 10_000 }).toBe(true);
+      release();
+      await expect(page.locator('[data-region="boot"]')).toBeHidden({ timeout: 10_000 });
+      await page.waitForTimeout(500);
+      await expect(page.locator(board)).toHaveAttribute("data-run", "idle");
+      await expect(page.locator(hint)).toHaveCount(0);
+    });
+  }
+
   test("axe finds nothing serious in the ask region with a notice", async ({ page }) => {
     await page.route("**/api/agent", (route) =>
       refusal(

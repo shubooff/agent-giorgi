@@ -49,19 +49,29 @@ function keyAt(at: number): Event {
   return event;
 }
 
-function sequence(): ReturnType<typeof createSequence> {
+// How many times the sequence stopped the live question in flight (finding 2 of the review of
+// batch b-25).
+let stops: number;
+
+function sequence(
+  getRun: Parameters<typeof createSequence>[0]["getRun"] = initialState,
+): ReturnType<typeof createSequence> {
   return createSequence({
     lines: LINES,
     setUi: (fields) => {
       ui = { ...ui, ...fields };
     },
     getUi: () => ui,
-    getRun: initialState,
+    getRun,
+    stopLive: () => {
+      stops += 1;
+    },
   });
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
+  stops = 0;
 });
 
 afterEach(() => {
@@ -341,5 +351,42 @@ describe("a development double mount", () => {
     expect(boot.view().phase).toBe("off");
     expect(attribute).toBeNull();
     expect(ui.bootSeen).toBe(true);
+  });
+});
+
+// Finding 2 of the review of batch b-25 (D-077 item 3): a replay that starts stops the live
+// question still waiting for the server, so its run never plays over the boot; a refused replay
+// stops nothing.
+describe("a replay and the live question in flight", () => {
+  it("a replay that plays stops it, before the boot shows", () => {
+    stubPage(null);
+    const boot = sequence();
+    boot.mount();
+    boot.replay();
+    expect(boot.view().phase).toBe("play");
+    expect(stops).toBe(1);
+  });
+
+  it("a still replay under reduced motion stops it too", () => {
+    stubPage(null);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+    const boot = sequence();
+    boot.mount();
+    boot.replay();
+    expect(boot.view().phase).toBe("still");
+    expect(stops).toBe(1);
+  });
+
+  it("a replay refused while a run is in progress, or while the boot shows, stops nothing", () => {
+    stubPage(null);
+    const running = sequence(() => ({ ...initialState(), status: "running" }));
+    running.mount();
+    running.replay();
+    expect(running.view().phase).toBe("off");
+    const showing = sequence();
+    showing.mount();
+    showing.replay();
+    showing.replay();
+    expect(stops).toBe(1);
   });
 });

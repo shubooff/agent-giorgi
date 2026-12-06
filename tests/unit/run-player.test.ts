@@ -84,6 +84,7 @@ type PlayerValue = {
   play: Play;
   playQuery: (queryId: string, options?: { carry: Carry }) => void;
   playLive: (prompt: string, options?: { onAccept?: () => void }) => Promise<LiveResult>;
+  stopLive: () => void;
 };
 
 // One long recorded gap after the first event, so a run is in a wait when it is cancelled.
@@ -672,6 +673,20 @@ describe("RunPlayer.playLive (correctness 5)", () => {
       expect(await asked).toEqual({ kind: "cancelled" });
     });
   }
+
+  // Finding 2 of the review of batch b-25: the boot's replay stops the live question through the
+  // player, so a request still waiting for the server is cancelled and its run never plays.
+  it("stopLive cancels a request still waiting for the server, and the next question is asked", async () => {
+    const value = player();
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(0);
+    value.stopLive();
+    expect(await asked).toEqual({ kind: "cancelled" });
+    expect(applied).toEqual([]);
+    void value.playLive("next");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+  });
 
   it("the unmount aborts a request still waiting for the server", async () => {
     const value = player();

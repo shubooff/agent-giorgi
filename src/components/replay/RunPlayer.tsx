@@ -56,6 +56,9 @@ type RunPlayerValue = {
   readonly play: Play;
   readonly playQuery: PlayQuery;
   readonly playLive: PlayLive;
+  // Stops the live question in flight, the request or its run, as every start does: the boot's
+  // replay calls it (D-077 item 3, finding 2 of the review of batch b-25).
+  readonly stopLive: () => void;
 };
 
 const RunPlayerContext = createContext<RunPlayerValue | null>(null);
@@ -184,7 +187,7 @@ export function RunPlayer(props: {
 
   return createElement(
     RunPlayerContext.Provider,
-    { value: { play, playQuery, playLive } },
+    { value: { play, playQuery, playLive, stopLive } },
     props.children,
   );
 }
@@ -257,4 +260,10 @@ export function usePlayQuery(): PlayQuery {
 // Post a question to the live endpoint and play its run: the ask box with live mode on (Y-2).
 export function usePlayLive(): PlayLive {
   return useRunPlayer().playLive;
+}
+
+// Stop the live question in flight, a request still waiting for the server included: the boot's
+// replay, by the brand or `/replay`, before it starts (D-077 item 3).
+export function useStopLive(): () => void {
+  return useRunPlayer().stopLive;
 }
