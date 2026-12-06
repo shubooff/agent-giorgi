@@ -63,19 +63,35 @@ function drop(source: Source): Source {
   );
 }
 
+// A table that does not parse (finding 4 of the review of batch b-26). `fields` are the paths of
+// the failing rows, the variables' names and nothing they hold, so a route's catch may log them:
+// `/api/agent` answers the throw itself, and its log would otherwise read only `(Error)`. The
+// message is Zod's own summary, which names the paths and what was expected; it is thrown for
+// Next.js and the tests, and no route logs it.
+export class EnvError extends Error {
+  override readonly name = "EnvError";
+  readonly fields: readonly string[];
+
+  constructor(table: "server" | "public", error: z.ZodError) {
+    super(`Invalid ${table} environment:\n${z.prettifyError(error)}`);
+    const paths = error.issues.map((issue) =>
+      issue.path.length === 0 ? `(${table} table)` : issue.path.map(String).join("."),
+    );
+    this.fields = [...new Set(paths)];
+  }
+}
+
 export function parseServerEnv(source: Source): ServerEnv {
   const parsed = ServerEnvSchema.safeParse(drop(source));
-  if (!parsed.success) {
-    throw new Error(`Invalid server environment:\n${z.prettifyError(parsed.error)}`);
-  }
+  // The message starts "Invalid server environment", which `check:routes` looks for in the client
+  // build as the marker of this module.
+  if (!parsed.success) throw new EnvError("server", parsed.error);
   return Object.freeze(parsed.data);
 }
 
 export function parsePublicEnv(source: Source): PublicEnv {
   const parsed = PublicEnvSchema.safeParse(drop(source));
-  if (!parsed.success) {
-    throw new Error(`Invalid public environment:\n${z.prettifyError(parsed.error)}`);
-  }
+  if (!parsed.success) throw new EnvError("public", parsed.error);
   return Object.freeze(parsed.data);
 }
 

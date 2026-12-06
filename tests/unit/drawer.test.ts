@@ -12,7 +12,9 @@ import {
   contactDenied,
   contactRun,
   contactSendFailed,
+  evalRun,
   fitRun,
+  indexOf,
   mcpRun,
   refusedRun,
 } from "./helpers/runs";
@@ -138,6 +140,58 @@ describe("the drawer over a run", () => {
 
   it("opens on Answer at a refused run's finish, where no card lands", () => {
     expect(moves(refusedRun())).toEqual(["run-start: close", "run-finish: open answer"]);
+  });
+
+  // Finding 3 of the review of batch b-26: a run that ended in its own run-error after its cards
+  // had arrived left the drawer closed, since only the finish opened it. Every end of a run opens
+  // it now, live as on replay; the Answer tab shows the error's message (spec 03 section 6).
+  it("opens on Answer when a replayed run ends in its own run-error after its cards", () => {
+    const events = fitRun();
+    const cut = events.slice(0, indexOf(events, "block") + 1);
+    const last = cut.at(-1);
+    const error: AgentEvent = {
+      type: "run-error",
+      seq: cut.length,
+      atMs: (last?.atMs ?? 0) + 200,
+      message: "the model stopped answering",
+    };
+    expect(moves([...cut, error])).toEqual(["run-start: close", "run-error: open answer"]);
+  });
+
+  it("opens on Answer when a live run ends in its own run-error after its cards (#260's capture)", () => {
+    const events = captured.arrivals.map(({ line }) => AgentEventSchema.parse(JSON.parse(line)));
+    const cut = events.slice(0, events.findIndex((event) => event.type === "block") + 1);
+    const last = cut.at(-1);
+    const error: AgentEvent = {
+      type: "run-error",
+      seq: cut.length,
+      atMs: (last?.atMs ?? 0) + 200,
+      message: "the model stopped answering",
+    };
+    expect(moves([...cut, error])).toEqual(["run-start: close", "run-error: open answer"]);
+  });
+
+  // An evaluator's failed or ungrounded verdict still ends in run-finish, which opens the drawer:
+  // this held before the finding's fix too, and is pinned here beside it.
+  it("opens on Answer at the finish of a run the evaluator did not verify", () => {
+    for (const check of ["grounding", "completion", "schema", "tool-use"] as const) {
+      const run = evalRun(check);
+      const verdict = run.find((event) => event.type === "eval-result");
+      expect(verdict?.type === "eval-result" ? verdict.verdict : null, check).not.toBe("verified");
+      expect(moves(run), check).toEqual(["run-start: close", "run-finish: open answer"]);
+    }
+  });
+
+  it("opens on the MCP tab when an MCP run ends in its own run-error", () => {
+    const events = mcpRun();
+    const cut = events.slice(0, indexOf(events, "tool-call") + 1);
+    const error: AgentEvent = {
+      type: "run-error",
+      seq: cut.length,
+      atMs: (cut.at(-1)?.atMs ?? 0) + 10,
+      message: "the call failed",
+    };
+    expect(moves([...cut, error])).toEqual(["run-start: close", "run-error: open mcp"]);
   });
 
   it("neither opens nor closes for a query that cannot be loaded, after a run or before (D-049)", () => {

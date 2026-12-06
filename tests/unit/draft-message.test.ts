@@ -116,6 +116,23 @@ describe("draft_contact · the visitor's own message is carried (#261)", () => {
     );
   });
 
+  // Finding 2 of the review of batch b-26: NFKC turns a compatibility symbol into letters or digits
+  // (™ into TM), and the question and the message were split into words differently around it, so
+  // the faithful copy was dropped. Both are now split the same way.
+  it("carries an exact copy that holds symbols NFKC turns into letters or digits", async () => {
+    const theirs = "I lead the Acme™ team: 20℃ in the office, room №5, 3㎏ of paper, call ℡ later.";
+    const question = `Tell him: "${theirs}" draft it`;
+    expect(await carried(question, theirs)).toBe(theirs);
+    expect(await carried("Acme™ team", "Acme™ team")).toBe("Acme™ team");
+    expect(await carried('Tell him: "I lead Acme™ team." draft', "I lead Acme™ team.")).toBe(
+      "I lead Acme™ team.",
+    );
+    // The symbol folds into the word it touches, so a copy without it changed a word, and a copy
+    // with the folded letters is the same word.
+    expect(await carried(question, "I lead the AcmeTM team")).toBe("I lead the Acme™ team");
+    expect(await carried(question, "I lead the Acme team")).toBe("");
+  });
+
   it("carries the first place the visitor's words occur", async () => {
     expect(await carried("Hire him? Tell him: hire him!", "hire him")).toBe("Hire him?");
   });

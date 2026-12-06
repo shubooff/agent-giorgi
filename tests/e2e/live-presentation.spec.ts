@@ -268,6 +268,60 @@ function stages(run: readonly Sample[]): string[] {
   return out;
 }
 
+test.describe("a live run that fails after its cards (review of batch b-26, finding 3)", () => {
+  // The captured stream through its first card to its second step's start, then the run's own
+  // run-error, as the endpoint sends one when the provider fails on that step; and the same stream
+  // cut there with no terminal event, which ends on the board's own run-error (spec 04 section
+  // 3.6). Either opens the drawer on Answer at the error, as the finish would, and not before
+  // (D-079 item 1).
+  const firstCard = stream.arrivals.findIndex(({ line }) => line.includes('"type":"block"'));
+  const secondStep = stream.arrivals.findIndex(
+    ({ line }, index) => index > firstCard && line.includes('"type":"step-start"'),
+  );
+  const cut = stream.arrivals.slice(0, secondStep + 1);
+  const last = cut.at(-1);
+  const lastEvent = JSON.parse(last?.line ?? "{}") as { seq: number; atMs: number };
+  const withError: Arrival[] = [
+    ...cut,
+    {
+      at: (last?.at ?? 0) + 300,
+      line: JSON.stringify({
+        type: "run-error",
+        seq: lastEvent.seq + 1,
+        atMs: lastEvent.atMs + 300,
+        message: "the model stopped answering",
+      }),
+    },
+  ];
+
+  for (const [name, arrivals] of [
+    ["with the endpoint's run-error", withError],
+    ["cut short", cut],
+  ] as const) {
+    test(`${name}, at 1440`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      expect(firstCard).toBeGreaterThan(0);
+      expect(secondStep).toBeGreaterThan(firstCard);
+      await serveLive(page, arrivals);
+      await open(page);
+      await ask(page, stream.prompt);
+      await expect(page.locator('main[data-region="board"]')).toHaveAttribute("data-run", "error", {
+        timeout: 60_000,
+      });
+      const drawer = page.locator('[data-region="drawer"]');
+      await expect(drawer).toHaveAttribute("data-drawer", "open");
+      await expect(page.getByRole("tab", { name: "Answer" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(page.locator("#panel-answer .ans-line")).not.toBeEmpty();
+      const run = ofRun(await samplesOf(page));
+      expect(run.filter((s) => s.run === "running" && s.drawer === "open")).toEqual([]);
+    });
+  }
+});
+
 test.describe("a live run plays like a replay (#260)", () => {
   test("the model's own stream, at the pace it arrived, at 1440", async ({ page }) => {
     test.setTimeout(90_000);

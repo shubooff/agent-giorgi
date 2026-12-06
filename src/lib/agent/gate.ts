@@ -52,7 +52,7 @@ function asciiDigit(char: string): string {
 // The hyphen, non-breaking hyphen, figure, en, em and horizontal-bar dashes (U+2010 to U+2015) and
 // the minus sign (U+2212), written as escapes. NFKC already folds the small and full-width hyphens
 // onto `-` and the small em dash onto U+2014.
-const DASHES = /[‐-―−]/gu;
+const DASHES = /[\u2010-\u2015\u2212]/gu;
 
 // The personal-data check's own folding, on top of section 7.1's: every decimal digit onto its
 // ASCII digit and every dash onto the hyphen, so `٤١١١–١١١١` reads as `4111-1111` (#262). The other
@@ -116,9 +116,9 @@ export function isIsbn13(digits: string): boolean {
 }
 
 // The groups an honest question joins into a long run, which no card number is written as (#262):
-// a list of years (`2015 2016 2017 2018` passes Luhn); a date, a year beside two groups of one or
-// two digits (`2019/01/01-2024/12/31` passes it too); and a number grouped in thousands, a first
-// group of one to three digits not starting with 0, then groups of exactly three.
+// a list of years (`2015 2016 2017 2018` passes Luhn); and a date, a year beside two groups of one
+// or two digits (`2019/01/01-2024/12/31` passes it too). A number grouped in thousands is the third
+// honest run, and a card number can be written in threes, so it has a rule of its own below.
 const YEAR = /^(?:19|20)\d{2}$/u;
 const SHORT = /^\d{1,2}$/u;
 
@@ -135,25 +135,39 @@ function holdsDate(groups: readonly string[]): boolean {
   });
 }
 
-function inThousands(groups: readonly string[]): boolean {
-  const [first, ...rest] = groups;
-  return (
-    first !== undefined &&
-    /^[1-9]\d{0,2}$/u.test(first) &&
-    rest.length >= 2 &&
-    rest.every((group) => group.length === 3)
-  );
+// A run grouped in thousands, as for phones with a comma also allowed: no `(`, one kind of
+// separator throughout, a space, a dot or a comma, a first group of one to three digits that does
+// not start with 0, then at least two groups of exactly three (`1,200,000`, `100 000 000`).
+const CARD_THOUSANDS = /^[1-9]\d{0,2}(?:( |\.|,)\d{3})(?:\1\d{3})+$/u;
+
+// A number grouped in thousands is honest, and the whole run is let through, when no number it
+// starts with could be a card: no prefix of its whole groups, from its first group on, holds 13 to
+// 19 digits that pass Luhn (finding 1 of the review of batch b-26). A card number written in threes
+// (`4 111 111 111 111 111`, `378 282 246 310 005`) starts at the run's first group, and so does one
+// followed by its code in threes, so each is caught; `1,000,000,000,000,000` and every number of
+// fewer than 13 digits pass. The prefixes, not every span, are what is read: inside a number in
+// thousands a later group never starts a number, and its runs of zeros (`000 000 000 000 000`)
+// pass Luhn. The cost is that one in ten numbers in thousands of 13 to 19 digits is refused.
+function honestThousands(run: string): boolean {
+  if (!CARD_THOUSANDS.test(run)) return false;
+  let prefix = "";
+  for (const group of groupsOf(run)) {
+    prefix += group;
+    if (prefix.length > CARD_MAX_DIGITS) break;
+    if (prefix.length >= CARD_MIN_DIGITS && luhn(prefix)) return false;
+  }
+  return true;
 }
 
 // A run holds a card-like number when some of its consecutive groups hold 13 to 19 digits that
 // pass Luhn, are not an ISBN-13 and are none of the honest groupings above. Reading every span of
 // whole groups, not only the run, catches a card number run into its expiry and code
 // (`4111 1111 1111 1111 12/29 123`), which the wider separators would otherwise hide in a run too
-// long to be one.
+// long to be one. A span is never let through for looking like thousands: only a whole run is,
+// with its separators read (`12 4 111 111 111 111 111` is a card after a number).
 function holdsCard(run: string): boolean {
+  if (honestThousands(run)) return false;
   const groups = groupsOf(run);
-  // A span inside a number grouped in thousands starts at a group of three, not at its first group.
-  if (inThousands(groups)) return false;
   for (let first = 0; first < groups.length; first += 1) {
     let digits = "";
     for (let last = first; last < groups.length; last += 1) {
@@ -161,14 +175,7 @@ function holdsCard(run: string): boolean {
       if (digits.length > CARD_MAX_DIGITS) break;
       if (digits.length < CARD_MIN_DIGITS) continue;
       const span = groups.slice(first, last + 1);
-      if (
-        luhn(digits) &&
-        !isIsbn13(digits) &&
-        !isYearList(span) &&
-        !holdsDate(span) &&
-        !inThousands(span)
-      )
-        return true;
+      if (luhn(digits) && !isIsbn13(digits) && !isYearList(span) && !holdsDate(span)) return true;
     }
   }
   return false;

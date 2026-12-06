@@ -546,6 +546,39 @@ test.describe("a run-error mid-run at 1440", () => {
     await expect(page.locator(".wires [data-lit]")).toHaveCount(0);
     await expect(page.locator(".tickets [data-part=ticket]")).toHaveCount(0);
   });
+
+  // Review of batch b-26, finding 3 (D-079 item 1, spec 03 section 5.1): the run's own run-error
+  // ends it, and opens the drawer on Answer as its finish would, where the message shows.
+  test("opens the drawer on Answer at the run-error, closed while the run played", async ({
+    page,
+  }) => {
+    await page.route("**/e2e/fixtures/fit-run", async (route) => {
+      const response = await route.fetch();
+      const trace = (await response.json()) as {
+        events: { type: string; seq: number; atMs: number }[];
+      };
+      const cut = trace.events.slice(0, trace.events.findIndex((e) => e.type === "block") + 1);
+      const last = cut.at(-1);
+      const error = {
+        type: "run-error",
+        seq: cut.length,
+        atMs: (last?.atMs ?? 0) + 200,
+        message: "the model stopped answering",
+      };
+      await route.fulfill({ response, json: { ...trace, events: [...cut, error] } });
+    });
+    await page.goto("/");
+    await page.locator(`${ask} [data-chip-id="fit"]`).click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "running", { timeout: 20_000 });
+    await expect(page.locator('[data-region="drawer"]')).toHaveAttribute("data-drawer", "closed");
+    await expect(page.locator(board)).toHaveAttribute("data-run", "error", { timeout: 30_000 });
+    await expect(page.locator('[data-region="drawer"]')).toHaveAttribute("data-drawer", "open");
+    await expect(page.getByRole("tab", { name: "Answer" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page.locator("#panel-answer .ans-line")).toHaveText("the model stopped answering");
+  });
 });
 
 // Review of batch b-11, finding 3: the state route holds its own fixture's tickets still; a run the

@@ -71,7 +71,8 @@ describe("a content item holding instructions is returned as data (spec 06 secti
     const skills = await getSkills({});
     const ids = resultFacts("get_skills", skills)?.sourceIds ?? [];
     expect(ids).not.toContain("project-injected");
-    // A draft never carries content text: its message is only what the model passes.
+    // A draft never carries content text: its message is only the visitor's own words from the
+    // question, or empty (D-078), whatever the model passes.
     const draft = await draftContact({ intent: "other" }, { question: "How do I reach him?" });
     expect(draft.draft.message).toBe("");
   });
