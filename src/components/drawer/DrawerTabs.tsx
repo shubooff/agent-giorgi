@@ -123,8 +123,9 @@ export function DrawerTabs(props: {
     setUi(move);
   };
 
-  // Run transitions (spec 03 section 5.1, spec 07 section 4.1): a run-start closes it, the answer's
-  // arrival and the finish open it; focus stays where it is.
+  // Run transitions (spec 03 section 5.1, spec 07 section 4.1): a run-start closes it, and only the
+  // run's end opens it, its finish or its own run-error, never the answer's arrival (D-079); focus
+  // stays where it is.
   //
   // A new run replaces what the panels show, so focus inside them (a follow-up or start chip that
   // started the run) would fall to the page with the element it was on. It moves to the selected tab
