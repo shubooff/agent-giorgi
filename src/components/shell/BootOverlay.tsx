@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { BOOT_FRAME, type BootLine, barScale } from "@/lib/boot";
+import { useStopLive } from "@/components/replay/RunPlayer";
 import { useRunSnapshot } from "@/lib/run/store";
 import { useBootRequests, useSetUi, useUiSnapshot } from "@/lib/ui/store";
 import { OFF, createSequence } from "./boot-sequence";
@@ -23,7 +24,9 @@ import { Mark } from "./Mark";
 //   click, and the board is not touched.
 //
 // A replay comes from the UI store's `bootRequest` (the top bar's mark and `/replay`, U-9), and is
-// refused while a run is in progress: `running`, or a draft waiting for its approval.
+// refused while a run is in progress: `running`, or a draft waiting for its approval. A replay that
+// starts aborts a live question still waiting for the server (D-077 item 3), so its run never plays
+// over the boot.
 
 export function BootOverlay(props: {
   readonly uri: string;
@@ -36,7 +39,10 @@ export function BootOverlay(props: {
   const getUi = useUiSnapshot();
   const getRun = useRunSnapshot();
   const onRequest = useBootRequests();
-  const [sequence] = useState(() => createSequence({ lines: lines.length, setUi, getUi, getRun }));
+  const stopLive = useStopLive();
+  const [sequence] = useState(() =>
+    createSequence({ lines: lines.length, setUi, getUi, getRun, stopLive }),
+  );
   const view = useSyncExternalStore(sequence.subscribe, sequence.view, () => OFF);
 
   useEffect(() => sequence.mount(), [sequence]);

@@ -178,6 +178,16 @@ export const config: AgentConfig = {
       noScript: "Needs JavaScript.",
       noScriptLink: "Résumé",
       liveOff: "Live questions are off.",
+      live: {
+        busy: "A live question is running.",
+        resting: "Live mode is resting.",
+        rateLimited: "Try again in {minutes} min.",
+        rateLimitedLater: "Try again later.",
+        refused: "Not taken",
+        unreachable: "Not reached.",
+        unreadable: "Not readable",
+        dropped: "{count} lines left out.",
+      },
     },
     agent: {
       label: "The agent",

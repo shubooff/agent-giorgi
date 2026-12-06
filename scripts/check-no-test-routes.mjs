@@ -31,7 +31,9 @@
 //    and no contact sender (finding R2's build half, scripts/agent-route-build.mjs; W-1). It is here because this is the
 //    script CI runs over an unflagged build.
 // 5. The built server answers 404 for each route, and `/?state=answer` serves the same page as
-//    `/`: the state route is inert without the flag. The behaviour, not the artefact.
+//    `/`: the state route is inert without the flag. The behaviour, not the artefact. So does
+//    `/?live=on`, and the page's serialized props tell the ask box it has no `?live=on` switch
+//    (`testSwitch: false`, Y-2, D-077).
 //
 // The route list comes from `src/app/e2e/**/{page.tsx,route.ts}` on disk, and the fixture names
 // from `tests/fixtures/*.json`, so a route or fixture added later is covered without editing this
@@ -186,6 +188,27 @@ async function serves(routes) {
         stateBody === homeBody ? "same" : "different"
       } body)`,
     );
+    // Y-2 (spec 03 section 9.4, D-077): `?live=on` turns the ask box's live mode on only where the
+    // server told the island the build has the state route. The island's props are serialized
+    // into the page, so the unflagged page must say `testSwitch` is false, and must say it (a
+    // renamed prop would otherwise pass unseen); and the address changes nothing served.
+    const switches = [...homeBody.matchAll(/testSwitch\\?":(true|false)/g)].map(
+      (match) => match[1],
+    );
+    check(
+      switches.length > 0 && switches.every((value) => value === "false"),
+      `the page tells the ask box it has no ?live=on switch (testSwitch ${
+        switches.length === 0 ? "not found" : switches.join(", ")
+      })`,
+    );
+    const liveOn = await fetch(`${base}/?live=on`);
+    const liveOnBody = await liveOn.text();
+    check(
+      liveOn.status === 200 && liveOnBody === homeBody,
+      `GET /?live=on serves the same page as / (was ${liveOn.status}, ${
+        liveOnBody === homeBody ? "same" : "different"
+      } body)`,
+    );
     for (const route of routes) {
       const response = await fetch(`${base}${route}`);
       const body = await response.text();
@@ -298,5 +321,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "\ncheck:routes: the test-only routes answer 404, /?state=answer serves the plain page, the flag is not inlined as on, no page marker, fixture or server variable reaches .next/static/, and neither the agent route's build nor the MCP route's holds a mail client or sender.",
+  "\ncheck:routes: the test-only routes answer 404, /?state=answer and /?live=on serve the plain page, the ask box has no live switch, the flag is not inlined as on, no page marker, fixture or server variable reaches .next/static/, and neither the agent route's build nor the MCP route's holds a mail client or sender.",
 );

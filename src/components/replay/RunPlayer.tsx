@@ -11,7 +11,7 @@ import {
 import { createPlayer, ownRunId, type Player } from "@/lib/replay/player";
 import { loadTrace, runErrorEvent } from "@/lib/replay/load";
 import { costTable, createPacer, viewportPacing } from "@/lib/replay/pacer";
-import { playLive as playLiveBody, startLiveRun, type LiveStart } from "@/lib/agent/live-source";
+import { type LivePlay, playLive as playLiveBody, startLiveRun } from "@/lib/agent/live-source";
 import { useStage } from "@/lib/replay/stage-store";
 import { type QueryFixtures, querySource } from "@/lib/replay/query-source";
 import { useApply } from "@/lib/run/store";
@@ -36,18 +36,29 @@ type Play = (trace: Trace, meta: TraceMeta) => ReturnType<Player["play"]>;
 type PlayQuery = (queryId: string, options?: { readonly carry?: ContactCarry }) => void;
 
 // A live run (spec 04 section 3.6): the prompt is posted to `/api/agent` and its events are paced
-// into the same `apply` as a replay (rule 4). Resolves with the refusal when the server did not
-// start a run, for the ask box to show, and with `cancelled` when a newer start or the unmount
-// aborted the request. Whatever is on the board keeps playing until the server accepts the run
-// (correctness 5 of the review of batch b-19): only then is the replay or the earlier live run
-// stopped and the stage begun, so a refusal (live-off at launch) leaves the board as it was.
-// Nothing calls it until Y-2 wires the ask box (spec 03 section 3.2); S-1 leaves it as the seam.
-type PlayLive = (prompt: string) => Promise<LiveStart>;
+// into the same `apply` as a replay (rule 4). Whatever is on the board keeps playing until the
+// server accepts the run (correctness 5 of the review of batch b-19): only then is the replay or
+// the earlier live run stopped and the stage begun, so a refusal leaves the board as it was.
+//
+// One live question at a time (Y-2, spec 03 section 3.2): while one waits for the server's answer
+// or plays, another is refused as `busy` and makes no request. It is refused rather than started
+// in its place because every request the server accepts reserves a run's worst case on the day's
+// budget and counts against the visitor's per-IP allowance (spec 06 section 5), so a second Enter
+// would spend a second run to abandon the first. The chips, the tool cards and the commands still
+// start their recorded runs, and doing so aborts the live run, as any start does.
+//
+// It resolves with a `LivePlay` (`src/lib/agent/live-source.ts`) once the run has ended, been
+// cancelled or been refused. `onAccept` is told when the server has accepted the run, before its
+// first event is applied.
+type PlayLive = (prompt: string, options?: { readonly onAccept?: () => void }) => Promise<LivePlay>;
 
 type RunPlayerValue = {
   readonly play: Play;
   readonly playQuery: PlayQuery;
   readonly playLive: PlayLive;
+  // Stops the live question in flight, the request or its run, as every start does: the boot's
+  // replay calls it (D-077 item 3, finding 2 of the review of batch b-25).
+  readonly stopLive: () => void;
 };
 
 const RunPlayerContext = createContext<RunPlayerValue | null>(null);
@@ -135,17 +146,20 @@ export function RunPlayer(props: {
     });
   };
 
-  const playLive: PlayLive = async (prompt) => {
-    // A newer question supersedes a request still waiting for its answer, and nothing else yet.
+  const playLive: PlayLive = async (prompt, options) => {
+    if (live.busy()) return { kind: "busy" };
     const controller = live.request();
     const started = await startLiveRun(prompt, controller.signal);
     if (!started.ok) {
       live.finish(controller);
-      return started;
+      if (started.cancelled) return { kind: "cancelled" };
+      const { refusal, status, retryAfterSec } = started;
+      return { kind: "refused", refusal, status, retryAfterSec };
     }
     if (controller.signal.aborted) {
+      live.finish(controller);
       await started.body.cancel().catch(() => {});
-      return { ok: false, cancelled: true };
+      return { kind: "cancelled" };
     }
     // Accepted: from here this run owns the board, as any other start would.
     live.accept(controller);
@@ -154,21 +168,26 @@ export function RunPlayer(props: {
     player.cancel();
     // The badge reads LIVE from the run's mode; a live run has no envelope (spec 03 section 2).
     setMeta(null);
+    options?.onAccept?.();
     const pacing = viewportPacing();
     stage.begin(!pacing.reducedMotion);
-    await playLiveBody(started.body, {
+    const played = await playLiveBody(started.body, {
       apply,
       pacer: createPacer({ costs: costTable(pacing) }),
       onClock: stage.run,
       signal: controller.signal,
     });
     live.finish(controller);
-    return started;
+    // A recorded start or the unmount stopped it: that is a cancel, whatever the run had dropped,
+    // so nothing is said of it under the run that replaced it (finding 1 of the review of batch
+    // b-25). The contact query and a trace in hand apply their `run-start` before this settles.
+    if (played.outcome === "cancelled") return { kind: "cancelled" };
+    return { kind: "played", outcome: played.outcome, dropped: played.dropped };
   };
 
   return createElement(
     RunPlayerContext.Provider,
-    { value: { play, playQuery, playLive } },
+    { value: { play, playQuery, playLive, stopLive } },
     props.children,
   );
 }
@@ -176,8 +195,10 @@ export function RunPlayer(props: {
 // The abort controllers of the live path, behind methods so the component never writes to a value
 // `useState` returned: the request waiting for the server's answer, and the run that is playing.
 // They are two because a request that is refused must not stop the run on the board (correctness
-// 5); every other start, and the unmount, stops both.
+// 5); every other start, and the unmount, stops both. `busy` is true while either is held, which
+// is while a live question is in flight (Y-2).
 function createLiveSlot(): {
+  busy: () => boolean;
   request: () => AbortController;
   accept: (controller: AbortController) => void;
   stop: () => void;
@@ -186,6 +207,7 @@ function createLiveSlot(): {
   let waiting: AbortController | null = null;
   let current: AbortController | null = null;
   return {
+    busy: () => waiting !== null || current !== null,
     request: () => {
       waiting?.abort();
       waiting = new AbortController();
@@ -235,7 +257,13 @@ export function usePlayQuery(): PlayQuery {
   return useRunPlayer().playQuery;
 }
 
-// Post a question to the live endpoint and play its run (S-1's seam for Y-2's ask box).
+// Post a question to the live endpoint and play its run: the ask box with live mode on (Y-2).
 export function usePlayLive(): PlayLive {
   return useRunPlayer().playLive;
+}
+
+// Stop the live question in flight, a request still waiting for the server included: the boot's
+// replay, by the brand or `/replay`, before it starts (D-077 item 3).
+export function useStopLive(): () => void {
+  return useRunPlayer().stopLive;
 }

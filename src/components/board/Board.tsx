@@ -15,7 +15,8 @@ import { Wires } from "./Wires";
 
 // Spec 02 section 1: the board, server-rendered at rest. The wires layer and the ticket layer are
 // empty here and drawn after hydration (Wires, U-10, spec 02 section 11); `stateRoute` says whether
-// the build has the state route, which holds the tickets still (spec 03 section 9.2). The live region is spec 03 section 7.2's,
+// the build has the state route, which holds the tickets still (spec 03 section 9.2) and lets
+// `?live=on` turn the ask box's live mode on (Y-2). The live region is spec 03 section 7.2's,
 // an island that renders empty here and fills from the run's events (LiveRegion, U-8).
 // The page's one <h1> is the owner's name, visually hidden because no board draws one. The <main>
 // itself is RunAttributes's, the island that writes `data-run` (U-4).
@@ -32,7 +33,7 @@ export function Board(props: { stateRoute: boolean }): ReactNode {
       />
       <ContextColumn />
       <div className="mid">
-        <AskRegion />
+        <AskRegion stateRoute={props.stateRoute} />
         <GateCard />
         <AgentCard />
         <TimelineCard />
