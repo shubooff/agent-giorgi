@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TypedText } from "@/components/board/TypedText";
 
-// D-053 item 4 and #260 (D-078): a typing line, and the answer line that keeps its whole text's
+// D-053 item 4 and #260 (D-079): a typing line, and the answer line that keeps its whole text's
 // room while it types, so the open drawer does not grow under the reader.
 
 const html = (text: string, shown: string, reserve = false): string =>

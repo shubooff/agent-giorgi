@@ -565,7 +565,7 @@ function createWires(deps: Deps, begun: () => number): Controller {
       }
     },
     // Spec 07 section 4.1, the first `block`: the answer ticket flies to the closed drawer and lands
-    // on it. The drawer stays closed until the run ends (D-078): the board plays to its end first.
+    // on it. The drawer stays closed until the run ends (D-079): the board plays to its end first.
     answer: (next, previous) => {
       if (next.runId === null || !firstCard(next, previous)) return;
       start(answerTicket(deps.words));

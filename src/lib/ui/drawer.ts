@@ -43,7 +43,7 @@ export function drawerHeight(head: number, content: number, over: number): numbe
 // board shows the run; the run's finish opens it on the Answer tab, or the MCP tab for an MCP run.
 // Nothing between the two opens it, a card no more than the answer's text: the board plays the
 // whole run before the answer covers it, live as on replay, wherever the model's cards fall in the
-// run (D-078).
+// run (D-079).
 // A run that finishes awaiting approval opens it on the Answer tab, where the draft card is (spec
 // 03 section 8.2). What the visitor's decision does afterwards (a denial, a send's answer) is not a
 // run-finish and moves nothing: the drawer is open on the card that took the decision.

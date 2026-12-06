@@ -465,7 +465,7 @@ playwright.describe("after the boot at 1440", () => {
   });
 });
 
-// Review of batch b-11, finding 1, and #260 (D-078): the answer ticket flies to the closed drawer and
+// Review of batch b-11, finding 1, and #260 (D-079): the answer ticket flies to the closed drawer and
 // lands on it (spec 07 section 4.1, the first block), and the drawer opens at the run's end, so the
 // ticket is never under it. Every frame of the run is sampled: while the ticket is on the page, or
 // the run is running, the drawer is not open.

@@ -355,7 +355,7 @@
     max-width: 72ch;
     text-wrap: pretty;
   }
-  /* The answer's text not typed yet keeps its room, unseen (TypedText's `reserve`, D-078). */
+  /* The answer's text not typed yet keeps its room, unseen (TypedText's `reserve`, D-079). */
   .ans-line [data-part="untyped"] {
     visibility: hidden;
   }

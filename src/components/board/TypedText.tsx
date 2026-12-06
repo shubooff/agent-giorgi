@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 //
 // `reserve` lays the rest of the text out unseen behind the typed part, so the line takes its whole
 // text's room from the first character and nothing around it moves while it types: the drawer's
-// answer line, whose drawer is open while it types (#260, D-078). The agent card's one-line think
+// answer line, whose drawer is open while it types (#260, D-079). The agent card's one-line think
 // does not reserve: it is cut to one line, and its caret follows the last typed character.
 export function TypedText(props: {
   readonly text: string;

@@ -3,7 +3,7 @@ import { expect, type Page, test } from "./helpers/boot-seen";
 import { parseEventLine } from "@/lib/agent/live-source";
 import { type AgentEvent, TraceSchema } from "@/lib/schema";
 
-// #260 (D-078): a live run plays like a replay of the same events, and a run of the real model
+// #260 (D-079): a live run plays like a replay of the same events, and a run of the real model
 // plays the board to its end before the answer opens. The owner saw a live run open the drawer
 // mid-run and grow it as the answer typed; the boards' runs are hand-written, with their cards at
 // the end, but the model's cards arrive with its first step's tool results (spec 04 section 3.1).
@@ -202,7 +202,7 @@ function metaMs(meta: string): number | null {
 // The checkpoints a replay passes and a live run must pass too.
 function expectBoardFirst(run: readonly Sample[]): void {
   // 1. The drawer stays closed while the run plays: the board's gate, tools, loop and timeline
-  //    play to the end before the answer opens over them (D-078).
+  //    play to the end before the answer opens over them (D-079).
   const openWhileRunning = run.filter((s) => s.run === "running" && s.drawer === "open");
   expect(
     openWhileRunning.length,
@@ -213,7 +213,7 @@ function expectBoardFirst(run: readonly Sample[]): void {
 }
 
 function expectSteadyDrawer(run: readonly Sample[]): void {
-  // 2. Once open, the drawer keeps its height while the answer line types (D-078): the line takes
+  // 2. Once open, the drawer keeps its height while the answer line types (D-079): the line takes
   //    its whole text's room from the start.
   const opened = run.filter((s) => s.drawer === "open" && s.run === "finished");
   const heights = [...new Set(opened.map((s) => s.height))];

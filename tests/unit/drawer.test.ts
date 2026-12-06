@@ -86,7 +86,7 @@ describe("the UI store", () => {
 });
 
 // Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them. Only the
-// run's transitions move it: a card, the answer's text and the answer ticket never do (D-078).
+// run's transitions move it: a card, the answer's text and the answer ticket never do (D-079).
 function moves(events: readonly AgentEvent[]): string[] {
   const out: string[] = [];
   let state: RunState = initialState();
@@ -111,7 +111,7 @@ describe("the drawer over a run", () => {
     expect(moves(fitRun())).toEqual(["run-start: close", "run-finish: open answer"]);
   });
 
-  it("stays closed over a live run whose cards land at its first step (#260, D-078)", () => {
+  it("stays closed over a live run whose cards land at its first step (#260, D-079)", () => {
     const events = captured.arrivals.map(({ line }) => AgentEventSchema.parse(JSON.parse(line)));
     const types = events.map((event) => event.type);
     // The shape that opened the drawer mid-run: a card before the model's second step.

@@ -279,7 +279,7 @@ export function answerTicket(words: TicketWords): TicketSpec {
 
 // Whether an answer change is its run's first card: what starts the answer ticket to the closed
 // drawer (spec 07 section 4.1). A later card, or the same card seen again, starts nothing. The
-// ticket opens nothing: the drawer opens at the run's end (D-078).
+// ticket opens nothing: the drawer opens at the run's end (D-079).
 export type AnswerCards = { readonly runId: string | null; readonly cards: readonly unknown[] };
 
 export function firstCard(next: AnswerCards, previous: AnswerCards): boolean {
