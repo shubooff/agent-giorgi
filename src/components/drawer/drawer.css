@@ -355,6 +355,10 @@
     max-width: 72ch;
     text-wrap: pretty;
   }
+  /* The answer's text not typed yet keeps its room, unseen (TypedText's `reserve`, D-079). */
+  .ans-line [data-part="untyped"] {
+    visibility: hidden;
+  }
   .cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

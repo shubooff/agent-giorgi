@@ -8,14 +8,8 @@ import {
   useRunTransition,
   useTraceCount,
 } from "@/lib/run/store";
-import {
-  type DrawerMove,
-  drawerHeight,
-  drawerOnAnswer,
-  drawerOnRun,
-  tabForKey,
-} from "@/lib/ui/drawer";
-import { useAnswerArrivals, useSetUi, useUi, useUiSnapshot } from "@/lib/ui/store";
+import { type DrawerMove, drawerHeight, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
+import { useSetUi, useUi, useUiSnapshot } from "@/lib/ui/store";
 import { usePlayQuery } from "@/components/replay/RunPlayer";
 
 // Spec 03 section 5.1: the drawer's island. It renders the whole drawer — the tablist, the status
@@ -59,7 +53,6 @@ export function DrawerTabs(props: {
   const parts = useDrawerStatusParts();
   const traceCount = useTraceCount();
   const drawerRequest = useUi((state) => state.drawerRequest);
-  const onArrival = useAnswerArrivals();
   const playQuery = usePlayQuery();
 
   const sectionRef = useRef<HTMLElement>(null);
@@ -189,17 +182,6 @@ export function DrawerTabs(props: {
       body.removeEventListener("click", onClick);
     };
   });
-
-  // The answer reaches the drawer (spec 07 section 4.1, the first `block`): the wires raise it when
-  // the answer ticket lands, so the ticket flies to a closed drawer and is never under it, or at the
-  // run's first card where no ticket flies. An arrival from a run the page has left opens nothing.
-  useEffect(() =>
-    onArrival((arrival) => {
-      if (arrival.runId !== getRun().runId) return;
-      const move = drawerOnAnswer(getUi().drawerOpen);
-      if (move !== null) moveByRun(move);
-    }),
-  );
 
   // Esc closes the open drawer on desktop and tablet (spec 03 section 3.4): not from a text field,
   // whose Esc is the ask box's, and not while an approval is pending.

@@ -465,9 +465,10 @@ playwright.describe("after the boot at 1440", () => {
   });
 });
 
-// Review of batch b-11, finding 1: the drawer opens when the answer ticket lands (spec 07 section
-// 4.1, the first block's rows 1 and 2), so the ticket flies to a closed drawer and is never under it.
-// Every frame of the run is sampled: while the ticket is on the page, the drawer is not open.
+// Review of batch b-11, finding 1, and #260 (D-079): the answer ticket flies to the closed drawer and
+// lands on it (spec 07 section 4.1, the first block), and the drawer opens at the run's end, so the
+// ticket is never under it. Every frame of the run is sampled: while the ticket is on the page, or
+// the run is running, the drawer is not open.
 for (const [width, height] of [
   [1440, 900],
   [820, 1180],
@@ -475,10 +476,10 @@ for (const [width, height] of [
   test.describe(`the answer ticket at ${width}`, () => {
     test.use({ viewport: { width, height } });
 
-    test("flies to the closed drawer, which opens when it lands", async ({ page }) => {
+    test("flies to the closed drawer, which opens at the run's end", async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.addInitScript(() => {
-        const frames = { ticket: 0, ticketUnderOpenDrawer: 0 };
+        const frames = { ticket: 0, ticketUnderOpenDrawer: 0, openWhileRunning: 0 };
         Object.assign(window, { __answerFrames: frames });
         const frame = (): void => {
           const ticket = document.querySelector('.tickets [data-ticket="answer"]');
@@ -487,6 +488,8 @@ for (const [width, height] of [
             frames.ticket += 1;
             if (drawer?.dataset.drawer === "open") frames.ticketUnderOpenDrawer += 1;
           }
+          const run = document.querySelector("main[data-region='board']")?.getAttribute("data-run");
+          if (run === "running" && drawer?.dataset.drawer === "open") frames.openWhileRunning += 1;
           requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
@@ -496,12 +499,17 @@ for (const [width, height] of [
         () =>
           (
             window as unknown as {
-              __answerFrames: { ticket: number; ticketUnderOpenDrawer: number };
+              __answerFrames: {
+                ticket: number;
+                ticketUnderOpenDrawer: number;
+                openWhileRunning: number;
+              };
             }
           ).__answerFrames,
       );
       expect(frames.ticket).toBeGreaterThan(0);
       expect(frames.ticketUnderOpenDrawer).toBe(0);
+      expect(frames.openWhileRunning).toBe(0);
       await expect(page.locator('[data-region="drawer"]')).toHaveAttribute("data-drawer", "open");
     });
   });
