@@ -71,13 +71,19 @@ const CONTACT_RUN = fixture("contact-run");
 type Play = (trace: Trace, meta: { kind: "sample" }) => Promise<string>;
 type Carry = { name: string; email: string; message: string };
 type LiveResult =
-  | { ok: true }
-  | { ok: false; cancelled: false; refusal: { error: string } | null }
-  | { ok: false; cancelled: true };
+  | { kind: "played"; outcome: string; dropped: number }
+  | { kind: "cancelled" }
+  | { kind: "busy" }
+  | {
+      kind: "refused";
+      refusal: { error: string } | null;
+      status: number | null;
+      retryAfterSec: number | null;
+    };
 type PlayerValue = {
   play: Play;
   playQuery: (queryId: string, options?: { carry: Carry }) => void;
-  playLive: (prompt: string) => Promise<LiveResult>;
+  playLive: (prompt: string, options?: { onAccept?: () => void }) => Promise<LiveResult>;
 };
 
 // One long recorded gap after the first event, so a run is in a wait when it is cancelled.
@@ -492,7 +498,12 @@ describe("RunPlayer.playLive (correctness 5)", () => {
     await vi.advanceTimersByTimeAsync(0);
     pending[0]?.answer(liveOff);
     const result = await asked;
-    expect(result).toMatchObject({ ok: false, cancelled: false, refusal: { error: "live-off" } });
+    expect(result).toEqual({
+      kind: "refused",
+      refusal: { error: "live-off", message: "Live mode is off." },
+      status: 503,
+      retryAfterSec: null,
+    });
 
     await vi.runAllTimersAsync();
     expect(replay).toBe("finished");
@@ -508,7 +519,7 @@ describe("RunPlayer.playLive (correctness 5)", () => {
     await vi.advanceTimersByTimeAsync(0);
     // A replay started meanwhile aborts the live request.
     void value.play(slowTrace(), { kind: "sample" });
-    expect(await asked).toEqual({ ok: false, cancelled: true });
+    expect(await asked).toEqual({ kind: "cancelled" });
   });
 
   it("an accepted question cancels the replay, begins the stage and plays the live run", async () => {
@@ -534,9 +545,110 @@ describe("RunPlayer.playLive (correctness 5)", () => {
     );
     await vi.runAllTimersAsync();
     const result = await asked;
-    expect(result.ok).toBe(true);
+    expect(result).toEqual({ kind: "played", outcome: "ended", dropped: 0 });
     expect(replay).toBe("cancelled");
     expect(staged.slice(begunBefore)[0]).toMatchObject({ begin: expect.any(Boolean) });
     expect(applied.slice(-events.length)).toEqual(events);
+  });
+
+  const liveEvents = (): AgentEvent[] =>
+    fixture("fit-run").events.map((event) =>
+      event.type === "run-start" ? { ...event, mode: "live" as const } : event,
+    );
+  const stream = (lines: string): Response =>
+    new Response(lines, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8" } });
+
+  // Y-2: one live question at a time. A second, while the first waits for the server or plays, is
+  // refused as busy and makes no request; the first is not aborted.
+  it("a second question while one waits for the server is busy and makes no request", async () => {
+    const value = player();
+    const first = value.playLive("What has he built?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await value.playLive("And what else?")).toEqual({ kind: "busy" });
+    expect(pending).toHaveLength(1);
+    pending[0]?.answer(liveOff);
+    expect(await first).toMatchObject({ kind: "refused" });
+    // Once the first has ended, the next question is asked.
+    void value.playLive("And what else?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+  });
+
+  it("a second question while the first plays is busy too, and the first plays on", async () => {
+    const value = player();
+    const events = liveEvents();
+    const first = value.playLive("What has he built?");
+    await vi.advanceTimersByTimeAsync(0);
+    pending[0]?.answer(() => stream(events.map((event) => `${JSON.stringify(event)}\n`).join("")));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await value.playLive("And what else?")).toEqual({ kind: "busy" });
+    expect(pending).toHaveLength(1);
+    await vi.runAllTimersAsync();
+    expect(await first).toEqual({ kind: "played", outcome: "ended", dropped: 0 });
+    expect(applied).toEqual(events);
+  });
+
+  it("tells onAccept once the server accepted, before the first event, and never on a refusal", async () => {
+    const value = player();
+    const accepted: number[] = [];
+    const refusedAsk = value.playLive("q", { onAccept: () => accepted.push(applied.length) });
+    await vi.advanceTimersByTimeAsync(0);
+    pending[0]?.answer(liveOff);
+    await refusedAsk;
+    expect(accepted).toEqual([]);
+
+    const events = liveEvents();
+    const asked = value.playLive("q", { onAccept: () => accepted.push(applied.length) });
+    await vi.advanceTimersByTimeAsync(0);
+    pending[1]?.answer(() => stream(events.map((event) => `${JSON.stringify(event)}\n`).join("")));
+    await vi.runAllTimersAsync();
+    await asked;
+    expect(accepted).toEqual([0]);
+  });
+
+  it("resolves with the count of lines that were not events", async () => {
+    const value = player();
+    const events = liveEvents();
+    const lines = events.map((event) => `${JSON.stringify(event)}\n`);
+    lines.splice(2, 0, "not json\n", '{"type":"nonsense"}\n');
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(0);
+    pending[0]?.answer(() => stream(lines.join("")));
+    await vi.runAllTimersAsync();
+    expect(await asked).toEqual({ kind: "played", outcome: "ended", dropped: 2 });
+    expect(applied).toEqual(events);
+  });
+
+  it("a recorded start while a live run plays aborts it, and the next question is asked", async () => {
+    const value = player();
+    // A stream that never ends, so the live run is still playing when the chip is clicked.
+    const events = liveEvents();
+    const open = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`${JSON.stringify(events[0])}\n`));
+      },
+    });
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(0);
+    pending[0]?.answer(
+      () => new Response(open, { headers: { "Content-Type": "application/x-ndjson" } }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    void value.play(slowTrace(), { kind: "sample" });
+    expect(await asked).toEqual({ kind: "played", outcome: "cancelled", dropped: 0 });
+    void value.playLive("next");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pending).toHaveLength(2);
+  });
+
+  it("the unmount aborts a request still waiting for the server", async () => {
+    const value = player();
+    const asked = value.playLive("q");
+    await vi.advanceTimersByTimeAsync(0);
+    for (const effect of react.effects) {
+      const cleanup = effect();
+      if (typeof cleanup === "function") cleanup();
+    }
+    expect(await asked).toEqual({ kind: "cancelled" });
   });
 });

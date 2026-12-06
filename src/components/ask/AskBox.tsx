@@ -10,12 +10,16 @@ import {
   useState,
 } from "react";
 import type { Command } from "@/lib/schema";
-import { usePlayQuery } from "@/components/replay/RunPlayer";
-import { useRunSnapshot } from "@/lib/run/store";
+import { usePlayLive, usePlayQuery } from "@/components/replay/RunPlayer";
+import { useRunSnapshot, useRunTransition } from "@/lib/run/store";
 import {
+  type AskNotice,
+  type AskWords,
   commandChips,
   focusesAsk,
   isCommandText,
+  liveModeOn,
+  liveNotice,
   readSubmission,
   runInProgress,
   withSlash,
@@ -28,9 +32,11 @@ import { useAnnounce, useRequestBoot, useRequestDrawer, useSetUi, useUi } from "
 //
 // The box's text is UI state (`askText`, spec 02 section 9.2), which the gate reads while no run is in
 // progress. The input stays uncontrolled, so text typed before hydration is kept and read on mount.
-// Live questions are off (D-031): a question shows the config's hint and starts nothing; the live
-// branch, posting to `/api/agent`, is Y-2's. The commands are spec 03 section 3.3's, matched by the
-// pure rules of `src/lib/ui/ask.ts`.
+// With live mode off (D-031) a question shows the config's hint and starts nothing. With it on (Y-2)
+// the question is posted to `/api/agent` through the run player's `playLive`, and the box says
+// under itself whatever kept a run from starting, from the response and in the config's words
+// (`liveNotice`). The commands are spec 03 section 3.3's, matched by the pure rules of
+// `src/lib/ui/ask.ts`.
 
 type SuggestionChip = { readonly id: string; readonly label: string };
 
@@ -41,7 +47,12 @@ export function AskBox(props: {
   readonly placeholder: string;
   readonly label: string;
   readonly submit: string;
-  readonly liveOff: string;
+  // The config's notices: the live-off hint and live mode's (spec 03 section 3.2).
+  readonly words: AskWords;
+  // The config's `features.livePrompts`, and whether this build lets `?live=on` stand in for it
+  // (a build made with `NEXT_PUBLIC_E2E=1` only, rule 19).
+  readonly livePrompts: boolean;
+  readonly testSwitch: boolean;
   readonly chips: readonly SuggestionChip[];
   readonly commands: readonly Command[];
   // The noscript note sits between the form and the chips, as the server drew it.
@@ -53,19 +64,35 @@ export function AskBox(props: {
   const requestDrawer = useRequestDrawer();
   const announce = useAnnounce();
   const playQuery = usePlayQuery();
+  const playLive = usePlayLive();
   const getRun = useRunSnapshot();
   const inputRef = useRef<HTMLInputElement>(null);
   // `/help` with an empty box shows every command chip until the box changes (spec 03 section 3.3).
   const [helpOpen, setHelpOpen] = useState(false);
-  // A question with live mode off: the hint under the box, until the box changes (spec 03 3.2).
-  const [hintShown, setHintShown] = useState(false);
+  // The notice under the box (spec 03 section 3.2): the live-off hint, or what came of a live
+  // question. A ref mirrors it, so a live question that resolves later reads the notice shown then.
+  const [notice, setNotice] = useState<AskNotice | null>(null);
+  const shown = useRef<AskNotice | null>(null);
   const hintId = useId();
+
+  // Each notice is said once through the live region, when it appears; the same sentence again
+  // while it shows says nothing new (spec 03 section 7.2).
+  const show = (next: AskNotice | null): void => {
+    if (next !== null && shown.current?.text !== next.text) announce(next.text);
+    shown.current = next;
+    setNotice(next);
+  };
 
   const sync = (value: string): void => {
     setHelpOpen(false);
-    setHintShown(false);
+    show(null);
     setUi({ askText: value, askUnknown: false });
   };
+
+  // A newer run takes away the notice that belonged to the run before it.
+  useRunTransition((next, previous) => {
+    if (next.runId !== previous.runId && shown.current?.lasts === "run") show(null);
+  });
 
   // Text typed before the island hydrated counts as typed (the input is uncontrolled).
   useEffect(() => {
@@ -77,6 +104,22 @@ export function AskBox(props: {
     const input = inputRef.current;
     if (input !== null) input.value = "";
     sync("");
+  };
+
+  // A live question (Y-2). The box keeps the text until the server accepts the run, so a refusal
+  // leaves it to send again; once accepted, the question is on the board and the box is cleared
+  // for the next, unless it was typed in since. When the question ends, a `busy` notice it caused
+  // is no longer true and goes.
+  const ask = (prompt: string): void => {
+    void playLive(prompt, {
+      onAccept: () => {
+        if ((inputRef.current?.value ?? "").trim() === prompt) clear();
+      },
+    }).then((result) => {
+      const next = liveNotice(result, props.words);
+      if (next !== null) show(next);
+      else if (shown.current?.lasts === "question") show(null);
+    });
   };
 
   // A command that ran clears the box and restores the suggestion chips; focus goes to the box, so a
@@ -110,10 +153,12 @@ export function AskBox(props: {
       case "empty":
         return;
       case "question":
-        // Live questions are off: nothing runs and the text stays (D-031). The live region says the
-        // hint once, when it appears; submitting again while it shows says nothing new (spec 03 7.2).
-        if (!hintShown) announce(props.liveOff);
-        setHintShown(true);
+        if (liveModeOn(props.livePrompts, props.testSwitch, window.location.search)) {
+          ask(submission.prompt);
+          return;
+        }
+        // Live questions are off: nothing runs and the text stays (D-031).
+        show({ text: props.words.liveOff, lasts: "box" });
         return;
       case "command":
         if (submission.match.kind === "run") run(submission.match.command);
@@ -162,7 +207,7 @@ export function AskBox(props: {
           maxLength={props.maxLength}
           placeholder={props.placeholder}
           aria-label={props.label}
-          aria-describedby={hintShown ? hintId : undefined}
+          aria-describedby={notice === null ? undefined : hintId}
           autoComplete="off"
           ref={inputRef}
           onInput={(event) => {
@@ -175,11 +220,11 @@ export function AskBox(props: {
         </button>
       </form>
       {props.note}
-      {hintShown ? (
+      {notice === null ? null : (
         <p className="ask__hint type-caption" id={hintId}>
-          {props.liveOff}
+          {notice.text}
         </p>
-      ) : null}
+      )}
       <div className="chips">
         {commandMode
           ? shownCommands.map((command) => (

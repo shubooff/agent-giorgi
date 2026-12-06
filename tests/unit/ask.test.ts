@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { Command } from "@/lib/schema";
 import {
+  type AskWords,
   commandChips,
   focusesAsk,
   isCommandText,
+  liveModeOn,
+  liveNotice,
   matchCommand,
   readSubmission,
+  retryMinutes,
   runInProgress,
   type SlashKey,
   typedName,
   withSlash,
 } from "@/lib/ui/ask";
+import { AgentConfigSchema } from "@/lib/schema";
 import { config } from "./helpers/schema-fixtures";
 import realConfig from "../../agent.config";
 
@@ -143,5 +148,134 @@ describe("focusesAsk (spec 03 section 3.4)", () => {
     expect(withSlash("")).toBe("/");
     expect(withSlash("help")).toBe("/help");
     expect(withSlash("/he")).toBe("/he");
+  });
+});
+
+// Y-2 (spec 03 section 3.2): live mode on, and what the box says when a live question did not
+// become a run, or played with lines that were not events. Every word is the config's; every
+// figure is the response's.
+describe("liveModeOn", () => {
+  it("is the config's flag, and ?live=on only in a build with the state route", () => {
+    expect(liveModeOn(true, false, "")).toBe(true);
+    expect(liveModeOn(false, false, "?live=on")).toBe(false);
+    expect(liveModeOn(false, true, "")).toBe(false);
+    expect(liveModeOn(false, true, "?live=off")).toBe(false);
+    expect(liveModeOn(false, true, "?live=on")).toBe(true);
+    expect(liveModeOn(false, true, "?state=answer&live=on")).toBe(true);
+  });
+
+  it("the committed config keeps live prompts off (Y-4 turns them on)", () => {
+    expect(realConfig.features.livePrompts).toBe(false);
+  });
+});
+
+describe("liveNotice", () => {
+  const words: AskWords = {
+    liveOff: realConfig.ui.ask.liveOff,
+    live: realConfig.ui.ask.live,
+  };
+  const live = words.live;
+  const refused = (
+    refusal: {
+      error: "live-off" | "bad-json" | "bad-request" | "resting" | "rate-limited";
+      field?: string;
+    } | null,
+    status: number | null,
+    retryAfterSec: number | null = null,
+  ) =>
+    liveNotice(
+      {
+        kind: "refused",
+        refusal: refusal === null ? null : { ...refusal, message: "The server's own words." },
+        status,
+        retryAfterSec,
+      },
+      words,
+    );
+
+  it("says nothing for a cancelled question or a run whose every line was an event", () => {
+    expect(liveNotice({ kind: "cancelled" }, words)).toBeNull();
+    expect(liveNotice({ kind: "played", outcome: "ended", dropped: 0 }, words)).toBeNull();
+    expect(liveNotice({ kind: "played", outcome: "cut", dropped: 0 }, words)).toBeNull();
+  });
+
+  it("a second question while one is in flight is busy, until that question ends", () => {
+    expect(liveNotice({ kind: "busy" }, words)).toEqual({ text: live.busy, lasts: "question" });
+  });
+
+  it("a live-off answer reads as the live-off hint", () => {
+    expect(refused({ error: "live-off" }, 503)).toEqual({ text: words.liveOff, lasts: "box" });
+  });
+
+  it("resting says live mode is resting and the chips still play", () => {
+    expect(refused({ error: "resting" }, 200)).toEqual({ text: live.resting, lasts: "box" });
+  });
+
+  it("rate-limited names the minutes Retry-After gave, rounded up, or none without it", () => {
+    expect(refused({ error: "rate-limited" }, 429, 241)?.text).toBe(
+      live.rateLimited.replace("{minutes}", "5"),
+    );
+    expect(refused({ error: "rate-limited" }, 429, 0)?.text).toBe(
+      live.rateLimited.replace("{minutes}", "1"),
+    );
+    expect(refused({ error: "rate-limited" }, 429, null)?.text).toBe(live.rateLimitedLater);
+  });
+
+  it("a bad request is the config's words with the status and the field the server named", () => {
+    expect(refused({ error: "bad-request", field: "prompt" }, 400)?.text).toBe(
+      `${live.refused} (HTTP 400, prompt).`,
+    );
+    expect(refused({ error: "bad-json" }, 400)?.text).toBe(`${live.refused} (HTTP 400).`);
+    expect(refused({ error: "bad-request", field: "bot" }, 403)?.text).toBe(
+      `${live.refused} (HTTP 403, bot).`,
+    );
+  });
+
+  it("no server reached, or an answer it cannot read, never invents a reason", () => {
+    expect(refused(null, null)).toEqual({ text: live.unreachable, lasts: "box" });
+    expect(refused(null, 502)?.text).toBe(`${live.unreadable} (HTTP 502).`);
+  });
+
+  it("a run with lines that were not events says how many, until a newer run", () => {
+    expect(liveNotice({ kind: "played", outcome: "ended", dropped: 2 }, words)).toEqual({
+      text: live.dropped.replace("{count}", "2"),
+      lasts: "run",
+    });
+  });
+
+  it("never shows the server's own message", () => {
+    for (const error of [
+      "live-off",
+      "resting",
+      "rate-limited",
+      "bad-json",
+      "bad-request",
+    ] as const) {
+      expect(refused({ error }, 400)?.text).not.toContain("The server's own words.");
+    }
+  });
+});
+
+describe("retryMinutes", () => {
+  it("rounds up, and never says under a minute", () => {
+    expect(retryMinutes(0)).toBe(1);
+    expect(retryMinutes(59)).toBe(1);
+    expect(retryMinutes(60)).toBe(1);
+    expect(retryMinutes(61)).toBe(2);
+    expect(retryMinutes(600)).toBe(10);
+  });
+});
+
+describe("the live notices' placeholders", () => {
+  it("each filled sentence must hold its placeholder exactly once", () => {
+    const withLive = (live: Record<string, string>) =>
+      AgentConfigSchema.safeParse({
+        ...config,
+        ui: { ...config.ui, ask: { ...config.ui.ask, live: { ...config.ui.ask.live, ...live } } },
+      }).success;
+    expect(withLive({})).toBe(true);
+    expect(withLive({ rateLimited: "Try again soon." })).toBe(false);
+    expect(withLive({ rateLimited: "{minutes} and {minutes}" })).toBe(false);
+    expect(withLive({ dropped: "Some lines were left out." })).toBe(false);
   });
 });

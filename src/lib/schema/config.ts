@@ -83,6 +83,14 @@ function copy(max: number) {
   return z.string().min(1).max(max);
 }
 
+// Copy that holds one placeholder, exactly once, which the page fills with a figure it read from a
+// response (spec 03 section 3.2): never a figure written into the copy.
+function filled(max: number, placeholder: string) {
+  return copy(max).refine((text) => text.split(placeholder).length === 2, {
+    message: `must hold ${placeholder} exactly once`,
+  });
+}
+
 // A column: its accessible name and the two-part head drawn above its cards.
 const HeadingSchema = z.strictObject({ label: copy(60), title: copy(24), note: copy(24) });
 const PaneHeadSchema = z.strictObject({ kicker: copy(60), title: copy(80), line: copy(320) });
@@ -129,8 +137,25 @@ export const UiSchema = z.strictObject({
     chips: z.array(QueryIdSchema).min(1).max(5), // the suggestion chips under the box
     noScript: copy(120), // what the box says without JavaScript (spec 02 section 4.3)
     noScriptLink: copy(40),
-    // Under the box after a free question while live questions are off (spec 03 section 3.2, D-031).
+    // Under the box after a free question while live questions are off (spec 03 section 3.2, D-031),
+    // and when the server answers `live-off` with live mode on.
     liveOff: copy(200),
+    // Under the box with live mode on (spec 03 section 3.2, Y-2): a question asked while a live one
+    // is still going, the server's refusals by their `error`, a request that reached no server or
+    // got an answer the page cannot read, and a live run whose stream held lines that were not
+    // events. `rateLimited` takes the minutes read from `Retry-After`, and `rateLimitedLater`
+    // stands in when the header gave none; `refused` and `unreadable` are followed by the HTTP
+    // status (and the field a refusal names), as `contact.noReason` is.
+    live: z.strictObject({
+      busy: copy(200),
+      resting: copy(200),
+      rateLimited: filled(200, "{minutes}"),
+      rateLimitedLater: copy(200),
+      refused: copy(120),
+      unreachable: copy(200),
+      unreadable: copy(120),
+      dropped: filled(200, "{count}"),
+    }),
   }),
   agent: z.strictObject({
     label: copy(32), // the region's accessible name

@@ -303,6 +303,21 @@ const agentConfig: AgentConfig = parseOrThrow(
         noScriptLink: "the résumé",
         liveOff:
           "Live questions are off for now. Type / for the commands, or pick a question below to replay a recorded run.",
+        live: {
+          busy: "A live question is still running. Wait for its answer, or pick a question below to replay a recorded run.",
+          resting:
+            "Live mode is resting until tomorrow (UTC). Type / for the commands, or pick a question below to replay a recorded run.",
+          rateLimited:
+            "Too many live questions from here. Try again in {minutes} min, or pick a question below to replay a recorded run.",
+          rateLimitedLater:
+            "Too many live questions from here. Try again later, or pick a question below to replay a recorded run.",
+          refused: "The live endpoint did not take this question",
+          unreachable:
+            "The live endpoint could not be reached. Pick a question below to replay a recorded run.",
+          unreadable: "The live endpoint answered with nothing the page can read",
+          dropped:
+            "Lines of the live run's stream that were not events, left out of the board: {count}.",
+        },
       },
       agent: {
         label: "The agent",

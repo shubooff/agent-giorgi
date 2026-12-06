@@ -43,11 +43,21 @@ export function parseEventLine(line: string): LiveLine {
   return { ok: true, event };
 }
 
-// The body's lines, a trailing partial line buffered until its newline or the end of the body.
-export async function* eventLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+// The body's lines, a trailing partial line buffered until its newline or the end of the body. An
+// abort of `signal` cancels the read at once (Y-2): a fetch's own abort errors its body, but a run
+// stopped by a newer start must not wait on a body that is not tied to that signal.
+export async function* eventLines(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
+): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  const stop = (): void => {
+    reader.cancel().catch(() => {});
+  };
+  if (signal?.aborted === true) stop();
+  signal?.addEventListener("abort", stop, { once: true });
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -63,6 +73,7 @@ export async function* eventLines(body: ReadableStream<Uint8Array>): AsyncGenera
     buffer += decoder.decode();
     if (buffer.length > 0) yield buffer;
   } finally {
+    signal?.removeEventListener("abort", stop);
     reader.releaseLock();
   }
 }
@@ -125,7 +136,7 @@ export async function playLive(
 
   const reader = (async () => {
     try {
-      for await (const line of eventLines(body)) {
+      for await (const line of eventLines(body, deps.signal)) {
         if (cancelled()) break;
         const parsed = parseEventLine(line);
         if (!parsed.ok) {
@@ -208,16 +219,44 @@ export async function playLive(
 
 // What a start came to. `cancelled` is its own result (correctness 5 of the review of batch b-19):
 // a request the visitor or a newer start aborted is not a refusal, and the ask box says nothing.
+// A refusal carries what the response said and nothing more (spec 03 section 3.2, Y-2): the body
+// when `AgentRefusalSchema` reads it, the HTTP status (null when no response arrived at all), and
+// the seconds `Retry-After` gave (null when it gave none the page can read).
+export type LiveRefusal = {
+  readonly refusal: AgentRefusal | null;
+  readonly status: number | null;
+  readonly retryAfterSec: number | null;
+};
+
 export type LiveStart =
   | { readonly ok: true; readonly body: ReadableStream<Uint8Array> }
-  | { readonly ok: false; readonly cancelled: false; readonly refusal: AgentRefusal | null }
+  | ({ readonly ok: false; readonly cancelled: false } & LiveRefusal)
   | { readonly ok: false; readonly cancelled: true };
 
 const CANCELLED: LiveStart = { ok: false, cancelled: true };
 
-// POST the prompt. A refusal (live-off, a bad body) is parsed with `AgentRefusalSchema` for the ask
-// box to show (spec 03); anything else that is not a stream, a network failure included, is a
-// refusal it cannot read. An abort, at any point before the stream is handed back, is `cancelled`.
+// `Retry-After` in whole seconds from `now`: either form RFC 9110 allows, delay-seconds or an
+// HTTP-date. A date in the past is 0; anything else is null, and the ask box then names no time
+// rather than invent one (rule 3).
+export function retryAfterSeconds(header: string | null, now: number = Date.now()): number | null {
+  if (header === null) return null;
+  const value = header.trim();
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) ? seconds : null;
+  }
+  // Every HTTP-date form ends in GMT (RFC 9110 section 5.6.7); `Date.parse` alone would also take
+  // "1.5" or "-5" as dates.
+  if (!value.endsWith("GMT")) return null;
+  const at = Date.parse(value);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+// POST the prompt. A refusal (live-off, resting, rate-limited, a bad body) is parsed with
+// `AgentRefusalSchema` for the ask box to show (spec 03); anything else that is not a stream is a
+// refusal it cannot read, and a network failure is one with no status. An abort, at any point
+// before the stream is handed back, is `cancelled`.
 export async function startLiveRun(prompt: string, signal?: AbortSignal): Promise<LiveStart> {
   let response: Response;
   try {
@@ -228,7 +267,9 @@ export async function startLiveRun(prompt: string, signal?: AbortSignal): Promis
       ...(signal === undefined ? {} : { signal }),
     });
   } catch {
-    return signal?.aborted === true ? CANCELLED : { ok: false, cancelled: false, refusal: null };
+    return signal?.aborted === true
+      ? CANCELLED
+      : { ok: false, cancelled: false, refusal: null, status: null, retryAfterSec: null };
   }
   const type = response.headers.get("Content-Type") ?? "";
   if (response.ok && type.startsWith("application/x-ndjson") && response.body !== null) {
@@ -246,5 +287,25 @@ export async function startLiveRun(prompt: string, signal?: AbortSignal): Promis
   }
   if (signal?.aborted === true) return CANCELLED;
   const refusal = AgentRefusalSchema.safeParse(raw);
-  return { ok: false, cancelled: false, refusal: refusal.success ? refusal.data : null };
+  return {
+    ok: false,
+    cancelled: false,
+    refusal: refusal.success ? refusal.data : null,
+    status: response.status,
+    retryAfterSec: retryAfterSeconds(response.headers.get("Retry-After")),
+  };
 }
+
+// What asking one live question came to, as `RunPlayer`'s `playLive` resolves it (Y-2): `played`
+// with how the stream ended and how many of its lines were not events; `cancelled` when a recorded
+// start or the unmount aborted it; `busy` when another live question was still in flight, so no
+// request was made; `refused` with what the response said.
+export type LivePlay =
+  | {
+      readonly kind: "played";
+      readonly outcome: LiveOutcome["outcome"];
+      readonly dropped: number;
+    }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "busy" }
+  | ({ readonly kind: "refused" } & LiveRefusal);
