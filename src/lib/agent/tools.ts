@@ -6,6 +6,7 @@ import {
   type ToolInput,
   type ToolOutput,
 } from "@/lib/schema";
+import { visitorWords } from "./visitor-words";
 
 // The tools of spec 01 section 4: pure functions over the registry, with no model, no network and
 // no clock. Each parses its input and its output, so a caller that skipped validation still cannot
@@ -117,15 +118,23 @@ export async function getRoles(input: ToolInput<"get_roles">): Promise<ToolOutpu
   });
 }
 
+// What the runtime, never the model, tells `draft_contact` about the run: the visitor's question,
+// as the model was given it (#261, D-078).
+export type DraftContext = { readonly question: string };
+
 // Never sends (D-018, rule 5): it returns a draft and touches nothing else. The name and the
 // address stay empty because the model cannot know who the visitor is, and the message is the
-// visitor's own words or nothing (spec 04 section 5). POST /api/contact is the one sender.
+// visitor's own words or nothing (spec 04 section 5): a message the model passed is kept only as
+// the slice of the question it quotes, and dropped otherwise (`visitorWords`, #261, D-078). The
+// context is required, so no caller can draft without the question to check against. POST
+// /api/contact is the one sender.
 export async function draftContact(
   input: ToolInput<"draft_contact">,
+  context: DraftContext,
 ): Promise<ToolOutput<"draft_contact">> {
   const { intent, message } = toolSchemas.draft_contact.input.parse(input);
 
   return toolSchemas.draft_contact.output.parse({
-    draft: { intent, name: "", email: "", message: message ?? "" },
+    draft: { intent, name: "", email: "", message: visitorWords(message, context.question) },
   });
 }

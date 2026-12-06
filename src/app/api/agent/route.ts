@@ -247,7 +247,9 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         const ledger = createRunLedger();
-        const tools = liveTools(ledger);
+        // The question the model is given, and the one `draft_contact` checks a message against: a
+        // draft carries only the visitor's own words from it (#261, D-078).
+        const tools = liveTools(ledger, { question: trimmed });
         emitter.emit({
           type: "context-ready",
           promptChars: trimmed.length,

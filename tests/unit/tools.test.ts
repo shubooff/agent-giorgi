@@ -185,11 +185,14 @@ describe("get_lab", () => {
 
 describe("draft_contact", () => {
   it("returns a draft with empty visitor fields and the visitor's message, and nothing else", async () => {
-    const output = await draftContact({ intent: "role" });
+    const output = await draftContact({ intent: "role" }, { question: "Can I hire him?" });
     parses("draft_contact", output);
     expect(output).toEqual({ draft: { intent: "role", name: "", email: "", message: "" } });
 
-    const written = await draftContact({ intent: "question", message: "Is he available in May?" });
+    const written = await draftContact(
+      { intent: "question", message: "Is he available in May?" },
+      { question: "Ask him: Is he available in May?" },
+    );
     expect(written.draft).toEqual({
       intent: "question",
       name: "",
@@ -208,7 +211,12 @@ describe("draft_contact", () => {
   });
 
   it("reports a draft that waits for a person, citing nothing", async () => {
-    expect(resultFacts("draft_contact", await draftContact({ intent: "other" }))).toEqual({
+    expect(
+      resultFacts(
+        "draft_contact",
+        await draftContact({ intent: "other" }, { question: "How do I reach him?" }),
+      ),
+    ).toEqual({
       summary: "draft · waits for you",
       itemCount: 0,
       sourceIds: [],

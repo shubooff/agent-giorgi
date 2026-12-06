@@ -1,8 +1,15 @@
 import { tool, type ToolSet } from "ai";
 import { registry } from "@/lib/content/registry";
-import { toolSchemas, type ToolName } from "@/lib/schema";
+import { toolSchemas, type ToolInput, type ToolName } from "@/lib/schema";
 import { measured, type RunLedger } from "./ledger";
-import { draftContact, getAbout, getProjects, getRoles, getSkills } from "./tools";
+import {
+  draftContact,
+  getAbout,
+  getProjects,
+  getRoles,
+  getSkills,
+  type DraftContext,
+} from "./tools";
 
 // Spec 04 section 4: the tools of spec 01 section 4 wrapped in `tool()` for the live path. Built
 // per request, because the ledger is (rule 18). Only `registry.modelTools` are included: a tool
@@ -11,6 +18,10 @@ import { draftContact, getAbout, getProjects, getRoles, getSkills } from "./tool
 //
 // `draft_contact` only drafts: its function returns `{ draft }` with the visitor fields empty and
 // never reaches the network or a recipient (D-018, rule 5). POST /api/contact is the one sender.
+// The route passes the visitor's question here, the same text the model was given, and only
+// `draft_contact` reads it: a message the model passes is kept only as the visitor's own words from
+// that question (#261, D-078). The question is not in the tool's input schema, so the model cannot
+// choose what its message is checked against.
 
 function describe(name: ToolName): string {
   const entry = registry.tools.find((candidate) => candidate.name === name);
@@ -18,7 +29,7 @@ function describe(name: ToolName): string {
   return entry.description;
 }
 
-export function liveTools(ledger: RunLedger): ToolSet {
+export function liveTools(ledger: RunLedger, context: DraftContext): ToolSet {
   const all = {
     get_about: tool({
       description: describe("get_about"),
@@ -43,7 +54,11 @@ export function liveTools(ledger: RunLedger): ToolSet {
     draft_contact: tool({
       description: describe("draft_contact"),
       inputSchema: toolSchemas.draft_contact.input,
-      execute: measured("draft_contact", draftContact, ledger),
+      execute: measured(
+        "draft_contact",
+        (input: ToolInput<"draft_contact">) => draftContact(input, context),
+        ledger,
+      ),
     }),
   } satisfies Partial<Record<ToolName, ToolSet[string]>>;
 

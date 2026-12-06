@@ -101,7 +101,10 @@ describe("cardsFor", () => {
   });
 
   it("builds a draft card that cites nothing and is never a sample", async () => {
-    const output = await draftContact({ intent: "project", message: "About the checkout work." });
+    const output = await draftContact(
+      { intent: "project", message: "About the checkout work." },
+      { question: "Contact him: About the checkout work." },
+    );
     const cards = checkAgainstFacts("draft_contact", output);
     expect(cards).toEqual([
       {

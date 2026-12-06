@@ -578,7 +578,7 @@ Behaviour and edge cases:
 - `get_skills` with an unknown area returns no skills and `itemCount: 0`; it is not an error.
 - `get_projects` with `id` returns that project or nothing; `role` is a case-insensitive substring of the project's role; both given, both apply. `detail: true` puts the detail in `text`, otherwise the summary.
 - `get_roles` with no `role` returns every role.
-- `draft_contact` **never sends** (D-018). It parses its input, returns `{ draft: { intent, name: '', email: '', message: message ?? '' } }` and touches nothing else. It has no recipient to set, and its input has no name or address field to fill. It is never exposed over MCP (spec 05 §1).
+- `draft_contact` **never sends** (D-018). It parses its input, returns `{ draft: { intent, name: '', email: '', message: visitorWords(message, question) } }` and touches nothing else: the message is kept only as the visitor's own words from the run's question, which the runtime passes (`draftContact(input, { question })`), and is empty otherwise (spec 04 §5, D-078). It has no recipient to set, and its input has no name or address field to fill. It is never exposed over MCP (spec 05 §1).
 
 Unit tests (`tests/unit/tools.test.ts`, `tests/unit/cards.test.ts`): each tool with a valid input returns an output that parses and cards that parse against `AnswerCardSchema`; a skill or role row that is not a sample but cites a sample project builds a sample card; each input schema rejects an invalid input; every card's `sourceIds` is a subset of `resultFacts(…).sourceIds`; an empty result gives no card; `draftContact` returns a draft and imports nothing from `dispatch.ts`.
 

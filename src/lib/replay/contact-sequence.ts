@@ -95,7 +95,9 @@ export async function contactSequence(
   });
   const ledger = createRunLedger();
   const started = emitter.atMs();
-  const output = await draftContact(DRAFT_INPUT);
+  // The question is the chip's prompt, as the endpoint would give it; the input carries no message,
+  // so the draft's is empty either way (#261, D-078).
+  const output = await draftContact(DRAFT_INPUT, { question: query.prompt.trim() });
   ledger.record(CALL_ID, "draft_contact", DRAFT_INPUT, output, emitter.atMs() - started);
   emitter.emit({
     type: "approval-request",
