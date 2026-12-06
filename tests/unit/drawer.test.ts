@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type AgentEvent, DrawerTabSchema } from "@/lib/schema";
+import { type AgentEvent, AgentEventSchema, DrawerTabSchema } from "@/lib/schema";
 import { reduce, reduceAll } from "@/lib/run/reducer";
 import { runErrorEvent } from "@/lib/replay/load";
 import { initialState, type RunState } from "@/lib/run/state";
 import { firstCard } from "@/lib/run/wires";
-import { drawerHeight, drawerOnAnswer, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
+import { drawerHeight, drawerOnRun, tabForKey } from "@/lib/ui/drawer";
 import { createUiStore, initialUi } from "@/lib/ui/store";
 import {
   contactApproved,
@@ -15,6 +16,7 @@ import {
   mcpRun,
   refusedRun,
 } from "./helpers/runs";
+import { LiveFixtureSchema } from "./helpers/live-fixture";
 
 // Spec 03 section 5.1: the tablist's keys, the open height, and the UI store that holds the drawer.
 
@@ -76,7 +78,6 @@ describe("the UI store", () => {
         "contactCarry",
         "drawerOpen",
         "drawerRequest",
-        "answerArrival",
         "tab",
         "traceView",
       ].sort(),
@@ -84,53 +85,44 @@ describe("the UI store", () => {
   });
 });
 
-// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them. The
-// answer arrives at the first card's ticket landing; with no ticket left to land in between, here it
-// arrives with the card.
-function moves(events: readonly AgentEvent[], open = true): string[] {
+// Every move the drawer makes over a whole run, event by event, as DrawerTabs applies them. Only the
+// run's transitions move it: a card, the answer's text and the answer ticket never do (D-078).
+function moves(events: readonly AgentEvent[]): string[] {
   const out: string[] = [];
   let state: RunState = initialState();
-  let cards: string[] = [];
-  let drawerOpen = open;
   for (const event of events) {
-    if (event.type === "block") {
-      const next = [...cards, event.block.id];
-      const arrives = firstCard({ runId: "r", cards: next }, { runId: "r", cards });
-      cards = next;
-      const move = arrives ? drawerOnAnswer(drawerOpen) : null;
-      if (move !== null) {
-        drawerOpen = move.drawerOpen;
-        out.push(`block: open ${move.tab}`);
-      }
-      continue;
-    }
-    if (event.type === "text-delta") continue;
+    if (event.type === "text-delta" || event.type === "block") continue;
     const next = reduce(state, event);
     const move = drawerOnRun(next, state);
     state = next;
-    if (move !== null) {
-      drawerOpen = move.drawerOpen;
-      out.push(`${event.type}: ${move.drawerOpen ? `open ${move.tab}` : "close"}`);
-    }
+    if (move !== null) out.push(`${event.type}: ${move.drawerOpen ? `open ${move.tab}` : "close"}`);
   }
   return out;
 }
 
+// #260: one real response of the live endpoint, whose cards arrive with its first step's tool
+// results, long before the answer's text and the run's end.
+const captured = LiveFixtureSchema.parse(
+  JSON.parse(readFileSync(new URL("../fixtures/live/fit-stream.json", import.meta.url), "utf8")),
+);
+
 describe("the drawer over a run", () => {
-  it("closes on run-start, opens on Answer at the first card, and stays open at the finish", () => {
-    expect(moves(fitRun())).toEqual([
-      "run-start: close",
-      "block: open answer",
-      "run-finish: open answer",
-    ]);
+  it("closes on run-start and opens on Answer at the finish, and at nothing between", () => {
+    expect(moves(fitRun())).toEqual(["run-start: close", "run-finish: open answer"]);
   });
 
-  it("does not reopen on a later card once the visitor has closed it, nor move an open one", () => {
+  it("stays closed over a live run whose cards land at its first step (#260, D-078)", () => {
+    const events = captured.arrivals.map(({ line }) => AgentEventSchema.parse(JSON.parse(line)));
+    const types = events.map((event) => event.type);
+    // The shape that opened the drawer mid-run: a card before the model's second step.
+    expect(types.indexOf("block")).toBeLessThan(types.lastIndexOf("step-start"));
+    expect(moves(events)).toEqual(["run-start: close", "run-finish: open answer"]);
+  });
+
+  it("starts the answer ticket at a run's first card only", () => {
     expect(firstCard({ runId: "r", cards: ["a", "b"] }, { runId: "r", cards: ["a"] })).toBe(false);
     expect(firstCard({ runId: "r", cards: ["a"] }, { runId: "r", cards: [] })).toBe(true);
     expect(firstCard({ runId: "s", cards: ["a"] }, { runId: "r", cards: ["a"] })).toBe(true);
-    expect(drawerOnAnswer(true)).toBeNull();
-    expect(drawerOnAnswer(false)).toEqual({ drawerOpen: true, tab: "answer" });
   });
 
   it("opens on the MCP tab at an MCP run's finish", () => {
@@ -140,7 +132,7 @@ describe("the drawer over a run", () => {
   it("opens on Answer when the contact run finishes awaiting approval, and the decision moves nothing", () => {
     expect(moves(contactRun())).toEqual(["run-start: close", "run-finish: open answer"]);
     for (const run of [contactApproved(), contactSendFailed(), contactDenied()]) {
-      expect(moves(run, true)).toEqual(["run-start: close", "run-finish: open answer"]);
+      expect(moves(run)).toEqual(["run-start: close", "run-finish: open answer"]);
     }
   });
 

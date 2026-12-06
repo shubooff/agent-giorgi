@@ -236,7 +236,7 @@ export function AnswerPaneBody(props: {
           <h2 className="ans-t type-display">{view.prompt}</h2>
           {view.line.length === 0 ? null : (
             <p className="ans-line type-body-answer">
-              <TypedText text={view.line} shown={props.lineShown ?? view.line} />
+              <TypedText text={view.line} shown={props.lineShown ?? view.line} reserve />
             </p>
           )}
           {view.cards.length === 0 && draft === null ? null : (
