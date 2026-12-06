@@ -635,11 +635,43 @@ describe("RunPlayer.playLive (correctness 5)", () => {
     );
     await vi.advanceTimersByTimeAsync(10);
     void value.play(slowTrace(), { kind: "sample" });
-    expect(await asked).toEqual({ kind: "played", outcome: "cancelled", dropped: 0 });
+    expect(await asked).toEqual({ kind: "cancelled" });
     void value.playLive("next");
     await vi.advanceTimersByTimeAsync(0);
     expect(pending).toHaveLength(2);
   });
+
+  // Finding 1 of the review of batch b-25: a recorded start that stops an accepted live run is a
+  // cancel, whatever the run had dropped, so no dropped-lines note appears under the run that
+  // replaced it. The tool cards and `/whoami` start through `playQuery` with a query id, the contact
+  // query plays its run in hand at once, and a trace in hand starts through `play`.
+  const starters: { name: string; start: (value: PlayerValue) => void }[] = [
+    { name: "a trace in hand", start: (value) => void value.play(slowTrace(), { kind: "sample" }) },
+    { name: "a tool card or /whoami (a query id)", start: (value) => value.playQuery("about") },
+    { name: "the contact run", start: (value) => value.playQuery(CONTACT_RUN.queryId) },
+  ];
+  for (const { name, start } of starters) {
+    it(`${name} started while an accepted live run plays resolves it cancelled, dropped lines or not`, async () => {
+      const value = player();
+      const events = liveEvents();
+      const open = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(`not an event\n${JSON.stringify(events[0])}\n`),
+          );
+        },
+      });
+      const asked = value.playLive("q");
+      await vi.advanceTimersByTimeAsync(0);
+      pending[0]?.answer(
+        () => new Response(open, { headers: { "Content-Type": "application/x-ndjson" } }),
+      );
+      await vi.advanceTimersByTimeAsync(10);
+      expect(applied).toEqual([events[0]]);
+      start(value);
+      expect(await asked).toEqual({ kind: "cancelled" });
+    });
+  }
 
   it("the unmount aborts a request still waiting for the server", async () => {
     const value = player();

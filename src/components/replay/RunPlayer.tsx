@@ -175,6 +175,10 @@ export function RunPlayer(props: {
       signal: controller.signal,
     });
     live.finish(controller);
+    // A recorded start or the unmount stopped it: that is a cancel, whatever the run had dropped,
+    // so nothing is said of it under the run that replaced it (finding 1 of the review of batch
+    // b-25). The contact query and a trace in hand apply their `run-start` before this settles.
+    if (played.outcome === "cancelled") return { kind: "cancelled" };
     return { kind: "played", outcome: played.outcome, dropped: played.dropped };
   };
 

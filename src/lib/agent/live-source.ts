@@ -297,13 +297,14 @@ export async function startLiveRun(prompt: string, signal?: AbortSignal): Promis
 }
 
 // What asking one live question came to, as `RunPlayer`'s `playLive` resolves it (Y-2): `played`
-// with how the stream ended and how many of its lines were not events; `cancelled` when a recorded
-// start or the unmount aborted it; `busy` when another live question was still in flight, so no
-// request was made; `refused` with what the response said.
+// with how the stream ended (`ended` or `cut`) and how many of its lines were not events;
+// `cancelled` when a recorded start or the unmount aborted it, before the server answered or while
+// its run played; `busy` when another live question was still in flight, so no request was made;
+// `refused` with what the response said.
 export type LivePlay =
   | {
       readonly kind: "played";
-      readonly outcome: LiveOutcome["outcome"];
+      readonly outcome: Exclude<LiveOutcome["outcome"], "cancelled">;
       readonly dropped: number;
     }
   | { readonly kind: "cancelled" }

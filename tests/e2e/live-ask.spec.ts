@@ -348,6 +348,24 @@ test.describe("live mode on, at 1440", () => {
     await expect(page.locator(hint)).toHaveCount(0);
   });
 
+  // Finding 1 of the review of batch b-25: a recorded run that stops a live run is a cancel, so the
+  // live run's dropped lines say nothing under the run that replaced it. The contact chip plays its
+  // run in hand, so its run-start lands before the stopped live run settles.
+  test("a recorded run started while the live run plays leaves no dropped-lines note", async ({
+    page,
+  }) => {
+    const lines: unknown[] = ["not an event", ...liveEvents(QUESTION)];
+    await page.route("**/api/agent", (route) => streamed(route, ndjson(lines)));
+    await openLive(page);
+    await askQuestion(page, QUESTION);
+    await expect(page.locator(badge)).toHaveText("LIVE");
+    await page.locator(`${ask} [data-chip-id="contact"]`).click();
+    await expect(page.locator(board)).toHaveAttribute("data-run", "awaiting-approval", {
+      timeout: 30_000,
+    });
+    await expect(page.locator(hint)).toHaveCount(0);
+  });
+
   test("axe finds nothing serious in the ask region with a notice", async ({ page }) => {
     await page.route("**/api/agent", (route) =>
       refusal(
